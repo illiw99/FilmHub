@@ -1,0 +1,383 @@
+"use client";
+import AccountAccess from "./account-access";
+import AdminConsole from "./admin-console";
+import { apiJson } from "./api-client";
+import { apiFetch } from "./api-client";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import SessionForm, { sessionDate, sessionTypes } from "./session-form";
+import OrganizePlays from "./organize-plays";
+import FilmReview, { ControlIcon } from "./film-review";
+import ConversionProgress from "./conversion-progress";
+import ThemeToggle from "./theme-toggle";
+import PlayComments from "./play-comments";
+import UploadPlays from "./upload-plays";
+import type { Film, Game, Identity } from "./types";
+
+function FieldGraphic({ variant = 0 }: { variant?: number }) {
+  return <svg className="fieldGraphic" viewBox="0 0 400 210" fill="none" aria-hidden="true" focusable="false">
+    <path d="M18 15H382V195H18Z M18 45H382 M18 75H382 M18 105H382 M18 135H382 M18 165H382 M200 15V195" stroke="currentColor" strokeOpacity=".2" />
+    {[65, 110, 155, 245, 290, 335].map(x => <path key={x} d={`M${x} 98v14 M${x} 38v14 M${x} 158v14`} stroke="currentColor" strokeOpacity=".3" />)}
+    <path d={variant % 2 ? "M80 165V110L160 65H290" : "M85 165V95H220L300 45"} stroke="var(--tactical-accent)" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
+    <path d={variant % 2 ? "M277 55L291 65L277 75" : "M283 45H301V63"} stroke="var(--tactical-accent)" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
+    <path d="M150 165V128L238 165 M270 165V114" stroke="currentColor" strokeOpacity=".6" strokeWidth="2" strokeDasharray="6 5" />
+    {[85, 150, 210, 270, 325].map(x => <circle key={x} cx={x} cy="172" r="6" fill="var(--field-base)" stroke="currentColor" strokeWidth="2" />)}
+    <circle cx="85" cy="172" r="3" fill="var(--tactical-accent)" />
+  </svg>;
+}
+
+export default function Home() {
+  const [api, setApi] = useState("");
+  const revision = useRef(0);
+  const reelRef = useRef<HTMLDivElement>(null);
+  const activeReelRef = useRef<HTMLElement>(null);
+  const [needsLogin, setNeedsLogin] = useState(false);
+  const [authAction, setAuthAction] = useState<"login" | "invite" | "reset">("login");
+  const [authToken, setAuthToken] = useState("");
+  const [adminOpen, setAdminOpen] = useState(false);
+  const [identity, setIdentity] = useState<Identity | null>(null);
+  const [games, setGames] = useState<Game[]>([]);
+  const [films, setFilms] = useState<Film[]>([]);
+  const [gameId, setGameId] = useState("");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [screen, setScreen] = useState<"library" | "watch">("library");
+  const [libraryQuery, setLibraryQuery] = useState("");
+  const [typeFilter, setTypeFilter] = useState("");
+  const [tagFilters, setTagFilters] = useState<string[]>([]);
+  const [librarySort, setLibrarySort] = useState("recent");
+  const [clipQuery, setClipQuery] = useState("");
+  const [showComments, setShowComments] = useState(false);
+  const [showTools, setShowTools] = useState(false);
+  const [durations, setDurations] = useState<Record<string, number>>({});
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [playIntent, setPlayIntent] = useState(false);
+  const [muted, setMuted] = useState(false);
+  const [playRequest, setPlayRequest] = useState(0);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const coach = identity?.role === "coach";
+  const game = games.find(item => item.id === gameId);
+  const plays = films.filter(film => (film.game_id || "") === gameId)
+    .sort((a, b) => a.position - b.position || a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
+  const selectedIndex = plays.findIndex(film => film.id === selectedId);
+  const currentIndex = selectedIndex < 0 && plays.length ? 0 : selectedIndex;
+  const currentFilm = plays[currentIndex];
+  const hasPending = films.some(film => film.status === "queued" || film.status === "processing" || film.status === "deleting");
+
+  useEffect(() => {
+    if (screen !== "watch" || !reelRef.current || !activeReelRef.current) return;
+    reelRef.current.scrollTo({ left: activeReelRef.current.offsetLeft - reelRef.current.offsetLeft - 4, behavior: "smooth" });
+  }, [screen, currentFilm?.id, currentIndex]);
+
+  useEffect(() => {
+    function expired() {
+      if (identity?.mode !== "accounts") return;
+      revision.current += 1; setIdentity(null); setFilms([]); setGames([]);
+      setNeedsLogin(true); setAuthAction("login"); setAuthToken("");
+      setAdminOpen(false); setScreen("library"); setPlayIntent(false);
+    }
+    window.addEventListener("filmhub-session-expired", expired);
+    return () => window.removeEventListener("filmhub-session-expired", expired);
+  }, [identity?.mode]);
+
+  function selectGame(id: string) {
+    setGameId(id); setSelectedId(null); setPlayIntent(false); setMessage("");
+    setScreen("watch"); setClipQuery("");
+  }
+  function selectPlay(id: string, start = true) {
+    setSelectedId(id); setPlayIntent(start); setPlayRequest(value => value + 1); setMessage("");
+  }
+  function nextPlay() {
+    const next = plays.slice(currentIndex + 1).find(film => film.status !== "deleting");
+    if (next) selectPlay(next.id);
+    else { setPlayIntent(false); setMessage("End of session. You have watched the last play."); }
+  }
+  function previousPlay() {
+    const previous = plays.slice(0, currentIndex).reverse().find(film => film.status !== "deleting");
+    if (previous) selectPlay(previous.id);
+  }
+
+  async function load(base = api) {
+    const snapshot = revision.current;
+    const meResponse = await apiFetch(`${base}/api/me`);
+    if (meResponse.status === 401) {
+      const status = await apiJson<{ mode: string }>(`${base}/auth/status`);
+      setIdentity(null); setFilms([]); setGames([]);
+      if (status.mode === "accounts") { setNeedsLogin(true); return; }
+      throw new Error("Sign in through your team’s film address to access the library.");
+    }
+    if (!meResponse.ok) throw new Error("Could not check your account. Please try again.");
+    const me: Identity = await meResponse.json();
+    setIdentity(me); setNeedsLogin(false);
+    if (me.mode === "accounts" && !me.team_id) { setFilms([]); setGames([]); return; }
+    const responses = await Promise.all(["films", "games"].map(path => apiFetch(`${base}/api/${path}`)));
+    if (responses.some(response => !response.ok)) throw new Error("Could not load the library. Check the API and database migrations.");
+    const [nextFilms, nextGames]: [Film[], Game[]] = await Promise.all([responses[0].json(), responses[1].json()]);
+    if (snapshot === revision.current) { setFilms(nextFilms); setGames(nextGames); }
+  }
+
+  async function initialize() {
+    setLoading(true);
+    try {
+      const response = await apiFetch("/config");
+      if (!response.ok) throw new Error("Could not load API configuration.");
+      const configuration = await response.json();
+      let apiUrl: string = configuration.apiUrl;
+      // Local cookie sessions require the website and API to use the same host.
+      if (["localhost", "127.0.0.1"].includes(location.hostname)) {
+        const address = new URL(apiUrl, location.origin);
+        if (["localhost", "127.0.0.1"].includes(address.hostname)) {
+          address.hostname = location.hostname;
+          apiUrl = address.href.replace(/\/$/, "");
+        }
+      }
+      setApi(apiUrl);
+      const fragment = new URLSearchParams(location.hash.slice(1));
+      const token = fragment.get("invite") || fragment.get("reset");
+      if (token) {
+        setAuthAction(fragment.has("invite") ? "invite" : "reset"); setAuthToken(token);
+        history.replaceState(null, "", location.pathname); setNeedsLogin(true); return;
+      }
+      await load(apiUrl);
+    } finally { setLoading(false); }
+  }
+  useEffect(() => { initialize().catch(e => setError(e.message)); }, []);
+  useEffect(() => {
+    function accessLink() {
+      const fragment = new URLSearchParams(location.hash.slice(1));
+      const token = fragment.get("invite") || fragment.get("reset");
+      if (!token) return;
+      setAuthAction(fragment.has("invite") ? "invite" : "reset"); setAuthToken(token);
+      history.replaceState(null, "", location.pathname); setNeedsLogin(true);
+    }
+    window.addEventListener("hashchange", accessLink);
+    return () => window.removeEventListener("hashchange", accessLink);
+  }, []);
+
+
+  useEffect(() => {
+    if (!api || !hasPending || needsLogin) return;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    async function poll() {
+      const snapshot = revision.current;
+      try {
+        const response = await apiFetch(`${api}/api/films`, { cache: "no-store", signal: controller.signal });
+        if (!response.ok) throw new Error("Could not refresh processing status.");
+        const updated: Film[] = await response.json();
+        if (!controller.signal.aborted && snapshot === revision.current) setFilms(updated);
+      } catch (e) {
+        if (!controller.signal.aborted) setError(e instanceof Error ? e.message : "Could not refresh status.");
+      }
+      if (!controller.signal.aborted) timer = setTimeout(poll, 1500);
+    }
+    timer = setTimeout(poll, 1500);
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, [api, hasPending, needsLogin]);
+
+  function saveSession(session: Game) {
+    revision.current += 1;
+    setGames(items => [session, ...items.filter(item => item.id !== session.id)]);
+  }
+  function assignedPlays(moved: Film[]) {
+    const byId = new Map(moved.map(film => [film.id, film]));
+    revision.current += 1; setFilms(items => items.map(film => byId.get(film.id) || film));
+  }
+
+  async function retry(film: Film) {
+    setBusy(true); setError("");
+    try {
+      const response = await apiFetch(`${api}/api/films/${film.id}/retry`, { method: "POST" });
+      if (!response.ok) throw new Error("Could not queue this video. Refresh and check your coach access.");
+      const updated: Film = await response.json();
+      revision.current += 1; setFilms(items => items.map(item => item.id === updated.id ? updated : item));
+    } catch (e) { setError(e instanceof Error ? e.message : "Retry failed."); }
+    finally { setBusy(false); }
+  }
+
+  async function movePlay(event: FormEvent<HTMLFormElement>, film: Film) {
+    event.preventDefault();
+    const destination = String(new FormData(event.currentTarget).get("destination") || "");
+    setBusy(true); setError("");
+    try {
+      const response = await apiFetch(`${api}/api/films/${film.id}/game`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ game_id: destination || null }) });
+      if (!response.ok) throw new Error("Could not move the play. Refresh and try again.");
+      const moved: Film = await response.json();
+      revision.current += 1; setFilms(items => items.map(item => item.id === moved.id ? moved : item));
+      setSelectedId(null); setPlayIntent(false); setMessage("Play moved.");
+    } catch (e) { setError(e instanceof Error ? e.message : "Could not move play."); }
+    finally { setBusy(false); }
+  }
+
+  async function deletePlay(film: Film) {
+    if (busy || !coach || film.status === "processing" || film.status === "deleting") return;
+    if (!window.confirm(`Permanently delete “${film.title}”? Its original video, processed copy, saved segments and comments will be removed. This cannot be undone.`)) return;
+    setBusy(true); setError("");
+    try {
+      const response = await apiFetch(`${api}/api/films/${film.id}`, { method: "DELETE" });
+      if (!response.ok) {
+        const payload = await response.json().catch(() => ({}));
+        throw new Error(typeof payload.detail === "string" ? payload.detail : "Could not delete this play.");
+      }
+      const updated: Film = await response.json();
+      revision.current += 1;
+      setFilms(items => items.map(item => item.id === updated.id ? updated : item));
+      if (currentFilm?.id === film.id) {
+        setSelectedId(plays[currentIndex + 1]?.id || plays[currentIndex - 1]?.id || null);
+        setPlayIntent(false);
+      }
+      setMessage("Permanent deletion queued. The play will disappear when its video files and discussion have been removed.");
+    } catch (e) { setError(e instanceof Error ? e.message : "Could not delete this play."); }
+    finally { setBusy(false); }
+  }
+
+  async function reorder(index: number, offset: number) {
+    if (busy) return;
+    const next = [...plays]; [next[index], next[index + offset]] = [next[index + offset], next[index]];
+    setBusy(true); setError("");
+    try {
+      const response = await apiFetch(`${api}/api/plays/order`, { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ game_id: gameId || null, film_ids: next.map(film => film.id) }) });
+      if (!response.ok) {
+        if (response.status === 409) { await load(); throw new Error("The play list changed. Refreshed the library; try ordering again."); }
+        throw new Error("Could not save play order. Check your coach access.");
+      }
+      const ordered: Film[] = await response.json();
+      const byId = new Map(ordered.map(film => [film.id, film]));
+      setSelectedId(selected => selected ?? currentFilm?.id ?? null);
+      revision.current += 1; setFilms(items => items.map(film => byId.get(film.id) || film));
+    } catch (e) { setError(e instanceof Error ? e.message : "Could not reorder plays."); }
+    finally { setBusy(false); }
+  }
+
+  async function signOut() {
+    setBusy(true); setError("");
+    try {
+      await apiJson(`${api}/auth/logout`, { method: "POST" });
+      revision.current += 1; setIdentity(null); setFilms([]); setGames([]);
+      setAdminOpen(false); setScreen("library"); setAuthAction("login"); setAuthToken(""); setNeedsLogin(true);
+    } catch (e) { setError(e instanceof Error ? e.message : "Could not sign out."); }
+    finally { setBusy(false); }
+  }
+
+  const tagSuggestions = [...new Map(games.flatMap(item => item.tags || []).map(tag => [tag.toLowerCase(), tag])).values()].sort((a, b) => a.localeCompare(b));
+  const entries = [
+    ...games.map(item => ({ ...item, group: "Session", count: films.filter(film => film.game_id === item.id).length })),
+    { id: "", title: "Ungrouped uploads", opponent: "", created_at: "", group: "Ungrouped", count: films.filter(film => !film.game_id).length, session_type: "other", event: "", participants: "", played_on: null, notes: "", tags: [] as string[] },
+  ].filter(item => `${item.title} ${item.opponent} ${item.event} ${item.participants} ${item.tags.join(" ")} ${item.notes}`.toLowerCase().includes(libraryQuery.toLowerCase()))
+    .filter(item => !typeFilter || (!!item.id && item.session_type === typeFilter))
+    .filter(item => tagFilters.every(tag => item.tags.some(value => value.toLowerCase() === tag.toLowerCase())))
+    .sort((a, b) => librarySort === "title" ? a.title.localeCompare(b.title) :
+      librarySort === "oldest" ? (a.played_on || a.created_at).localeCompare(b.played_on || b.created_at) : (b.played_on || b.created_at).localeCompare(a.played_on || a.created_at));
+  const visiblePlays = plays.map((film, index) => ({ film, index }))
+    .filter(({ film }) => film.title.toLowerCase().includes(clipQuery.toLowerCase()));
+  function durationLabel(seconds: number | undefined) {
+    if (seconds === undefined) return "—";
+    const total = Math.floor(seconds);
+    return `${Math.floor(total / 3600).toString().padStart(2, "0")}:${Math.floor(total / 60 % 60).toString().padStart(2, "0")}:${(total % 60).toString().padStart(2, "0")}`;
+  }
+  const canPrevious = plays.slice(0, currentIndex).some(film => film.status !== "deleting");
+  const canNext = plays.slice(currentIndex + 1).some(film => film.status !== "deleting");
+  const transport = <div className="replayBar" aria-label="Step through plays">
+    <button type="button" className="secondary" disabled={!canPrevious} onClick={previousPlay} aria-label="Previous play" title="Previous play"><ControlIcon name="previous" /></button>
+    <button type="button" className="secondary" disabled={!canNext} onClick={nextPlay} aria-label="Next play" title="Next play"><ControlIcon name="next" /></button>
+  </div>;
+
+  if (needsLogin) return <AccountAccess api={api} action={authAction} token={authToken} onSignedIn={me => {
+    setIdentity(me); setNeedsLogin(false); setAuthAction("login"); setAuthToken(""); setError("");
+    setLoading(true); load().catch(e => setError(e.message)).finally(() => setLoading(false));
+  }} />;
+
+  return <main className={`filmApp ${screen === "watch" ? "watchScreen" : "libraryScreen"}`}>
+    <div className="appTopbar"><span>Film Hub</span><div className="accountActions">
+      {identity && <span className="signedInAccount">{identity.username}</span>}<ThemeToggle />
+      {identity?.is_maintainer && <button className="secondary" onClick={() => setAdminOpen(value => !value)}>{adminOpen ? "Film Hub" : "Admin console"}</button>}
+      {(identity?.mode === "accounts" || (!identity && !!api)) && <button type="button" className="secondary logoutButton" disabled={busy} onClick={signOut}>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 4H4v16h5m6-12 4 4-4 4M9 12h10" /></svg>
+        Log out
+      </button>}
+    </div></div>
+    {adminOpen && identity?.is_maintainer ? <AdminConsole api={api} onClose={() => setAdminOpen(false)} onChanged={() => { void load().catch(e => setError(e.message)); }} /> : identity?.mode === "accounts" && !identity.team_id ? <section className="accessCard"><h1>Your account is ready</h1><p>You don’t have a team membership yet. Contact your maintainer for access to the library.</p></section> : screen === "library" ? <>
+      <header className="filmLibraryHeader tacticalHero"><div><span className="roomEyebrow">FILMROOM / TEAM OPERATIONS</span><h1>See the play.<br /><span>Own the next one.</span></h1><p>Your sessions, your footage, your next coaching session.</p>
+        <div className="roomMetrics"><span><strong>{games.length}</strong> {games.length === 1 ? "session" : "sessions"}</span><span><strong>{films.length}</strong> plays</span><span><i className="liveDot" />Private team library</span></div>
+      </div><div className="heroField"><FieldGraphic /><span>THE NEXT PLAY STARTS HERE</span></div>
+        {identity && <span className="accountLabel">{identity.username} · {identity.role}{identity.mode === "development" ? " · Development" : ""}</span>}
+      </header>
+      {error && <div className="notice error" role="alert">{error} <button className="secondary" disabled={busy} onClick={() => { setError(""); initialize().catch(e => setError(e.message)); }}>Refresh library</button></div>}
+      {message && <p className="notice" role="status">{message}</p>}
+      {coach && <><details className="createGame"><summary>Create film session</summary><SessionForm api={api} suggestions={tagSuggestions} disabled={busy || loading} onBusyChange={setBusy} onSaved={session => { saveSession(session); selectGame(session.id); setMessage("Session created. Add play files below."); }} /></details>
+        <OrganizePlays api={api} films={films} sessions={games} suggestions={tagSuggestions} disabled={busy || loading} onBusyChange={setBusy} onSessionSaved={saveSession} onAssigned={assignedPlays} /></>}
+      <div className="libraryFilters"><label className="srOnly" htmlFor="library-sort">Sort library</label><select id="library-sort" value={librarySort} onChange={event => setLibrarySort(event.target.value)}><option value="recent">Recent</option><option value="oldest">Oldest first</option><option value="title">Title A–Z</option></select>
+        <label className="srOnly" htmlFor="library-search">Search library</label><input id="library-search" type="search" placeholder="Search sessions, events, participants or tags" value={libraryQuery} onChange={event => setLibraryQuery(event.target.value)} /></div>
+      <div className="sessionFilters"><label htmlFor="session-type-filter">Session type</label><select id="session-type-filter" value={typeFilter} onChange={e => setTypeFilter(e.target.value)}><option value="">All types</option>{sessionTypes.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select><span>Tags</span><div className="sessionTags">{tagSuggestions.map(tag => <button type="button" key={tag.toLowerCase()} className="sessionTag" aria-pressed={tagFilters.includes(tag)} onClick={() => setTagFilters(current => current.includes(tag) ? current.filter(item => item !== tag) : [...current, tag])}>{tag}</button>)}{!tagSuggestions.length && <small>No tags yet</small>}</div>{(typeFilter || tagFilters.length > 0) && <button type="button" className="secondary" onClick={() => { setTypeFilter(""); setTagFilters([]); }}>Clear filters</button>}</div>
+      <div className="gameSectionHeading"><div><span className="roomEyebrow">FILM SESSIONS</span><h2>Your session board</h2></div><span>{entries.length} {entries.length === 1 ? "collection" : "collections"}</span></div>
+      {loading ? <p role="status">Loading library…</p> : <nav className="gameCardGrid" aria-label="Select a film session">
+        {entries.map((item, index) => {
+          const gameFilms = films.filter(film => (film.game_id || "") === item.id);
+          const ready = gameFilms.filter(film => film.status === "ready" || film.status === "original").length;
+          const pending = gameFilms.filter(film => film.status === "queued" || film.status === "processing" || film.status === "deleting").length;
+          return <button key={item.id || "ungrouped"} className={`gameCard ${!item.id ? "ungroupedCard" : ""}`} disabled={busy} onClick={() => selectGame(item.id)}>
+            <div className="gameCardField"><FieldGraphic variant={index} /><span className="gameCardType">{item.id ? item.session_type.toUpperCase() : "UNASSIGNED"}</span><span className="gameCardIndex">{String(index + 1).padStart(2, "0")}</span></div>
+            <div className="gameCardBody"><div className="gameCardDate">{item.played_on ? <time dateTime={item.played_on}>{sessionDate(item.played_on)}</time> : item.created_at ? "Date not set" : "Organize your footage"}</div>
+              <h3>{item.title}</h3><p>{item.participants || (item.opponent ? `vs. ${item.opponent}` : item.id ? "Team film session" : "Organize these plays into a session")}{item.event ? ` · ${item.event}` : ""}</p><div className="sessionTags">{item.tags.map(tag => <span className="sessionTag" key={tag.toLowerCase()}>{tag}</span>)}</div>
+              <div className="gameCardFooter"><span><strong>{item.count}</strong> plays{pending ? <small> · {pending} pending</small> : ready > 0 ? <small> · {ready} ready</small> : null}</span><span className="openGameArrow" aria-hidden="true">↗</span></div>
+            </div>
+          </button>;
+        })}
+        {entries.length === 0 && <p className="noGameResults">No sessions match your search or filters.</p>}
+      </nav>}
+    </> : <>
+      <header className="watchHeader"><div><span className="roomEyebrow">FILMROOM / REVIEW</span><h1>{game?.title || "Ungrouped uploads"}</h1></div><div className="watchHeaderActions">
+        <button className="secondary" aria-pressed={showComments} onClick={() => setShowComments(value => !value)}>Comments</button>
+        {coach && <button className="secondary" aria-pressed={showTools} onClick={() => setShowTools(value => !value)}>Manage clips</button>}
+        <button className="secondary" disabled={busy} onClick={() => { setScreen("library"); setPlayIntent(false); }}>← Library</button>
+      </div></header>
+      {error && <p className="notice error" role="alert">{error}</p>}
+      {message && <p className="notice" role="status">{message}</p>}
+      {game && <section className="sessionDetails"><p>{[sessionTypes.find(item => item.value === game.session_type)?.label, game.event, game.participants, game.played_on ? sessionDate(game.played_on) : ""].filter(Boolean).join(" · ")}</p><div className="sessionTags">{game.tags.map(tag => <span className="sessionTag" key={tag.toLowerCase()}>{tag}</span>)}</div>{game.notes && <p className="notes">{game.notes}</p>}{coach && <details><summary>Edit session details</summary><SessionForm key={game.id + JSON.stringify(game)} api={api} session={game} suggestions={tagSuggestions} disabled={busy} onBusyChange={setBusy} onSaved={session => { saveSession(session); setMessage("Session updated."); }} /></details>}</section>}
+      {loading ? <p role="status">Loading clips…</p> : !currentFilm ? <div className="empty"><strong>No plays uploaded yet.</strong><p>{coach ? "Open Add plays below to upload this session’s clips." : "Your coach hasn’t uploaded plays for this session yet."}</p></div> : <>
+        <section className="cinemaPlayer" aria-label="Selected play">
+          {currentFilm.status === "ready" || currentFilm.status === "original" ? <FilmReview api={api} film={currentFilm}
+            muted={muted} onMutedChange={setMuted} focusMode={true} canNext={canNext} canPrevious={canPrevious} onDuration={seconds => setDurations(values => ({ ...values, [currentFilm.id]: seconds }))}
+            canEdit={coach} autoPlay={playIntent} playRequest={playRequest} onFinished={nextPlay}
+            onNext={nextPlay} onPrevious={previousPlay} /> : <>
+              <div className="processingPlayer" role="status"><h2>{currentFilm.title}</h2><p>{currentFilm.status === "failed" ? currentFilm.processing_error : currentFilm.status === "deleting" ? "Permanently deleting this play and its video files…" : currentFilm.status === "processing" ? "Preparing this play for playback…" : "Waiting for video processing…"}</p>
+                <ConversionProgress film={currentFilm} />
+                {playIntent && currentFilm.status !== "failed" && currentFilm.status !== "deleting" && <p>The sequence will continue when this play is ready.</p>}
+                {currentFilm.status === "failed" && coach && <button className="secondary" disabled={busy} onClick={() => retry(currentFilm)}>Retry processing</button>}
+                {currentFilm.status === "failed" && !coach && <p>Ask your coach to retry processing, or select the next play.</p>}
+              </div>{transport}
+            </>}
+        </section>
+        {showComments && <div className="commentsDrawer"><PlayComments key={currentFilm.id} api={api} filmId={currentFilm.id} /></div>}
+        <section className="clipBrowser" aria-label="Session clips">
+          <div className="clipBrowserHeading"><h2>Clips</h2><span>{plays.length} clips</span></div>
+          <label className="srOnly" htmlFor="clip-search">Search clips</label><input id="clip-search" type="search" placeholder="Search" value={clipQuery} onChange={event => setClipQuery(event.target.value)} />
+          {clipQuery && <p className="muted">Showing {visiblePlays.length} of {plays.length} clips. Playback follows the full saved order.</p>}
+          <div ref={reelRef} className="clipReel" role="list" aria-label="Session clips in playback order">
+            {visiblePlays.map(({ film, index }) => <article ref={currentFilm.id === film.id ? activeReelRef : undefined} role="listitem" key={film.id} className={`reelCard ${currentFilm.id === film.id ? "selectedClipCard" : ""}`}>
+              <button className="reelSelect" aria-current={currentFilm.id === film.id ? "true" : undefined} aria-label={`Play ${index + 1}: ${film.title}`} onClick={() => selectPlay(film.id)}>
+                <div className="reelArt"><span className="reelNumber">{String(index + 1).padStart(2, "0")}</span><svg viewBox="0 0 140 55" fill="none" aria-hidden="true"><path d="M12 43H50V14H118" stroke="currentColor" strokeWidth="2" strokeDasharray="4 4" /><circle cx="12" cy="43" r="4" fill="currentColor" /><path d="M109 7L119 14L109 21" stroke="currentColor" strokeWidth="2" /></svg><span className="reelDuration">{durationLabel(durations[film.id])}</span></div>
+                <div className="reelInfo"><strong>{film.title}</strong><span className={`statusLabel status-${film.status}`}>{currentFilm.id === film.id ? "Selected · " : ""}{film.status === "original" ? "Ready" : film.status}</span><ConversionProgress film={film} /></div>
+              </button>
+              {coach && <div className="reelOrder"><span>Play {index + 1}</span><div className="orderButtons"><button className="secondary" aria-label={`Move ${film.title} earlier`} disabled={busy || index === 0} onClick={() => reorder(index, -1)}>←</button>
+                <button className="secondary" aria-label={`Move ${film.title} later`} disabled={busy || index === plays.length - 1} onClick={() => reorder(index, 1)}>→</button>
+                <button className="secondary deletePlayButton" aria-label={`Permanently delete ${film.title}`} title={film.status === "processing" ? "Wait for processing to finish" : "Permanently delete play and video files"} disabled={busy || film.status === "processing" || film.status === "deleting"} onClick={() => deletePlay(film)}>{film.status === "deleting" ? "Deleting…" : "Delete"}</button>
+              </div></div>}
+            </article>)}
+            {visiblePlays.length === 0 && <p>No clips match your search.</p>}
+          </div>
+        </section>
+        {coach && showTools && <details className="libraryDetails manageMove" key={currentFilm.id}><summary>Move selected play to another session</summary><form onSubmit={event => movePlay(event, currentFilm)}>
+          <label htmlFor="destination">Destination session</label><select id="destination" name="destination" defaultValue={gameId} disabled={busy}>
+            <option value="">Ungrouped uploads</option>{games.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
+          </select><button className="secondary" disabled={busy} type="submit">Move play</button>
+        </form></details>}
+      </>}
+      {coach && <details className="libraryDetails watchUpload"><summary>Add plays to {game?.title || "ungrouped uploads"}</summary>
+        <UploadPlays key={gameId} api={api} gameId={gameId} disabled={!api || loading || busy} onBusyChange={setBusy}
+          onUploaded={film => { revision.current += 1; setFilms(items => [film, ...items.filter(item => item.id !== film.id)]); }} />
+      </details>}
+    </>}
+  </main>;
+}

@@ -1,0 +1,11 @@
+# Local account login on the existing stack and persistent volumes.
+# Use with compose.yaml. HTTP cookies are for localhost development only.
+services:
+  backend:
+    environment:
+      AUTH_MODE: accounts
+      AUTH_COOKIE_SECURE: "false"
+  worker:
+    environment:
+      AUTH_MODE: accounts
+      AUTH_COOKIE_SECURE: "false"

@@ -1,0 +1,37 @@
+# Code map
+
+Navigation hints, not a substitute for current source. Update affected entries
+when moving responsibilities; read only the paths needed for a task.
+
+| Concern | Start here |
+| --- | --- |
+| Tactical game board, field graphics, dedicated viewing screen, clip reel and game assignment | `frontend/app/page.tsx` |
+| Film session metadata, tags and bulk organization | `frontend/app/session-form.tsx`, `frontend/app/organize-plays.tsx`, `docs/film-sessions.md` |
+| Batch upload queue and pre-upload ordering | `frontend/app/upload-plays.tsx` |
+| Per-play team comments | `frontend/app/play-comments.tsx` |
+| Player, keyboard controls, saved segments and end-of-play callback | `frontend/app/film-review.tsx` |
+| Styling and page shell | `frontend/app/globals.css`, `frontend/app/layout.tsx` |
+| Runtime browser API address | `frontend/app/config/route.ts` |
+| Frontend liveness | `frontend/app/health/route.ts` |
+| Login, invitation acceptance, password reset | `frontend/app/account-access.tsx`, `frontend/app/api-client.ts` |
+| Maintainer console | `frontend/app/admin-console.tsx` |
+| Accounts, sessions, invitations, audit and bootstrap | `backend/app/accounts.py`, `backend/app/account_models.py` |
+| Request-scoped team isolation | `backend/app/team_access.py` |
+| Account setup and authentication transition | `docs/accounts.md`, `deploy/nginx-filmhub-accounts.conf` |
+| API routes, upload validation, media responses, health | `backend/app/main.py` |
+| Environment configuration | `backend/app/config.py`, `.env.example` |
+| Database sessions and film model | `backend/app/db.py`, `backend/app/models.py` |
+| Schema history | `backend/migrations/versions/`, `backend/migrations/env.py` |
+| API and migration regression tests | `backend/tests/test_api.py`, `backend/tests/test_migrations.py` |
+| Durable transcoding queue and FFmpeg conversion | `backend/app/worker.py` |
+| Home-server deployment and Nginx | `compose.home.yaml`, `compose.nginx-network.yaml`, `deploy/nginx-filmhub.conf`, `docs/home-server.md` |
+| Local service wiring and storage | `compose.yaml`, `compose.accounts.yaml`, service Dockerfiles |
+| Local account activation and maintainer setup | `scripts/setup-local-accounts.sh` |
+| Editor environment | `.devcontainer/`, `scripts/setup-workspace.sh` |
+| Checks and initialization | `scripts/check.sh`, `scripts/init-env.sh` |
+| Agent workflow | `AGENTS.md`, `.codex/config.toml`, `.codex/agents/` |
+
+Browser -> Next.js `/config` -> direct FastAPI upload/library/media requests.
+FastAPI -> SQLAlchemy/PostgreSQL metadata + video storage volume.
+Backend checks use disposable SQLite databases and temporary media directories.
+Read README only for setup, host Docker commands, and operational details.

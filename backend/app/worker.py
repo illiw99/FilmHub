@@ -1,0 +1,192 @@
+"""Single-worker durable queue. Run as a separate service: python -m app.worker."""
+import fcntl
+import json
+import math
+import logging
+import os
+from pathlib import Path
+import subprocess
+import time
+
+from sqlalchemy import case, delete, select, update
+from . import config
+from .db import SessionLocal
+from .models import Clip, Comment, Film
+
+logger = logging.getLogger(__name__)
+
+
+def probe_duration(source: Path):
+    try:
+        result = subprocess.run([config.FFPROBE_PATH, "-v", "error", "-protocol_whitelist", "file",
+                                 "-format_whitelist", "mov,matroska,webm", "-select_streams", "v:0",
+                                 "-show_entries", "stream=duration:format=duration", "-of", "json", str(source)],
+                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True, timeout=30)
+        data = json.loads(result.stdout)
+        candidates = [stream.get("duration") for stream in data.get("streams", [])]
+        candidates.append(data.get("format", {}).get("duration"))
+        for value in candidates:
+            try:
+                duration = float(value)
+                if math.isfinite(duration) and duration > 0:
+                    return duration
+            except (TypeError, ValueError):
+                pass
+    except (OSError, subprocess.SubprocessError, ValueError, TypeError):
+        logger.warning("Source duration unavailable; using indeterminate progress")
+    return None
+
+
+def transcode(source: Path, destination: Path, on_progress=None):
+    # Only local file inputs: an uploaded playlist cannot request remote URLs.
+    command = [config.FFMPEG_PATH, "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
+               "-protocol_whitelist", "file", "-format_whitelist", "mov,matroska,webm", "-threads", "2", "-i", str(source),
+               "-map", "0:v:0", "-map", "0:a:0?", "-sn", "-dn",
+               "-vf", "scale=w='min(1920,iw)':h='min(1080,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1",
+               "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p",
+               "-threads", "2", "-c:a", "aac", "-b:a", "128k", "-ac", "2",
+               "-movflags", "+faststart", "-map_metadata", "-1", str(destination)]
+    duration = probe_duration(source) if on_progress is not None else None
+    progress_path = destination.with_suffix(".progress")
+    progress_path.unlink(missing_ok=True)
+    command[1:1] = ["-nostats", "-stats_period", "1", "-progress", str(progress_path)]
+    started = time.monotonic()
+    offset, partial, previous = 0, "", -1
+    if duration is not None:
+        on_progress(0)
+    process = None
+    try:
+        process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        while True:
+            remaining = config.TRANSCODE_TIMEOUT_SECONDS - (time.monotonic() - started)
+            if remaining <= 0:
+                raise subprocess.TimeoutExpired(command, config.TRANSCODE_TIMEOUT_SECONDS)
+            try:
+                code = process.wait(timeout=min(.5, remaining))
+            except subprocess.TimeoutExpired:
+                code = None
+            if duration is not None and progress_path.exists():
+                with progress_path.open() as progress:
+                    progress.seek(offset)
+                    text = progress.read(65536)
+                    offset = progress.tell()
+                lines = (partial + text).split("\n")
+                partial = lines.pop()
+                for line in lines:
+                    if line.startswith("out_time_us="):
+                        try:
+                            percent = min(99, max(0, int(int(line.split("=", 1)[1]) / 1_000_000 / duration * 100)))
+                        except ValueError:
+                            continue
+                        if percent > previous:
+                            on_progress(percent)
+                            previous = percent
+            if code is not None:
+                if code != 0:
+                    raise subprocess.CalledProcessError(code, command)
+                break
+    finally:
+        if process is not None and process.poll() is None:
+            process.kill()
+            process.wait()
+        progress_path.unlink(missing_ok=True)
+    if not destination.is_file() or destination.stat().st_size == 0:
+        raise RuntimeError("Transcoder produced no video")
+
+
+def recover_interrupted(sessions=SessionLocal):
+    # Called only while holding the shared-volume singleton lock.
+    with sessions() as db:
+        db.execute(update(Film).where(Film.status == "processing").values(status="queued", processing_progress=None))
+        db.commit()
+
+
+def process_next(sessions=SessionLocal, deletion_cooldowns=None):
+    cooldowns = deletion_cooldowns if deletion_cooldowns is not None else {}
+    now = time.monotonic()
+    for film_id in list(cooldowns):
+        if cooldowns[film_id] <= now:
+            del cooldowns[film_id]
+    with sessions() as db:
+        film = db.scalar(select(Film).where(Film.status.in_(["queued", "deleting"]), Film.id.not_in(list(cooldowns)))
+                         .order_by(case((Film.status == "deleting", 0), else_=1), Film.created_at, Film.id)
+                         .limit(1).with_for_update(skip_locked=True))
+        if film is None:
+            return False
+        if film.status == "deleting":
+            deleting_id = film.id
+            try:
+                root = config.MEDIA_ROOT.resolve()
+                paths = [root / film.filename, root / f"{film.id}.playback.mp4", root / f"{film.id}.pending.mp4", root / f"{film.id}.pending.progress"]
+                if any(path.resolve().parent != root for path in paths):
+                    raise ValueError("Refusing to delete media outside its storage directory")
+                # Durable 'deleting' status remains if files or transaction fail.
+                # Missing files are harmless on a retry after partial cleanup.
+                for path in paths:
+                    path.unlink(missing_ok=True)
+                db.execute(delete(Comment).where(Comment.film_id == film.id))
+                db.execute(delete(Clip).where(Clip.film_id == film.id))
+                db.delete(film)
+                db.commit()
+                return True
+            except Exception:
+                db.rollback()
+                cooldowns[deleting_id] = time.monotonic() + 30
+                logger.exception("Permanent deletion failed; will retry for film %s", deleting_id)
+                return False
+        film_id, filename = film.id, film.filename
+        film.status = "processing"
+        film.processing_progress = None
+        film.processing_error = ""
+        db.commit()
+    temporary = config.MEDIA_ROOT / f"{film_id}.pending.mp4"
+    destination = config.MEDIA_ROOT / f"{film_id}.playback.mp4"
+    try:
+        last_write = -math.inf
+        def report_progress(percent):
+            nonlocal last_write
+            now = time.monotonic()
+            if now - last_write < 1 and percent < 99:
+                return
+            try:
+                with sessions() as progress_db:
+                    progress_db.execute(update(Film).where(Film.id == film_id, Film.status == "processing")
+                                        .values(processing_progress=percent))
+                    progress_db.commit()
+                last_write = now
+            except Exception:
+                logger.warning("Could not persist progress for film %s", film_id, exc_info=True)
+        transcode(config.MEDIA_ROOT / filename, temporary, on_progress=report_progress)
+        os.replace(temporary, destination)  # Same volume: never serve partial output.
+        with sessions() as db:
+            film = db.get(Film, film_id)
+            film.status = "ready"
+            film.processing_progress = 100
+            db.commit()
+    except Exception:
+        logger.exception("Transcoding failed for film %s", film_id)
+        with sessions() as db:
+            film = db.get(Film, film_id)
+            film.status = "failed"
+            film.processing_error = "Could not process this video. Check the source format or server storage, then retry."
+            db.commit()
+    finally:
+        temporary.unlink(missing_ok=True)
+    return True
+
+
+def main():
+    logging.basicConfig(level=logging.INFO)
+    config.MEDIA_ROOT.mkdir(parents=True, exist_ok=True)
+    # Prevent another worker from requeuing an active job. Linux home-server target.
+    with (config.MEDIA_ROOT / ".worker.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        recover_interrupted()
+        deletion_cooldowns = {}
+        while True:
+            if not process_next(deletion_cooldowns=deletion_cooldowns):
+                time.sleep(3)
+
+
+if __name__ == "__main__":
+    main()

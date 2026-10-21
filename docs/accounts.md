@@ -1,0 +1,141 @@
+# Invitation-only accounts and maintainer administration
+
+Application accounts are available with `AUTH_MODE=accounts`. Existing development
+and trusted-proxy modes remain supported; application login does not automatically
+replace an existing installation's authentication. No live migration or deployment
+has been performed.
+
+## Account model
+
+One initial team owns the existing library. Users have separate team memberships
+with coach/player roles. Games and films carry team ownership; clips and comments
+inherit it through their film. Every team API operation, including playback,
+checks that ownership. A global maintainer manages accounts and invitations but
+needs a team membership to view its library. The first maintainer receives a
+coach membership during bootstrap. The interface has no team creation or switcher
+yet; those can be added on top of these boundaries.
+
+Maintainers can open **Admin console** to invite people, change team roles,
+grant/revoke maintainer access, disable accounts, revoke sessions and issue reset
+links. The last active maintainer cannot be disabled or demoted. Only maintainers
+can invite users in this first version. Coaches manage film, not accounts.
+
+## Invitations without email
+
+In the console, select Invitations, enter the recipient's email and role, and
+create an invitation. Copy the link and send it privately yourself. The recipient
+enters their own name and password; there is no public account registration or
+need to distribute passwords. Links are single-use and expire after 48 hours.
+Creating a replacement invitation invalidates the earlier link for that email.
+Cancel invitations in the console. A link is displayed only when issued and is
+not recoverable from the invitation list.
+
+Use **Reset link** next to an account when someone forgets their password. Send
+that one-hour, single-use link privately. Resetting a password revokes all the
+account's sessions. The public reset request always gives a generic response;
+without SMTP, a maintainer must issue and send a reset link manually.
+
+## Prepare an existing home installation
+
+Back up the database and matching film volume before the schema change. The
+migration assigns existing games and footage to the initial team; it does not
+move or delete video files. Existing Nginx usernames do not become application
+accounts automatically: invite those users after creating the maintainer.
+
+Review configuration using `.env.home.example`; never commit credentials. Set:
+
+- `AUTH_MODE=accounts`
+- `FILMHUB_ORIGIN` to the exact HTTPS website origin (no trailing slash)
+- `AUTH_COOKIE_SECURE=true` (required for normal HTTPS hosting)
+- `AUTH_SESSION_DAYS=14`, or your chosen session lifetime
+
+Apply the reviewed schema using your normal maintenance procedure. The home
+backend startup command runs Alembic, so restarting an updated stack applies
+migrations. Do this only during an authorized maintenance window. After the
+schema is ready, bootstrap the first maintainer from a **host terminal**:
+
+```bash
+docker compose --env-file .env.home -f compose.home.yaml exec backend \
+  python -m app.accounts bootstrap --email maintainer@example.com --name Maintainer
+```
+
+The command prompts for a password; it is not placed in shell arguments. It
+refuses to bootstrap when an active maintainer already exists.
+
+For application accounts, use `deploy/nginx-filmhub-accounts.conf` inside the
+existing HTTPS server block instead of the proxy-identity snippet. Remove
+inherited Basic Auth for both locations so login and invitation links can open.
+Keep uploads and media going directly to FastAPI through `/backend/`; do not
+forward uploads through Next.js. Keep the Docker ports on localhost. For a Docker
+Nginx installation, use the existing network override and substitute the upstream
+names as described in [home-server.md](home-server.md).
+
+Validate Nginx configuration before reload. Test sign-in, sign-out, invite
+acceptance, player/coach permissions, video seeking, uploads and session revocation
+on the actual HTTPS hostname and iOS Safari before sharing links.
+
+## Local Docker setup (no Nginx or SMTP needed)
+
+From a **host terminal** in the project folder, run:
+
+```bash
+bash scripts/setup-local-accounts.sh
+```
+
+The script uses `compose.yaml` plus `compose.accounts.yaml`, rebuilds/starts the
+existing application services, waits for health checks, and prompts for your
+maintainer email, display name and password. It keeps the same Compose project
+and database/video volumes. Backend startup applies the schema migration to that
+database. If a maintainer already exists, it skips account creation.
+
+Open **http://127.0.0.1:3000**, sign in and select **Admin console → Invitations**.
+Use your configured `WEB_PORT` instead if changed. You can distribute the generated
+links privately without SMTP. There is no preset username or password.
+
+The Dev Container configuration includes the same accounts override, so later
+container rebuilds keep account login enabled. For subsequent host commands use:
+
+```bash
+docker compose -f compose.yaml -f compose.accounts.yaml up -d --build
+```
+
+Docker commands must run on the host: the editor container has no Docker socket.
+If bootstrap was interrupted, rerun the setup script; never reset the volumes.
+
+The override forces `AUTH_MODE=accounts` and `AUTH_COOKIE_SECURE=false` for local
+HTTP regardless of a previous development-mode setting in `.env`. Use the same
+hostname for web and API: `127.0.0.1:3000` with `127.0.0.1:8000`. Cookies use
+SameSite=Lax; mixing localhost with 127.0.0.1 breaks authenticated cross-origin
+playback. Local ports remain bound to localhost; this does not enable LAN/iOS
+access. For shared HTTPS hosting, use the home configuration above with secure
+cookies instead of this local override.
+
+## Optional SMTP
+
+Configure `SMTP_HOST`, `SMTP_PORT` (587 by default), `SMTP_FROM` and, if required,
+`SMTP_USERNAME`/`SMTP_PASSWORD`. `SMTP_STARTTLS=true` enables encrypted SMTP
+submission. Passwords stay in private environment configuration. Invitation and
+maintainer-issued reset links are still available for manual distribution;
+public password-reset requests send email when SMTP is configured.
+
+## Logs and current limits
+
+The console separates append-only application audit events from processing and
+email delivery diagnostics. Audit events contain actor, action, affected record,
+team and timestamp, never passwords or raw invitation/session/reset tokens.
+The console shows the newest 500 audit events. There is no audit deletion API.
+Plan storage retention through an operator-reviewed backup/archive procedure;
+no automatic deletion of audit history is enabled. SMTP delivery status is only
+an in-memory indicator of the latest attempt and resets on application restart;
+processing failures are read from the durable film records.
+
+The built-in authentication throttle is bounded and process-local: 10 failed
+login attempts per email address per 15 minutes, plus a coarse 300-operation peer
+budget per 15 minutes across public login/reset/invitation endpoints. Successful
+login clears that account's failure counter; logout is not throttled. Forwarded
+client-IP headers are not trusted. For wider use, configure per-client edge limits
+at the trusted proxy; multiple backend workers require a shared limiter.
+
+Maintainer two-factor authentication, account recovery beyond a maintainer-issued
+reset, a team switcher, and team creation are not implemented in this version.
+Do not treat application audit records as tamper-proof against database operators.

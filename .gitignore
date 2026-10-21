@@ -1,0 +1,16 @@
+.env
+**/node_modules/
+**/.next/
+**/__pycache__/
+**/.pytest_cache/
+**/.venv/
+**/*.tsbuildinfo
+.DS_Store
+
+# Local agent task ledgers
+.codex/runs/
+
+.env.home
+
+# Private editor recovery backup (may include authentication)
+.devcontainer/editor-state-backup/

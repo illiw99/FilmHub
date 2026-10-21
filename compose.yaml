@@ -1,0 +1,93 @@
+name: film-hub
+x-backend-env: &backend-env
+  AUTH_MODE: ${AUTH_MODE:-development}
+  AUTH_PUBLIC_URL: http://127.0.0.1:${WEB_PORT:-3000}
+  AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-false}
+  AUTH_SESSION_DAYS: ${AUTH_SESSION_DAYS:-14}
+  SMTP_HOST: ${SMTP_HOST:-}
+  SMTP_PORT: ${SMTP_PORT:-587}
+  SMTP_USERNAME: ${SMTP_USERNAME:-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  SMTP_FROM: ${SMTP_FROM:-}
+  SMTP_STARTTLS: ${SMTP_STARTTLS:-true}
+  POSTGRES_HOST: db
+  POSTGRES_PORT: 5432
+  POSTGRES_DB: ${POSTGRES_DB:-filmhub}
+  POSTGRES_USER: ${POSTGRES_USER:-filmhub}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-filmhub_local_only}
+  MEDIA_ROOT: /data/films
+  MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-512}
+  CORS_ORIGINS: http://localhost:${WEB_PORT:-3000},http://127.0.0.1:${WEB_PORT:-3000}
+services:
+  db:
+    image: postgres:17-bookworm
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-filmhub}
+      POSTGRES_USER: ${POSTGRES_USER:-filmhub}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-filmhub_local_only}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+  backend:
+    build: ./backend
+    environment: *backend-env
+    volumes:
+      - ./backend:/app:ro
+      - film_data:/data
+    ports:
+      - "127.0.0.1:${API_PORT:-8000}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    command: [sh, -c, 'alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload']
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      start_period: 20s
+      retries: 10
+  worker:
+    build: ./backend
+    environment: *backend-env
+    volumes:
+      - ./backend:/app:ro
+      - film_data:/data
+    depends_on:
+      backend:
+        condition: service_healthy
+    command: [python, -m, app.worker]
+    init: true
+    cpus: 2
+    mem_limit: 2g
+    restart: unless-stopped
+  frontend:
+    build: ./frontend
+    environment:
+      API_PUBLIC_URL: http://127.0.0.1:${API_PORT:-8000}
+      NEXT_TELEMETRY_DISABLED: "1"
+    volumes:
+      - ./frontend/app:/app/app:ro
+      - ./frontend/public:/app/public:ro
+      - ./frontend/next.config.ts:/app/next.config.ts:ro
+    ports:
+      - "127.0.0.1:${WEB_PORT:-3000}:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3000/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      start_period: 60s
+      retries: 10
+volumes:
+  # Keep existing storage names so the project rename preserves saved data.
+  postgres_data:
+    name: flag-football-film-hub_postgres_data
+  film_data:
+    name: flag-football-film-hub_film_data

@@ -1,0 +1,420 @@
+from contextlib import asynccontextmanager
+from datetime import date, datetime
+from pathlib import Path
+from typing import Literal
+from uuid import uuid4
+
+from fastapi import APIRouter, Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
+import hmac
+import re
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from sqlalchemy import func, select, text, update
+from sqlalchemy.orm import Session
+
+from . import config
+from .db import engine, get_db as health_db
+from .models import Clip, Comment, Film, Game
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    config.MEDIA_ROOT.mkdir(parents=True, exist_ok=True)
+    yield
+    engine.dispose()
+
+app = FastAPI(title="Film Hub", version="0.1.0", lifespan=lifespan)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=config.CORS_ORIGINS,
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PUT", "DELETE", "PATCH"],
+    allow_headers=["Content-Type", "Range"],
+    expose_headers=["Content-Range", "Accept-Ranges"],
+)
+
+from .accounts import Identity, identity, router as account_router, audit
+from .team_access import get_db
+
+def coach(user: Identity = Depends(identity)):
+    if user.role != "coach":
+        raise HTTPException(403, "Coach access required.")
+    return user
+
+
+api = APIRouter(dependencies=[Depends(identity)])
+
+
+@api.get("/api/me", response_model=Identity)
+def me(user: Identity = Depends(identity)):
+    return user
+
+
+def lock_order(db: Session):
+    # One transaction lock covers upload, reassignment, and complete permutations.
+    if db.get_bind().dialect.name == "postgresql":
+        db.execute(text("SELECT pg_advisory_xact_lock(72410651)"))
+
+
+def append_position(db: Session, game_id: str | None):
+    return (db.scalar(select(func.max(Film.position)).where(Film.game_id == game_id)) or 0) + 1
+
+
+class FilmOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    title: str
+    opponent: str
+    notes: str
+    game_id: str | None
+    position: int
+    size_bytes: int
+    status: str
+    processing_error: str
+    processing_progress: float | None
+    created_at: datetime
+
+@app.get("/health/live")
+def live():
+    return {"status": "ok"}
+
+@app.get("/health/ready")
+def ready(db: Session = Depends(health_db)):
+    try:
+        db.execute(select(Film).limit(0))
+        db.execute(select(Clip).limit(0))
+        db.execute(select(Game).limit(0))
+        db.execute(select(Comment).limit(0))
+        probe = config.MEDIA_ROOT / f".health-{uuid4()}"
+        probe.write_bytes(b"")
+        probe.unlink()
+    except Exception:
+        return JSONResponse(status_code=503, content={"status": "not_ready"})
+    return {"status": "ready"}
+
+class GameInput(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=120)
+    opponent: str = Field(default="", max_length=120)
+    session_type: Literal["match", "training", "camp", "other"] = "match"
+    event: str = Field(default="", max_length=120)
+    participants: str = Field(default="", max_length=240)
+    played_on: date | None = None
+    notes: str = Field(default="", max_length=4000)
+    tags: list[str] = Field(default_factory=list)
+
+    @field_validator("title", "opponent", "event", "participants", "notes", mode="before")
+    @classmethod
+    def strip_text(cls, value):
+        return value.strip() if isinstance(value, str) else value
+
+    @field_validator("tags")
+    @classmethod
+    def normalize_tags(cls, values):
+        result, seen = [], set()
+        for value in values:
+            value = value.strip()
+            if len(value) > 40:
+                raise ValueError("Tags must be at most 40 characters.")
+            if value and value.casefold() not in seen:
+                result.append(value)
+                seen.add(value.casefold())
+        if len(result) > 20:
+            raise ValueError("At most 20 tags are allowed.")
+        return result
+
+    @model_validator(mode="after")
+    def generate_title(self):
+        if self.title is None:
+            parts = [self.event, self.participants, self.played_on.isoformat() if self.played_on else ""]
+            self.title = (" · ".join(part for part in parts if part) or self.session_type.title())[:120]
+        return self
+
+
+class GameOut(GameInput):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    created_at: datetime
+
+
+@api.get("/api/games", response_model=list[GameOut])
+def list_games(db: Session = Depends(get_db)):
+    return db.scalars(select(Game).order_by(Game.created_at.desc(), Game.id)).all()
+
+
+@api.post("/api/games", response_model=GameOut, status_code=201, dependencies=[Depends(coach)])
+def create_game(payload: GameInput, db: Session = Depends(get_db)):
+    game = Game(id=str(uuid4()), **payload.model_dump())
+    db.add(game)
+    db.commit()
+    db.refresh(game)
+    return game
+
+
+@api.put("/api/games/{game_id}", response_model=GameOut, dependencies=[Depends(coach)])
+def update_game(game_id: str, payload: GameInput, db: Session = Depends(get_db)):
+    game = db.get(Game, game_id)
+    if game is None:
+        raise HTTPException(404, "Game not found.")
+    for key, value in payload.model_dump().items():
+        setattr(game, key, value)
+    db.commit()
+    db.refresh(game)
+    return game
+
+
+class AssignSessionInput(BaseModel):
+    game_id: str = Field(min_length=1, max_length=36)
+    film_ids: list[str] = Field(min_length=1, max_length=1000)
+
+    @field_validator("film_ids")
+    @classmethod
+    def unique_ids(cls, values):
+        if any(not value.strip() or len(value) > 36 for value in values) or len(set(values)) != len(values):
+            raise ValueError("Film ids must be nonempty and unique.")
+        return values
+
+
+@api.post("/api/films/assign-session", response_model=list[FilmOut], dependencies=[Depends(coach)])
+def assign_session(payload: AssignSessionInput, db: Session = Depends(get_db)):
+    lock_order(db)
+    if db.get(Game, payload.game_id) is None:
+        raise HTTPException(404, "Game not found.")
+    films = db.scalars(select(Film).where(Film.id.in_(payload.film_ids)).order_by(Film.position, Film.created_at, Film.id)).all()
+    if len(films) != len(payload.film_ids):
+        raise HTTPException(404, "Film not found.")
+    if any(film.status == "deleting" for film in films):
+        raise HTTPException(409, "A selected film is being deleted.")
+    position = append_position(db, payload.game_id)
+    for film in films:
+        if film.game_id != payload.game_id:
+            film.game_id = payload.game_id
+            film.position = position
+            position += 1
+    db.commit()
+    return films
+
+
+class FilmGameInput(BaseModel):
+    game_id: str | None
+
+
+@api.post("/api/films/{film_id}/game", response_model=FilmOut, dependencies=[Depends(coach)])
+def assign_film_game(film_id: str, payload: FilmGameInput, db: Session = Depends(get_db)):
+    lock_order(db)
+    film = db.get(Film, film_id)
+    if film is None:
+        raise HTTPException(404, "Film not found.")
+    if payload.game_id is not None and db.get(Game, payload.game_id) is None:
+        raise HTTPException(404, "Game not found.")
+    if film.game_id != payload.game_id:
+        film.position = append_position(db, payload.game_id)
+        film.game_id = payload.game_id
+    db.commit()
+    db.refresh(film)
+    return film
+
+
+@api.get("/api/films", response_model=list[FilmOut])
+def list_films(db: Session = Depends(get_db)):
+    return db.scalars(select(Film).order_by(Film.game_id, Film.position, Film.created_at, Film.id)).all()
+
+@api.post("/api/films", response_model=FilmOut, status_code=201, dependencies=[Depends(coach)])
+def upload_film(
+    title: str = Form(..., min_length=1, max_length=120),
+    opponent: str = Form("", max_length=120),
+    notes: str = Form("", max_length=4000),
+    game_id: str | None = Form(None),
+    video: UploadFile = File(...),
+    db: Session = Depends(get_db),
+):
+    title = title.strip()
+    if not title:
+        raise HTTPException(422, "Please enter a title.")
+    game_id = game_id or None
+    if game_id is not None and db.get(Game, game_id) is None:
+        raise HTTPException(404, "Game not found.")
+    extensions = {"video/mp4": ".mp4", "video/webm": ".webm"}
+    suffix = extensions.get(video.content_type or "")
+    if not suffix or Path(video.filename or "").suffix.lower() != suffix:
+        raise HTTPException(415, "Use an MP4 or WebM video with the matching file type.")
+    film_id = str(uuid4())
+    path = config.MEDIA_ROOT / (film_id + suffix)
+    size = 0
+    try:
+        with path.open("xb") as target:
+            while chunk := video.file.read(1024 * 1024):
+                size += len(chunk)
+                if size > config.MAX_UPLOAD_BYTES:
+                    raise HTTPException(413, "Video exceeds the configured upload limit.")
+                target.write(chunk)
+        if size == 0:
+            raise HTTPException(422, "The video file is empty.")
+        lock_order(db)
+        film = Film(id=film_id, game_id=game_id, position=append_position(db, game_id), title=title, opponent=opponent.strip(), notes=notes.strip(),
+                    filename=path.name, content_type=video.content_type, size_bytes=size)
+        db.add(film)
+        db.commit()
+        db.refresh(film)
+        return film
+    except Exception:
+        db.rollback()
+        path.unlink(missing_ok=True)
+        raise
+    finally:
+        video.file.close()
+
+@api.get("/api/films/{film_id}/video")
+def stream_film(film_id: str, db: Session = Depends(get_db)):
+    film = db.get(Film, film_id)
+    if film is None:
+        raise HTTPException(404, "Film not found.")
+    if film.status in {"queued", "processing"}:
+        raise HTTPException(409, "Video is still processing.")
+    if film.status == "deleting":
+        raise HTTPException(409, "This play is being permanently deleted.")
+    if film.status == "failed":
+        raise HTTPException(409, "Video processing failed. Retry processing first.")
+    path = config.MEDIA_ROOT / (f"{film.id}.playback.mp4" if film.status == "ready" else film.filename)
+    if path.resolve().parent != config.MEDIA_ROOT.resolve() or not path.is_file():
+        raise HTTPException(404, "Video file is missing.")
+    return FileResponse(path, media_type="video/mp4" if film.status == "ready" else film.content_type,
+                        headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})
+
+
+class ClipInput(BaseModel):
+    title: str = Field(min_length=1, max_length=120)
+    start_seconds: float = Field(ge=0, allow_inf_nan=False)
+    end_seconds: float = Field(gt=0, allow_inf_nan=False)
+    tag: str = Field(default="", max_length=40)
+    notes: str = Field(default="", max_length=4000)
+
+    @field_validator("title", "tag", "notes", mode="before")
+    @classmethod
+    def strip_text(cls, value):
+        return value.strip() if isinstance(value, str) else value
+
+    @model_validator(mode="after")
+    def valid_range(self):
+        if self.end_seconds <= self.start_seconds:
+            raise ValueError("Clip end must be after its start.")
+        return self
+
+
+class ClipOut(ClipInput):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    film_id: str
+    created_at: datetime
+
+
+@api.get("/api/films/{film_id}/clips", response_model=list[ClipOut])
+def list_clips(film_id: str, db: Session = Depends(get_db)):
+    if db.get(Film, film_id) is None:
+        raise HTTPException(404, "Film not found.")
+    return db.scalars(select(Clip).where(Clip.film_id == film_id)
+                      .order_by(Clip.start_seconds, Clip.created_at, Clip.id)).all()
+
+
+@api.post("/api/films/{film_id}/clips", response_model=ClipOut, status_code=201, dependencies=[Depends(coach)])
+def create_clip(film_id: str, payload: ClipInput, db: Session = Depends(get_db)):
+    if db.get(Film, film_id) is None:
+        raise HTTPException(404, "Film not found.")
+    clip = Clip(id=str(uuid4()), film_id=film_id, **payload.model_dump())
+    db.add(clip)
+    try:
+        db.commit()
+        db.refresh(clip)
+    except Exception:
+        db.rollback()
+        raise
+    return clip
+
+
+@api.post("/api/films/{film_id}/retry", response_model=FilmOut, dependencies=[Depends(coach)])
+def retry_processing(film_id: str, db: Session = Depends(get_db)):
+    if db.get(Film, film_id) is None:
+        raise HTTPException(404, "Film not found.")
+    changed = db.execute(update(Film).where(Film.id == film_id, Film.status.in_(["failed", "original"]))
+                         .values(status="queued", processing_error="", processing_progress=None))
+    if changed.rowcount != 1:
+        db.rollback()
+        raise HTTPException(409, "This video is already queued, processing, or ready.")
+    db.commit()
+    return db.get(Film, film_id)
+
+
+class PlayOrderInput(BaseModel):
+    game_id: str | None
+    film_ids: list[str]
+
+
+@api.post("/api/plays/order", response_model=list[FilmOut], dependencies=[Depends(coach)])
+def order_plays(payload: PlayOrderInput, db: Session = Depends(get_db)):
+    lock_order(db)
+    if payload.game_id is not None and db.get(Game, payload.game_id) is None:
+        raise HTTPException(404, "Game not found.")
+    films = db.scalars(select(Film).where(Film.game_id == payload.game_id)).all()
+    by_id = {film.id: film for film in films}
+    if len(payload.film_ids) != len(set(payload.film_ids)) or set(payload.film_ids) != set(by_id):
+        raise HTTPException(409, "Play list changed. Refresh and submit the complete current order.")
+    ordered = [by_id[film_id] for film_id in payload.film_ids]
+    for position, film in enumerate(ordered, 1):
+        film.position = position
+    db.commit()
+    return ordered
+
+
+class CommentInput(BaseModel):
+    body: str = Field(min_length=1, max_length=4000)
+
+    @field_validator("body", mode="before")
+    @classmethod
+    def strip_body(cls, value):
+        return value.strip() if isinstance(value, str) else value
+
+
+class CommentOut(CommentInput):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    film_id: str
+    author: str
+    created_at: datetime
+
+
+@api.get("/api/films/{film_id}/comments", response_model=list[CommentOut])
+def list_comments(film_id: str, db: Session = Depends(get_db)):
+    if db.get(Film, film_id) is None:
+        raise HTTPException(404, "Film not found.")
+    return db.scalars(select(Comment).where(Comment.film_id == film_id)
+                      .order_by(Comment.created_at, Comment.id)).all()
+
+
+@api.post("/api/films/{film_id}/comments", response_model=CommentOut, status_code=201)
+def create_comment(film_id: str, payload: CommentInput, user: Identity = Depends(identity), db: Session = Depends(get_db)):
+    if db.get(Film, film_id) is None:
+        raise HTTPException(404, "Film not found.")
+    comment = Comment(id=str(uuid4()), film_id=film_id, author=user.username, body=payload.body)
+    db.add(comment)
+    db.commit()
+    db.refresh(comment)
+    return comment
+
+
+@api.delete("/api/films/{film_id}", response_model=FilmOut, status_code=202, dependencies=[Depends(coach)])
+def delete_film(film_id: str, db: Session = Depends(get_db), user: Identity = Depends(identity)):
+    lock_order(db)
+    film = db.scalar(select(Film).where(Film.id == film_id).with_for_update())
+    if film is None:
+        raise HTTPException(404, "Film not found.")
+    if film.status == "processing":
+        raise HTTPException(409, "Wait for video processing to finish before deleting this play.")
+    audit(db, user.user_id or user.username, "film.delete", film.id, film.team_id)
+    film.status = "deleting"
+    film.processing_error = ""
+    response = FilmOut.model_validate(film)
+    db.commit()
+    return response
+
+
+app.include_router(api)
+app.include_router(account_router)

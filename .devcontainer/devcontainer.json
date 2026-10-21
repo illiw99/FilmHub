@@ -1,0 +1,51 @@
+{
+  "name": "Film Hub",
+  "dockerComposeFile": [
+    "../compose.yaml",
+    "compose.devcontainer.yaml",
+    "../compose.accounts.yaml"
+  ],
+  "service": "workspace",
+  "runServices": [
+    "db",
+    "backend",
+    "worker",
+    "frontend",
+    "workspace"
+  ],
+  "workspaceFolder": "/workspace",
+  "shutdownAction": "stopCompose",
+  "remoteUser": "vscode",
+  "updateRemoteUserUID": true,
+  "initializeCommand": "bash scripts/init-env.sh",
+  "postCreateCommand": "bash scripts/setup-workspace.sh",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-python.python",
+        "ms-python.vscode-pylance"
+      ],
+      "settings": {
+        "python.defaultInterpreterPath": "/home/vscode/.venv/bin/python",
+        "python.testing.pytestEnabled": true,
+        "python.testing.cwd": "/workspace/backend"
+      }
+    }
+  },
+  "forwardPorts": [
+    "frontend:3000",
+    "backend:8000"
+  ],
+  "portsAttributes": {
+    "3000": {
+      "label": "Film Hub web",
+      "onAutoForward": "notify",
+      "requireLocalPort": true
+    },
+    "8000": {
+      "label": "Film Hub API",
+      "onAutoForward": "silent",
+      "requireLocalPort": true
+    }
+  }
+}

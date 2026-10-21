@@ -1,0 +1,124 @@
+import os
+import subprocess
+import sys
+from pathlib import Path
+from sqlalchemy import BigInteger, create_engine, inspect, text
+
+
+def test_migration_upgrade_downgrade(tmp_path):
+    url = f"sqlite:///{tmp_path / 'migration.db'}"
+    env = {**os.environ, "DATABASE_URL": url}
+    backend = Path(__file__).resolve().parents[1]
+    def migrate(*args):
+        subprocess.run([sys.executable, "-m", "alembic", *args], cwd=backend, env=env, check=True)
+    migrate("upgrade", "0002")
+    engine = create_engine(url)
+    with engine.begin() as connection:
+        connection.execute(text("INSERT INTO films (id,title,opponent,notes,filename,content_type,size_bytes,created_at) VALUES ('legacy','Old game','','','legacy.mp4','video/mp4',10,'2026-01-01 00:00:00')"))
+    migrate("upgrade", "head")
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT status FROM films WHERE id='legacy'")).scalar() == "original"
+    assert isinstance(next(column for column in inspect(engine).get_columns("films") if column["name"] == "size_bytes")["type"], BigInteger)
+    assert {"films", "clips", "games"} <= set(inspect(engine).get_table_names())
+    with engine.begin() as connection:
+        assert connection.execute(text("SELECT game_id FROM films WHERE id='legacy'")).scalar() is None
+        connection.execute(text("INSERT INTO games (id,title,opponent,created_at) VALUES ('game','Week 1','Falcons','2026-01-02 00:00:00')"))
+        connection.execute(text("UPDATE films SET game_id='game' WHERE id='legacy'"))
+        connection.execute(text("INSERT INTO clips (id,film_id,title,start_seconds,end_seconds,tag,notes,created_at) VALUES ('clip','legacy','Play',0,5,'','','2026-01-02 00:00:00')"))
+    assert any(index["column_names"] == ["game_id"] for index in inspect(engine).get_indexes("films"))
+    assert any(fk["referred_table"] == "games" for fk in inspect(engine).get_foreign_keys("films"))
+    migrate("downgrade", "0003")
+    assert "games" not in inspect(engine).get_table_names()
+    assert "game_id" not in {column["name"] for column in inspect(engine).get_columns("films")}
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT title FROM films WHERE id='legacy'")).scalar() == "Old game"
+        assert connection.execute(text("SELECT film_id FROM clips WHERE id='clip'")).scalar() == "legacy"
+    migrate("upgrade", "head")
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT game_id FROM films WHERE id='legacy'")).scalar() is None
+        assert connection.execute(text("SELECT film_id FROM clips WHERE id='clip'")).scalar() == "legacy"
+    migrate("downgrade", "0001")
+    assert "clips" not in inspect(engine).get_table_names()
+    assert "films" in inspect(engine).get_table_names()
+    migrate("downgrade", "base")
+    assert "films" not in inspect(engine).get_table_names()
+    migrate("upgrade", "head")
+    assert {"films", "clips", "games"} <= set(inspect(engine).get_table_names())
+    engine.dispose()
+
+
+def test_play_order_migration_preserves_games_clips_and_legacy_order(tmp_path):
+    url = f"sqlite:///{tmp_path / 'order-migration.db'}"
+    env = {**os.environ, "DATABASE_URL": url}
+    backend = Path(__file__).resolve().parents[1]
+    def migrate(*args):
+        subprocess.run([sys.executable, "-m", "alembic", *args], cwd=backend, env=env, check=True)
+    migrate("upgrade", "0004")
+    engine = create_engine(url)
+    with engine.begin() as connection:
+        connection.execute(text("INSERT INTO games (id,title,opponent,created_at) VALUES ('g','Game','','2026-01-01')"))
+        for film_id, game_id, created_at in [("b", "g", "2026-01-02"), ("a", "g", "2026-01-02"), ("c", "g", "2026-01-03"), ("u", None, "2026-01-01")]:
+            connection.execute(text("INSERT INTO films (id,title,opponent,notes,filename,content_type,size_bytes,created_at,game_id) VALUES (:id,:id,'','',:filename,'video/mp4',10,:created_at,:game_id)"), {"id": film_id, "filename": film_id + ".mp4", "game_id": game_id, "created_at": created_at})
+        connection.execute(text("INSERT INTO clips (id,film_id,title,start_seconds,end_seconds,tag,notes,created_at) VALUES ('clip','b','Play',0,5,'','','2026-01-02')"))
+    migrate("upgrade", "head")
+    with engine.begin() as connection:
+        assert connection.execute(text("SELECT id,position FROM films ORDER BY id")).all() == [("a", 1), ("b", 2), ("c", 3), ("u", 1)]
+        assert connection.execute(text("SELECT film_id FROM clips")).scalar() == "b"
+        assert connection.execute(text("SELECT title FROM games")).scalar() == "Game"
+        connection.execute(text("INSERT INTO comments (id,film_id,author,body,created_at) VALUES ('comment','b','player','Nice','2026-01-03')"))
+    migrate("downgrade", "0004")
+    assert "comments" not in inspect(engine).get_table_names()
+    assert "position" not in {column["name"] for column in inspect(engine).get_columns("films")}
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT COUNT(*) FROM films")).scalar() == 4
+        assert connection.execute(text("SELECT film_id FROM clips")).scalar() == "b"
+    engine.dispose()
+
+
+def test_team_migration_assigns_library_and_preserves_children(tmp_path):
+    url = f"sqlite:///{tmp_path / 'accounts-migration.db'}"
+    env = {**os.environ, 'DATABASE_URL': url}
+    backend = Path(__file__).resolve().parents[1]
+    def migrate(*args):
+        subprocess.run([sys.executable, '-m', 'alembic', *args], cwd=backend, env=env, check=True)
+    migrate('upgrade','0006')
+    engine=create_engine(url)
+    with engine.begin() as c:
+        c.execute(text("INSERT INTO games (id,title,opponent,created_at) VALUES ('g','Library','','2026-01-01')"))
+        c.execute(text("INSERT INTO films (id,title,opponent,notes,filename,content_type,size_bytes,created_at,game_id) VALUES ('f','Film','','','f.mp4','video/mp4',10,'2026-01-01','g')"))
+        c.execute(text("INSERT INTO clips (id,film_id,title,start_seconds,end_seconds,tag,notes,created_at) VALUES ('c','f','Clip',0,5,'','','2026-01-01')"))
+        c.execute(text("INSERT INTO comments (id,film_id,author,body,created_at) VALUES ('m','f','Coach','Comment','2026-01-01')"))
+    migrate('upgrade','head')
+    with engine.connect() as c:
+        assert c.execute(text('SELECT team_id FROM films')).scalar()=='00000000-0000-0000-0000-000000000001'
+        assert c.execute(text('SELECT team_id FROM games')).scalar()=='00000000-0000-0000-0000-000000000001'
+        assert c.execute(text('SELECT film_id FROM clips')).scalar()=='f'
+        assert c.execute(text('SELECT film_id FROM comments')).scalar()=='f'
+        assert c.execute(text('SELECT COUNT(*) FROM users')).scalar()==0
+    migrate('downgrade','0006')
+    with engine.connect() as c:
+        assert c.execute(text('SELECT filename FROM films')).scalar()=='f.mp4'
+        assert c.execute(text('SELECT body FROM comments')).scalar()=='Comment'
+    engine.dispose()
+
+
+def test_session_migration_preserves_legacy_games_and_assignments(tmp_path):
+    url = f"sqlite:///{tmp_path / 'sessions.db'}"
+    env = {**os.environ, 'DATABASE_URL': url}
+    backend = Path(__file__).resolve().parents[1]
+    def migrate(*args):
+        subprocess.run([sys.executable, '-m', 'alembic', *args], cwd=backend, env=env, check=True)
+    migrate('upgrade', '0007')
+    engine = create_engine(url)
+    with engine.begin() as c:
+        c.execute(text("INSERT INTO games (id,title,opponent,created_at) VALUES ('g','Legacy','Falcons','2026-01-01')"))
+        c.execute(text("INSERT INTO films (id,title,opponent,notes,filename,content_type,size_bytes,created_at,game_id) VALUES ('f','Play','','','f.mp4','video/mp4',10,'2026-01-01','g')"))
+    migrate('upgrade', 'head')
+    with engine.connect() as c:
+        assert c.execute(text('SELECT title,opponent,session_type,event,participants,played_on,notes,tags FROM games')).one() == ('Legacy','Falcons','match','','',None,'','[]')
+        assert c.execute(text('SELECT game_id FROM films')).scalar() == 'g'
+    migrate('downgrade', '0007')
+    with engine.connect() as c:
+        assert c.execute(text('SELECT title FROM games')).scalar() == 'Legacy'
+        assert c.execute(text('SELECT game_id FROM films')).scalar() == 'g'
+    engine.dispose()

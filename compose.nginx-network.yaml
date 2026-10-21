@@ -1,0 +1,16 @@
+# Optional override for Nginx running in a container on an existing Docker network.
+services:
+  backend:
+    networks:
+      default: {}
+      proxy:
+        aliases: [filmhub-api]
+  frontend:
+    networks:
+      default: {}
+      proxy:
+        aliases: [filmhub-web]
+networks:
+  proxy:
+    external: true
+    name: ${FILMHUB_PROXY_NETWORK:-reverse-proxy}

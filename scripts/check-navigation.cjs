@@ -270,7 +270,8 @@ test('small screens keep playback icons on one row with the shortcut line undern
       rows: [...actions.querySelectorAll('button, select')].map(control => Math.round(control.getBoundingClientRect().y)),
       bottom: actions.getBoundingClientRect().bottom,
       hintTop: actions.closest('.replayBar').querySelector('.shortcutHint').getBoundingClientRect().top,
-      wrap: getComputedStyle(actions).flexWrap,
+      right: actions.getBoundingClientRect().right,
+      lastRight: actions.querySelector('.replayOptions button:last-child').getBoundingClientRect().right,
       buttonWidth: actions.querySelector('button').getBoundingClientRect().width,
       speedWidth: actions.querySelector('select').getBoundingClientRect().width,
       fits: actions.scrollWidth <= actions.clientWidth,
@@ -278,10 +279,11 @@ test('small screens keep playback icons on one row with the shortcut line undern
       rightGap: actions.getBoundingClientRect().right - actions.querySelector('.replayOptions button:last-child').getBoundingClientRect().right,
     }));
     assert.equal(new Set(layout.rows).size, 1);
-    assert.equal(layout.wrap, 'nowrap');
-    assert.equal(layout.buttonWidth, 34);
-    assert.equal(layout.speedWidth, 65);
-    if (layout.fits) assert.ok(Math.abs(layout.leftGap - layout.rightGap) <= 2, 'Playback icons should be centered');
+    assert.ok(layout.fits, 'Playback controls must fit without a horizontal scrollbar');
+    assert.ok(layout.lastRight <= layout.right + 1, 'Every control must remain visible');
+    assert.ok(layout.buttonWidth >= 20 && layout.buttonWidth <= 35);
+    assert.ok(layout.speedWidth >= 35);
+    assert.ok(Math.abs(layout.leftGap - layout.rightGap) <= 2, 'Playback icons should be centered');
     assert.ok(layout.hintTop >= layout.bottom);
   }
 });

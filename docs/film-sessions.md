@@ -86,8 +86,8 @@ the repeat icon loops the current play instead of advancing. A small line below
 the replay controls lists shortcuts: **Space** play/pause, **←/→** previous/next,
 **R** replay, **L** repeat on/off, and **M** mute/unmute. K has no playback action.
 Shortcuts ignore text fields, selectors, buttons, and editable content. On small
-screens playback icons keep their desktop size and stay centered on one row when
-they fit, scrolling horizontally if necessary.
+screens playback controls adapt to the available width and stay centered on one
+row, with every icon visible and no horizontal scrolling.
 
 Quick filters combine Down (including PAT), Formation, Result, Tag and **★ For
 review** with text search. They filter the table only; playback and the play

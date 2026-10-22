@@ -352,6 +352,12 @@ test('fullscreen overlays fade during playback, return on touch and stay visible
   const glass = await page.locator('.replayBar').evaluate(bar => ({ blur: getComputedStyle(bar).backdropFilter, radius: getComputedStyle(bar).borderRadius }));
   assert.match(glass.blur, /blur\(18px\)/);
   assert.equal(glass.radius, '18px');
+  const initialTheme = await page.evaluate(() => document.documentElement.dataset.theme);
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate(value => { document.documentElement.dataset.theme = value; }, theme);
+    assert.equal(await page.locator('.replayTimeline input[type=range]').evaluate(input => getComputedStyle(input).backgroundColor), 'rgba(0, 0, 0, 0)');
+  }
+  await page.evaluate(value => { document.documentElement.dataset.theme = value; }, initialTheme);
   assert.equal(await page.locator('.shortcutHint').isVisible(), false);
   assert.equal(await page.locator('.cinemaPlayer .sectionTitle h3').evaluate(title => getComputedStyle(title).color), 'rgb(255, 255, 255)');
   await page.locator('video').hover();

@@ -17,6 +17,9 @@ async function fixture(t, signedIn = true, role = 'coach') {
   const errors = [];
   const counts = { documents: 0, me: 0, films: 0, games: 0 };
   page.on('pageerror', error => errors.push(error.message));
+  page.on('console', message => {
+    if (message.type() === 'error' && /value.*prop.*onChange|read-only field/i.test(message.text())) errors.push(message.text());
+  });
   page.on('request', request => {
     if (request.isNavigationRequest() && request.frame() === page.mainFrame()) counts.documents++;
   });
@@ -390,6 +393,14 @@ test('play drafts survive clip and library navigation; reset and save clear mark
   await page.getByRole('button', { name: /Practice Fixture/ }).click();
   await selected(page, 1);
   const comment = page.locator('textarea[name="comment"]');
+  for (const name of ['formation', 'offense_call', 'defense_call', 'result']) {
+    const input = page.locator('input[name="' + name + '"]');
+    const original = await input.inputValue();
+    await input.fill('Draft ' + name);
+    assert.equal(await input.inputValue(), 'Draft ' + name);
+    await input.fill(original);
+  }
+  assert.equal(await page.locator('.draftDot').count(), 0);
   await comment.fill('Keep this draft');
   await page.getByLabel('Unsaved changes', { exact: true }).waitFor();
   await page.getByRole('button', { name: 'Play 2: Second play', exact: true }).click();

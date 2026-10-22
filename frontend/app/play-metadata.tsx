@@ -21,6 +21,11 @@ export default function PlayMetadata({ api, film, films, canEdit = false, disabl
 }) {
   const values = draft ?? playDraft(film);
   const [error, setError] = useState("");
+  function changeField(key: keyof PlayDraft, value: string) {
+    const next = { ...values, [key]: value };
+    const saved = playDraft(film);
+    onDraftChange((Object.keys(saved) as (keyof PlayDraft)[]).every(field => next[field] === saved[field]) ? undefined : next);
+  }
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!canEdit || disabled) return;
@@ -49,21 +54,18 @@ export default function PlayMetadata({ api, film, films, canEdit = false, disabl
       <div className="playCommentField"><dt>Comment</dt><dd>{film.comment || "—"}</dd></div>
     </dl>
   </section>;
-  return <form className="playMetadata" onSubmit={save} onChange={event => {
-    const next = Object.fromEntries(new FormData(event.currentTarget)) as PlayDraft;
-    onDraftChange(JSON.stringify(next) === JSON.stringify(playDraft(film)) ? undefined : next);
-  }} onReset={event => { event.preventDefault(); setError(""); onDraftChange(undefined); }} aria-label={`Play information for ${film.title}`}>
+  return <form className="playMetadata" onSubmit={save} onReset={event => { event.preventDefault(); setError(""); onDraftChange(undefined); }} aria-label={`Play information for ${film.title}`}>
     <h3>Play information · {film.title}{draft && <span className="draftLabel">Unsaved</span>}</h3>
     {error && <p className="notice error" role="alert">{error}</p>}
     <fieldset disabled={disabled}>
       <div className="playMetadataFields">
-        <label>Down<select name="down" onChange={() => {}} value={values.down}><option value="">—</option>{[1, 2, 3, 4].map(down => <option key={down} value={down}>{down}</option>)}<option value={0}>PAT</option></select></label>
-        <label>Distance (yards)<input name="distance" type="number" min="0" max="2147483647" step="1" onChange={() => {}} value={values.distance} /></label>
-        {callFields.map(([key, label]) => <label key={key}>{label}<input name={key} maxLength={120} value={values[key]} list={`play-${key}-suggestions`} />
+        <label>Down<select name="down" onChange={event => changeField("down", event.target.value)} value={values.down}><option value="">—</option>{[1, 2, 3, 4].map(down => <option key={down} value={down}>{down}</option>)}<option value={0}>PAT</option></select></label>
+        <label>Distance (yards)<input name="distance" type="number" min="0" max="2147483647" step="1" onChange={event => changeField("distance", event.target.value)} value={values.distance} /></label>
+        {callFields.map(([key, label]) => <label key={key}>{label}<input name={key} maxLength={120} onChange={event => changeField(key, event.target.value)} value={values[key]} list={`play-${key}-suggestions`} />
           <datalist id={`play-${key}-suggestions`}>{[...new Set(films.map(item => item[key]).filter(Boolean))].sort().map(value => <option key={value} value={value} />)}</datalist>
         </label>)}
-        <label>Tags<input name="tags" title="Comma-separated; up to 20 tags, 40 characters each. Use the star to manage the Review tag." placeholder="Comma-separated" onChange={() => {}} value={values.tags} /></label>
-        <label className="playCommentField">Comment<textarea name="comment" rows={1} maxLength={4000} onChange={() => {}} value={values.comment} /></label>
+        <label>Tags<input name="tags" title="Comma-separated; up to 20 tags, 40 characters each. Use the star to manage the Review tag." placeholder="Comma-separated" onChange={event => changeField("tags", event.target.value)} value={values.tags} /></label>
+        <label className="playCommentField">Comment<textarea name="comment" rows={1} maxLength={4000} onChange={event => changeField("comment", event.target.value)} value={values.comment} /></label>
       </div>
       <div className="playMetadataActions"><button className="primary" type="submit">Save play information</button><button className="secondary" type="reset">Reset changes</button></div>
     </fieldset>

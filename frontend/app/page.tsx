@@ -334,6 +334,7 @@ export default function Home() {
       {message && <p className="notice" role="status">{message}</p>}
       {game && <section className="sessionDetails"><p>{[sessionTypes.find(item => item.value === game.session_type)?.label, game.event, game.participants, game.played_on ? sessionDate(game.played_on) : ""].filter(Boolean).join(" · ")}</p><div className="sessionTags">{game.tags.map(tag => <span className="sessionTag" key={tag.toLowerCase()}>{tag}</span>)}</div>{game.notes && <p className="notes">{game.notes}</p>}{coach && <details><summary>Edit session details</summary><SessionForm key={game.id + JSON.stringify(game)} api={api} session={game} suggestions={tagSuggestions} disabled={busy} onBusyChange={setBusy} onSaved={session => { saveSession(session); setMessage("Session updated."); }} /></details>}</section>}
       {loading ? <p role="status">Loading clips…</p> : !currentFilm ? <div className="empty"><strong>No plays uploaded yet.</strong><p>{coach ? "Open Add plays below to upload this session’s clips." : "Your coach hasn’t uploaded plays for this session yet."}</p></div> : <>
+        <div className="reviewWorkspace">
         <section className="cinemaPlayer" aria-label="Selected play">
           {currentFilm.status === "ready" || currentFilm.status === "original" ? <FilmReview api={api} film={currentFilm}
             muted={muted} onMutedChange={setMuted} focusMode={true} canNext={canNext} canPrevious={canPrevious}
@@ -347,6 +348,10 @@ export default function Home() {
               </div>{transport}
             </>}
         </section>
+        {currentFilm.status !== "deleting" && <PlayMetadata key={currentFilm.id} api={api} film={currentFilm} films={films} canEdit={coach} disabled={busy} onBusyChange={setBusy} onSaved={film => {
+          revision.current += 1; setFilms(items => items.map(item => item.id === film.id ? film : item)); setMessage("Play information saved.");
+        }} />}
+        </div>
         {showComments && <div className="commentsDrawer"><PlayComments key={currentFilm.id} api={api} filmId={currentFilm.id} /></div>}
         <section className="clipBrowser" aria-label="Session clips">
           <div className="clipBrowserHeading"><h2>Clips</h2><span>{plays.length} clips</span></div>
@@ -375,10 +380,6 @@ export default function Home() {
               {visiblePlays.length === 0 && <tr><td colSpan={coach ? 9 : 8}>No clips match your search.</td></tr>}
             </tbody></table>
           </div>
-          {currentFilm.status !== "deleting" && <PlayMetadata key={currentFilm.id} api={api} film={currentFilm} films={films} canEdit={coach} disabled={busy} onBusyChange={setBusy} onSaved={film => {
-            revision.current += 1; setFilms(items => items.map(item => item.id === film.id ? film : item)); setMessage("Play information saved.");
-          }} />}
-
         </section>
         {coach && showTools && <details className="libraryDetails manageMove" key={currentFilm.id}><summary>Move selected play to another session</summary><form onSubmit={event => movePlay(event, currentFilm)}>
           <label htmlFor="destination">Destination session</label><select id="destination" name="destination" defaultValue={gameId} disabled={busy}>

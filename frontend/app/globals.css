@@ -178,7 +178,7 @@ html[data-theme] .filmApp .processingPlayer{background:var(--theme-surface);colo
 .replayBar .repeatButton[aria-pressed=true],html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed=true]{background:var(--theme-selected,#24442b);border-color:var(--theme-accent,#b8ee84);color:var(--theme-accent,#b8ee84);box-shadow:inset 0 -2px var(--theme-accent,#b8ee84)}
 .replayBar button:disabled,.replayBar input:disabled,.replayBar select:disabled{cursor:default;opacity:.5}
 .replayOptions select:focus-visible{outline:2px solid var(--theme-focus,#b8ee84);outline-offset:3px}
-@media(max-width:600px){.replayBar{gap:4px;padding:6px 10px}.replayTimeline{flex-basis:100%;order:-2}.replayActions{width:100%;justify-content:flex-start;gap:6px}.replayButtons,.replayOptions{gap:3px}.cinemaPlayer .replayBar button{width:28px;flex-shrink:0}.replayOptions select{width:50px}.replayButtons{margin-left:auto}.replayOptions{margin-right:auto}}
+@media(max-width:600px){.replayBar{gap:4px;padding:6px 10px}.replayTimeline{flex-basis:100%;order:-2}.replayActions{width:100%;justify-content:flex-start}.cinemaPlayer .replayBar button{flex-shrink:0}.replayButtons{margin-left:auto}.replayOptions{margin-right:auto}}
 
 .cinemaPlayer .viewer .fullscreenPlayer>.sectionTitle{justify-content:flex-start;padding:10px 16px}
 .cinemaPlayer .viewer .fullscreenPlayer>.sectionTitle h3{font-size:15px;font-weight:600;line-height:1.4;letter-spacing:0;width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere;padding:0}

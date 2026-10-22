@@ -271,12 +271,16 @@ test('small screens keep playback icons on one row with the shortcut line undern
       bottom: actions.getBoundingClientRect().bottom,
       hintTop: actions.closest('.replayBar').querySelector('.shortcutHint').getBoundingClientRect().top,
       wrap: getComputedStyle(actions).flexWrap,
+      buttonWidth: actions.querySelector('button').getBoundingClientRect().width,
+      speedWidth: actions.querySelector('select').getBoundingClientRect().width,
       fits: actions.scrollWidth <= actions.clientWidth,
       leftGap: actions.querySelector('button').getBoundingClientRect().left - actions.getBoundingClientRect().left,
       rightGap: actions.getBoundingClientRect().right - actions.querySelector('.replayOptions button:last-child').getBoundingClientRect().right,
     }));
     assert.equal(new Set(layout.rows).size, 1);
     assert.equal(layout.wrap, 'nowrap');
+    assert.equal(layout.buttonWidth, 34);
+    assert.equal(layout.speedWidth, 65);
     if (layout.fits) assert.ok(Math.abs(layout.leftGap - layout.rightGap) <= 2, 'Playback icons should be centered');
     assert.ok(layout.hintTop >= layout.bottom);
   }

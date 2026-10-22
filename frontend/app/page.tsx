@@ -328,7 +328,9 @@ export default function Home() {
       </nav>}
     </> : <>
       <header className="watchHeader"><div><span className="roomEyebrow">FILMROOM / REVIEW</span><h1>{game?.title || "Ungrouped uploads"}</h1></div><div className="watchHeaderActions">
-        {coach && <button className="secondary" disabled={busy} aria-expanded={showUpload} aria-controls="add-plays-panel" onClick={() => setShowUpload(value => !value)}>Add plays</button>}
+        {coach && <button className="secondary uploadIconButton" disabled={busy} aria-label="Upload plays" title="Upload plays" aria-expanded={showUpload} aria-controls="add-plays-panel" onClick={() => setShowUpload(value => !value)}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 16v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4" /></svg>
+        </button>}
         <button className="secondary" aria-pressed={showComments} onClick={() => setShowComments(value => !value)}>Comments</button>
         {coach && <button className="secondary" aria-pressed={showTools} onClick={() => setShowTools(value => !value)}>Manage clips</button>}
         <button className="secondary" disabled={busy} onClick={() => { setScreen("library"); setPlayIntent(false); }}>← Library</button>
@@ -342,7 +344,7 @@ export default function Home() {
       {error && <p className="notice error" role="alert">{error}</p>}
       {message && <p className="notice" role="status">{message}</p>}
       {game && <section className="sessionDetails"><p>{[sessionTypes.find(item => item.value === game.session_type)?.label, game.event, game.participants, game.played_on ? sessionDate(game.played_on) : ""].filter(Boolean).join(" · ")}</p><div className="sessionTags">{game.tags.map(tag => <span className="sessionTag" key={tag.toLowerCase()}>{tag}</span>)}</div>{game.notes && <p className="notes">{game.notes}</p>}{coach && <details><summary>Edit session details</summary><SessionForm key={game.id + JSON.stringify(game)} api={api} session={game} suggestions={tagSuggestions} disabled={busy} onBusyChange={setBusy} onSaved={session => { saveSession(session); setMessage("Session updated."); }} /></details>}</section>}
-      {loading ? <p role="status">Loading clips…</p> : !currentFilm ? <div className="empty"><strong>No plays uploaded yet.</strong><p>{coach ? "Use Add plays at the top to upload clips." : "Your coach hasn’t uploaded plays for this session yet."}</p></div> : <>
+      {loading ? <p role="status">Loading clips…</p> : !currentFilm ? <div className="empty"><strong>No plays uploaded yet.</strong><p>{coach ? "Use the upload icon at the top to add clips." : "Your coach hasn’t uploaded plays for this session yet."}</p></div> : <>
         <div className="reviewWorkspace">
         <section className="cinemaPlayer" aria-label="Selected play">
           {currentFilm.status === "ready" || currentFilm.status === "original" ? <FilmReview api={api} film={currentFilm}

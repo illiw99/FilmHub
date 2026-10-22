@@ -346,10 +346,12 @@ test('fullscreen overlays fade during playback, return on touch and stay visible
     video.dispatchEvent(new Event('loadedmetadata'));
   });
   await page.getByRole('button', { name: 'Play', exact: true }).click();
+  const normalControlBackground = await page.locator('.replayPlay').evaluate(button => getComputedStyle(button).backgroundColor);
   await page.getByRole('button', { name: 'Enter fullscreen', exact: true }).click();
   await page.waitForFunction(() => document.fullscreenElement?.classList.contains('cinemaPlayer'));
   assert.equal(await page.locator('.cinemaPlayer .sectionTitle h3').evaluate(title => getComputedStyle(title).color), 'rgb(255, 255, 255)');
   await page.locator('video').hover();
+  assert.equal(await page.locator('.replayPlay').evaluate(button => getComputedStyle(button).backgroundColor), 'rgba(0, 0, 0, 0)');
   await page.waitForFunction(() => getComputedStyle(document.querySelector('.replayBar')).opacity === '0', null, { timeout: 5000 });
   const geometry = await page.locator('video').evaluate(video => {
     const rect = video.getBoundingClientRect();
@@ -367,4 +369,5 @@ test('fullscreen overlays fade during playback, return on touch and stay visible
   await page.getByRole('button', { name: 'Exit fullscreen', exact: true }).click();
   await page.waitForFunction(() => !document.fullscreenElement);
   assert.equal(await page.locator('.fullscreenControlsHidden').count(), 0);
+  assert.equal(await page.locator('.replayPlay').evaluate(button => getComputedStyle(button).backgroundColor), normalControlBackground);
 });

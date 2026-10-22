@@ -92,7 +92,8 @@ screens the shortcut text is hidden; playback controls adapt to the available
 width and stay centered on one row, with every icon visible and no horizontal scrolling.
 
 In fullscreen the title and replay controls overlay the video, which fills the
-window. During playback they fade after three seconds of inactivity and return
+window, using soft gradients and transparent control buttons. Normal viewing
+retains its usual panel and button styling. During playback they fade after three seconds of inactivity and return
 on pointer movement, touch or keyboard use. Controls remain visible while paused,
 scrubbing, showing a playback error, or using a control with the mouse/keyboard.
 Exiting fullscreen restores the normal layout. iPhone browsers that use native

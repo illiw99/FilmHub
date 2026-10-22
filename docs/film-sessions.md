@@ -92,7 +92,8 @@ screens the shortcut text is hidden; playback controls adapt to the available
 width and stay centered on one row, with every icon visible and no horizontal scrolling.
 
 In fullscreen the title and replay controls overlay the video, which fills the
-window, using soft gradients and transparent control buttons. Normal viewing
+window, using a floating glass control bar with a dark translucent tint, backdrop
+blur, rounded edges and transparent control buttons. Normal viewing
 retains its usual panel and button styling. During playback they fade after three seconds of inactivity and return
 on pointer movement, touch or keyboard use. Controls remain visible while paused,
 scrubbing, showing a playback error, or using a control with the mouse/keyboard.

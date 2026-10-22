@@ -349,6 +349,9 @@ test('fullscreen overlays fade during playback, return on touch and stay visible
   const normalControlBackground = await page.locator('.replayPlay').evaluate(button => getComputedStyle(button).backgroundColor);
   await page.getByRole('button', { name: 'Enter fullscreen', exact: true }).click();
   await page.waitForFunction(() => document.fullscreenElement?.classList.contains('cinemaPlayer'));
+  const glass = await page.locator('.replayBar').evaluate(bar => ({ blur: getComputedStyle(bar).backdropFilter, radius: getComputedStyle(bar).borderRadius }));
+  assert.match(glass.blur, /blur\(18px\)/);
+  assert.equal(glass.radius, '18px');
   assert.equal(await page.locator('.cinemaPlayer .sectionTitle h3').evaluate(title => getComputedStyle(title).color), 'rgb(255, 255, 255)');
   await page.locator('video').hover();
   assert.equal(await page.locator('.replayPlay').evaluate(button => getComputedStyle(button).backgroundColor), 'rgba(0, 0, 0, 0)');
@@ -370,4 +373,5 @@ test('fullscreen overlays fade during playback, return on touch and stay visible
   await page.waitForFunction(() => !document.fullscreenElement);
   assert.equal(await page.locator('.fullscreenControlsHidden').count(), 0);
   assert.equal(await page.locator('.replayPlay').evaluate(button => getComputedStyle(button).backgroundColor), normalControlBackground);
+  assert.equal(await page.locator('.replayBar').evaluate(bar => getComputedStyle(bar).backdropFilter), 'none');
 });

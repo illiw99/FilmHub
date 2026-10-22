@@ -9,7 +9,7 @@ export type Film = {
   opponent: string; notes: string; size_bytes: number; created_at: string;
   status: "original" | "queued" | "processing" | "ready" | "failed" | "deleting";
   processing_error: string; processing_progress: number | null;
-  down: number | null; distance: number | null; formation: string;
+  down: 0 | 1 | 2 | 3 | 4 | null; distance: number | null; formation: string;
   offense_call: string; defense_call: string; result: string; tags: string[]; comment: string;
 };
 export type Identity = { username: string; role: "coach" | "player"; mode: "development" | "proxy" | "accounts"; email?: string; is_maintainer?: boolean; team_id?: string | null };

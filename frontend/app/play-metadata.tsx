@@ -34,7 +34,7 @@ export default function PlayMetadata({ api, film, films, canEdit = false, disabl
   if (!canEdit) return <section className="playMetadata" aria-label={`Play information for ${film.title}`}>
     <h3>Play information · {film.title}</h3>
     <dl className="playMetadataFields">
-      <div><dt>Down &amp; Distance</dt><dd>{film.down ?? "—"} &amp; {film.distance ?? "—"}</dd></div>
+      <div><dt>Down &amp; Distance</dt><dd>{film.down === 0 ? "PAT" : film.down ?? "—"} &amp; {film.distance ?? "—"}</dd></div>
       {callFields.map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{film[key] || "—"}</dd></div>)}
       <div><dt>Tags</dt><dd>{film.tags.join(", ") || "—"}</dd></div>
       <div className="playCommentField"><dt>Comment</dt><dd>{film.comment || "—"}</dd></div>
@@ -45,7 +45,7 @@ export default function PlayMetadata({ api, film, films, canEdit = false, disabl
     {error && <p className="notice error" role="alert">{error}</p>}
     <fieldset disabled={disabled}>
       <div className="playMetadataFields">
-        <label>Down<select name="down" defaultValue={film.down ?? ""}><option value="">—</option>{[1, 2, 3, 4].map(down => <option key={down} value={down}>{down}</option>)}</select></label>
+        <label>Down<select name="down" defaultValue={film.down ?? ""}><option value="">—</option>{[1, 2, 3, 4].map(down => <option key={down} value={down}>{down}</option>)}<option value={0}>PAT</option></select></label>
         <label>Distance (yards)<input name="distance" type="number" min="0" max="2147483647" step="1" defaultValue={film.distance ?? ""} /></label>
         {callFields.map(([key, label]) => <label key={key}>{label}<input name={key} maxLength={120} defaultValue={film[key]} list={`play-${key}-suggestions`} />
           <datalist id={`play-${key}-suggestions`}>{[...new Set(films.map(item => item[key]).filter(Boolean))].sort().map(value => <option key={value} value={value} />)}</datalist>

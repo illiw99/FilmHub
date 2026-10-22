@@ -28,7 +28,7 @@ class Film(Base):
     game_id: Mapped[str | None] = mapped_column(ForeignKey("games.id", name="fk_films_game_id_games"), index=True, nullable=True)
     position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     notes: Mapped[str] = mapped_column(Text, default="")
-    down: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    down: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 0 = PAT; 1–4 = down
     distance: Mapped[int | None] = mapped_column(Integer, nullable=True)
     formation: Mapped[str] = mapped_column(String(120), default="", server_default="")
     offense_call: Mapped[str] = mapped_column(String(120), default="", server_default="")

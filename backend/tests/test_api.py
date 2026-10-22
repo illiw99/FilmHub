@@ -379,8 +379,20 @@ def test_play_metadata_partial_update_persists_and_preserves_notes_comments(clie
     assert client.patch(url, json={'comment': 'No'}).status_code == 409
 
 
+@pytest.mark.parametrize('down', [0, 1, 2, 3, 4, None])
+def test_play_down_including_pat_persists(client, down):
+    film = upload(client).json()
+    url = '/api/films/' + film['id']
+    assert client.patch(url, json={'down': 2, 'distance': 5}).status_code == 200
+    response = client.patch(url, json={'down': down})
+    assert response.status_code == 200
+    assert response.json()['down'] == down
+    saved = client.get('/api/films').json()[0]
+    assert saved['down'] == down and saved['distance'] == 5
+
+
 @pytest.mark.parametrize('payload', [
-    {'down': 0}, {'down': 5}, {'down': 1.5}, {'down': True}, {'distance': -1},
+    {'down': -1}, {'down': 5}, {'down': 1.5}, {'down': True}, {'down': 'PAT'}, {'distance': -1},
     {'distance': '5'}, {'distance': 2147483648}, {'formation': 'x' * 121}, {'offense_call': None},
     {'defense_call': 'x' * 121}, {'result': 'x' * 121}, {'comment': 'x' * 4001},
     {'comment': None}, {'tags': None}, {'tags': ['x' * 41]},

@@ -224,7 +224,7 @@ def assign_film_game(film_id: str, payload: FilmGameInput, db: Session = Depends
 
 class FilmMetadataInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    down: int | None = Field(default=None, ge=1, le=4, strict=True)
+    down: int | None = Field(default=None, ge=0, le=4, strict=True, description="0 = PAT; 1–4 = down")
     distance: int | None = Field(default=None, ge=0, le=2147483647, strict=True)
     formation: str = Field(default="", max_length=120)
     offense_call: str = Field(default="", max_length=120)

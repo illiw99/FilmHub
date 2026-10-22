@@ -273,7 +273,7 @@ export default function Home() {
     .sort((a, b) => librarySort === "title" ? a.title.localeCompare(b.title) :
       librarySort === "oldest" ? (a.played_on || a.created_at).localeCompare(b.played_on || b.created_at) : (b.played_on || b.created_at).localeCompare(a.played_on || a.created_at));
   const visiblePlays = plays.map((film, index) => ({ film, index }))
-    .filter(({ film }) => [film.title, film.down, film.distance, film.formation, film.offense_call, film.defense_call, film.result, ...film.tags, film.comment].join(" ").toLowerCase().includes(clipQuery.toLowerCase()));
+    .filter(({ film }) => [film.title, film.down === 0 ? "PAT" : film.down, film.distance, film.formation, film.offense_call, film.defense_call, film.result, ...film.tags, film.comment].join(" ").toLowerCase().includes(clipQuery.toLowerCase()));
   const canPrevious = plays.slice(0, currentIndex).some(film => film.status !== "deleting");
   const canNext = plays.slice(currentIndex + 1).some(film => film.status !== "deleting");
   const transport = <div className="replayBar" aria-label="Step through plays">
@@ -367,7 +367,7 @@ export default function Home() {
                 <th scope="row"><button className="playListSelect" aria-current={currentFilm.id === film.id ? "true" : undefined} aria-label={`Play ${index + 1}: ${film.title}`} disabled={film.status === "deleting"} onClick={() => selectPlay(film.id)}>
                   <span className="playListNumber">{currentFilm.id === film.id ? "▶ " : ""}{index + 1}</span><strong>{film.title}</strong>
                 </button>{film.status !== "ready" && film.status !== "original" && <span className={`statusLabel status-${film.status}`}>{film.status}</span>}<ConversionProgress film={film} /></th>
-                <td>{film.down ?? "—"} &amp; {film.distance ?? "—"}</td>
+                <td>{film.down === 0 ? "PAT" : film.down ?? "—"} &amp; {film.distance ?? "—"}</td>
                 <td>{film.formation || "—"}</td><td>{film.offense_call || "—"}</td><td>{film.defense_call || "—"}</td><td>{film.result || "—"}</td>
                 <td><div className="playListTags">{film.tags.length ? film.tags.map(tag => <span key={tag}>{tag}</span>) : "—"}</div></td>
                 <td className="playListComment">{film.comment || "—"}</td>

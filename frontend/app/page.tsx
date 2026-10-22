@@ -357,10 +357,12 @@ export default function Home() {
             <table className="clipMetadataTable"><thead><tr>
               {["Play", "Down & Distance", "Formation", "O# Call", "D# Call", "Result", "Tags", "Comment", ...(coach ? ["Actions"] : [])].map(label => <th scope="col" key={label}>{label}</th>)}
             </tr></thead><tbody>
-              {visiblePlays.map(({ film, index }) => <tr key={film.id} ref={currentFilm.id === film.id ? activeReelRef : undefined} className={currentFilm.id === film.id ? "activePlayRow" : undefined}>
+              {visiblePlays.map(({ film, index }) => <tr key={film.id} ref={currentFilm.id === film.id ? activeReelRef : undefined} className={`${currentFilm.id === film.id ? "activePlayRow" : ""} ${film.status !== "deleting" ? "selectablePlayRow" : ""}`} onClick={event => {
+                if (film.status !== "deleting" && !(event.target as HTMLElement).closest("button, a, input, select, textarea")) selectPlay(film.id);
+              }}>
                 <th scope="row"><button className="playListSelect" aria-current={currentFilm.id === film.id ? "true" : undefined} aria-label={`Play ${index + 1}: ${film.title}`} disabled={film.status === "deleting"} onClick={() => selectPlay(film.id)}>
                   <span className="playListNumber">{currentFilm.id === film.id ? "▶ " : ""}{index + 1}</span><strong>{film.title}</strong>
-                </button><span className={`statusLabel status-${film.status}`}>{film.status === "original" ? "Ready" : film.status}</span><ConversionProgress film={film} /></th>
+                </button>{film.status !== "ready" && film.status !== "original" && <span className={`statusLabel status-${film.status}`}>{film.status}</span>}<ConversionProgress film={film} /></th>
                 <td>{film.down ?? "—"} &amp; {film.distance ?? "—"}</td>
                 <td>{film.formation || "—"}</td><td>{film.offense_call || "—"}</td><td>{film.defense_call || "—"}</td><td>{film.result || "—"}</td>
                 <td><div className="playListTags">{film.tags.length ? film.tags.map(tag => <span key={tag}>{tag}</span>) : "—"}</div></td>

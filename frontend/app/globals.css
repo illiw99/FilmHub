@@ -213,12 +213,13 @@ html[data-theme] .filmApp .processingPlayer{background:var(--theme-surface);colo
 /* Compact session play list. Keep all scouting fields visible without cards. */
 .playListScroll{max-height:50vh;overflow:auto;border:1px solid var(--theme-border,#434950);border-radius:8px;position:relative;scrollbar-color:var(--theme-border,#555d66) var(--theme-bg,#111315)}
 .clipMetadataTable{width:100%;border-collapse:separate;border-spacing:0;font-size:13px;color:var(--theme-text,#e9ebed);text-align:left}
-.clipMetadataTable th,.clipMetadataTable td{padding:10px 12px;border:0;border-bottom:1px solid var(--theme-border,#434950);vertical-align:top;min-width:100px;background:var(--theme-surface,#202428)}
+.clipMetadataTable th,.clipMetadataTable td{padding:7px 12px;border:0;border-bottom:1px solid var(--theme-border,#434950);vertical-align:top;min-width:100px;background:var(--theme-surface,#202428)}
+.clipMetadataTable .selectablePlayRow{cursor:pointer}
 .clipMetadataTable thead th{position:sticky;top:0;z-index:1;background:var(--theme-raised,#272b30);white-space:nowrap;font-weight:600;font-size:12px}
 .clipMetadataTable tbody th{min-width:200px;font-weight:normal}
 .clipMetadataTable .activePlayRow>th,.clipMetadataTable .activePlayRow>td{background:var(--theme-selected,#2b3040)}
 .clipMetadataTable .activePlayRow>th{box-shadow:inset 3px 0 var(--theme-focus,#93a8f0)}
-.playListSelect{display:flex;align-items:baseline;gap:9px;border:0;padding:0;margin:0 0 5px;background:transparent;color:inherit;text-align:left;line-height:1.5;width:100%}
+.playListSelect{display:flex;align-items:baseline;gap:9px;border:0;padding:0;margin:0;background:transparent;color:inherit;text-align:left;line-height:1.5;width:100%}
 .playListSelect strong{overflow-wrap:anywhere;font-size:13px}
 .playListNumber{color:var(--theme-accent,#bac9ff);white-space:nowrap;min-width:25px}
 .clipMetadataTable .statusLabel{font-size:11px;color:var(--theme-muted,#aeb6bf)}

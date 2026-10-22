@@ -7,7 +7,7 @@ type Clip = {
   id: string; title: string; start_seconds: number; end_seconds: number;
   tag: string; notes: string;
 };
-type Props = { muted?: boolean; onMutedChange?: (muted: boolean) => void; focusMode?: boolean; canNext?: boolean; canPrevious?: boolean; onDuration?: (seconds: number) => void; api: string; film: { id: string; title: string; notes: string }; canEdit?: boolean; autoPlay?: boolean; playRequest?: number; onFinished?: () => void; onNext?: () => void; onPrevious?: () => void };
+type Props = { playNumber?: number; totalPlays?: number; forReview?: boolean; onToggleReview?: () => void; reviewDisabled?: boolean; muted?: boolean; onMutedChange?: (muted: boolean) => void; focusMode?: boolean; canNext?: boolean; canPrevious?: boolean; onDuration?: (seconds: number) => void; api: string; film: { id: string; title: string; notes: string }; canEdit?: boolean; autoPlay?: boolean; playRequest?: number; onFinished?: () => void; onNext?: () => void; onPrevious?: () => void };
 
 function timestamp(seconds: number) {
   return `${Math.floor(seconds / 60)}:${(seconds % 60).toFixed(1).padStart(4, "0")}`;
@@ -26,7 +26,7 @@ export function ControlIcon({ name }: { name: "back" | "forward" | "play" | "pau
   </svg>;
 }
 
-export default function FilmReview({ muted = true, onMutedChange, focusMode = false, canNext = true, canPrevious = true, onDuration, api, film, canEdit = false, autoPlay = false, playRequest = 0, onFinished, onNext, onPrevious }: Props) {
+export default function FilmReview({ playNumber, totalPlays, forReview = false, onToggleReview, reviewDisabled = false, muted = true, onMutedChange, focusMode = false, canNext = true, canPrevious = true, onDuration, api, film, canEdit = false, autoPlay = false, playRequest = 0, onFinished, onNext, onPrevious }: Props) {
   const player = useRef<HTMLVideoElement>(null);
   const fullscreenPlayer = useRef<HTMLDivElement>(null);
   const [fullscreen, setFullscreen] = useState(false);
@@ -202,10 +202,15 @@ export default function FilmReview({ muted = true, onMutedChange, focusMode = fa
       } else if (event.key === "ArrowRight") { event.preventDefault(); onNext?.(); }
       else if (event.key === "ArrowLeft") { event.preventDefault(); onPrevious?.(); }
       else if (event.key.toLowerCase() === "r") { event.preventDefault(); replay(); }
+      else if (event.key.toLowerCase() === "l" && duration) { event.preventDefault(); setRepeat(value => !value); }
+      else if (event.key.toLowerCase() === "m") {
+        event.preventDefault();
+        if (onMutedChange) onMutedChange(!soundOff); else setLocalMuted(value => !value);
+      }
     }
     window.addEventListener("keydown", keyboard);
     return () => window.removeEventListener("keydown", keyboard);
-  }, [onNext, onPrevious, duration, activeClip, clips]);
+  }, [onNext, onPrevious, onMutedChange, soundOff, duration, activeClip, clips]);
 
   async function saveClip(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -238,7 +243,10 @@ export default function FilmReview({ muted = true, onMutedChange, focusMode = fa
 
   return <div className={`viewer ${focusMode ? "focusPlayer" : ""}`}>
     <div ref={fullscreenPlayer} className="fullscreenPlayer">
-    <div className="sectionTitle"><h3>{film.title}</h3><span>Film review</span></div>
+    <div className="sectionTitle"><h3>{film.title}</h3>
+      {playNumber !== undefined && totalPlays !== undefined && <small className="playPosition">Play {playNumber} of {totalPlays}</small>}
+      {onToggleReview ? <button type="button" className="secondary reviewStar" disabled={reviewDisabled} aria-pressed={forReview} aria-label={forReview ? "Remove current play from review" : "Mark current play for review"} title="Mark for team review" onClick={onToggleReview}>{forReview ? "★" : "☆"}</button> : forReview && <small className="reviewFlag" title="Marked for team review">★</small>}
+    </div>
     <video crossOrigin="use-credentials" ref={player} muted={soundOff} onVolumeChange={event => { const value = event.currentTarget.muted; if (onMutedChange) onMutedChange(value); else setLocalMuted(value); }} autoPlay={autoPlay} playsInline preload="metadata" src={`${api}/api/films/${film.id}/video`}
       onLoadedMetadata={event => {
         event.currentTarget.playbackRate = speed;
@@ -309,7 +317,7 @@ export default function FilmReview({ muted = true, onMutedChange, focusMode = fa
           <label><select aria-label="Playback speed" title="Playback speed" value={speed} disabled={!duration} onChange={event => { if (player.current) player.current.playbackRate = Number(event.target.value); }}>
             {[0.25, 0.5, 0.75, 1, 1.25, 1.5, 2].map(rate => <option key={rate} value={rate}>{rate}×</option>)}
           </select></label>
-          <button type="button" className="secondary repeatButton" disabled={!duration} aria-pressed={repeat} onClick={() => setRepeat(value => !value)} aria-label="Repeat" title={repeat ? "Repeat on" : "Repeat off"}><ControlIcon name="repeat" /></button>
+          <button type="button" className="secondary repeatButton" disabled={!duration} aria-pressed={repeat} onClick={() => setRepeat(value => !value)} aria-label="Repeat" title={repeat ? "Repeat current play on (L)" : "Repeat current play off (L)"}><ControlIcon name="repeat" /></button>
           <button type="button" className="secondary" aria-label={soundOff ? "Turn sound on" : "Turn sound off"} title={soundOff ? "Turn sound on" : "Turn sound off"} aria-pressed={soundOff} onClick={() => { if (onMutedChange) onMutedChange(!soundOff); else setLocalMuted(!soundOff); }}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M11 5 6 9H3v6h3l5 4Z" />
@@ -323,6 +331,7 @@ export default function FilmReview({ muted = true, onMutedChange, focusMode = fa
           </button>
         </div>
       </div>
+      <small className="shortcutHint" aria-label="Keyboard shortcuts" title="Use when the player or page is focused; typing in fields keeps its normal behavior."><kbd>Space</kbd> play/pause · <kbd>←</kbd>/<kbd>→</kbd> previous/next · <kbd>R</kbd> replay · <kbd>L</kbd> repeat · <kbd>M</kbd> mute</small>
     </section>
     </div>
     {selectedClip && <div className="playerToolbar"><button className="secondary" type="button" onClick={fullPlay} disabled={!duration}>Full video</button></div>}

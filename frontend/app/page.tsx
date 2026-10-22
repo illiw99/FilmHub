@@ -48,6 +48,11 @@ export default function Home() {
   const [tagFilters, setTagFilters] = useState<string[]>([]);
   const [librarySort, setLibrarySort] = useState("recent");
   const [clipQuery, setClipQuery] = useState("");
+  const [clipDown, setClipDown] = useState("");
+  const [clipFormation, setClipFormation] = useState("");
+  const [clipResult, setClipResult] = useState("");
+  const [clipTag, setClipTag] = useState("");
+  const [reviewOnly, setReviewOnly] = useState(false);
   const [showUpload, setShowUpload] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -71,6 +76,29 @@ export default function Home() {
   function applyLocation(location: FilmLocation) {
     setScreen(location.screen); setGameId(location.gameId); setSelectedId(location.selectedId);
     setPlayIntent(false); setShowUpload(false); setClipQuery(""); setMessage(""); setAdminOpen(false);
+    clearClipFilters();
+  }
+
+  function clearClipFilters() {
+    setClipDown(""); setClipFormation(""); setClipResult(""); setClipTag(""); setReviewOnly(false);
+  }
+
+  function markedForReview(film: Film) { return film.tags.some(tag => tag.toLowerCase() === "review"); }
+
+  async function toggleReview(film: Film) {
+    if (!coach || busy || film.status === "deleting") return;
+    const marked = markedForReview(film);
+    if (!marked && film.tags.length >= 20) { setError("Remove a tag before marking this play for review (20 tags maximum)."); return; }
+    setBusy(true); setError("");
+    try {
+      const updated = await apiJson<Film>(`${api}/api/films/${film.id}`, {
+        method: "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tags: marked ? film.tags.filter(tag => tag.toLowerCase() !== "review") : [...film.tags, "Review"] }),
+      });
+      revision.current += 1; setFilms(items => items.map(item => item.id === updated.id ? updated : item));
+      setMessage(marked ? "Play removed from team review." : "Play marked for team review.");
+    } catch (e) { setError(e instanceof Error ? e.message : "Could not update review mark."); }
+    finally { setBusy(false); }
   }
 
   useEffect(() => {
@@ -299,8 +327,12 @@ export default function Home() {
     .filter(item => tagFilters.every(tag => item.tags.some(value => value.toLowerCase() === tag.toLowerCase())))
     .sort((a, b) => librarySort === "title" ? a.title.localeCompare(b.title) :
       librarySort === "oldest" ? (a.played_on || a.created_at).localeCompare(b.played_on || b.created_at) : (b.played_on || b.created_at).localeCompare(a.played_on || a.created_at));
+  const activeClipFilters = [clipDown, clipFormation, clipResult, clipTag, reviewOnly].filter(Boolean).length;
+  const clipFilterOptions = (field: "formation" | "result") => [...new Set(plays.map(film => film[field]).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const clipTags = [...new Set(plays.flatMap(film => film.tags))].sort((a, b) => a.localeCompare(b));
   const visiblePlays = plays.map((film, index) => ({ film, index }))
-    .filter(({ film }) => [film.title, film.down === 0 ? "PAT" : film.down, film.distance, film.formation, film.offense_call, film.defense_call, film.result, ...film.tags, film.comment].join(" ").toLowerCase().includes(clipQuery.toLowerCase()));
+    .filter(({ film }) => [film.title, film.down === 0 ? "PAT" : film.down, film.distance, film.formation, film.offense_call, film.defense_call, film.result, ...film.tags, film.comment].join(" ").toLowerCase().includes(clipQuery.toLowerCase()))
+    .filter(({ film }) => (!clipDown || (film.down !== null && String(film.down) === clipDown)) && (!clipFormation || film.formation === clipFormation) && (!clipResult || film.result === clipResult) && (!clipTag || film.tags.includes(clipTag)) && (!reviewOnly || markedForReview(film)));
   const canPrevious = plays.slice(0, currentIndex).some(film => film.status !== "deleting");
   const canNext = plays.slice(currentIndex + 1).some(film => film.status !== "deleting");
   const transport = <div className="replayBar" aria-label="Step through plays">
@@ -374,6 +406,7 @@ export default function Home() {
           {currentFilm.status === "ready" || currentFilm.status === "original" ? <FilmReview api={api} film={currentFilm}
             muted={muted} onMutedChange={setMuted} focusMode={true} canNext={canNext} canPrevious={canPrevious}
             canEdit={coach} autoPlay={playIntent} playRequest={playRequest} onFinished={nextPlay}
+            playNumber={currentIndex + 1} totalPlays={plays.length} forReview={markedForReview(currentFilm)} reviewDisabled={busy} onToggleReview={coach ? () => toggleReview(currentFilm) : undefined}
             onNext={nextPlay} onPrevious={previousPlay} /> : <>
               <div className="processingPlayer" role="status"><h2>{currentFilm.title}</h2><p>{currentFilm.status === "failed" ? currentFilm.processing_error : currentFilm.status === "deleting" ? "Permanently deleting this play and its video files…" : currentFilm.status === "processing" ? "Preparing this play for playback…" : "Waiting for video processing…"}</p>
                 <ConversionProgress film={currentFilm} />
@@ -388,9 +421,16 @@ export default function Home() {
         }} />}
         </div>
         <section className="clipBrowser" aria-label="Session clips">
-          <div className="clipBrowserHeading"><h2>Clips</h2><span>{plays.length} clips</span></div>
+          <div className="clipBrowserHeading"><h2>Clips</h2><span>{plays.length} clips</span><button className="secondary reviewFilter" aria-pressed={reviewOnly} onClick={() => setReviewOnly(value => !value)}>★ For review</button></div>
           <label className="srOnly" htmlFor="clip-search">Search clips</label><input id="clip-search" type="search" placeholder="Search plays, calls, tags or comments" value={clipQuery} onChange={event => setClipQuery(event.target.value)} />
-          {clipQuery && <p className="muted">Showing {visiblePlays.length} of {plays.length} clips. Playback follows the full saved order.</p>}
+          <div className="clipQuickFilters">
+            <label>Down<select aria-label="Filter by down" value={clipDown} onChange={event => setClipDown(event.target.value)}><option value="">All downs</option>{[1, 2, 3, 4].map(down => <option key={down} value={down}>{down}</option>)}<option value="0">PAT</option></select></label>
+            <label>Formation<select aria-label="Filter by formation" value={clipFormation} onChange={event => setClipFormation(event.target.value)}><option value="">All formations</option>{clipFilterOptions("formation").map(value => <option key={value}>{value}</option>)}</select></label>
+            <label>Result<select aria-label="Filter by result" value={clipResult} onChange={event => setClipResult(event.target.value)}><option value="">All results</option>{clipFilterOptions("result").map(value => <option key={value}>{value}</option>)}</select></label>
+            <label>Tag<select aria-label="Filter by tag" value={clipTag} onChange={event => setClipTag(event.target.value)}><option value="">All tags</option>{clipTags.map(value => <option key={value}>{value}</option>)}</select></label>
+            {(activeClipFilters > 0 || clipQuery) && <button className="secondary" onClick={() => { clearClipFilters(); setClipQuery(""); }}>Clear filters</button>}
+          </div>
+          {(clipQuery || activeClipFilters > 0) && <p className="muted">Showing {visiblePlays.length} of {plays.length} clips. Playback follows the full saved order.</p>}
           <div ref={reelRef} className="playListScroll" tabIndex={0} role="region" aria-label="Session clips in playback order">
             <table className="clipMetadataTable"><thead><tr>
               {["Play", "Down & Distance", "Formation", "O# Call", "D# Call", "Result", "Tags", "Comment", ...(coach ? ["Actions"] : [])].map(label => <th scope="col" key={label}>{label}</th>)}
@@ -398,9 +438,9 @@ export default function Home() {
               {visiblePlays.map(({ film, index }) => <tr key={film.id} ref={currentFilm.id === film.id ? activeReelRef : undefined} className={`${currentFilm.id === film.id ? "activePlayRow" : ""} ${film.status !== "deleting" ? "selectablePlayRow" : ""}`} onClick={event => {
                 if (film.status !== "deleting" && !(event.target as HTMLElement).closest("button, a, input, select, textarea")) selectPlay(film.id);
               }}>
-                <th scope="row"><button className="playListSelect" aria-current={currentFilm.id === film.id ? "true" : undefined} aria-label={`Play ${index + 1}: ${film.title}`} disabled={film.status === "deleting"} onClick={() => selectPlay(film.id)}>
+                <th scope="row"><div className="playListHeading">{coach ? <button className="secondary reviewStar" aria-pressed={markedForReview(film)} aria-label={`${markedForReview(film) ? "Remove from review" : "Mark for review"}: ${film.title}`} title="Mark for team review" disabled={busy || film.status === "deleting"} onClick={() => toggleReview(film)}>{markedForReview(film) ? "★" : "☆"}</button> : markedForReview(film) && <span className="reviewFlag" title="Marked for team review">★</span>}<button className="playListSelect" aria-current={currentFilm.id === film.id ? "true" : undefined} aria-label={`Play ${index + 1}: ${film.title}`} disabled={film.status === "deleting"} onClick={() => selectPlay(film.id)}>
                   <span className="playListNumber">{currentFilm.id === film.id ? "▶ " : ""}{index + 1}</span><strong>{film.title}</strong>
-                </button>{film.status !== "ready" && film.status !== "original" && <span className={`statusLabel status-${film.status}`}>{film.status}</span>}<ConversionProgress film={film} /></th>
+                </button></div>{film.status !== "ready" && film.status !== "original" && <span className={`statusLabel status-${film.status}`}>{film.status}</span>}<ConversionProgress film={film} /></th>
                 <td>{film.down === 0 ? "PAT" : film.down ?? "—"} &amp; {film.distance ?? "—"}</td>
                 <td>{film.formation || "—"}</td><td>{film.offense_call || "—"}</td><td>{film.defense_call || "—"}</td><td>{film.result || "—"}</td>
                 <td><div className="playListTags">{film.tags.length ? film.tags.map(tag => <span key={tag}>{tag}</span>) : "—"}</div></td>

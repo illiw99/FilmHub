@@ -21,7 +21,7 @@ export default function PlayMetadata({ api, film, films, canEdit = false, disabl
       down: text("down") ? Number(text("down")) : null,
       distance: text("distance") ? Number(text("distance")) : null,
       formation: text("formation"), offense_call: text("offense_call"), defense_call: text("defense_call"),
-      result: text("result"), tags: text("tags").split(",").map(tag => tag.trim()).filter(Boolean), comment: text("comment"),
+      result: text("result"), tags: [...text("tags").split(",").map(tag => tag.trim()).filter(tag => tag && tag.toLowerCase() !== "review"), ...film.tags.filter(tag => tag.toLowerCase() === "review")], comment: text("comment"),
     };
     onBusyChange(true); setError("");
     try {
@@ -50,7 +50,7 @@ export default function PlayMetadata({ api, film, films, canEdit = false, disabl
         {callFields.map(([key, label]) => <label key={key}>{label}<input name={key} maxLength={120} defaultValue={film[key]} list={`play-${key}-suggestions`} />
           <datalist id={`play-${key}-suggestions`}>{[...new Set(films.map(item => item[key]).filter(Boolean))].sort().map(value => <option key={value} value={value} />)}</datalist>
         </label>)}
-        <label>Tags<input name="tags" title="Comma-separated; up to 20 tags, 40 characters each" placeholder="Comma-separated" defaultValue={film.tags.join(", ")} /></label>
+        <label>Tags<input name="tags" title="Comma-separated; up to 20 tags, 40 characters each. Use the star to manage the Review tag." placeholder="Comma-separated" defaultValue={film.tags.filter(tag => tag.toLowerCase() !== "review").join(", ")} /></label>
         <label className="playCommentField">Comment<textarea name="comment" rows={1} maxLength={4000} defaultValue={film.comment} /></label>
       </div>
       <div className="playMetadataActions"><button className="primary" type="submit">Save play information</button><button className="secondary" type="reset">Reset changes</button></div>

@@ -11,6 +11,7 @@ when moving responsibilities; read only the paths needed for a task.
 | Batch upload queue and pre-upload ordering | `frontend/app/upload-plays.tsx` |
 | Stored per-play team discussion (component not shown in viewer) | `frontend/app/play-comments.tsx`, `backend/app/main.py` |
 | Compact clip list and selected-play information (coach editing, player read-only) | `frontend/app/page.tsx`, `frontend/app/play-metadata.tsx`, `backend/app/main.py` |
+| Clip quick filters and shared review stars (Review tag) | `frontend/app/page.tsx`, `frontend/app/play-metadata.tsx` |
 | Player, keyboard controls, saved segments and end-of-play callback | `frontend/app/film-review.tsx` |
 | Styling and page shell | `frontend/app/globals.css`, `frontend/app/layout.tsx` |
 | Runtime browser API address | `frontend/app/config/route.ts` |

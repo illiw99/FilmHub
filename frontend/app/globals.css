@@ -164,12 +164,13 @@ html[data-theme] .filmApp .processingPlayer{background:var(--theme-surface);colo
 .processingPlayer .conversionProgress{width:min(380px,90%);text-align:left}
 .reelInfo .conversionProgress{margin-top:9px}.reelInfo .conversionProgressLabel{font-size:9px}
 
-.replayBar{display:flex;align-items:center;gap:14px;padding:8px 12px;background:var(--theme-surface,#142220);color:var(--theme-text,#eef6f1);border-top:1px solid var(--theme-border,#355044)}
+.replayBar{display:flex;flex-wrap:wrap;align-items:center;gap:14px;padding:8px 12px;background:var(--theme-surface,#142220);color:var(--theme-text,#eef6f1);border-top:1px solid var(--theme-border,#355044)}
 .replayTimeline{display:flex;flex:1;min-width:100px;align-items:center;gap:8px;font-size:14px;font-variant-numeric:tabular-nums;color:var(--theme-muted,#aabdb3)}
 .replayTimeline output,.replayTimeline>span{min-width:55px;text-align:center}
 .replayTimeline input[type=range]{flex:1;min-width:0;width:100%;height:28px;padding:0;margin:0;accent-color:var(--theme-accent,#b8ee84);cursor:pointer;touch-action:none;border:0;background:transparent}
 .replayActions,.replayButtons,.replayOptions{display:flex;align-items:center;gap:4px}
-.replayActions{order:-1;gap:8px}
+.replayActions{order:-1;gap:8px;max-width:100%;min-width:0;overflow-x:auto;flex-wrap:nowrap}
+.replayButtons,.replayOptions{flex-shrink:0;flex-wrap:nowrap}
 .replayBar button,.cinemaPlayer .replayBar button{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;min-height:34px;padding:0;border-radius:7px}
 .replayPlay{background:var(--theme-accent,#b8ee84);color:var(--theme-bg,#142210);border:1px solid transparent}
 .replayOptions label{display:flex;align-items:center;margin:0}
@@ -177,11 +178,10 @@ html[data-theme] .filmApp .processingPlayer{background:var(--theme-surface);colo
 .replayBar .repeatButton[aria-pressed=true],html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed=true]{background:var(--theme-selected,#24442b);border-color:var(--theme-accent,#b8ee84);color:var(--theme-accent,#b8ee84);box-shadow:inset 0 -2px var(--theme-accent,#b8ee84)}
 .replayBar button:disabled,.replayBar input:disabled,.replayBar select:disabled{cursor:default;opacity:.5}
 .replayOptions select:focus-visible{outline:2px solid var(--theme-focus,#b8ee84);outline-offset:3px}
-@media(max-width:600px){.replayBar{flex-wrap:wrap;gap:4px;padding:6px 10px}.replayTimeline{flex-basis:100%;order:-2}.replayActions{width:100%;justify-content:center}}
+@media(max-width:600px){.replayBar{gap:4px;padding:6px 10px}.replayTimeline{flex-basis:100%;order:-2}.replayActions{width:100%;justify-content:flex-start;gap:6px}.replayButtons,.replayOptions{gap:3px}.cinemaPlayer .replayBar button{width:28px;flex-shrink:0}.replayOptions select{width:50px}.replayButtons{margin-left:auto}.replayOptions{margin-right:auto}}
 
 .cinemaPlayer .viewer .fullscreenPlayer>.sectionTitle{justify-content:flex-start;padding:10px 16px}
 .cinemaPlayer .viewer .fullscreenPlayer>.sectionTitle h3{font-size:15px;font-weight:600;line-height:1.4;letter-spacing:0;width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere;padding:0}
-@media(max-width:600px){.replayActions{flex-wrap:wrap;row-gap:6px}}
 
 .fullscreenPlayer:fullscreen{display:flex;flex-direction:column;width:100%;height:100%;background:#000;overflow:auto}
 .fullscreenPlayer:fullscreen>video,.cinemaPlayer .fullscreenPlayer:fullscreen>video{flex:1;min-height:0;height:0;max-height:none;width:100%;object-fit:contain;border-radius:0}
@@ -259,6 +259,20 @@ html[data-theme] .filmApp .processingPlayer{background:var(--theme-surface);colo
 .watchHeaderTitle{flex:1;min-width:0}
 .watchTitleLine{display:flex;align-items:center;flex-wrap:wrap;gap:4px 14px}
 .watchSessionSummary{margin:0;font-size:12px;line-height:1.5;color:var(--theme-muted,#aeb6bf);max-width:70ch;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.cinemaPlayer .sectionTitle .playPosition{font-size:12px;font-weight:normal;white-space:nowrap;color:var(--theme-muted,#aeb6bf)}
+.playListHeading{display:flex;align-items:center;gap:6px}
+.playListHeading .playListSelect{flex:1;min-width:0}
+.reviewFlag,.reviewStar[aria-pressed=true]{color:var(--theme-accent,#bac9ff)}
+.filmApp .reviewStar{padding:2px 5px;min-width:28px;flex-shrink:0;font-size:18px;line-height:1.3}
+.reviewFilter{margin-left:auto;white-space:nowrap}
+.reviewFilter[aria-pressed=true]{border-color:var(--theme-focus,#93a8f0);background:var(--theme-selected,#2b3040)}
+.clipQuickFilters{display:flex;align-items:end;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.clipQuickFilters label{display:flex;flex-direction:column;gap:3px;margin:0;font-size:11px;flex:1;min-width:110px}
+.clipQuickFilters select{width:100%;max-width:100%;padding:6px 8px;border-radius:5px;border:1px solid var(--theme-border,#434950);background:var(--theme-input,#171a1d);color:var(--theme-text,#e9ebed);font:inherit;font-size:12px}
+.clipQuickFilters button{padding:6px 10px;font-size:12px}
+.clipBrowserHeading{gap:10px}
+.shortcutHint{display:block;flex-basis:100%;min-width:0;order:1;margin-top:2px;color:var(--theme-muted,#aeb6bf);font-size:10px;line-height:1.5;white-space:nowrap;overflow-x:auto}
+.shortcutHint kbd{font:inherit;font-weight:600}
 @media(min-width:1100px){
   .reviewWorkspace{grid-template-columns:minmax(0,1fr) 320px;align-items:stretch}
   .reviewWorkspace>.playMetadata{display:flex;flex-direction:column}

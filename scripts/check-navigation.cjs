@@ -9,7 +9,7 @@ let browser;
 before(async () => { browser = await chromium.launch(); });
 after(async () => { await browser?.close(); });
 
-async function fixture(t, signedIn = true) {
+async function fixture(t, signedIn = true, role = 'coach') {
   const context = await browser.newContext();
   const page = await context.newPage();
   page.setDefaultTimeout(10000);
@@ -20,12 +20,14 @@ async function fixture(t, signedIn = true) {
   page.on('request', request => {
     if (request.isNavigationRequest() && request.frame() === page.mainFrame()) counts.documents++;
   });
-  const identity = { username: 'Fixture Coach', role: 'coach', mode: 'accounts', team_id: 'fixture-team', is_maintainer: false };
+  const identity = { username: 'Fixture Coach', role, mode: 'accounts', team_id: 'fixture-team', is_maintainer: false };
   const games = [{ id: 'fixture-session', title: 'Practice Fixture', opponent: '', created_at: '2026-01-01', session_type: 'training', event: '', participants: '', played_on: null, notes: '', tags: [] }];
   const films = ['First play', 'Second play', 'Third play', 'Unassigned play'].map((title, index) => ({
     id: `fixture-play-${index + 1}`, game_id: index === 3 ? null : 'fixture-session', position: index + 1,
     title, opponent: '', notes: '', size_bytes: 100, created_at: '2026-01-01', status: 'original',
-    processing_error: '', processing_progress: null, down: null, distance: null, formation: '', offense_call: '', defense_call: '', result: '', tags: [], comment: '',
+    processing_error: '', processing_progress: null, down: [1, 0, 3, null][index], distance: null,
+    formation: ['Trips', 'Bunch', 'Trips', ''][index], offense_call: '', defense_call: '',
+    result: ['Completion', 'Touchdown', 'Incomplete', ''][index], tags: index === 1 ? ['Review'] : index < 3 ? ['Pass'] : [], comment: '',
   }));
   await page.route('**/config', route => route.fulfill({ json: { apiUrl: `${base}/mock-api` } }));
   await page.route('**/mock-api/**', async route => {
@@ -38,6 +40,13 @@ async function fixture(t, signedIn = true) {
     if (path === '/auth/logout') { signedIn = false; return route.fulfill({ json: { ok: true } }); }
     if (path === '/api/films') { counts.films++; return route.fulfill({ json: films }); }
     if (path === '/api/games') { counts.games++; return route.fulfill({ json: games }); }
+    if (route.request().method() === 'PATCH' && path.startsWith('/api/films/')) {
+      if (role !== 'coach') return route.fulfill({ status: 403, json: { detail: 'Coach access required.' } });
+      const film = films.find(item => item.id === path.split('/').pop());
+      if (!film) return route.fulfill({ status: 404, json: { detail: 'Film not found.' } });
+      Object.assign(film, route.request().postDataJSON());
+      return route.fulfill({ json: film });
+    }
     if (path.endsWith('/clips')) return route.fulfill({ json: [] });
     if (path.endsWith('/video')) return route.fulfill({ status: 204 });
     return route.fulfill({ status: 404, json: { detail: 'Unknown fixture endpoint' } });
@@ -162,4 +171,113 @@ test('the upload icon still opens the chooser directly and clip changes retain i
   await selected(page, 2);
   assert.equal(await page.locator('.queueFile strong').textContent(), 'synthetic.mp4');
   assert.equal(await page.getByRole('textbox', { name: 'Game title', exact: true }).inputValue(), 'Practice Fixture');
+});
+
+test('clip filters combine without changing playback order or progress', async t => {
+  const { page } = await fixture(t);
+  await page.goto(`${base}/sessions/fixture-session?play=fixture-play-1`);
+  await selected(page, 1);
+  await page.getByRole('combobox', { name: 'Filter by down', exact: true }).selectOption('0');
+  assert.equal(await page.locator('.clipMetadataTable tbody tr').count(), 1);
+  assert.match(await page.locator('.clipMetadataTable tbody').textContent(), /Second play/);
+  await page.getByRole('button', { name: 'Clear filters', exact: true }).click();
+  await page.getByRole('combobox', { name: 'Filter by formation', exact: true }).selectOption('Trips');
+  await page.getByRole('combobox', { name: 'Filter by result', exact: true }).selectOption('Incomplete');
+  await page.getByRole('combobox', { name: 'Filter by tag', exact: true }).selectOption('Pass');
+  assert.equal(await page.locator('.clipMetadataTable tbody tr').count(), 1);
+  assert.match(await page.locator('.clipMetadataTable tbody').textContent(), /Third play/);
+  await page.getByRole('button', { name: 'Next play', exact: true }).click();
+  await page.waitForURL(`${base}/sessions/fixture-session?play=fixture-play-2`);
+  assert.equal(await page.locator('.playPosition').textContent(), 'Play 2 of 3');
+  await page.getByRole('button', { name: 'Clear filters', exact: true }).click();
+  assert.equal(await page.locator('.clipMetadataTable tbody tr').count(), 3);
+});
+
+test('review stars persist, do not switch clips and survive saving play information', async t => {
+  const { page } = await fixture(t);
+  await page.goto(`${base}/sessions/fixture-session?play=fixture-play-1`);
+  await selected(page, 1);
+  await page.getByRole('textbox', { name: 'Tags', exact: true }).fill('Pass, Meeting');
+  await page.getByRole('button', { name: 'Mark for review: First play', exact: true }).click();
+  await page.getByRole('button', { name: 'Remove from review: First play', exact: true }).waitFor();
+  await selected(page, 1);
+  await page.getByRole('button', { name: 'Save play information', exact: true }).click();
+  await page.getByRole('status').filter({ hasText: 'Play information saved.' }).waitFor();
+  await page.reload();
+  await selected(page, 1);
+  await page.getByRole('button', { name: 'Remove from review: First play', exact: true }).waitFor();
+  await page.getByRole('button', { name: '★ For review', exact: true }).click();
+  assert.equal(await page.locator('.clipMetadataTable tbody tr').count(), 2);
+  await page.getByRole('button', { name: 'Remove from review: First play', exact: true }).click();
+  await page.getByRole('button', { name: 'Mark current play for review', exact: true }).waitFor();
+  assert.equal(await page.locator('.clipMetadataTable tbody tr').count(), 1);
+});
+
+test('players can view and filter review marks without editing actions', async t => {
+  const { page } = await fixture(t, true, 'player');
+  await page.goto(`${base}/sessions/fixture-session?play=fixture-play-2`);
+  await selected(page, 2);
+  assert.equal(await page.getByRole('button', { name: /Mark.*review|Remove.*review/ }).count(), 0);
+  assert.equal(await page.getByRole('columnheader', { name: 'Actions', exact: true }).count(), 0);
+  await page.getByRole('button', { name: '★ For review', exact: true }).click();
+  assert.equal(await page.locator('.clipMetadataTable tbody tr').count(), 1);
+});
+
+test('speed, repeat and shortcuts work without intercepting typed details', async t => {
+  const { page } = await fixture(t);
+  await page.goto(`${base}/sessions/fixture-session?play=fixture-play-1`);
+  await selected(page, 1);
+  await page.waitForLoadState('networkidle');
+  await page.locator('video').evaluate(video => {
+    let paused = true;
+    Object.defineProperty(video, 'duration', { get: () => 40, configurable: true });
+    Object.defineProperty(video, 'paused', { get: () => paused, configurable: true });
+    video.play = () => { paused = false; video.dispatchEvent(new Event('play')); return Promise.resolve(); };
+    video.pause = () => { paused = true; video.dispatchEvent(new Event('pause')); };
+    video.dispatchEvent(new Event('loadedmetadata'));
+  });
+  await page.getByRole('combobox', { name: 'Playback speed', exact: true }).selectOption('0.5');
+  assert.equal(await page.locator('video').evaluate(video => video.playbackRate), 0.5);
+  await page.locator('#clip-search').fill('rkl');
+  await page.locator('#clip-search').press('ArrowRight');
+  assert.equal(new URL(page.url()).searchParams.get('play'), 'fixture-play-1');
+  await page.locator('#clip-search').fill('');
+  await page.locator('#clip-search').evaluate(input => input.blur());
+  await page.keyboard.press('k');
+  assert.equal(await page.locator('video').evaluate(video => video.paused), true);
+  await page.keyboard.press('Space');
+  await page.getByRole('button', { name: 'Pause', exact: true }).waitFor();
+  await page.keyboard.press('m');
+  assert.equal(await page.locator('video').evaluate(video => video.muted), false);
+  await page.keyboard.press('l');
+  assert.equal(await page.getByRole('button', { name: 'Repeat', exact: true }).getAttribute('aria-pressed'), 'true');
+  await page.locator('video').evaluate(video => video.dispatchEvent(new Event('ended')));
+  await selected(page, 1);
+  await page.keyboard.press('l');
+  await page.keyboard.press('ArrowRight');
+  await selected(page, 2);
+  assert.equal(await page.locator('.shortcutHint').count(), 1);
+  assert.equal(await page.locator('.shortcutHelp').count(), 0);
+});
+
+test('small screens keep playback icons on one row with the shortcut line underneath', async t => {
+  const { page } = await fixture(t);
+  for (const width of [393, 375, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(`${base}/sessions/fixture-session?play=fixture-play-1`);
+    await selected(page, 1);
+    const layout = await page.locator('.replayActions').evaluate(actions => ({
+      rows: [...actions.querySelectorAll('button, select')].map(control => Math.round(control.getBoundingClientRect().y)),
+      bottom: actions.getBoundingClientRect().bottom,
+      hintTop: actions.closest('.replayBar').querySelector('.shortcutHint').getBoundingClientRect().top,
+      wrap: getComputedStyle(actions).flexWrap,
+      fits: actions.scrollWidth <= actions.clientWidth,
+      leftGap: actions.querySelector('button').getBoundingClientRect().left - actions.getBoundingClientRect().left,
+      rightGap: actions.getBoundingClientRect().right - actions.querySelector('.replayOptions button:last-child').getBoundingClientRect().right,
+    }));
+    assert.equal(new Set(layout.rows).size, 1);
+    assert.equal(layout.wrap, 'nowrap');
+    if (layout.fits) assert.ok(Math.abs(layout.leftGap - layout.rightGap) <= 2, 'Playback icons should be centered');
+    assert.ok(layout.hintTop >= layout.bottom);
+  }
 });

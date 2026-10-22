@@ -326,7 +326,7 @@ export default function Home() {
       </section>}
       {error && <p className="notice error" role="alert">{error}</p>}
       {message && <p className="notice" role="status">{message}</p>}
-      {game && <section className="sessionDetails"><p>{[sessionTypes.find(item => item.value === game.session_type)?.label, game.event, game.participants, game.played_on ? sessionDate(game.played_on) : ""].filter(Boolean).join(" · ")}</p><div className="sessionTags">{game.tags.map(tag => <span className="sessionTag" key={tag.toLowerCase()}>{tag}</span>)}</div>{game.notes && <p className="notes">{game.notes}</p>}{coach && <details><summary>Edit session details</summary><SessionForm key={game.id + JSON.stringify(game)} api={api} session={game} suggestions={tagSuggestions} disabled={busy} onBusyChange={setBusy} onSaved={session => { saveSession(session); setMessage("Session updated."); }} /></details>}</section>}
+      {game && <section className="sessionDetails"><p>{[sessionTypes.find(item => item.value === game.session_type)?.label, game.event, game.participants, game.played_on ? sessionDate(game.played_on) : ""].filter(Boolean).join(" · ")}</p><div className="sessionTags">{game.tags.map(tag => <span className="sessionTag" key={tag.toLowerCase()}>{tag}</span>)}</div>{game.notes && <p className="notes">{game.notes}</p>}</section>}
       {loading ? <p role="status">Loading clips…</p> : !currentFilm ? <div className="empty"><strong>No plays uploaded yet.</strong><p>{coach ? "Use the upload icon at the top to add clips." : "Your coach hasn’t uploaded plays for this session yet."}</p></div> : <>
         <div className="reviewWorkspace">
         <section className="cinemaPlayer" aria-label="Selected play">

@@ -5,7 +5,8 @@ activities. Each has an optional competition/event (for example FLA2026),
 teams/participants, a played/recorded date, notes and multiple arbitrary tags.
 There is no scouting/purpose field. Tags are descriptive and do not grant access.
 
-Coaches can create a session from the library or edit its details from the viewer.
+Coaches can create a session from the library and rename it in the viewer's upload
+panel. The viewer displays session details without a separate editing section.
 Leave the title blank to generate one from event, participants and ISO date; if
 all are empty it uses the session type. Custom titles remain supported. Dates on
 cards refer to the actual activity, not the upload date. Session sorting uses that

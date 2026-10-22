@@ -30,6 +30,7 @@ export default function FilmReview({ playNumber, totalPlays, forReview = false, 
   const player = useRef<HTMLVideoElement>(null);
   const fullscreenPlayer = useRef<HTMLDivElement>(null);
   const [fullscreen, setFullscreen] = useState(false);
+  const [controlsVisible, setControlsVisible] = useState(true);
   const [localMuted, setLocalMuted] = useState(true);
   const soundOff = onMutedChange ? muted : localMuted;
   const scrubbing = useRef(false);
@@ -52,6 +53,43 @@ export default function FilmReview({ playNumber, totalPlays, forReview = false, 
   const [message, setMessage] = useState("");
   const [activeClip, setActiveClip] = useState<string | null>(null);
   const activeIndex = clips.findIndex(clip => clip.id === activeClip);
+
+  useEffect(() => {
+    const container = fullscreenPlayer.current;
+    setControlsVisible(true);
+    if (!container || !fullscreen || paused || error || !duration) return;
+    let timer: ReturnType<typeof setTimeout>;
+    let disposed = false;
+    function reveal(event?: Event) {
+      if (disposed || !container) return;
+      clearTimeout(timer); setControlsVisible(true);
+      const focused = document.activeElement;
+      const usingKeyboard = focused instanceof HTMLElement && container.contains(focused)
+        && focused.matches(":focus-visible") && focused.closest(".replayBar, .sectionTitle");
+      const overControls = event instanceof PointerEvent && event.type !== "pointerleave" && event.pointerType === "mouse"
+        && event.target instanceof Element && event.target.closest(".replayBar, .sectionTitle");
+      if (!usingKeyboard && !overControls && !scrubbing.current) timer = setTimeout(() => setControlsVisible(false), 3000);
+    }
+    const afterFocus = () => queueMicrotask(() => reveal());
+    container.addEventListener("pointermove", reveal);
+    container.addEventListener("pointerdown", reveal);
+    container.addEventListener("pointerup", reveal);
+    container.addEventListener("pointerleave", reveal);
+    container.addEventListener("focusin", reveal);
+    container.addEventListener("focusout", afterFocus);
+    window.addEventListener("keydown", reveal);
+    reveal();
+    return () => {
+      disposed = true; clearTimeout(timer);
+      container.removeEventListener("pointermove", reveal);
+      container.removeEventListener("pointerdown", reveal);
+      container.removeEventListener("pointerup", reveal);
+      container.removeEventListener("pointerleave", reveal);
+      container.removeEventListener("focusin", reveal);
+      container.removeEventListener("focusout", afterFocus);
+      window.removeEventListener("keydown", reveal);
+    };
+  }, [fullscreen, paused, error, duration, film.id]);
 
   useEffect(() => {
     const update = () => setFullscreen(document.fullscreenElement === (fullscreenPlayer.current?.closest(".cinemaPlayer") ?? fullscreenPlayer.current));
@@ -242,7 +280,7 @@ export default function FilmReview({ playNumber, totalPlays, forReview = false, 
   }
 
   return <div className={`viewer ${focusMode ? "focusPlayer" : ""}`}>
-    <div ref={fullscreenPlayer} className="fullscreenPlayer">
+    <div ref={fullscreenPlayer} className={`fullscreenPlayer${fullscreen && !controlsVisible ? " fullscreenControlsHidden" : ""}`}>
     <div className="sectionTitle"><h3>{film.title}</h3>
       {playNumber !== undefined && totalPlays !== undefined && <small className="playPosition">Play {playNumber} of {totalPlays}</small>}
       {onToggleReview ? <button type="button" className="secondary reviewStar" disabled={reviewDisabled} aria-pressed={forReview} aria-label={forReview ? "Remove current play from review" : "Mark current play for review"} title="Mark for team review" onClick={onToggleReview}>{forReview ? "★" : "☆"}</button> : forReview && <small className="reviewFlag" title="Marked for team review">★</small>}
@@ -256,6 +294,7 @@ export default function FilmReview({ playNumber, totalPlays, forReview = false, 
         if (autoPlay) event.currentTarget.play().catch(() => setError("Your browser paused automatic playback. Press Play to continue."));
       }}
       onPlay={() => setPaused(false)}
+      onPlaying={() => { setPaused(false); setError(""); }}
       onPause={() => setPaused(true)}
       onRateChange={event => setSpeed(event.currentTarget.playbackRate)}
       onSeeked={event => {

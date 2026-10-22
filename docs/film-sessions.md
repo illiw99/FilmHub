@@ -89,6 +89,13 @@ Shortcuts ignore text fields, selectors, buttons, and editable content. On small
 screens the shortcut text is hidden; playback controls adapt to the available
 width and stay centered on one row, with every icon visible and no horizontal scrolling.
 
+In fullscreen the title and replay controls overlay the video, which fills the
+window. During playback they fade after three seconds of inactivity and return
+on pointer movement, touch or keyboard use. Controls remain visible while paused,
+scrubbing, showing a playback error, or using a control with the mouse/keyboard.
+Exiting fullscreen restores the normal layout. iPhone browsers that use native
+video fullscreen retain the browser's own fullscreen controls.
+
 Quick filters combine Down (including PAT), Formation, Result, Tag and **★ For
 review** with text search. They filter the table only; playback and the play
 counter follow the full saved order. Clear filters restores the complete list.

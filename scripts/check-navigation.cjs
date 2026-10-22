@@ -232,7 +232,7 @@ test('speed, repeat and shortcuts work without intercepting typed details', asyn
     let paused = true;
     Object.defineProperty(video, 'duration', { get: () => 40, configurable: true });
     Object.defineProperty(video, 'paused', { get: () => paused, configurable: true });
-    video.play = () => { paused = false; video.dispatchEvent(new Event('play')); return Promise.resolve(); };
+    video.play = () => { paused = false; video.dispatchEvent(new Event('play')); video.dispatchEvent(new Event('playing')); return Promise.resolve(); };
     video.pause = () => { paused = true; video.dispatchEvent(new Event('pause')); };
     video.dispatchEvent(new Event('loadedmetadata'));
   });
@@ -287,4 +287,41 @@ test('small screens keep playback icons on one row and hide keyboard shortcuts',
     assert.ok(Math.abs(layout.leftGap - layout.rightGap) <= 2, 'Playback icons should be centered');
     assert.equal(layout.hintDisplay, 'none');
   }
+});
+
+test('fullscreen overlays fade during playback, return on touch and stay visible while paused', async t => {
+  const { page } = await fixture(t);
+  await page.goto(`${base}/sessions/fixture-session?play=fixture-play-1`);
+  await selected(page, 1);
+  await page.waitForLoadState('networkidle');
+  await page.locator('video').evaluate(video => {
+    let paused = true;
+    Object.defineProperty(video, 'duration', { get: () => 40, configurable: true });
+    Object.defineProperty(video, 'paused', { get: () => paused, configurable: true });
+    video.play = () => { paused = false; video.dispatchEvent(new Event('play')); video.dispatchEvent(new Event('playing')); return Promise.resolve(); };
+    video.pause = () => { paused = true; video.dispatchEvent(new Event('pause')); };
+    video.dispatchEvent(new Event('loadedmetadata'));
+  });
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.getByRole('button', { name: 'Enter fullscreen', exact: true }).click();
+  await page.waitForFunction(() => document.fullscreenElement?.classList.contains('cinemaPlayer'));
+  assert.equal(await page.locator('.cinemaPlayer .sectionTitle h3').evaluate(title => getComputedStyle(title).color), 'rgb(255, 255, 255)');
+  await page.locator('video').hover();
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('.replayBar')).opacity === '0', null, { timeout: 5000 });
+  const geometry = await page.locator('video').evaluate(video => {
+    const rect = video.getBoundingClientRect();
+    return { width: rect.width, height: rect.height, viewportWidth: innerWidth, viewportHeight: innerHeight };
+  });
+  assert.equal(geometry.width, geometry.viewportWidth);
+  assert.equal(geometry.height, geometry.viewportHeight);
+  await page.locator('video').dispatchEvent('pointerdown', { pointerType: 'touch' });
+  await page.waitForFunction(() => !document.querySelector('.fullscreenControlsHidden'));
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('.replayBar')).opacity === '0', null, { timeout: 5000 });
+  await page.locator('video').evaluate(video => video.pause());
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('.replayBar')).opacity === '1');
+  await page.waitForTimeout(3200);
+  assert.equal(await page.locator('.replayBar').evaluate(bar => getComputedStyle(bar).opacity), '1');
+  await page.getByRole('button', { name: 'Exit fullscreen', exact: true }).click();
+  await page.waitForFunction(() => !document.fullscreenElement);
+  assert.equal(await page.locator('.fullscreenControlsHidden').count(), 0);
 });

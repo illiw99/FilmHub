@@ -10,6 +10,7 @@ import FilmReview, { ControlIcon } from "./film-review";
 import ConversionProgress from "./conversion-progress";
 import ThemeToggle from "./theme-toggle";
 import PlayComments from "./play-comments";
+import PlayMetadata from "./play-metadata";
 import UploadPlays from "./upload-plays";
 import type { Film, Game, Identity } from "./types";
 
@@ -29,7 +30,7 @@ export default function Home() {
   const [api, setApi] = useState("");
   const revision = useRef(0);
   const reelRef = useRef<HTMLDivElement>(null);
-  const activeReelRef = useRef<HTMLElement>(null);
+  const activeReelRef = useRef<HTMLTableRowElement>(null);
   const [needsLogin, setNeedsLogin] = useState(false);
   const [authAction, setAuthAction] = useState<"login" | "invite" | "reset">("login");
   const [authToken, setAuthToken] = useState("");
@@ -47,7 +48,7 @@ export default function Home() {
   const [clipQuery, setClipQuery] = useState("");
   const [showComments, setShowComments] = useState(false);
   const [showTools, setShowTools] = useState(false);
-  const [durations, setDurations] = useState<Record<string, number>>({});
+  const [editingPlayId, setEditingPlayId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [playIntent, setPlayIntent] = useState(false);
@@ -66,7 +67,10 @@ export default function Home() {
 
   useEffect(() => {
     if (screen !== "watch" || !reelRef.current || !activeReelRef.current) return;
-    reelRef.current.scrollTo({ left: activeReelRef.current.offsetLeft - reelRef.current.offsetLeft - 4, behavior: "smooth" });
+    const container = reelRef.current;
+    const row = activeReelRef.current;
+    const top = row.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop;
+    container.scrollTo({ top: Math.max(0, top - 48), behavior: "smooth" });
   }, [screen, currentFilm?.id, currentIndex]);
 
   useEffect(() => {
@@ -81,7 +85,7 @@ export default function Home() {
   }, [identity?.mode]);
 
   function selectGame(id: string) {
-    setGameId(id); setSelectedId(null); setPlayIntent(false); setMessage("");
+    setGameId(id); setSelectedId(null); setEditingPlayId(null); setPlayIntent(false); setMessage("");
     setScreen("watch"); setClipQuery("");
   }
   function selectPlay(id: string, start = true) {
@@ -270,12 +274,7 @@ export default function Home() {
     .sort((a, b) => librarySort === "title" ? a.title.localeCompare(b.title) :
       librarySort === "oldest" ? (a.played_on || a.created_at).localeCompare(b.played_on || b.created_at) : (b.played_on || b.created_at).localeCompare(a.played_on || a.created_at));
   const visiblePlays = plays.map((film, index) => ({ film, index }))
-    .filter(({ film }) => film.title.toLowerCase().includes(clipQuery.toLowerCase()));
-  function durationLabel(seconds: number | undefined) {
-    if (seconds === undefined) return "—";
-    const total = Math.floor(seconds);
-    return `${Math.floor(total / 3600).toString().padStart(2, "0")}:${Math.floor(total / 60 % 60).toString().padStart(2, "0")}:${(total % 60).toString().padStart(2, "0")}`;
-  }
+    .filter(({ film }) => [film.title, film.down, film.distance, film.formation, film.offense_call, film.defense_call, film.result, ...film.tags, film.comment].join(" ").toLowerCase().includes(clipQuery.toLowerCase()));
   const canPrevious = plays.slice(0, currentIndex).some(film => film.status !== "deleting");
   const canNext = plays.slice(currentIndex + 1).some(film => film.status !== "deleting");
   const transport = <div className="replayBar" aria-label="Step through plays">
@@ -338,7 +337,7 @@ export default function Home() {
       {loading ? <p role="status">Loading clips…</p> : !currentFilm ? <div className="empty"><strong>No plays uploaded yet.</strong><p>{coach ? "Open Add plays below to upload this session’s clips." : "Your coach hasn’t uploaded plays for this session yet."}</p></div> : <>
         <section className="cinemaPlayer" aria-label="Selected play">
           {currentFilm.status === "ready" || currentFilm.status === "original" ? <FilmReview api={api} film={currentFilm}
-            muted={muted} onMutedChange={setMuted} focusMode={true} canNext={canNext} canPrevious={canPrevious} onDuration={seconds => setDurations(values => ({ ...values, [currentFilm.id]: seconds }))}
+            muted={muted} onMutedChange={setMuted} focusMode={true} canNext={canNext} canPrevious={canPrevious}
             canEdit={coach} autoPlay={playIntent} playRequest={playRequest} onFinished={nextPlay}
             onNext={nextPlay} onPrevious={previousPlay} /> : <>
               <div className="processingPlayer" role="status"><h2>{currentFilm.title}</h2><p>{currentFilm.status === "failed" ? currentFilm.processing_error : currentFilm.status === "deleting" ? "Permanently deleting this play and its video files…" : currentFilm.status === "processing" ? "Preparing this play for playback…" : "Waiting for video processing…"}</p>
@@ -352,21 +351,34 @@ export default function Home() {
         {showComments && <div className="commentsDrawer"><PlayComments key={currentFilm.id} api={api} filmId={currentFilm.id} /></div>}
         <section className="clipBrowser" aria-label="Session clips">
           <div className="clipBrowserHeading"><h2>Clips</h2><span>{plays.length} clips</span></div>
-          <label className="srOnly" htmlFor="clip-search">Search clips</label><input id="clip-search" type="search" placeholder="Search" value={clipQuery} onChange={event => setClipQuery(event.target.value)} />
+          <label className="srOnly" htmlFor="clip-search">Search clips</label><input id="clip-search" type="search" placeholder="Search plays, calls, tags or comments" value={clipQuery} onChange={event => setClipQuery(event.target.value)} />
           {clipQuery && <p className="muted">Showing {visiblePlays.length} of {plays.length} clips. Playback follows the full saved order.</p>}
-          <div ref={reelRef} className="clipReel" role="list" aria-label="Session clips in playback order">
-            {visiblePlays.map(({ film, index }) => <article ref={currentFilm.id === film.id ? activeReelRef : undefined} role="listitem" key={film.id} className={`reelCard ${currentFilm.id === film.id ? "selectedClipCard" : ""}`}>
-              <button className="reelSelect" aria-current={currentFilm.id === film.id ? "true" : undefined} aria-label={`Play ${index + 1}: ${film.title}`} onClick={() => selectPlay(film.id)}>
-                <div className="reelArt"><span className="reelNumber">{String(index + 1).padStart(2, "0")}</span><svg viewBox="0 0 140 55" fill="none" aria-hidden="true"><path d="M12 43H50V14H118" stroke="currentColor" strokeWidth="2" strokeDasharray="4 4" /><circle cx="12" cy="43" r="4" fill="currentColor" /><path d="M109 7L119 14L109 21" stroke="currentColor" strokeWidth="2" /></svg><span className="reelDuration">{durationLabel(durations[film.id])}</span></div>
-                <div className="reelInfo"><strong>{film.title}</strong><span className={`statusLabel status-${film.status}`}>{currentFilm.id === film.id ? "Selected · " : ""}{film.status === "original" ? "Ready" : film.status}</span><ConversionProgress film={film} /></div>
-              </button>
-              {coach && <div className="reelOrder"><span>Play {index + 1}</span><div className="orderButtons"><button className="secondary" aria-label={`Move ${film.title} earlier`} disabled={busy || index === 0} onClick={() => reorder(index, -1)}>←</button>
-                <button className="secondary" aria-label={`Move ${film.title} later`} disabled={busy || index === plays.length - 1} onClick={() => reorder(index, 1)}>→</button>
-                <button className="secondary deletePlayButton" aria-label={`Permanently delete ${film.title}`} title={film.status === "processing" ? "Wait for processing to finish" : "Permanently delete play and video files"} disabled={busy || film.status === "processing" || film.status === "deleting"} onClick={() => deletePlay(film)}>{film.status === "deleting" ? "Deleting…" : "Delete"}</button>
-              </div></div>}
-            </article>)}
-            {visiblePlays.length === 0 && <p>No clips match your search.</p>}
+          <div ref={reelRef} className="playListScroll" tabIndex={0} role="region" aria-label="Session clips in playback order">
+            <table className="clipMetadataTable"><thead><tr>
+              {["Play", "Down & Distance", "Formation", "O# Call", "D# Call", "Result", "Tags", "Comment", ...(coach ? ["Actions"] : [])].map(label => <th scope="col" key={label}>{label}</th>)}
+            </tr></thead><tbody>
+              {visiblePlays.map(({ film, index }) => <tr key={film.id} ref={currentFilm.id === film.id ? activeReelRef : undefined} className={currentFilm.id === film.id ? "activePlayRow" : undefined}>
+                <th scope="row"><button className="playListSelect" aria-current={currentFilm.id === film.id ? "true" : undefined} aria-label={`Play ${index + 1}: ${film.title}`} disabled={film.status === "deleting"} onClick={() => selectPlay(film.id)}>
+                  <span className="playListNumber">{currentFilm.id === film.id ? "▶ " : ""}{index + 1}</span><strong>{film.title}</strong>
+                </button><span className={`statusLabel status-${film.status}`}>{film.status === "original" ? "Ready" : film.status}</span><ConversionProgress film={film} /></th>
+                <td>{film.down ?? "—"} &amp; {film.distance ?? "—"}</td>
+                <td>{film.formation || "—"}</td><td>{film.offense_call || "—"}</td><td>{film.defense_call || "—"}</td><td>{film.result || "—"}</td>
+                <td><div className="playListTags">{film.tags.length ? film.tags.map(tag => <span key={tag}>{tag}</span>) : "—"}</div></td>
+                <td className="playListComment">{film.comment || "—"}</td>
+                {coach && <td><div className="playListActions">
+                  <button className="secondary" disabled={busy || film.status === "deleting"} aria-label={`Edit information for ${film.title}`} onClick={() => setEditingPlayId(film.id)}>Edit</button>
+                  <button className="secondary" aria-label={`Move ${film.title} earlier`} disabled={busy || index === 0} onClick={() => reorder(index, -1)}>↑</button>
+                  <button className="secondary" aria-label={`Move ${film.title} later`} disabled={busy || index === plays.length - 1} onClick={() => reorder(index, 1)}>↓</button>
+                  <button className="secondary deletePlayButton" aria-label={`Permanently delete ${film.title}`} title={film.status === "processing" ? "Wait for processing to finish" : "Permanently delete play and video files"} disabled={busy || film.status === "processing" || film.status === "deleting"} onClick={() => deletePlay(film)}>{film.status === "deleting" ? "Deleting…" : "Delete"}</button>
+                </div></td>}
+              </tr>)}
+              {visiblePlays.length === 0 && <tr><td colSpan={coach ? 9 : 8}>No clips match your search.</td></tr>}
+            </tbody></table>
           </div>
+          {coach && plays.find(film => film.id === editingPlayId && film.status !== "deleting") && <PlayMetadata key={editingPlayId} api={api} film={plays.find(film => film.id === editingPlayId)!} films={films} disabled={busy} onBusyChange={setBusy} onCancel={() => setEditingPlayId(null)} onSaved={film => {
+            revision.current += 1; setFilms(items => items.map(item => item.id === film.id ? film : item)); setEditingPlayId(null); setMessage("Play information saved.");
+          }} />}
+
         </section>
         {coach && showTools && <details className="libraryDetails manageMove" key={currentFilm.id}><summary>Move selected play to another session</summary><form onSubmit={event => movePlay(event, currentFilm)}>
           <label htmlFor="destination">Destination session</label><select id="destination" name="destination" defaultValue={gameId} disabled={busy}>

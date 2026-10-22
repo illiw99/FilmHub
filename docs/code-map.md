@@ -9,6 +9,7 @@ when moving responsibilities; read only the paths needed for a task.
 | Film session metadata, tags and bulk organization | `frontend/app/session-form.tsx`, `frontend/app/organize-plays.tsx`, `docs/film-sessions.md` |
 | Batch upload queue and pre-upload ordering | `frontend/app/upload-plays.tsx` |
 | Per-play team comments | `frontend/app/play-comments.tsx` |
+| Compact clip list and editable play calls, down/distance, result, tags, comment | `frontend/app/page.tsx`, `frontend/app/play-metadata.tsx`, `backend/app/main.py` |
 | Player, keyboard controls, saved segments and end-of-play callback | `frontend/app/film-review.tsx` |
 | Styling and page shell | `frontend/app/globals.css`, `frontend/app/layout.tsx` |
 | Runtime browser API address | `frontend/app/config/route.ts` |

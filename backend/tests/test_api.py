@@ -353,3 +353,40 @@ def test_bulk_session_assignment_order_validation_and_rollback(client):
         db.commit()
     assert client.post(url, json={'game_id': other, 'film_ids': [first, second]}).status_code == 409
     assert all(f['game_id'] == target for f in client.get('/api/films').json())
+
+
+def test_play_metadata_partial_update_persists_and_preserves_notes_comments(client):
+    film = upload(client).json()
+    url = '/api/films/' + film['id']
+    assert film['down'] is None and film['tags'] == [] and film['comment'] == ''
+    client.post(url + '/comments', json={'body': 'Team discussion'})
+    payload = {'down': 3, 'distance': 7, 'formation': ' Trips ', 'offense_call': 'Mesh',
+               'defense_call': 'Cover 2', 'result': 'First down', 'tags': [' Pass ', 'pass', '', 'Third'],
+               'comment': ' Coach observation '}
+    response = client.patch(url, json=payload)
+    assert response.status_code == 200
+    saved = client.get('/api/films').json()[0]
+    assert saved['formation'] == 'Trips' and saved['tags'] == ['Pass', 'Third']
+    assert saved['comment'] == 'Coach observation' and saved['notes'] == film['notes']
+    assert client.get(url + '/comments').json()[0]['body'] == 'Team discussion'
+    updated = client.patch(url, json={'down': None, 'distance': 0}).json()
+    assert updated['down'] is None and updated['distance'] == 0
+    assert updated['offense_call'] == 'Mesh' and updated['tags'] == ['Pass', 'Third']
+    assert client.patch('/api/films/missing', json={}).status_code == 404
+    for db in app.dependency_overrides[get_db]():
+        db.get(Film, film['id']).status = 'deleting'
+        db.commit()
+    assert client.patch(url, json={'comment': 'No'}).status_code == 409
+
+
+@pytest.mark.parametrize('payload', [
+    {'down': 0}, {'down': 5}, {'down': 1.5}, {'down': True}, {'distance': -1},
+    {'distance': '5'}, {'distance': 2147483648}, {'formation': 'x' * 121}, {'offense_call': None},
+    {'defense_call': 'x' * 121}, {'result': 'x' * 121}, {'comment': 'x' * 4001},
+    {'comment': None}, {'tags': None}, {'tags': ['x' * 41]},
+    {'tags': [str(n) for n in range(21)]}, {'notes': 'Cannot edit legacy notes'},
+])
+def test_play_metadata_validation_is_atomic(client, payload):
+    film = upload(client).json()
+    assert client.patch('/api/films/' + film['id'], json={'formation': 'Changed', **payload}).status_code == 422
+    assert client.get('/api/films').json()[0]['formation'] == ''

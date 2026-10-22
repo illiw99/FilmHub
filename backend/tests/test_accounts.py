@@ -203,3 +203,20 @@ def test_sessions_and_bulk_assignment_team_isolation(accounts):
     login(c, 'player')
     assert c.put('/api/games/' + own, json={}, headers=ORIGIN).status_code == 403
     assert c.post(url, json={'game_id': own, 'film_ids': [film]}, headers=ORIGIN).status_code == 403
+
+
+def test_play_metadata_coach_and_team_access(accounts):
+    c, sessions = accounts
+    login(c)
+    assert c.patch('/api/films/other-film', json={'down': 1}, headers=ORIGIN).status_code == 404
+    film = c.post('/api/films', data={'title': 'Mine'}, files={'video': ('x.mp4', b'123', 'video/mp4')}, headers=ORIGIN).json()
+    url = '/api/films/' + film['id']
+    assert c.patch(url, json={'down': 2}, headers=ORIGIN).status_code == 200
+    login(c, 'player')
+    assert c.patch(url, json={'down': 3}, headers=ORIGIN).status_code == 403
+    assert c.get('/api/films').json()[0]['down'] == 2
+    login(c, 'other')
+    assert c.patch(url, json={'down': 4}, headers=ORIGIN).status_code == 404
+    with sessions() as db:
+        assert db.get(Film, film['id']).down == 2
+        assert db.get(Film, 'other-film').down is None

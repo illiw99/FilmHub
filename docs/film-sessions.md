@@ -28,7 +28,29 @@ The assignment validates the entire selection before writing; unavailable or
 other-team records do not cause partial assignment. Deleting plays are excluded
 from the selector and rejected by the API.
 
-## Existing installations
+## Clip list and play information
+
+After choosing a session, Clips shows a compact table in saved playback order:
+Play, Down & Distance, Formation, O# Call, D# Call, Result, Tags, and Comment.
+Select a play title to watch it; the active row is highlighted. On narrow screens,
+scroll the table horizontally to see every column. Search matches titles and
+play information without changing the full playback order.
+
+Coaches select **Edit** on a row to save play information. O# Call is the offensive
+play name; D# Call is a separate defensive call (for example Double). Formation
+and calls suggest names already used in the team's library. Down is optional
+(1–4), distance is optional nonnegative yards, and tags are comma-separated
+(up to 20, each up to 40 characters). All fields may be left blank. The Comment
+column is a shared coaching note, separate from the existing team discussion in
+the Comments drawer and the upload's original notes.
+
+Migration `0009` adds these fields with empty defaults while retaining existing
+films, media files, order, and comments. The coach-only
+`PATCH /api/films/{id}` endpoint updates supplied fields within the current team.
+Apply it through the normal backend startup workflow before using this UI;
+no live migration was run during implementation.
+
+## Existing installations: session migration
 
 Migration `0008` adds session metadata to existing game records without moving or
 deleting footage, changing team ownership or changing saved film references.

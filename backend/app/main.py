@@ -68,6 +68,14 @@ class FilmOut(BaseModel):
     notes: str
     game_id: str | None
     position: int
+    down: int | None
+    distance: int | None
+    formation: str
+    offense_call: str
+    defense_call: str
+    result: str
+    tags: list[str]
+    comment: str
     size_bytes: int
     status: str
     processing_error: str
@@ -209,6 +217,42 @@ def assign_film_game(film_id: str, payload: FilmGameInput, db: Session = Depends
     if film.game_id != payload.game_id:
         film.position = append_position(db, payload.game_id)
         film.game_id = payload.game_id
+    db.commit()
+    db.refresh(film)
+    return film
+
+
+class FilmMetadataInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    down: int | None = Field(default=None, ge=1, le=4, strict=True)
+    distance: int | None = Field(default=None, ge=0, le=2147483647, strict=True)
+    formation: str = Field(default="", max_length=120)
+    offense_call: str = Field(default="", max_length=120)
+    defense_call: str = Field(default="", max_length=120)
+    result: str = Field(default="", max_length=120)
+    tags: list[str] = Field(default_factory=list)
+    comment: str = Field(default="", max_length=4000)
+
+    @field_validator("formation", "offense_call", "defense_call", "result", "comment", mode="before")
+    @classmethod
+    def strip_text(cls, value):
+        return value.strip() if isinstance(value, str) else value
+
+    @field_validator("tags")
+    @classmethod
+    def normalize_tags(cls, values):
+        return GameInput.normalize_tags(values)
+
+
+@api.patch("/api/films/{film_id}", response_model=FilmOut, dependencies=[Depends(coach)])
+def update_film_metadata(film_id: str, payload: FilmMetadataInput, db: Session = Depends(get_db)):
+    film = db.get(Film, film_id)
+    if film is None:
+        raise HTTPException(404, "Film not found.")
+    if film.status == "deleting":
+        raise HTTPException(409, "Film is being deleted.")
+    for key, value in payload.model_dump(exclude_unset=True).items():
+        setattr(film, key, value)
     db.commit()
     db.refresh(film)
     return film

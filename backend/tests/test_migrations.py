@@ -122,3 +122,33 @@ def test_session_migration_preserves_legacy_games_and_assignments(tmp_path):
         assert c.execute(text('SELECT title FROM games')).scalar() == 'Legacy'
         assert c.execute(text('SELECT game_id FROM films')).scalar() == 'g'
     engine.dispose()
+
+
+def test_play_metadata_migration_preserves_library_and_discussion(tmp_path):
+    url = f"sqlite:///{tmp_path / 'play-metadata.db'}"
+    env = {**os.environ, 'DATABASE_URL': url}
+    backend = Path(__file__).resolve().parents[1]
+    def migrate(*args):
+        subprocess.run([sys.executable, '-m', 'alembic', *args], cwd=backend, env=env, check=True)
+    migrate('upgrade', '0008')
+    engine = create_engine(url)
+    with engine.begin() as c:
+        c.execute(text("INSERT INTO games (id,title,opponent,created_at) VALUES ('g','Game','','2026-01-01')"))
+        c.execute(text("INSERT INTO films (id,title,opponent,notes,filename,content_type,size_bytes,created_at,game_id,position) VALUES ('f','Play','','Legacy note','f.mp4','video/mp4',10,'2026-01-01','g',3)"))
+        c.execute(text("INSERT INTO clips (id,film_id,title,start_seconds,end_seconds,tag,notes,created_at) VALUES ('c','f','Clip',0,5,'','','2026-01-01')"))
+        c.execute(text("INSERT INTO comments (id,film_id,author,body,created_at) VALUES ('m','f','Coach','Discussion','2026-01-01')"))
+    migrate('upgrade', 'head')
+    with engine.begin() as c:
+        assert c.execute(text('SELECT down,distance,formation,offense_call,defense_call,result,tags,comment FROM films')).one() == (None,None,'','','','','[]','')
+        c.execute(text("UPDATE films SET down=2,distance=8,comment='Observation' WHERE id='f'"))
+        assert c.execute(text('SELECT notes,game_id,position,filename FROM films')).one() == ('Legacy note','g',3,'f.mp4')
+        assert c.execute(text('SELECT film_id FROM clips')).scalar() == 'f'
+        assert c.execute(text('SELECT body FROM comments')).scalar() == 'Discussion'
+    migrate('downgrade', '0008')
+    with engine.connect() as c:
+        assert c.execute(text('SELECT notes,game_id,position FROM films')).one() == ('Legacy note','g',3)
+        assert c.execute(text('SELECT body FROM comments')).scalar() == 'Discussion'
+    migrate('upgrade', 'head')
+    with engine.connect() as c:
+        assert c.execute(text('SELECT down,comment FROM films')).one() == (None,'')
+    engine.dispose()

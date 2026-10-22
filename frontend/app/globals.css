@@ -245,6 +245,7 @@ html[data-theme] .filmApp .processingPlayer{background:var(--theme-surface);colo
 .playMetadataActions .primary,.playMetadataActions .secondary{width:auto;margin:0;padding:6px 10px;font-size:12px}
 .reviewWorkspace{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin:16px 28px}
 .reviewWorkspace>.cinemaPlayer,.reviewWorkspace>.playMetadata{min-width:0;margin:0}
+.reviewWorkspace>.playMetadata{border-radius:12px;box-shadow:0 10px 40px #0003}
 @media(min-width:1100px){
   .reviewWorkspace{grid-template-columns:minmax(0,1fr) 320px;align-items:stretch}
   .reviewWorkspace>.playMetadata{display:flex;flex-direction:column}
@@ -254,5 +255,5 @@ html[data-theme] .filmApp .processingPlayer{background:var(--theme-surface);colo
   .reviewWorkspace>.playMetadata .playCommentField{align-self:stretch;display:flex;flex-direction:column}
   .reviewWorkspace>.playMetadata .playCommentField textarea{flex:1;min-height:70px;resize:none}
 }
-@media(max-width:760px){.reviewWorkspace{margin:12px 10px}}
+@media(max-width:760px){.reviewWorkspace{margin:12px 10px}.reviewWorkspace>.playMetadata{border-radius:8px}}
 @media(max-width:420px){.playMetadataFields{grid-template-columns:repeat(2,minmax(0,1fr))}}

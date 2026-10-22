@@ -257,10 +257,11 @@ test('speed, repeat and shortcuts work without intercepting typed details', asyn
   await page.keyboard.press('ArrowRight');
   await selected(page, 2);
   assert.equal(await page.locator('.shortcutHint').count(), 1);
+  assert.equal(await page.locator('.shortcutHint').isVisible(), true);
   assert.equal(await page.locator('.shortcutHelp').count(), 0);
 });
 
-test('small screens keep playback icons on one row with the shortcut line underneath', async t => {
+test('small screens keep playback icons on one row and hide keyboard shortcuts', async t => {
   const { page } = await fixture(t);
   for (const width of [393, 375, 320]) {
     await page.setViewportSize({ width, height: 800 });
@@ -269,7 +270,7 @@ test('small screens keep playback icons on one row with the shortcut line undern
     const layout = await page.locator('.replayActions').evaluate(actions => ({
       rows: [...actions.querySelectorAll('button, select')].map(control => Math.round(control.getBoundingClientRect().y)),
       bottom: actions.getBoundingClientRect().bottom,
-      hintTop: actions.closest('.replayBar').querySelector('.shortcutHint').getBoundingClientRect().top,
+      hintDisplay: getComputedStyle(actions.closest('.replayBar').querySelector('.shortcutHint')).display,
       right: actions.getBoundingClientRect().right,
       lastRight: actions.querySelector('.replayOptions button:last-child').getBoundingClientRect().right,
       buttonWidth: actions.querySelector('button').getBoundingClientRect().width,
@@ -284,6 +285,6 @@ test('small screens keep playback icons on one row with the shortcut line undern
     assert.ok(layout.buttonWidth >= 20 && layout.buttonWidth <= 35);
     assert.ok(layout.speedWidth >= 35);
     assert.ok(Math.abs(layout.leftGap - layout.rightGap) <= 2, 'Playback icons should be centered');
-    assert.ok(layout.hintTop >= layout.bottom);
+    assert.equal(layout.hintDisplay, 'none');
   }
 });

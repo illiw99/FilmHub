@@ -282,6 +282,7 @@ html[data-theme] .filmApp .processingPlayer{background:var(--theme-surface);colo
 .clipBrowserHeading{gap:10px}
 .shortcutHint{display:block;flex-basis:100%;min-width:0;order:1;margin-top:2px;color:var(--theme-muted,#aeb6bf);font-size:10px;line-height:1.5;white-space:nowrap;overflow-x:auto}
 .shortcutHint kbd{font:inherit;font-weight:600}
+@media(max-width:760px){.shortcutHint{display:none}}
 @media(min-width:1100px){
   .reviewWorkspace{grid-template-columns:minmax(0,1fr) 320px;align-items:stretch}
   .reviewWorkspace>.playMetadata{display:flex;flex-direction:column}

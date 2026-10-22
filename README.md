@@ -229,6 +229,26 @@ To restart: reopen in the Dev Container, or run `docker compose up -d`.
 named `postgres_data` and `film_data` volumes. Metadata and film files survive
 container rebuilds. Back up **both** volumes to preserve a library.
 
+### Recreate containers while keeping imported videos
+
+To recreate just the editor container, use **Dev Containers: Rebuild Container**
+in the VS Code Command Palette. Imported videos and their database records stay
+in the existing named volumes; your editor state also has persistent volumes.
+
+To rebuild and recreate the entire local Dev Container stack, close the remote
+VS Code window, then run this from the project root in a **host terminal**:
+
+```bash
+docker compose -f compose.yaml -f .devcontainer/compose.devcontainer.yaml -f compose.accounts.yaml up -d --build --force-recreate
+```
+
+Then open the project in VS Code and run **Dev Containers: Reopen in Container**.
+The application is unavailable while its services restart. This command reuses
+the existing volumes, including `flag-football-film-hub_film_data` (videos) and
+`flag-football-film-hub_postgres_data` (library records and accounts). Keep the
+same Docker host and existing database credentials. Do not remove these volumes
+or use `down --volumes` when you want to keep the library.
+
 **Destructive reset:** only when you intend to erase all local film and database
 data, close the Dev Container and run:
 

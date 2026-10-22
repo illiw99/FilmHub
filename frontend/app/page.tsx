@@ -9,7 +9,7 @@ import OrganizePlays from "./organize-plays";
 import FilmReview, { ControlIcon } from "./film-review";
 import ConversionProgress from "./conversion-progress";
 import ThemeToggle from "./theme-toggle";
-import PlayMetadata from "./play-metadata";
+import PlayMetadata, { type PlayDraft } from "./play-metadata";
 import UploadPlays from "./upload-plays";
 import { readFilmLocation, writeFilmLocation, type FilmLocation } from "./film-navigation";
 import type { Film, Game, Identity } from "./types";
@@ -53,6 +53,19 @@ export default function Home() {
   const [clipResult, setClipResult] = useState("");
   const [clipTag, setClipTag] = useState("");
   const [reviewOnly, setReviewOnly] = useState(false);
+  const [drafts, setDrafts] = useState<Record<string, PlayDraft>>({});
+  const [hiddenColumns, setHiddenColumns] = useState<string[]>([]);
+  const optionalColumns = ["Down & Distance", "Formation", "O# Call", "D# Call", "Result", "Tags", "Comment"];
+  const columnVisible = (label: string) => !hiddenColumns.includes(label);
+  function updateDraft(id: string, draft?: PlayDraft) {
+    setDrafts(items => { const next = { ...items }; if (draft) next[id] = draft; else delete next[id]; return next; });
+  }
+  useEffect(() => {
+    if (!Object.keys(drafts).length) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [drafts]);
   const [showUpload, setShowUpload] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -133,7 +146,7 @@ export default function Home() {
   useEffect(() => {
     function expired() {
       if (identity?.mode !== "accounts") return;
-      revision.current += 1; setIdentity(null); setFilms([]); setGames([]);
+      revision.current += 1; setIdentity(null); setFilms([]); setGames([]); setDrafts({});
       setNeedsLogin(true); setAuthAction("login"); setAuthToken("");
       setAdminOpen(false); setScreen("library"); setPlayIntent(false);
     }
@@ -259,6 +272,7 @@ export default function Home() {
       const response = await apiFetch(`${api}/api/films/${film.id}/retry`, { method: "POST" });
       if (!response.ok) throw new Error("Could not queue this video. Refresh and check your coach access.");
       const updated: Film = await response.json();
+      updateDraft(film.id);
       revision.current += 1; setFilms(items => items.map(item => item.id === updated.id ? updated : item));
     } catch (e) { setError(e instanceof Error ? e.message : "Retry failed."); }
     finally { setBusy(false); }
@@ -275,6 +289,7 @@ export default function Home() {
         throw new Error(typeof payload.detail === "string" ? payload.detail : "Could not delete this play.");
       }
       const updated: Film = await response.json();
+      updateDraft(film.id);
       revision.current += 1;
       setFilms(items => items.map(item => item.id === updated.id ? updated : item));
       if (currentFilm?.id === film.id) {
@@ -308,10 +323,11 @@ export default function Home() {
   }
 
   async function signOut() {
+    if (Object.keys(drafts).length && !window.confirm("Discard unsaved play information and sign out?")) return;
     setBusy(true); setError("");
     try {
       await apiJson(`${api}/auth/logout`, { method: "POST" });
-      revision.current += 1; setIdentity(null); setFilms([]); setGames([]);
+      revision.current += 1; setIdentity(null); setFilms([]); setGames([]); setDrafts({});
       writeFilmLocation({ screen: "library", gameId: "", selectedId: null }, "replace");
       setAdminOpen(false); setScreen("library"); setAuthAction("login"); setAuthToken(""); setNeedsLogin(true);
     } catch (e) { setError(e instanceof Error ? e.message : "Could not sign out."); }
@@ -416,12 +432,13 @@ export default function Home() {
               </div>{transport}
             </>}
         </section>
-        {currentFilm.status !== "deleting" && <PlayMetadata key={currentFilm.id} api={api} film={currentFilm} films={films} canEdit={coach} disabled={busy} onBusyChange={setBusy} onSaved={film => {
+        {currentFilm.status !== "deleting" && <PlayMetadata key={currentFilm.id} api={api} film={currentFilm} films={films} canEdit={coach} disabled={busy} draft={drafts[currentFilm.id]} onDraftChange={draft => updateDraft(currentFilm.id, draft)} onBusyChange={setBusy} onSaved={film => {
+          updateDraft(film.id);
           revision.current += 1; setFilms(items => items.map(item => item.id === film.id ? film : item)); setMessage("Play information saved.");
         }} />}
         </div>
         <section className="clipBrowser" aria-label="Session clips">
-          <div className="clipBrowserHeading"><h2>Clips</h2><span>{plays.length} clips</span><button className="secondary reviewFilter" aria-pressed={reviewOnly} onClick={() => setReviewOnly(value => !value)}>★ For review</button></div>
+          <div className="clipBrowserHeading"><h2>Clips</h2><span>{plays.length} clips</span><button className="secondary reviewFilter" aria-pressed={reviewOnly} onClick={() => setReviewOnly(value => !value)}>★ For review</button><details className="columnPicker"><summary>Columns</summary><div>{optionalColumns.map(label => <label key={label}><input type="checkbox" checked={columnVisible(label)} onChange={() => setHiddenColumns(items => items.includes(label) ? items.filter(item => item !== label) : [...items, label])} />{label}</label>)}</div></details></div>
           <label className="srOnly" htmlFor="clip-search">Search clips</label><input id="clip-search" type="search" placeholder="Search plays, calls, tags or comments" value={clipQuery} onChange={event => setClipQuery(event.target.value)} />
           <div className="clipQuickFilters">
             <label>Down<select aria-label="Filter by down" value={clipDown} onChange={event => setClipDown(event.target.value)}><option value="">All downs</option>{[1, 2, 3, 4].map(down => <option key={down} value={down}>{down}</option>)}<option value="0">PAT</option></select></label>
@@ -433,25 +450,25 @@ export default function Home() {
           {(clipQuery || activeClipFilters > 0) && <p className="muted">Showing {visiblePlays.length} of {plays.length} clips. Playback follows the full saved order.</p>}
           <div ref={reelRef} className="playListScroll" tabIndex={0} role="region" aria-label="Session clips in playback order">
             <table className="clipMetadataTable"><thead><tr>
-              {["Play", "Down & Distance", "Formation", "O# Call", "D# Call", "Result", "Tags", "Comment", ...(coach ? ["Actions"] : [])].map(label => <th scope="col" key={label}>{label}</th>)}
+              {["Play", "Down & Distance", "Formation", "O# Call", "D# Call", "Result", "Tags", "Comment", ...(coach ? ["Actions"] : [])].filter(label => columnVisible(label)).map(label => <th scope="col" key={label}>{label}</th>)}
             </tr></thead><tbody>
               {visiblePlays.map(({ film, index }) => <tr key={film.id} ref={currentFilm.id === film.id ? activeReelRef : undefined} className={`${currentFilm.id === film.id ? "activePlayRow" : ""} ${film.status !== "deleting" ? "selectablePlayRow" : ""}`} onClick={event => {
                 if (film.status !== "deleting" && !(event.target as HTMLElement).closest("button, a, input, select, textarea")) selectPlay(film.id);
               }}>
                 <th scope="row"><div className="playListHeading">{coach ? <button className="secondary reviewStar" aria-pressed={markedForReview(film)} aria-label={`${markedForReview(film) ? "Remove from review" : "Mark for review"}: ${film.title}`} title="Mark for team review" disabled={busy || film.status === "deleting"} onClick={() => toggleReview(film)}>{markedForReview(film) ? "★" : "☆"}</button> : markedForReview(film) && <span className="reviewFlag" title="Marked for team review">★</span>}<button className="playListSelect" aria-current={currentFilm.id === film.id ? "true" : undefined} aria-label={`Play ${index + 1}: ${film.title}`} disabled={film.status === "deleting"} onClick={() => selectPlay(film.id)}>
-                  <span className="playListNumber">{currentFilm.id === film.id ? "▶ " : ""}{index + 1}</span><strong>{film.title}</strong>
+                  <span className="playListNumber">{currentFilm.id === film.id ? "▶ " : ""}{index + 1}</span><strong>{film.title}</strong>{drafts[film.id] && <span className="draftDot" aria-label="Unsaved changes" title="Unsaved changes">●</span>}
                 </button></div>{film.status !== "ready" && film.status !== "original" && <span className={`statusLabel status-${film.status}`}>{film.status}</span>}<ConversionProgress film={film} /></th>
-                <td>{film.down === 0 ? "PAT" : film.down ?? "—"} &amp; {film.distance ?? "—"}</td>
-                <td>{film.formation || "—"}</td><td>{film.offense_call || "—"}</td><td>{film.defense_call || "—"}</td><td>{film.result || "—"}</td>
-                <td><div className="playListTags">{film.tags.length ? film.tags.map(tag => <span key={tag}>{tag}</span>) : "—"}</div></td>
-                <td className="playListComment">{film.comment || "—"}</td>
+                {columnVisible("Down & Distance") && <td>{film.down === 0 ? "PAT" : film.down ?? "—"} &amp; {film.distance ?? "—"}</td>}
+                {columnVisible("Formation") && <td>{film.formation || "—"}</td>}{columnVisible("O# Call") && <td>{film.offense_call || "—"}</td>}{columnVisible("D# Call") && <td>{film.defense_call || "—"}</td>}{columnVisible("Result") && <td>{film.result || "—"}</td>}
+                {columnVisible("Tags") && <td><div className="playListTags">{film.tags.length ? film.tags.map(tag => <span key={tag}>{tag}</span>) : "—"}</div></td>}
+                {columnVisible("Comment") && <td className="playListComment">{film.comment || "—"}</td>}
                 {coach && <td><div className="playListActions">
                   <button className="secondary" aria-label={`Move ${film.title} earlier`} disabled={busy || index === 0} onClick={() => reorder(index, -1)}>↑</button>
                   <button className="secondary" aria-label={`Move ${film.title} later`} disabled={busy || index === plays.length - 1} onClick={() => reorder(index, 1)}>↓</button>
                   <button className="secondary deletePlayButton" aria-label={`Permanently delete ${film.title}`} title={film.status === "processing" ? "Wait for processing to finish" : "Permanently delete play and video files"} disabled={busy || film.status === "processing" || film.status === "deleting"} onClick={() => deletePlay(film)}>{film.status === "deleting" ? "Deleting…" : "Delete"}</button>
                 </div></td>}
               </tr>)}
-              {visiblePlays.length === 0 && <tr><td colSpan={coach ? 9 : 8}>No clips match your search.</td></tr>}
+              {visiblePlays.length === 0 && <tr><td colSpan={1 + optionalColumns.filter(columnVisible).length + (coach ? 1 : 0)}>No clips match your search.</td></tr>}
             </tbody></table>
           </div>
         </section>

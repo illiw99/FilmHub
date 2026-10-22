@@ -10,7 +10,7 @@ when moving responsibilities; read only the paths needed for a task.
 | Film session metadata, tags and bulk organization | `frontend/app/session-form.tsx`, `frontend/app/organize-plays.tsx`, `docs/film-sessions.md` |
 | Batch upload queue and pre-upload ordering | `frontend/app/upload-plays.tsx` |
 | Stored per-play team discussion (component not shown in viewer) | `frontend/app/play-comments.tsx`, `backend/app/main.py` |
-| Compact clip list and selected-play information (coach editing, player read-only) | `frontend/app/page.tsx`, `frontend/app/play-metadata.tsx`, `backend/app/main.py` |
+| Compact clip list, column visibility and selected-play information with in-memory drafts (coach editing, player read-only) | `frontend/app/page.tsx`, `frontend/app/play-metadata.tsx`, `backend/app/main.py` |
 | Clip quick filters and shared review stars (Review tag) | `frontend/app/page.tsx`, `frontend/app/play-metadata.tsx` |
 | Player, keyboard controls, saved segments and end-of-play callback | `frontend/app/film-review.tsx` |
 | Styling and page shell | `frontend/app/globals.css`, `frontend/app/layout.tsx` |

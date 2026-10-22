@@ -383,3 +383,51 @@ test('fullscreen overlays fade during playback, return on touch and stay visible
   assert.equal(await page.locator('.replayBar').evaluate(bar => getComputedStyle(bar).backdropFilter), 'none');
   assert.equal(await page.locator('.shortcutHint').isVisible(), true);
 });
+
+test('play drafts survive clip and library navigation; reset and save clear markers', async t => {
+  const { page } = await fixture(t);
+  await page.goto(base);
+  await page.getByRole('button', { name: /Practice Fixture/ }).click();
+  await selected(page, 1);
+  const comment = page.locator('textarea[name="comment"]');
+  await comment.fill('Keep this draft');
+  await page.getByLabel('Unsaved changes', { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Play 2: Second play', exact: true }).click();
+  assert.equal(await comment.inputValue(), '');
+  await page.goBack();
+  await page.goForward();
+  await selected(page, 2);
+  await page.getByRole('button', { name: 'Play 1: First play', exact: true }).click();
+  assert.equal(await comment.inputValue(), 'Keep this draft');
+  const dialogSeen = page.waitForEvent('dialog').then(async dialog => {
+    assert.equal(dialog.type(), 'beforeunload'); await dialog.dismiss();
+  });
+  await Promise.all([dialogSeen, page.reload().catch(() => {})]);
+  assert.equal(await comment.inputValue(), 'Keep this draft');
+  await page.getByRole('button', { name: 'Reset changes', exact: true }).click();
+  assert.equal(await comment.inputValue(), '');
+  assert.equal(await page.locator('.draftDot').count(), 0);
+  await comment.fill('Saved comment');
+  await page.route('**/mock-api/api/films/fixture-play-1', route => route.fulfill({ status: 500, json: { detail: 'Save unavailable' } }), { times: 1 });
+  await page.getByRole('button', { name: 'Save play information', exact: true }).click();
+  await page.getByRole('alert').filter({ hasText: 'Save unavailable' }).waitFor();
+  assert.equal(await comment.inputValue(), 'Saved comment');
+  assert.equal(await page.locator('.draftDot').count(), 1);
+  await page.getByRole('button', { name: 'Save play information', exact: true }).click();
+  await page.getByText('Play information saved.', { exact: true }).waitFor();
+  assert.equal(await page.locator('.draftDot').count(), 0);
+  await page.reload();
+  assert.equal(await comment.inputValue(), 'Saved comment');
+});
+
+test('column controls hide matching headers and cells without hiding play selection', async t => {
+  const { page } = await fixture(t);
+  await page.goto(base + '/sessions/fixture-session?play=fixture-play-1');
+  await selected(page, 1);
+  await page.locator('.columnPicker summary').click();
+  await page.getByRole('checkbox', { name: 'Formation', exact: true }).uncheck();
+  assert.equal(await page.getByRole('columnheader', { name: 'Formation', exact: true }).count(), 0);
+  assert.equal(await page.locator('.clipMetadataTable tbody tr').first().locator('td').count(), 7);
+  await page.getByRole('checkbox', { name: 'Formation', exact: true }).check();
+  await page.getByRole('columnheader', { name: 'Formation', exact: true }).waitFor();
+});

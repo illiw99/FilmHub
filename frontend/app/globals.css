@@ -324,3 +324,12 @@ html[data-theme] .filmApp .processingPlayer{background:var(--theme-surface);colo
 }
 @media(max-width:760px){.reviewWorkspace{margin:12px 10px}.reviewWorkspace>.playMetadata{border-radius:8px}}
 @media(max-width:420px){.playMetadataFields{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.draftLabel { margin-left: 8px; font-size: 11px; font-weight: 500; color: var(--theme-muted); }
+.draftDot { color: #d79527; font-size: 10px; }
+.clipBrowserHeading { flex-wrap: wrap; }
+.columnPicker { position: relative; font-size: 12px; }
+.columnPicker summary { cursor: pointer; padding: 7px 10px; border: 1px solid var(--theme-border); border-radius: 8px; }
+.columnPicker > div { position: absolute; right: 0; top: 100%; z-index: 5; padding: 12px; min-width: 180px; background: var(--theme-surface); border: 1px solid var(--theme-border); border-radius: 8px; box-shadow: 0 6px 18px #0003; }
+.columnPicker label { display: flex; align-items: center; gap: 8px; padding: 4px; white-space: nowrap; }
+.columnPicker input { width: auto; margin: 0; }

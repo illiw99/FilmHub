@@ -225,6 +225,7 @@ html[data-theme] .filmApp .processingPlayer{background:var(--theme-surface);colo
 .fullscreenPlayer>.sectionTitle,.fullscreenPlayer>.replayBar{transition:opacity .2s ease}
 .fullscreenControlsHidden{cursor:none}
 .fullscreenControlsHidden>.sectionTitle,.fullscreenControlsHidden>.replayBar{opacity:0;pointer-events:none}
+:is(.cinemaPlayer:fullscreen,.fullscreenPlayer:fullscreen) .shortcutHint{display:none}
 @media(prefers-reduced-motion:reduce){.fullscreenPlayer>.sectionTitle,.fullscreenPlayer>.replayBar{transition:none}}
 
 /* Account access and maintainer administration. */

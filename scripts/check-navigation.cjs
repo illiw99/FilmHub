@@ -352,6 +352,7 @@ test('fullscreen overlays fade during playback, return on touch and stay visible
   const glass = await page.locator('.replayBar').evaluate(bar => ({ blur: getComputedStyle(bar).backdropFilter, radius: getComputedStyle(bar).borderRadius }));
   assert.match(glass.blur, /blur\(18px\)/);
   assert.equal(glass.radius, '18px');
+  assert.equal(await page.locator('.shortcutHint').isVisible(), false);
   assert.equal(await page.locator('.cinemaPlayer .sectionTitle h3').evaluate(title => getComputedStyle(title).color), 'rgb(255, 255, 255)');
   await page.locator('video').hover();
   assert.equal(await page.locator('.replayPlay').evaluate(button => getComputedStyle(button).backgroundColor), 'rgba(0, 0, 0, 0)');
@@ -374,4 +375,5 @@ test('fullscreen overlays fade during playback, return on touch and stay visible
   assert.equal(await page.locator('.fullscreenControlsHidden').count(), 0);
   assert.equal(await page.locator('.replayPlay').evaluate(button => getComputedStyle(button).backgroundColor), normalControlBackground);
   assert.equal(await page.locator('.replayBar').evaluate(bar => getComputedStyle(bar).backdropFilter), 'none');
+  assert.equal(await page.locator('.shortcutHint').isVisible(), true);
 });

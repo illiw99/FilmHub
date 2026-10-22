@@ -93,8 +93,9 @@ width and stay centered on one row, with every icon visible and no horizontal sc
 
 In fullscreen the title and replay controls overlay the video, which fills the
 window, using a floating glass control bar with a dark translucent tint, backdrop
-blur, rounded edges and transparent control buttons. Normal viewing
-retains its usual panel and button styling. During playback they fade after three seconds of inactivity and return
+blur, rounded edges and transparent control buttons. Normal viewing retains its
+usual panel and button styling and shows shortcut hints on desktop; fullscreen
+hides those hints. During playback the overlays fade after three seconds of inactivity and return
 on pointer movement, touch or keyboard use. Controls remain visible while paused,
 scrubbing, showing a playback error, or using a control with the mouse/keyboard.
 Exiting fullscreen restores the normal layout. iPhone browsers that use native

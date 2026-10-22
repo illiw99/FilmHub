@@ -79,7 +79,7 @@ export default function Home() {
   const sessionSummary = game ? [sessionTypes.find(item => item.value === game.session_type)?.label, game.event, game.participants,
     game.played_on ? sessionDate(game.played_on) : "", ...game.tags, game.notes].filter(Boolean).join(" · ") : "";
   const plays = films.filter(film => (film.game_id || "") === gameId)
-    .sort((a, b) => a.position - b.position || a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
+    .sort((a, b) => a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: "base" }) || a.id.localeCompare(b.id));
   const selectedIndex = plays.findIndex(film => film.id === selectedId);
   const currentIndex = selectedIndex < 0 && plays.length ? 0 : selectedIndex;
   const currentFilm = plays[currentIndex];
@@ -303,25 +303,6 @@ export default function Home() {
     finally { setBusy(false); }
   }
 
-  async function reorder(index: number, offset: number) {
-    if (busy) return;
-    const next = [...plays]; [next[index], next[index + offset]] = [next[index + offset], next[index]];
-    setBusy(true); setError("");
-    try {
-      const response = await apiFetch(`${api}/api/plays/order`, { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ game_id: gameId || null, film_ids: next.map(film => film.id) }) });
-      if (!response.ok) {
-        if (response.status === 409) { await load(); throw new Error("The play list changed. Refreshed the library; try ordering again."); }
-        throw new Error("Could not save play order. Check your coach access.");
-      }
-      const ordered: Film[] = await response.json();
-      const byId = new Map(ordered.map(film => [film.id, film]));
-      setSelectedId(selected => selected ?? currentFilm?.id ?? null);
-      revision.current += 1; setFilms(items => items.map(film => byId.get(film.id) || film));
-    } catch (e) { setError(e instanceof Error ? e.message : "Could not reorder plays."); }
-    finally { setBusy(false); }
-  }
-
   async function signOut() {
     if (Object.keys(drafts).length && !window.confirm("Discard unsaved play information and sign out?")) return;
     setBusy(true); setError("");
@@ -447,7 +428,7 @@ export default function Home() {
             <label>Tag<select aria-label="Filter by tag" value={clipTag} onChange={event => setClipTag(event.target.value)}><option value="">All tags</option>{clipTags.map(value => <option key={value}>{value}</option>)}</select></label>
             {(activeClipFilters > 0 || clipQuery) && <button className="secondary" onClick={() => { clearClipFilters(); setClipQuery(""); }}>Clear filters</button>}
           </div>
-          {(clipQuery || activeClipFilters > 0) && <p className="muted">Showing {visiblePlays.length} of {plays.length} clips. Playback follows the full saved order.</p>}
+          {(clipQuery || activeClipFilters > 0) && <p className="muted">Showing {visiblePlays.length} of {plays.length} clips. Playback follows the full list in name order.</p>}
           <div ref={reelRef} className="playListScroll" tabIndex={0} role="region" aria-label="Session clips in playback order">
             <table className="clipMetadataTable"><thead><tr>
               {["Play", "Down & Distance", "Formation", "O# Call", "D# Call", "Result", "Tags", "Comment", ...(coach ? ["Actions"] : [])].filter(label => columnVisible(label)).map(label => <th scope="col" key={label}>{label}</th>)}
@@ -463,8 +444,6 @@ export default function Home() {
                 {columnVisible("Tags") && <td><div className="playListTags">{film.tags.length ? film.tags.map(tag => <span key={tag}>{tag}</span>) : "—"}</div></td>}
                 {columnVisible("Comment") && <td className="playListComment">{film.comment || "—"}</td>}
                 {coach && <td><div className="playListActions">
-                  <button className="secondary" aria-label={`Move ${film.title} earlier`} disabled={busy || index === 0} onClick={() => reorder(index, -1)}>↑</button>
-                  <button className="secondary" aria-label={`Move ${film.title} later`} disabled={busy || index === plays.length - 1} onClick={() => reorder(index, 1)}>↓</button>
                   <button className="secondary deletePlayButton" aria-label={`Permanently delete ${film.title}`} title={film.status === "processing" ? "Wait for processing to finish" : "Permanently delete play and video files"} disabled={busy || film.status === "processing" || film.status === "deleting"} onClick={() => deletePlay(film)}>{film.status === "deleting" ? "Deleting…" : "Delete"}</button>
                 </div></td>}
               </tr>)}

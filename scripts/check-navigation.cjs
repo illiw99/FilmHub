@@ -23,7 +23,7 @@ async function fixture(t, signedIn = true, role = 'coach') {
   const identity = { username: 'Fixture Coach', role, mode: 'accounts', team_id: 'fixture-team', is_maintainer: false };
   const games = [{ id: 'fixture-session', title: 'Practice Fixture', opponent: '', created_at: '2026-01-01', session_type: 'training', event: '', participants: '', played_on: null, notes: '', tags: [] }];
   const films = ['First play', 'Second play', 'Third play', 'Unassigned play'].map((title, index) => ({
-    id: `fixture-play-${index + 1}`, game_id: index === 3 ? null : 'fixture-session', position: index + 1,
+    id: `fixture-play-${index + 1}`, game_id: index === 3 ? null : 'fixture-session', position: 4 - index,
     title, opponent: '', notes: '', size_bytes: 100, created_at: '2026-01-01', status: 'original',
     processing_error: '', processing_progress: null, down: [1, 0, 3, null][index], distance: null,
     formation: ['Trips', 'Bunch', 'Trips', ''][index], offense_call: '', defense_call: '',

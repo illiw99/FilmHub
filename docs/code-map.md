@@ -6,6 +6,7 @@ when moving responsibilities; read only the paths needed for a task.
 | Concern | Start here |
 | --- | --- |
 | Tactical game board, field graphics, dedicated viewing screen, clip reel and game assignment | `frontend/app/page.tsx` |
+| Session/clip URLs, browser Back/Forward and shared links | `frontend/app/film-navigation.ts`, `frontend/app/sessions/[sessionId]/page.tsx`, `frontend/app/page.tsx`, `scripts/check-navigation.cjs` |
 | Film session metadata, tags and bulk organization | `frontend/app/session-form.tsx`, `frontend/app/organize-plays.tsx`, `docs/film-sessions.md` |
 | Batch upload queue and pre-upload ordering | `frontend/app/upload-plays.tsx` |
 | Stored per-play team discussion (component not shown in viewer) | `frontend/app/play-comments.tsx`, `backend/app/main.py` |

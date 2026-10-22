@@ -25,8 +25,8 @@ export default function AccountAccess({ api, action, token, onSignedIn }: {
       const body = forgot ? { email: data.get("email") } : mode === "invite" ? { token, name: data.get("name"), password } : mode === "reset" ? { token, password } : { email: data.get("email"), password };
       const result = await apiJson<Identity>(`${api}/auth/${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       if (forgot) setMessage("If this address has an account, password reset instructions will be sent when email delivery is configured. You can also contact your maintainer.");
-      else if (mode === "reset") { history.replaceState(null, "", location.pathname); setCompleted(true); setMessage("Password updated. Sign in with your new password."); }
-      else { history.replaceState(null, "", location.pathname); onSignedIn(result); }
+      else if (mode === "reset") { history.replaceState(history.state, "", location.pathname + location.search); setCompleted(true); setMessage("Password updated. Sign in with your new password."); }
+      else { history.replaceState(history.state, "", location.pathname + location.search); onSignedIn(result); }
     } catch (e) { setError(e instanceof Error ? e.message : "Please try again."); }
     finally { setBusy(false); }
   }

@@ -11,6 +11,7 @@ import ConversionProgress from "./conversion-progress";
 import ThemeToggle from "./theme-toggle";
 import PlayMetadata from "./play-metadata";
 import UploadPlays from "./upload-plays";
+import { readFilmLocation, writeFilmLocation, type FilmLocation } from "./film-navigation";
 import type { Film, Game, Identity } from "./types";
 
 function FieldGraphic({ variant = 0 }: { variant?: number }) {
@@ -41,6 +42,7 @@ export default function Home() {
   const [gameId, setGameId] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [screen, setScreen] = useState<"library" | "watch">("library");
+  const [navigationReady, setNavigationReady] = useState(false);
   const [libraryQuery, setLibraryQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState("");
   const [tagFilters, setTagFilters] = useState<string[]>([]);
@@ -63,7 +65,34 @@ export default function Home() {
   const selectedIndex = plays.findIndex(film => film.id === selectedId);
   const currentIndex = selectedIndex < 0 && plays.length ? 0 : selectedIndex;
   const currentFilm = plays[currentIndex];
+  const missingSession = !!gameId && !game;
   const hasPending = films.some(film => film.status === "queued" || film.status === "processing" || film.status === "deleting");
+
+  function applyLocation(location: FilmLocation) {
+    setScreen(location.screen); setGameId(location.gameId); setSelectedId(location.selectedId);
+    setPlayIntent(false); setShowUpload(false); setClipQuery(""); setMessage(""); setAdminOpen(false);
+  }
+
+  useEffect(() => {
+    function restoreLocation() { applyLocation(readFilmLocation(new URL(window.location.href))); }
+    restoreLocation(); setNavigationReady(true);
+    window.addEventListener("popstate", restoreLocation);
+    return () => window.removeEventListener("popstate", restoreLocation);
+  }, []);
+
+  useEffect(() => {
+    if (!navigationReady || loading || needsLogin || !identity || screen !== "watch" || missingSession) return;
+    const location = readFilmLocation(new URL(window.location.href));
+    // A Back/Forward event may already have changed the URL ahead of this render.
+    if (location.screen !== screen || location.gameId !== gameId || location.selectedId !== selectedId) return;
+    const nextId = currentFilm?.id || null;
+    if (selectedId && selectedId !== nextId) {
+      setMessage(currentFilm ? "That play is unavailable. Showing the first available play." : "That play is unavailable.");
+      setPlayIntent(false);
+    }
+    if (selectedId !== nextId) setSelectedId(nextId);
+    writeFilmLocation({ screen, gameId, selectedId: nextId }, "replace", !!window.history.state?.filmhubFromLibrary);
+  }, [navigationReady, loading, needsLogin, identity, screen, gameId, selectedId, currentFilm?.id, missingSession]);
 
   useEffect(() => {
     if (screen !== "watch" || !reelRef.current || !activeReelRef.current) return;
@@ -85,12 +114,19 @@ export default function Home() {
   }, [identity?.mode]);
 
   function selectGame(id: string) {
-    setShowUpload(false);
-    setGameId(id); setSelectedId(null); setPlayIntent(false); setMessage("");
-    setScreen("watch"); setClipQuery("");
+    const location: FilmLocation = { screen: "watch", gameId: id, selectedId: null };
+    writeFilmLocation(location, "push", screen === "library");
+    applyLocation(location);
+    window.scrollTo({ top: 0 });
   }
   function selectPlay(id: string, start = true) {
+    writeFilmLocation({ screen: "watch", gameId, selectedId: id }, "replace", !!window.history.state?.filmhubFromLibrary);
     setSelectedId(id); setPlayIntent(start); setPlayRequest(value => value + 1); setMessage("");
+  }
+  function showLibrary() {
+    if (window.history.state?.filmhubFromLibrary) { window.history.back(); return; }
+    const location: FilmLocation = { screen: "library", gameId: "", selectedId: null };
+    writeFilmLocation(location, "push"); applyLocation(location);
   }
   function nextPlay() {
     const next = plays.slice(currentIndex + 1).find(film => film.status !== "deleting");
@@ -141,7 +177,7 @@ export default function Home() {
       const token = fragment.get("invite") || fragment.get("reset");
       if (token) {
         setAuthAction(fragment.has("invite") ? "invite" : "reset"); setAuthToken(token);
-        history.replaceState(null, "", location.pathname); setNeedsLogin(true); return;
+        history.replaceState(null, "", location.pathname + location.search); setNeedsLogin(true); return;
       }
       await load(apiUrl);
     } finally { setLoading(false); }
@@ -153,7 +189,7 @@ export default function Home() {
       const token = fragment.get("invite") || fragment.get("reset");
       if (!token) return;
       setAuthAction(fragment.has("invite") ? "invite" : "reset"); setAuthToken(token);
-      history.replaceState(null, "", location.pathname); setNeedsLogin(true);
+      history.replaceState(null, "", location.pathname + location.search); setNeedsLogin(true);
     }
     window.addEventListener("hashchange", accessLink);
     return () => window.removeEventListener("hashchange", accessLink);
@@ -214,7 +250,9 @@ export default function Home() {
       revision.current += 1;
       setFilms(items => items.map(item => item.id === updated.id ? updated : item));
       if (currentFilm?.id === film.id) {
-        setSelectedId(plays[currentIndex + 1]?.id || plays[currentIndex - 1]?.id || null);
+        const nextId = plays[currentIndex + 1]?.id || plays[currentIndex - 1]?.id || null;
+        writeFilmLocation({ screen: "watch", gameId, selectedId: nextId }, "replace", !!window.history.state?.filmhubFromLibrary);
+        setSelectedId(nextId);
         setPlayIntent(false);
       }
       setMessage("Permanent deletion queued. The play will disappear when its video files and discussion have been removed.");
@@ -246,6 +284,7 @@ export default function Home() {
     try {
       await apiJson(`${api}/auth/logout`, { method: "POST" });
       revision.current += 1; setIdentity(null); setFilms([]); setGames([]);
+      writeFilmLocation({ screen: "library", gameId: "", selectedId: null }, "replace");
       setAdminOpen(false); setScreen("library"); setAuthAction("login"); setAuthToken(""); setNeedsLogin(true);
     } catch (e) { setError(e instanceof Error ? e.message : "Could not sign out."); }
     finally { setBusy(false); }
@@ -270,6 +309,7 @@ export default function Home() {
   </div>;
 
   if (needsLogin) return <AccountAccess api={api} action={authAction} token={authToken} onSignedIn={me => {
+    applyLocation(readFilmLocation(new URL(window.location.href)));
     setIdentity(me); setNeedsLogin(false); setAuthAction("login"); setAuthToken(""); setError("");
     setLoading(true); load().catch(e => setError(e.message)).finally(() => setLoading(false));
   }} />;
@@ -313,11 +353,11 @@ export default function Home() {
         {entries.length === 0 && <p className="noGameResults">No sessions match your search or filters.</p>}
       </nav>}
     </> : <>
-      <header className="watchHeader"><div className="watchHeaderTitle"><span className="roomEyebrow">FILMROOM / REVIEW</span><div className="watchTitleLine"><h1>{game?.title || "Ungrouped uploads"}</h1>{sessionSummary && <p className="watchSessionSummary" title={sessionSummary}>{sessionSummary}</p>}</div></div><div className="watchHeaderActions">
-        {coach && <button className="secondary uploadIconButton" disabled={!api || loading || busy} aria-label="Upload plays" title="Upload plays" aria-controls="add-plays-panel" onClick={() => uploadInputRef.current?.click()}>
+      <header className="watchHeader"><div className="watchHeaderTitle"><span className="roomEyebrow">FILMROOM / REVIEW</span><div className="watchTitleLine"><h1>{game?.title || (gameId ? "Session unavailable" : "Ungrouped uploads")}</h1>{sessionSummary && <p className="watchSessionSummary" title={sessionSummary}>{sessionSummary}</p>}</div></div><div className="watchHeaderActions">
+        {coach && <button className="secondary uploadIconButton" disabled={!api || loading || busy || missingSession} aria-label="Upload plays" title="Upload plays" aria-controls="add-plays-panel" onClick={() => uploadInputRef.current?.click()}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 16v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4" /></svg>
         </button>}
-        <button className="secondary" disabled={busy} onClick={() => { setScreen("library"); setPlayIntent(false); }}>← Library</button>
+        <button className="secondary" disabled={busy} onClick={showLibrary}>← Library</button>
       </div></header>
       {coach && <section id="add-plays-panel" className="libraryDetails watchUpload" hidden={!showUpload} aria-labelledby="add-plays-heading">
         <h2 id="add-plays-heading">Add plays</h2>
@@ -328,7 +368,7 @@ export default function Home() {
       </section>}
       {error && <p className="notice error" role="alert">{error}</p>}
       {message && <p className="notice" role="status">{message}</p>}
-      {loading ? <p role="status">Loading clips…</p> : !currentFilm ? <div className="empty"><strong>No plays uploaded yet.</strong><p>{coach ? "Use the upload icon at the top to add clips." : "Your coach hasn’t uploaded plays for this session yet."}</p></div> : <>
+      {loading ? <p role="status">Loading clips…</p> : missingSession ? <div className="empty"><strong>Session unavailable.</strong><p>This session may have been removed or may not be available to your team.</p><button className="secondary" onClick={showLibrary}>Return to library</button></div> : !currentFilm ? <div className="empty"><strong>No plays uploaded yet.</strong><p>{coach ? "Use the upload icon at the top to add clips." : "Your coach hasn’t uploaded plays for this session yet."}</p></div> : <>
         <div className="reviewWorkspace">
         <section className="cinemaPlayer" aria-label="Selected play">
           {currentFilm.status === "ready" || currentFilm.status === "original" ? <FilmReview api={api} film={currentFilm}

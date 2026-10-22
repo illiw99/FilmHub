@@ -5,6 +5,45 @@ activities. Each has an optional competition/event (for example FLA2026),
 teams/participants, a played/recorded date, notes and multiple arbitrary tags.
 There is no scouting/purpose field. Tags are descriptive and do not grant access.
 
+## Session links and browser navigation
+
+The library lives at `/`. Sessions have URLs `/sessions/<id>?play=<play-id>`;
+unassigned clips use `/sessions/ungrouped?play=<play-id>`. Opening a session adds
+one browser-history entry. Selecting clips, next/previous playback and automatic
+advance replace that entry, so Back returns to the library and Forward restores
+the last selected clip. The Library button goes back to the library entry when
+available, or opens `/` when arriving from a shared link.
+
+Navigation retains the loaded library and filters without reloading the page or
+refetching the library. Refreshing or opening a shared link loads the requested
+session/play, retaining the selection through sign-in. Missing or inaccessible
+sessions show an unavailable message. Missing clips fall back to the first play
+in that session with a notice and corrected URL. Existing account/team access
+checks still apply, and shared links do not start playback automatically.
+
+Browser regression checks are in `scripts/check-navigation.cjs`. Build the
+frontend, then run it on loopback port 3100 with no competing `.next` writer:
+
+```bash
+cd frontend
+npm run build
+npm run start -- --hostname 127.0.0.1 --port 3100
+```
+
+In another terminal at the repository root, install the optional browser test
+runner outside the project (no application dependencies change):
+
+```bash
+npm install --prefix /tmp/filmhub-browser-check --no-package-lock playwright
+/tmp/filmhub-browser-check/node_modules/.bin/playwright install chromium
+NODE_PATH=/tmp/filmhub-browser-check/node_modules node --test scripts/check-navigation.cjs
+```
+
+Chromium requires its usual system libraries. The checks mock API/video responses
+using synthetic fixtures and do not upload files or change a live library.
+
+## Creating sessions
+
 Coaches can create a session from the library and rename it in the viewer's upload
 panel. The viewer shows a compact session summary next to its top-bar title,
 without a separate session-details section above the clips.

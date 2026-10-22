@@ -7,13 +7,14 @@ const callFields = [
   ["formation", "Formation"], ["offense_call", "O# Call"], ["defense_call", "D# Call"], ["result", "Result"],
 ] as const;
 
-export default function PlayMetadata({ api, film, films, disabled, onBusyChange, onSaved, onCancel }: {
-  api: string; film: Film; films: Film[]; disabled: boolean;
-  onBusyChange: (busy: boolean) => void; onSaved: (film: Film) => void; onCancel: () => void;
+export default function PlayMetadata({ api, film, films, canEdit = false, disabled, onBusyChange, onSaved }: {
+  api: string; film: Film; films: Film[]; canEdit?: boolean; disabled: boolean;
+  onBusyChange: (busy: boolean) => void; onSaved: (film: Film) => void;
 }) {
   const [error, setError] = useState("");
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!canEdit || disabled) return;
     const data = new FormData(event.currentTarget);
     const text = (key: string) => String(data.get(key) || "").trim();
     const payload = {
@@ -30,7 +31,16 @@ export default function PlayMetadata({ api, film, films, disabled, onBusyChange,
     } catch (e) { setError(e instanceof Error ? e.message : "Could not save play information."); }
     finally { onBusyChange(false); }
   }
-  return <form className="playMetadata" onSubmit={save} aria-label={`Edit play information for ${film.title}`}>
+  if (!canEdit) return <section className="playMetadata" aria-label={`Play information for ${film.title}`}>
+    <h3>Play information · {film.title}</h3>
+    <dl className="playMetadataFields">
+      <div><dt>Down &amp; Distance</dt><dd>{film.down ?? "—"} &amp; {film.distance ?? "—"}</dd></div>
+      {callFields.map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{film[key] || "—"}</dd></div>)}
+      <div><dt>Tags</dt><dd>{film.tags.join(", ") || "—"}</dd></div>
+      <div className="playCommentField"><dt>Comment</dt><dd>{film.comment || "—"}</dd></div>
+    </dl>
+  </section>;
+  return <form className="playMetadata" onSubmit={save} onReset={() => setError("")} aria-label={`Play information for ${film.title}`}>
     <h3>Play information · {film.title}</h3>
     {error && <p className="notice error" role="alert">{error}</p>}
     <fieldset disabled={disabled}>
@@ -43,7 +53,7 @@ export default function PlayMetadata({ api, film, films, disabled, onBusyChange,
         <label>Tags (comma-separated)<input name="tags" defaultValue={film.tags.join(", ")} /><small>Up to 20 tags, 40 characters each.</small></label>
         <label className="playCommentField">Comment<textarea name="comment" rows={2} maxLength={4000} defaultValue={film.comment} /></label>
       </div>
-      <div className="playMetadataActions"><button className="primary" type="submit">Save play information</button><button className="secondary" type="button" onClick={onCancel}>Cancel</button></div>
+      <div className="playMetadataActions"><button className="primary" type="submit">Save play information</button><button className="secondary" type="reset">Reset changes</button></div>
     </fieldset>
   </form>;
 }

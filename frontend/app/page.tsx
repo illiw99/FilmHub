@@ -48,7 +48,6 @@ export default function Home() {
   const [clipQuery, setClipQuery] = useState("");
   const [showComments, setShowComments] = useState(false);
   const [showTools, setShowTools] = useState(false);
-  const [editingPlayId, setEditingPlayId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [playIntent, setPlayIntent] = useState(false);
@@ -85,7 +84,7 @@ export default function Home() {
   }, [identity?.mode]);
 
   function selectGame(id: string) {
-    setGameId(id); setSelectedId(null); setEditingPlayId(null); setPlayIntent(false); setMessage("");
+    setGameId(id); setSelectedId(null); setPlayIntent(false); setMessage("");
     setScreen("watch"); setClipQuery("");
   }
   function selectPlay(id: string, start = true) {
@@ -368,7 +367,6 @@ export default function Home() {
                 <td><div className="playListTags">{film.tags.length ? film.tags.map(tag => <span key={tag}>{tag}</span>) : "—"}</div></td>
                 <td className="playListComment">{film.comment || "—"}</td>
                 {coach && <td><div className="playListActions">
-                  <button className="secondary" disabled={busy || film.status === "deleting"} aria-label={`Edit information for ${film.title}`} onClick={() => setEditingPlayId(film.id)}>Edit</button>
                   <button className="secondary" aria-label={`Move ${film.title} earlier`} disabled={busy || index === 0} onClick={() => reorder(index, -1)}>↑</button>
                   <button className="secondary" aria-label={`Move ${film.title} later`} disabled={busy || index === plays.length - 1} onClick={() => reorder(index, 1)}>↓</button>
                   <button className="secondary deletePlayButton" aria-label={`Permanently delete ${film.title}`} title={film.status === "processing" ? "Wait for processing to finish" : "Permanently delete play and video files"} disabled={busy || film.status === "processing" || film.status === "deleting"} onClick={() => deletePlay(film)}>{film.status === "deleting" ? "Deleting…" : "Delete"}</button>
@@ -377,8 +375,8 @@ export default function Home() {
               {visiblePlays.length === 0 && <tr><td colSpan={coach ? 9 : 8}>No clips match your search.</td></tr>}
             </tbody></table>
           </div>
-          {coach && plays.find(film => film.id === editingPlayId && film.status !== "deleting") && <PlayMetadata key={editingPlayId} api={api} film={plays.find(film => film.id === editingPlayId)!} films={films} disabled={busy} onBusyChange={setBusy} onCancel={() => setEditingPlayId(null)} onSaved={film => {
-            revision.current += 1; setFilms(items => items.map(item => item.id === film.id ? film : item)); setEditingPlayId(null); setMessage("Play information saved.");
+          {currentFilm.status !== "deleting" && <PlayMetadata key={currentFilm.id} api={api} film={currentFilm} films={films} canEdit={coach} disabled={busy} onBusyChange={setBusy} onSaved={film => {
+            revision.current += 1; setFilms(items => items.map(item => item.id === film.id ? film : item)); setMessage("Play information saved.");
           }} />}
 
         </section>

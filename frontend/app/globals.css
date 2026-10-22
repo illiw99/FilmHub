@@ -233,6 +233,8 @@ html[data-theme] .filmApp .processingPlayer{background:var(--theme-surface);colo
 .playMetadata h3{margin-top:0;font-size:15px}
 .playMetadataFields{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
 .playMetadataFields label{display:flex;flex-direction:column;gap:5px;font-size:13px}
+.playMetadataFields dt{font-size:13px;color:var(--theme-muted,#aeb6bf)}
+.playMetadataFields dd{margin:5px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
 .playMetadataFields input,.playMetadataFields select,.playMetadataFields textarea{width:100%;margin:0}
 .playMetadataFields .playCommentField{grid-column:1/-1}
 .playMetadataActions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}

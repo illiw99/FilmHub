@@ -50,8 +50,10 @@ play name; D# Call is a separate defensive call (for example Double). Formation
 and calls suggest names already used in the team's library. Down is optional
 (1–4 or PAT), distance is optional nonnegative yards, and tags are comma-separated
 (up to 20, each up to 40 characters). All fields may be left blank. The Comment
-column is a shared coaching note, separate from the existing team discussion in
-the Comments drawer and the upload's original notes.
+column is a shared coaching note, separate from stored team discussion and the
+upload's original notes. The viewer uses the play information panel for comments;
+it has no separate Comments or Manage clips tabs. Assign plays to sessions from
+the library's organization tools.
 
 Migration `0009` adds these fields with empty defaults while retaining existing
 films, media files, order, and comments. The coach-only

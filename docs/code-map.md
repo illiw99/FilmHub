@@ -8,7 +8,7 @@ when moving responsibilities; read only the paths needed for a task.
 | Tactical game board, field graphics, dedicated viewing screen, clip reel and game assignment | `frontend/app/page.tsx` |
 | Film session metadata, tags and bulk organization | `frontend/app/session-form.tsx`, `frontend/app/organize-plays.tsx`, `docs/film-sessions.md` |
 | Batch upload queue and pre-upload ordering | `frontend/app/upload-plays.tsx` |
-| Per-play team comments | `frontend/app/play-comments.tsx` |
+| Stored per-play team discussion (component not shown in viewer) | `frontend/app/play-comments.tsx`, `backend/app/main.py` |
 | Compact clip list and selected-play information (coach editing, player read-only) | `frontend/app/page.tsx`, `frontend/app/play-metadata.tsx`, `backend/app/main.py` |
 | Player, keyboard controls, saved segments and end-of-play callback | `frontend/app/film-review.tsx` |
 | Styling and page shell | `frontend/app/globals.css`, `frontend/app/layout.tsx` |

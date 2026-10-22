@@ -3,13 +3,12 @@ import AccountAccess from "./account-access";
 import AdminConsole from "./admin-console";
 import { apiJson } from "./api-client";
 import { apiFetch } from "./api-client";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import SessionForm, { sessionDate, sessionTypes } from "./session-form";
 import OrganizePlays from "./organize-plays";
 import FilmReview, { ControlIcon } from "./film-review";
 import ConversionProgress from "./conversion-progress";
 import ThemeToggle from "./theme-toggle";
-import PlayComments from "./play-comments";
 import PlayMetadata from "./play-metadata";
 import UploadPlays from "./upload-plays";
 import type { Film, Game, Identity } from "./types";
@@ -47,8 +46,6 @@ export default function Home() {
   const [tagFilters, setTagFilters] = useState<string[]>([]);
   const [librarySort, setLibrarySort] = useState("recent");
   const [clipQuery, setClipQuery] = useState("");
-  const [showComments, setShowComments] = useState(false);
-  const [showTools, setShowTools] = useState(false);
   const [showUpload, setShowUpload] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -201,20 +198,6 @@ export default function Home() {
     finally { setBusy(false); }
   }
 
-  async function movePlay(event: FormEvent<HTMLFormElement>, film: Film) {
-    event.preventDefault();
-    const destination = String(new FormData(event.currentTarget).get("destination") || "");
-    setBusy(true); setError("");
-    try {
-      const response = await apiFetch(`${api}/api/films/${film.id}/game`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ game_id: destination || null }) });
-      if (!response.ok) throw new Error("Could not move the play. Refresh and try again.");
-      const moved: Film = await response.json();
-      revision.current += 1; setFilms(items => items.map(item => item.id === moved.id ? moved : item));
-      setSelectedId(null); setPlayIntent(false); setMessage("Play moved.");
-    } catch (e) { setError(e instanceof Error ? e.message : "Could not move play."); }
-    finally { setBusy(false); }
-  }
-
   async function deletePlay(film: Film) {
     if (busy || !coach || film.status === "processing" || film.status === "deleting") return;
     if (!window.confirm(`Permanently delete “${film.title}”? Its original video, processed copy, saved segments and comments will be removed. This cannot be undone.`)) return;
@@ -332,8 +315,6 @@ export default function Home() {
         {coach && <button className="secondary uploadIconButton" disabled={!api || loading || busy} aria-label="Upload plays" title="Upload plays" aria-controls="add-plays-panel" onClick={() => uploadInputRef.current?.click()}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 16v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4" /></svg>
         </button>}
-        <button className="secondary" aria-pressed={showComments} onClick={() => setShowComments(value => !value)}>Comments</button>
-        {coach && <button className="secondary" aria-pressed={showTools} onClick={() => setShowTools(value => !value)}>Manage clips</button>}
         <button className="secondary" disabled={busy} onClick={() => { setScreen("library"); setPlayIntent(false); }}>← Library</button>
       </div></header>
       {coach && <section id="add-plays-panel" className="libraryDetails watchUpload" hidden={!showUpload} aria-labelledby="add-plays-heading">
@@ -364,7 +345,6 @@ export default function Home() {
           revision.current += 1; setFilms(items => items.map(item => item.id === film.id ? film : item)); setMessage("Play information saved.");
         }} />}
         </div>
-        {showComments && <div className="commentsDrawer"><PlayComments key={currentFilm.id} api={api} filmId={currentFilm.id} /></div>}
         <section className="clipBrowser" aria-label="Session clips">
           <div className="clipBrowserHeading"><h2>Clips</h2><span>{plays.length} clips</span></div>
           <label className="srOnly" htmlFor="clip-search">Search clips</label><input id="clip-search" type="search" placeholder="Search plays, calls, tags or comments" value={clipQuery} onChange={event => setClipQuery(event.target.value)} />
@@ -393,11 +373,6 @@ export default function Home() {
             </tbody></table>
           </div>
         </section>
-        {coach && showTools && <details className="libraryDetails manageMove" key={currentFilm.id}><summary>Move selected play to another session</summary><form onSubmit={event => movePlay(event, currentFilm)}>
-          <label htmlFor="destination">Destination session</label><select id="destination" name="destination" defaultValue={gameId} disabled={busy}>
-            <option value="">Ungrouped uploads</option>{games.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
-          </select><button className="secondary" disabled={busy} type="submit">Move play</button>
-        </form></details>}
       </>}
     </>}
   </main>;

@@ -56,6 +56,8 @@ export default function Home() {
   const [message, setMessage] = useState("");
   const coach = identity?.role === "coach";
   const game = games.find(item => item.id === gameId);
+  const sessionSummary = game ? [sessionTypes.find(item => item.value === game.session_type)?.label, game.event, game.participants,
+    game.played_on ? sessionDate(game.played_on) : "", ...game.tags, game.notes].filter(Boolean).join(" · ") : "";
   const plays = films.filter(film => (film.game_id || "") === gameId)
     .sort((a, b) => a.position - b.position || a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
   const selectedIndex = plays.findIndex(film => film.id === selectedId);
@@ -311,7 +313,7 @@ export default function Home() {
         {entries.length === 0 && <p className="noGameResults">No sessions match your search or filters.</p>}
       </nav>}
     </> : <>
-      <header className="watchHeader"><div><span className="roomEyebrow">FILMROOM / REVIEW</span><h1>{game?.title || "Ungrouped uploads"}</h1></div><div className="watchHeaderActions">
+      <header className="watchHeader"><div className="watchHeaderTitle"><span className="roomEyebrow">FILMROOM / REVIEW</span><div className="watchTitleLine"><h1>{game?.title || "Ungrouped uploads"}</h1>{sessionSummary && <p className="watchSessionSummary" title={sessionSummary}>{sessionSummary}</p>}</div></div><div className="watchHeaderActions">
         {coach && <button className="secondary uploadIconButton" disabled={!api || loading || busy} aria-label="Upload plays" title="Upload plays" aria-controls="add-plays-panel" onClick={() => uploadInputRef.current?.click()}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 16v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4" /></svg>
         </button>}
@@ -326,7 +328,6 @@ export default function Home() {
       </section>}
       {error && <p className="notice error" role="alert">{error}</p>}
       {message && <p className="notice" role="status">{message}</p>}
-      {game && <section className="sessionDetails"><p>{[sessionTypes.find(item => item.value === game.session_type)?.label, game.event, game.participants, game.played_on ? sessionDate(game.played_on) : ""].filter(Boolean).join(" · ")}</p><div className="sessionTags">{game.tags.map(tag => <span className="sessionTag" key={tag.toLowerCase()}>{tag}</span>)}</div>{game.notes && <p className="notes">{game.notes}</p>}</section>}
       {loading ? <p role="status">Loading clips…</p> : !currentFilm ? <div className="empty"><strong>No plays uploaded yet.</strong><p>{coach ? "Use the upload icon at the top to add clips." : "Your coach hasn’t uploaded plays for this session yet."}</p></div> : <>
         <div className="reviewWorkspace">
         <section className="cinemaPlayer" aria-label="Selected play">

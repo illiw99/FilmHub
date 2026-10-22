@@ -46,8 +46,9 @@ def verify(value, encoded):
     except (ValueError, TypeError): return False
 DUMMY = password_hash('invalid dummy password')
 def unexpired(value): return value.replace(tzinfo=timezone.utc) > now()
-def audit(db, actor, action, target, team_id=None):
-    db.add(Audit(id=str(uuid4()), actor=actor, action=action, target=target, team_id=team_id))
+def audit(db, actor, action, target, team_id=None, *, actor_name='', details=None):
+    db.add(Audit(id=str(uuid4()), actor=actor, action=action, target=target, team_id=team_id,
+                 actor_name=actor_name, details=details or {}))
 
 class Identity(BaseModel):
     username: str
@@ -252,7 +253,10 @@ def cancel(token_id:str,actor:Identity=Depends(maintainer),db:Session=Depends(ge
     token.used=True; audit(db,actor.user_id,'invitation.cancel',token.id,token.team_id); db.commit(); return {'ok':True}
 @router.get('/admin/audit')
 def events(actor:Identity=Depends(maintainer),db:Session=Depends(get_db)):
-    return [dict(id=a.id,created_at=a.created_at,actor=a.actor,action=a.action,target=a.target,team_id=a.team_id) for a in db.scalars(select(Audit).order_by(Audit.created_at.desc()).limit(500))]
+    rows = db.execute(select(Audit, User.name).outerjoin(User, Audit.actor == User.id)
+                      .order_by(Audit.created_at.desc(), Audit.id).limit(500))
+    return [dict(id=a.id, created_at=a.created_at, actor=a.actor, actor_name=a.actor_name or name or a.actor,
+                 action=a.action, target=a.target, team_id=a.team_id, details=a.details) for a, name in rows]
 @router.get('/admin/diagnostics')
 def diagnostics(actor:Identity=Depends(maintainer),db:Session=Depends(get_db)):
     from .models import Film

@@ -245,14 +245,22 @@ class FilmMetadataInput(BaseModel):
 
 
 @api.patch("/api/films/{film_id}", response_model=FilmOut, dependencies=[Depends(coach)])
-def update_film_metadata(film_id: str, payload: FilmMetadataInput, db: Session = Depends(get_db)):
-    film = db.get(Film, film_id)
+def update_film_metadata(film_id: str, payload: FilmMetadataInput, db: Session = Depends(get_db), user: Identity = Depends(coach)):
+    film = db.scalar(select(Film).where(Film.id == film_id).with_for_update()
+                     .execution_options(populate_existing=True))
     if film is None:
         raise HTTPException(404, "Film not found.")
     if film.status == "deleting":
         raise HTTPException(409, "Film is being deleted.")
+    changes = {}
     for key, value in payload.model_dump(exclude_unset=True).items():
+        before = getattr(film, key)
+        if before != value:
+            changes[key] = {"before": before, "after": value}
         setattr(film, key, value)
+    if changes:
+        audit(db, user.user_id or user.username, "film.metadata.update", film.id, film.team_id,
+              actor_name=user.username, details={"title": film.title, "game_id": film.game_id, "changes": changes})
     db.commit()
     db.refresh(film)
     return film
@@ -270,6 +278,7 @@ def upload_film(
     game_id: str | None = Form(None),
     video: UploadFile = File(...),
     db: Session = Depends(get_db),
+    user: Identity = Depends(coach),
 ):
     title = title.strip()
     if not title:
@@ -297,6 +306,10 @@ def upload_film(
         film = Film(id=film_id, game_id=game_id, position=append_position(db, game_id), title=title, opponent=opponent.strip(), notes=notes.strip(),
                     filename=path.name, content_type=video.content_type, size_bytes=size)
         db.add(film)
+        audit(db, user.user_id or user.username, "film.upload", film.id, user.team_id,
+              actor_name=user.username, details={"title": title, "game_id": game_id,
+                  "original_filename": Path((video.filename or "").replace("\\", "/")).name[:255],
+                  "size_bytes": size, "content_type": video.content_type})
         db.commit()
         db.refresh(film)
         return film
@@ -452,7 +465,10 @@ def delete_film(film_id: str, db: Session = Depends(get_db), user: Identity = De
         raise HTTPException(404, "Film not found.")
     if film.status == "processing":
         raise HTTPException(409, "Wait for video processing to finish before deleting this play.")
-    audit(db, user.user_id or user.username, "film.delete", film.id, film.team_id)
+    if film.status != "deleting":
+        audit(db, user.user_id or user.username, "film.delete", film.id, film.team_id,
+              actor_name=user.username, details={"title": film.title, "game_id": film.game_id,
+                  "filename": film.filename, "size_bytes": film.size_bytes, "status": "deletion_requested"})
     film.status = "deleting"
     film.processing_error = ""
     response = FilmOut.model_validate(film)

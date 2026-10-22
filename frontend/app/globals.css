@@ -252,6 +252,9 @@ html[data-theme] .filmApp .processingPlayer{background:var(--theme-surface);colo
 .uploadGameTitle>div{display:flex;align-items:center;gap:8px}
 .uploadGameTitle input{flex:1;min-width:0;margin:5px 0}
 .uploadGameTitle button{flex-shrink:0;white-space:nowrap}
+.auditDetails{min-width:240px;max-width:480px;white-space:pre-wrap;overflow-wrap:anywhere}
+.auditDetails ul{margin:0;padding-left:16px}
+.auditDetails li+li{margin-top:6px}
 .watchHeaderActions .uploadIconButton{display:inline-flex;align-items:center;justify-content:center;min-width:36px;min-height:36px;padding:8px}
 @media(min-width:1100px){
   .reviewWorkspace{grid-template-columns:minmax(0,1fr) 320px;align-items:stretch}

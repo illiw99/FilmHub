@@ -1,8 +1,35 @@
 import os
+import json
 import subprocess
 import sys
 from pathlib import Path
 from sqlalchemy import BigInteger, create_engine, inspect, text
+
+
+def test_audit_details_migration_preserves_existing_history(tmp_path):
+    url = f"sqlite:///{tmp_path / 'audit-migration.db'}"
+    env = {**os.environ, 'DATABASE_URL': url}
+    backend = Path(__file__).resolve().parents[1]
+    def migrate(*args):
+        subprocess.run([sys.executable, '-m', 'alembic', *args], cwd=backend, env=env, check=True)
+    migrate('upgrade', '0009')
+    engine = create_engine(url)
+    with engine.begin() as db:
+        db.execute(text("INSERT INTO audit_events (id,created_at,actor,action,target,team_id) VALUES ('a','2026-01-01','coach','film.delete','removed','team')"))
+    migrate('upgrade', 'head')
+    with engine.begin() as db:
+        row = db.execute(text('SELECT actor,action,target,team_id,actor_name,details FROM audit_events')).one()
+        assert row[:5] == ('coach', 'film.delete', 'removed', 'team', '')
+        assert json.loads(row.details) == {}
+        db.execute(text('UPDATE audit_events SET actor_name=:name,details=:details'),
+                   {'name': 'Coach', 'details': json.dumps({'title': 'Final play'})})
+    migrate('downgrade', '0009')
+    with engine.connect() as db:
+        assert db.execute(text('SELECT actor,action,target,team_id FROM audit_events')).one() == ('coach', 'film.delete', 'removed', 'team')
+    migrate('upgrade', 'head')
+    with engine.connect() as db:
+        assert db.execute(text('SELECT COUNT(*) FROM audit_events')).scalar() == 1
+    engine.dispose()
 
 
 def test_migration_upgrade_downgrade(tmp_path):

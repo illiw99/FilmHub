@@ -122,7 +122,28 @@ public password-reset requests send email when SMTP is configured.
 
 The console separates append-only application audit events from processing and
 email delivery diagnostics. Audit events contain actor, action, affected record,
-team and timestamp, never passwords or raw invitation/session/reset tokens.
+team and timestamp. Upload, deletion-request and play-information events also
+snapshot the authenticated person's name and play title. Stable account IDs
+remain available even if a person later changes their name. Proxy mode uses
+the trusted proxy username; development mode records the shared `dev-coach`
+identity rather than identifying individual people.
+
+`film.upload` records the accepted upload's original filename, byte size, type
+and session. It means the upload was saved, not that video processing completed.
+`film.delete` records a deletion request and its play/file details; the worker
+removes files later. Repeated requests while already deleting add no extra event.
+`film.metadata.update` records only changed fields with before/after values,
+including calls, down/distance, tags and the play comment. Unchanged saves and
+rejected operations create no film audit entry. Each event commits in the same
+database transaction as its operation and survives removal of the film record.
+Maintainers can search names, play titles, actions and details under **Audit
+history**, including after a play is removed. Players and regular coaches cannot
+read this application-wide history.
+
+Migration `0010` adds actor-name snapshots and structured audit details without
+removing existing history. Apply it through the normal backend startup workflow
+before running this version; no live migration was run during implementation.
+Audit records do not collect passwords or raw invitation/session/reset tokens.
 The console shows the newest 500 audit events. There is no audit deletion API.
 Plan storage retention through an operator-reviewed backup/archive procedure;
 no automatic deletion of audit history is enabled. SMTP delivery status is only

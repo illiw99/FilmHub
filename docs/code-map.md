@@ -17,6 +17,7 @@ when moving responsibilities; read only the paths needed for a task.
 | Login, invitation acceptance, password reset | `frontend/app/account-access.tsx`, `frontend/app/api-client.ts` |
 | Maintainer console | `frontend/app/admin-console.tsx` |
 | Accounts, sessions, invitations, audit and bootstrap | `backend/app/accounts.py`, `backend/app/account_models.py` |
+| Upload/deletion-request/play-information audit history and display | `backend/app/main.py`, `backend/app/accounts.py`, `frontend/app/admin-console.tsx`, `docs/accounts.md` |
 | Request-scoped team isolation | `backend/app/team_access.py` |
 | Account setup and authentication transition | `docs/accounts.md`, `deploy/nginx-filmhub-accounts.conf` |
 | API routes, upload validation, media responses, health | `backend/app/main.py` |

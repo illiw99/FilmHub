@@ -162,6 +162,114 @@ def test_disabled_user_sessions_reset_and_detailed_audit(accounts):
     assert any(e['action']=='logout' and e['actor']=='admin' for e in c.get('/admin/audit').json())
 
 
+def test_film_audit_preserves_person_changes_and_deleted_play(accounts):
+    from app import worker
+    c, sessions = accounts
+    login(c)
+    response = c.post('/api/films', data={'title': 'Final play'},
+                      files={'video': ('final.mp4', b'footage', 'video/mp4')}, headers=ORIGIN)
+    assert response.status_code == 201
+    film = response.json()
+    url = '/api/films/' + film['id']
+    assert c.patch(url, json={'down': 0, 'comment': 'PAT attempt', 'tags': ['PAT']}, headers=ORIGIN).status_code == 200
+    assert c.patch(url, json={'down': 0, 'comment': ' PAT attempt '}, headers=ORIGIN).status_code == 200
+    assert c.patch(url, json={'comment': 'Good decision'}, headers=ORIGIN).status_code == 200
+    assert c.delete(url, headers=ORIGIN).status_code == 202
+    assert c.delete(url, headers=ORIGIN).status_code == 202
+    assert worker.process_next(sessions)
+    assert c.get('/api/films').json() == []
+    # Snapshot names and play titles remain useful after later account changes/deletion.
+    with sessions() as db:
+        db.get(User, 'admin').name = 'Renamed coach'
+        db.commit()
+    events = [e for e in c.get('/admin/audit').json() if e['target'] == film['id']]
+    assert len(events) == 4
+    assert all(e['actor'] == 'admin' and e['actor_name'] == 'admin' and e['team_id'] == INITIAL_TEAM and e['created_at'] for e in events)
+    assert all(e['details']['title'] == 'Final play' for e in events)
+    uploaded = next(e for e in events if e['action'] == 'film.upload')
+    assert uploaded['details']['original_filename'] == 'final.mp4'
+    assert uploaded['details']['size_bytes'] == 7
+    changes = [e['details']['changes'] for e in events if e['action'] == 'film.metadata.update']
+    assert {'comment': {'before': 'PAT attempt', 'after': 'Good decision'}} in changes
+    assert any(change['down'] == {'before': None, 'after': 0} for change in changes if 'down' in change)
+    deleted = next(e for e in events if e['action'] == 'film.delete')
+    assert deleted['details']['status'] == 'deletion_requested'
+    assert deleted['details']['size_bytes'] == 7
+
+
+def test_film_audit_rejected_actions_and_access(accounts):
+    c, sessions = accounts
+    login(c)
+    film = c.post('/api/films', data={'title': 'Mine'}, files={'video': ('x.mp4', b'123', 'video/mp4')}, headers=ORIGIN).json()
+    url = '/api/films/' + film['id']
+    assert c.patch(url, json={'down': 9}, headers=ORIGIN).status_code == 422
+    assert c.patch('/api/films/other-film', json={'down': 1}, headers=ORIGIN).status_code == 404
+    assert c.delete('/api/films/other-film', headers=ORIGIN).status_code == 404
+    assert c.post('/api/films', data={'title': 'Bad'}, files={'video': ('bad.txt', b'123', 'text/plain')}, headers=ORIGIN).status_code == 415
+    login(c, 'player')
+    assert c.get('/admin/audit').status_code == 403
+    assert c.patch(url, json={'down': 1}, headers=ORIGIN).status_code == 403
+    assert c.delete(url, headers=ORIGIN).status_code == 403
+    assert c.post('/api/films', data={'title': 'No'}, files={'video': ('x.mp4', b'123', 'video/mp4')}, headers=ORIGIN).status_code == 403
+    login(c, 'other')
+    assert c.get('/admin/audit').status_code == 403
+    with sessions() as db:
+        events = db.scalars(select(Audit).where(Audit.action.like('film.%'))).all()
+        assert len(events) == 1 and events[0].action == 'film.upload'
+        assert events[0].actor == 'admin' and events[0].target == film['id']
+
+
+@pytest.mark.parametrize('operation', ['upload', 'metadata', 'delete'])
+def test_film_operation_rolls_back_if_audit_fails(accounts, monkeypatch, operation):
+    import app.main as main
+    c, sessions = accounts
+    login(c)
+    film = c.post('/api/films', data={'title': 'Saved'}, files={'video': ('x.mp4', b'123', 'video/mp4')}, headers=ORIGIN).json()
+    url = '/api/films/' + film['id']
+    original_audit = main.audit
+    def failed_audit(*args, **kwargs):
+        original_audit(*args, **kwargs)
+        raise RuntimeError('Audit storage failed')
+    monkeypatch.setattr(main, 'audit', failed_audit)
+    with pytest.raises(RuntimeError, match='Audit storage failed'):
+        if operation == 'upload':
+            c.post('/api/films', data={'title': 'Rejected'}, files={'video': ('y.mp4', b'456', 'video/mp4')}, headers=ORIGIN)
+        elif operation == 'metadata':
+            c.patch(url, json={'comment': 'Rejected change'}, headers=ORIGIN)
+        else:
+            c.delete(url, headers=ORIGIN)
+    with sessions() as db:
+        assert len(db.scalars(select(Audit).where(Audit.action.like('film.%'))).all()) == 1
+        assert len(db.scalars(select(Film).where(Film.team_id == INITIAL_TEAM)).all()) == 1
+        saved = db.get(Film, film['id'])
+        assert saved.comment == '' and saved.status == 'queued'
+    assert len(list(config.MEDIA_ROOT.glob('*.mp4'))) == 1
+
+
+def test_metadata_audit_refreshes_previously_loaded_values(accounts):
+    c, sessions = accounts
+    login(c)
+    film = c.post('/api/films', data={'title': 'Play'}, files={'video': ('x.mp4', b'123', 'video/mp4')}, headers=ORIGIN).json()
+    url = '/api/films/' + film['id']
+    with sessions() as stale:
+        previously_loaded = stale.get(Film, film['id'])
+        assert previously_loaded.comment == ''
+        with sessions() as other:
+            other.get(Film, film['id']).comment = 'Latest saved value'
+            other.commit()
+        original_override = app.dependency_overrides[get_db]
+        def reuse_session():
+            yield stale
+        app.dependency_overrides[get_db] = reuse_session
+        try:
+            assert c.patch(url, json={'comment': 'New value'}, headers=ORIGIN).status_code == 200
+        finally:
+            app.dependency_overrides[get_db] = original_override
+    with sessions() as db:
+        event = db.scalar(select(Audit).where(Audit.action == 'film.metadata.update'))
+        assert event.details['changes']['comment'] == {'before': 'Latest saved value', 'after': 'New value'}
+
+
 def test_smtp_uses_verified_tls_and_generic_failure(monkeypatch):
     import smtplib
     import ssl

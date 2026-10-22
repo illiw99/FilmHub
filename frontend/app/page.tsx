@@ -48,6 +48,7 @@ export default function Home() {
   const [clipQuery, setClipQuery] = useState("");
   const [showComments, setShowComments] = useState(false);
   const [showTools, setShowTools] = useState(false);
+  const [showUpload, setShowUpload] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [playIntent, setPlayIntent] = useState(false);
@@ -84,6 +85,7 @@ export default function Home() {
   }, [identity?.mode]);
 
   function selectGame(id: string) {
+    setShowUpload(false);
     setGameId(id); setSelectedId(null); setPlayIntent(false); setMessage("");
     setScreen("watch"); setClipQuery("");
   }
@@ -303,7 +305,7 @@ export default function Home() {
       </header>
       {error && <div className="notice error" role="alert">{error} <button className="secondary" disabled={busy} onClick={() => { setError(""); initialize().catch(e => setError(e.message)); }}>Refresh library</button></div>}
       {message && <p className="notice" role="status">{message}</p>}
-      {coach && <><details className="createGame"><summary>Create film session</summary><SessionForm api={api} suggestions={tagSuggestions} disabled={busy || loading} onBusyChange={setBusy} onSaved={session => { saveSession(session); selectGame(session.id); setMessage("Session created. Add play files below."); }} /></details>
+      {coach && <><details className="createGame"><summary>Create film session</summary><SessionForm api={api} suggestions={tagSuggestions} disabled={busy || loading} onBusyChange={setBusy} onSaved={session => { saveSession(session); selectGame(session.id); setShowUpload(true); setMessage("Session created. Add your play files here."); }} /></details>
         <OrganizePlays api={api} films={films} sessions={games} suggestions={tagSuggestions} disabled={busy || loading} onBusyChange={setBusy} onSessionSaved={saveSession} onAssigned={assignedPlays} /></>}
       <div className="libraryFilters"><label className="srOnly" htmlFor="library-sort">Sort library</label><select id="library-sort" value={librarySort} onChange={event => setLibrarySort(event.target.value)}><option value="recent">Recent</option><option value="oldest">Oldest first</option><option value="title">Title A–Z</option></select>
         <label className="srOnly" htmlFor="library-search">Search library</label><input id="library-search" type="search" placeholder="Search sessions, events, participants or tags" value={libraryQuery} onChange={event => setLibraryQuery(event.target.value)} /></div>
@@ -326,14 +328,21 @@ export default function Home() {
       </nav>}
     </> : <>
       <header className="watchHeader"><div><span className="roomEyebrow">FILMROOM / REVIEW</span><h1>{game?.title || "Ungrouped uploads"}</h1></div><div className="watchHeaderActions">
+        {coach && <button className="secondary" disabled={busy} aria-expanded={showUpload} aria-controls="add-plays-panel" onClick={() => setShowUpload(value => !value)}>Add plays</button>}
         <button className="secondary" aria-pressed={showComments} onClick={() => setShowComments(value => !value)}>Comments</button>
         {coach && <button className="secondary" aria-pressed={showTools} onClick={() => setShowTools(value => !value)}>Manage clips</button>}
         <button className="secondary" disabled={busy} onClick={() => { setScreen("library"); setPlayIntent(false); }}>← Library</button>
       </div></header>
+      {coach && <section id="add-plays-panel" className="libraryDetails watchUpload" hidden={!showUpload} aria-labelledby="add-plays-heading">
+        <h2 id="add-plays-heading">Add plays</h2>
+        <p className="muted">{game ? `New clips will be added to ${game.title}.` : "New clips will be saved without a session. You can assign them to a session from the library."}</p>
+        <UploadPlays key={gameId} api={api} gameId={gameId} disabled={!api || loading || busy} onBusyChange={setBusy}
+          onUploaded={film => { revision.current += 1; setFilms(items => [film, ...items.filter(item => item.id !== film.id)]); }} />
+      </section>}
       {error && <p className="notice error" role="alert">{error}</p>}
       {message && <p className="notice" role="status">{message}</p>}
       {game && <section className="sessionDetails"><p>{[sessionTypes.find(item => item.value === game.session_type)?.label, game.event, game.participants, game.played_on ? sessionDate(game.played_on) : ""].filter(Boolean).join(" · ")}</p><div className="sessionTags">{game.tags.map(tag => <span className="sessionTag" key={tag.toLowerCase()}>{tag}</span>)}</div>{game.notes && <p className="notes">{game.notes}</p>}{coach && <details><summary>Edit session details</summary><SessionForm key={game.id + JSON.stringify(game)} api={api} session={game} suggestions={tagSuggestions} disabled={busy} onBusyChange={setBusy} onSaved={session => { saveSession(session); setMessage("Session updated."); }} /></details>}</section>}
-      {loading ? <p role="status">Loading clips…</p> : !currentFilm ? <div className="empty"><strong>No plays uploaded yet.</strong><p>{coach ? "Open Add plays below to upload this session’s clips." : "Your coach hasn’t uploaded plays for this session yet."}</p></div> : <>
+      {loading ? <p role="status">Loading clips…</p> : !currentFilm ? <div className="empty"><strong>No plays uploaded yet.</strong><p>{coach ? "Use Add plays at the top to upload clips." : "Your coach hasn’t uploaded plays for this session yet."}</p></div> : <>
         <div className="reviewWorkspace">
         <section className="cinemaPlayer" aria-label="Selected play">
           {currentFilm.status === "ready" || currentFilm.status === "original" ? <FilmReview api={api} film={currentFilm}
@@ -387,10 +396,6 @@ export default function Home() {
           </select><button className="secondary" disabled={busy} type="submit">Move play</button>
         </form></details>}
       </>}
-      {coach && <details className="libraryDetails watchUpload"><summary>Add plays to {game?.title || "ungrouped uploads"}</summary>
-        <UploadPlays key={gameId} api={api} gameId={gameId} disabled={!api || loading || busy} onBusyChange={setBusy}
-          onUploaded={film => { revision.current += 1; setFilms(items => [film, ...items.filter(item => item.id !== film.id)]); }} />
-      </details>}
     </>}
   </main>;
 }

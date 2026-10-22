@@ -18,6 +18,11 @@ Search includes titles, events, participants, notes and tags. Session type and
 multiple tag filters can be combined; multiple tags match sessions containing all
 selected tags. Clear filters to see ungrouped uploads again.
 
+Coaches use **Add plays** in the viewer's top bar to open the upload panel.
+Creating a session opens it automatically. Uploads go to the current session;
+when viewing ungrouped clips, uploads remain without a session until assigned
+from the library. Closing and reopening the panel keeps the selected files.
+
 ## Organize existing uploads
 
 Open **Organize ungrouped uploads** in the library, select individual plays or

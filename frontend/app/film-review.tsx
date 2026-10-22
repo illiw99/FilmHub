@@ -1,7 +1,7 @@
 "use client";
 import { apiFetch } from "./api-client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type CSSProperties } from "react";
 
 type Clip = {
   id: string; title: string; start_seconds: number; end_seconds: number;
@@ -11,6 +11,11 @@ type Props = { playNumber?: number; totalPlays?: number; forReview?: boolean; on
 
 function timestamp(seconds: number) {
   return `${Math.floor(seconds / 60)}:${(seconds % 60).toFixed(1).padStart(4, "0")}`;
+}
+
+function timelineTime(seconds: number) {
+  const whole = Math.floor(seconds);
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
 }
 
 export function ControlIcon({ name }: { name: "back" | "forward" | "play" | "pause" | "replay" | "repeat" | "previous" | "next" }) {
@@ -162,6 +167,18 @@ export default function FilmReview({ playNumber, totalPlays, forReview = false, 
   const rangeStart = selectedClip?.start_seconds ?? 0;
   const rangeEnd = selectedClip?.end_seconds ?? duration;
 
+  useEffect(() => {
+    if (paused) return;
+    let frame: number;
+    function updateProgress() {
+      const video = player.current;
+      if (video && !scrubbing.current && !video.seeking && pendingSeek.current === null) setCurrentTime(video.currentTime);
+      frame = requestAnimationFrame(updateProgress);
+    }
+    frame = requestAnimationFrame(updateProgress);
+    return () => cancelAnimationFrame(frame);
+  }, [paused, film.id]);
+
   function seek(seconds: number) {
     const video = player.current;
     if (!video || !duration) return;
@@ -282,8 +299,8 @@ export default function FilmReview({ playNumber, totalPlays, forReview = false, 
   return <div className={`viewer ${focusMode ? "focusPlayer" : ""}`}>
     <div ref={fullscreenPlayer} className={`fullscreenPlayer${fullscreen && !controlsVisible ? " fullscreenControlsHidden" : ""}`}>
     <div className="sectionTitle"><h3>{film.title}</h3>
-      {playNumber !== undefined && totalPlays !== undefined && <small className="playPosition">Play {playNumber} of {totalPlays}</small>}
-      {onToggleReview ? <button type="button" className="secondary reviewStar" disabled={reviewDisabled} aria-pressed={forReview} aria-label={forReview ? "Remove current play from review" : "Mark current play for review"} title="Mark for team review" onClick={onToggleReview}>{forReview ? "★" : "☆"}</button> : forReview && <small className="reviewFlag" title="Marked for team review">★</small>}
+      <div className="playTitleMeta">{playNumber !== undefined && totalPlays !== undefined && <small className="playPosition" aria-label={`Play ${playNumber} of ${totalPlays}`} title={`Play ${playNumber} of ${totalPlays}`}>{playNumber} / {totalPlays}</small>}
+      {onToggleReview ? <button type="button" className="secondary reviewStar" disabled={reviewDisabled} aria-pressed={forReview} aria-label={forReview ? "Remove current play from review" : "Mark current play for review"} title="Mark for team review" onClick={onToggleReview}><svg width="18" height="18" viewBox="0 0 24 24" fill={forReview ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden="true"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9Z" /></svg></button> : forReview && <small className="reviewFlag" title="Marked for team review">★</small>}</div>
     </div>
     <video crossOrigin="use-credentials" ref={player} muted={soundOff} onVolumeChange={event => { const value = event.currentTarget.muted; if (onMutedChange) onMutedChange(value); else setLocalMuted(value); }} autoPlay={autoPlay} playsInline preload="metadata" src={`${api}/api/films/${film.id}/video`}
       onLoadedMetadata={event => {
@@ -332,8 +349,9 @@ export default function FilmReview({ playNumber, totalPlays, forReview = false, 
       onError={() => { setDuration(0); setError("Playback failed. Try MP4 with H.264/AAC or browser-compatible WebM."); }} />
     <section className="replayBar" aria-label="Replay controls">
       <div className="replayTimeline">
-        <output>{timestamp(Math.max(0, currentTime - rangeStart))}</output>
+        <output>{timelineTime(Math.max(0, currentTime - rangeStart))}</output>
         <input type="range" aria-label="Playback position" aria-valuetext={`${timestamp(currentTime)} of ${timestamp(rangeEnd)}`}
+          style={{ "--play-progress": `${rangeEnd > rangeStart ? Math.max(0, Math.min(100, (currentTime - rangeStart) / (rangeEnd - rangeStart) * 100)) : 0}%` } as CSSProperties}
           min={rangeStart} max={rangeEnd || 1} step="0.01" value={Math.max(rangeStart, Math.min(rangeEnd, currentTime))}
           disabled={!duration}
           onPointerDown={event => { event.currentTarget.setPointerCapture(event.pointerId); beginScrub(); }}
@@ -341,7 +359,12 @@ export default function FilmReview({ playNumber, totalPlays, forReview = false, 
           onKeyDown={event => { if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"].includes(event.key)) beginScrub(); }}
           onKeyUp={finishScrub} onBlur={finishScrub}
           onChange={event => seek(Number(event.target.value))} />
-        <span>{timestamp(Math.max(0, rangeEnd - rangeStart))}</span>
+        <span>{timelineTime(Math.max(0, rangeEnd - rangeStart))}</span>
+          <button type="button" className="secondary fullscreenToggle" disabled={!duration} onClick={toggleFullscreen} aria-label={fullscreen ? "Exit fullscreen" : "Enter fullscreen"} title={fullscreen ? "Exit fullscreen" : "Enter fullscreen"}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d={fullscreen ? "M3 9h6V3m12 6h-6V3M3 15h6v6m12-6h-6v6" : "M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6"} />
+            </svg>
+          </button>
       </div>
       <div className="replayActions">
         <div className="replayButtons">
@@ -363,11 +386,7 @@ export default function FilmReview({ playNumber, totalPlays, forReview = false, 
               {soundOff ? <path d="m16 9 6 6m0-6-6 6" /> : <path d="M15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14" />}
             </svg>
           </button>
-          <button type="button" className="secondary" disabled={!duration} onClick={toggleFullscreen} aria-label={fullscreen ? "Exit fullscreen" : "Enter fullscreen"} title={fullscreen ? "Exit fullscreen" : "Enter fullscreen"}>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d={fullscreen ? "M3 9h6V3m12 6h-6V3M3 15h6v6m12-6h-6v6" : "M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6"} />
-            </svg>
-          </button>
+
         </div>
       </div>
       <small className="shortcutHint" aria-label="Keyboard shortcuts" title="Use when the player or page is focused; typing in fields keeps its normal behavior."><kbd>Space</kbd> play/pause · <kbd>←</kbd>/<kbd>→</kbd> previous/next · <kbd>R</kbd> replay · <kbd>L</kbd> repeat · <kbd>M</kbd> mute</small>

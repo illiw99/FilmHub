@@ -81,7 +81,9 @@ from the selector and rejected by the API.
 ## Clip list and play information
 
 The video heading shows the selected play's position in the full saved order,
-for example **Play 12 of 48**. The existing speed selector supports 0.25×–2×;
+for example **12 / 48**, aligned beside the review star. The timeline has a slim
+progress track, smooth updates during playback, compact minute/second labels and
+the fullscreen button on its right. The existing speed selector supports 0.25×–2×;
 the repeat icon loops the current play instead of advancing. A small line below
 the replay controls lists shortcuts: **Space** play/pause, **←/→** previous/next,
 **R** replay, **L** repeat on/off, and **M** mute/unmute. K has no playback action.

@@ -188,7 +188,7 @@ test('clip filters combine without changing playback order or progress', async t
   assert.match(await page.locator('.clipMetadataTable tbody').textContent(), /Third play/);
   await page.getByRole('button', { name: 'Next play', exact: true }).click();
   await page.waitForURL(`${base}/sessions/fixture-session?play=fixture-play-2`);
-  assert.equal(await page.locator('.playPosition').textContent(), 'Play 2 of 3');
+  assert.equal(await page.locator('.playPosition').textContent(), '2 / 3');
   await page.getByRole('button', { name: 'Clear filters', exact: true }).click();
   assert.equal(await page.locator('.clipMetadataTable tbody tr').count(), 3);
 });
@@ -287,6 +287,49 @@ test('small screens keep playback icons on one row and hide keyboard shortcuts',
     assert.ok(Math.abs(layout.leftGap - layout.rightGap) <= 2, 'Playback icons should be centered');
     assert.equal(layout.hintDisplay, 'none');
   }
+});
+
+test('timeline fullscreen placement, compact time labels and smooth progress', async t => {
+  const { page } = await fixture(t);
+  await page.goto(`${base}/sessions/fixture-session?play=fixture-play-1`);
+  await selected(page, 1);
+  await page.waitForLoadState('networkidle');
+  await page.locator('video').evaluate(video => {
+    let time = 30;
+    let paused = false;
+    Object.defineProperty(video, 'duration', { get: () => 120, configurable: true });
+    Object.defineProperty(video, 'currentTime', { get: () => time, set: value => { time = value; }, configurable: true });
+    Object.defineProperty(video, 'paused', { get: () => paused, configurable: true });
+    video.pause = () => { paused = true; video.dispatchEvent(new Event('pause')); };
+    video.play = () => { paused = false; video.dispatchEvent(new Event('play')); video.dispatchEvent(new Event('playing')); return Promise.resolve(); };
+    video.dispatchEvent(new Event('loadedmetadata'));
+    video.dispatchEvent(new Event('play'));
+    video.dispatchEvent(new Event('playing'));
+  });
+  await page.waitForFunction(() => document.querySelector('[aria-label="Playback position"]').value === '30');
+  assert.equal(await page.locator('.replayTimeline output').textContent(), '0:30');
+  assert.equal(await page.locator('.replayTimeline input').evaluate(input => input.style.getPropertyValue('--play-progress')), '25%');
+  for (const width of [1280, 393, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    const layout = await page.locator('.replayTimeline').evaluate(timeline => {
+      const slider = timeline.querySelector('input').getBoundingClientRect();
+      const button = timeline.querySelector('.fullscreenToggle').getBoundingClientRect();
+      return { sliderRight: slider.right, buttonLeft: button.left, timeFont: parseFloat(getComputedStyle(timeline.querySelector('output')).fontSize) };
+    });
+    assert.ok(layout.buttonLeft >= layout.sliderRight);
+    assert.ok(layout.timeFont <= 11);
+    assert.equal(await page.locator('.replayActions .fullscreenToggle').count(), 0);
+    const aligned = await page.locator('.playTitleMeta').evaluate(group => {
+      const counter = group.querySelector('.playPosition').getBoundingClientRect();
+      const star = group.querySelector('.reviewStar').getBoundingClientRect();
+      return Math.abs(counter.y + counter.height / 2 - star.y - star.height / 2);
+    });
+    assert.ok(aligned <= 1);
+  }
+  await page.getByRole('slider', { name: 'Playback position', exact: true }).press('Home');
+  assert.equal(await page.locator('video').evaluate(video => video.currentTime), 0);
+  await page.getByRole('slider', { name: 'Playback position', exact: true }).press('ArrowRight');
+  assert.equal(await page.locator('video').evaluate(video => video.currentTime), 0.01);
 });
 
 test('fullscreen overlays fade during playback, return on touch and stay visible while paused', async t => {

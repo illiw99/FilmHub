@@ -1,11 +1,11 @@
 "use client";
-import { useRef, useState } from "react";
+import { useRef, useState, type RefObject } from "react";
 import type { Film } from "./types";
 
 type Item = { id: string; file: File; status: "pending" | "uploading" | "uploaded" | "failed"; progress: number; error: string };
-type Props = { api: string; gameId: string; onUploaded: (film: Film) => void; onBusyChange: (busy: boolean) => void; disabled?: boolean };
+type Props = { api: string; gameId: string; onUploaded: (film: Film) => void; onBusyChange: (busy: boolean) => void; disabled?: boolean; inputRef?: RefObject<HTMLInputElement | null>; onFilesSelected?: () => void };
 
-export default function UploadPlays({ api, gameId, onUploaded, onBusyChange, disabled }: Props) {
+export default function UploadPlays({ api, gameId, onUploaded, onBusyChange, disabled, inputRef, onFilesSelected }: Props) {
   const [items, setItems] = useState<Item[]>([]);
   const [busy, setBusy] = useState(false);
   const stop = useRef(false);
@@ -67,11 +67,14 @@ export default function UploadPlays({ api, gameId, onUploaded, onBusyChange, dis
   return <section aria-label="Upload plays" className="uploadQueue">
     <p className="muted">Select the play files for this game. Review their order before uploading; files upload one at a time in this order.</p>
     <label htmlFor="play-files">Video files</label>
-    <input id="play-files" type="file" multiple accept="video/mp4,video/webm,.mp4,.webm" disabled={busy || disabled}
+    <input ref={inputRef} id="play-files" type="file" multiple accept="video/mp4,video/webm,.mp4,.webm" disabled={busy || disabled}
       onChange={event => {
         const files = Array.from(event.target.files || []);
+        if (!files.length) return;
         setItems(files.map(file => ({ id: crypto.randomUUID(), file, status: "pending", progress: 0, error: "" })));
         setMessage("");
+        event.target.value = "";
+        onFilesSelected?.();
       }} />
     {items.length > 0 && <ol className="uploadItems">{items.map((item, index) => <li key={item.id}>
       <div className="queueFile"><strong>{item.file.name}</strong><small>{(item.file.size / 1048576).toFixed(1)} MB · {item.status}</small>

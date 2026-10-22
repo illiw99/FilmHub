@@ -31,6 +31,7 @@ export default function Home() {
   const revision = useRef(0);
   const reelRef = useRef<HTMLDivElement>(null);
   const activeReelRef = useRef<HTMLTableRowElement>(null);
+  const uploadInputRef = useRef<HTMLInputElement>(null);
   const [needsLogin, setNeedsLogin] = useState(false);
   const [authAction, setAuthAction] = useState<"login" | "invite" | "reset">("login");
   const [authToken, setAuthToken] = useState("");
@@ -328,7 +329,7 @@ export default function Home() {
       </nav>}
     </> : <>
       <header className="watchHeader"><div><span className="roomEyebrow">FILMROOM / REVIEW</span><h1>{game?.title || "Ungrouped uploads"}</h1></div><div className="watchHeaderActions">
-        {coach && <button className="secondary uploadIconButton" disabled={busy} aria-label="Upload plays" title="Upload plays" aria-expanded={showUpload} aria-controls="add-plays-panel" onClick={() => setShowUpload(value => !value)}>
+        {coach && <button className="secondary uploadIconButton" disabled={!api || loading || busy} aria-label="Upload plays" title="Upload plays" aria-controls="add-plays-panel" onClick={() => uploadInputRef.current?.click()}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 16v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4" /></svg>
         </button>}
         <button className="secondary" aria-pressed={showComments} onClick={() => setShowComments(value => !value)}>Comments</button>
@@ -338,7 +339,7 @@ export default function Home() {
       {coach && <section id="add-plays-panel" className="libraryDetails watchUpload" hidden={!showUpload} aria-labelledby="add-plays-heading">
         <h2 id="add-plays-heading">Add plays</h2>
         <p className="muted">{game ? `New clips will be added to ${game.title}.` : "New clips will be saved without a session. You can assign them to a session from the library."}</p>
-        <UploadPlays key={gameId} api={api} gameId={gameId} disabled={!api || loading || busy} onBusyChange={setBusy}
+        <UploadPlays key={gameId} api={api} gameId={gameId} inputRef={uploadInputRef} onFilesSelected={() => setShowUpload(true)} disabled={!api || loading || busy} onBusyChange={setBusy}
           onUploaded={film => { revision.current += 1; setFilms(items => [film, ...items.filter(item => item.id !== film.id)]); }} />
       </section>}
       {error && <p className="notice error" role="alert">{error}</p>}

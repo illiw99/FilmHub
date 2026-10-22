@@ -21,9 +21,11 @@ selected tags. Clear filters to see ungrouped uploads again.
 Coaches use the **Upload plays** icon in the viewer's top bar to open the file
 chooser directly. Selecting files reveals the queue for reviewing order and
 starting the upload; cancelling leaves the existing queue unchanged.
-Creating a session opens the upload panel automatically. Uploads go to the current session;
-when viewing ungrouped clips, uploads remain without a session until assigned
-from the library.
+Creating a session opens the upload panel automatically. Uploads go to the current
+session. The panel also includes a Game title field and Save title button for
+renaming that session while keeping its other details and selected upload files.
+When viewing ungrouped clips, uploads remain without a session until assigned
+from the library, and there is no game title to edit.
 
 ## Organize existing uploads
 

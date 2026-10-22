@@ -4,7 +4,7 @@ import AdminConsole from "./admin-console";
 import { apiJson } from "./api-client";
 import { apiFetch } from "./api-client";
 import { useEffect, useRef, useState } from "react";
-import SessionForm, { sessionDate, sessionTypes } from "./session-form";
+import SessionForm, { SessionTitleForm, sessionDate, sessionTypes } from "./session-form";
 import OrganizePlays from "./organize-plays";
 import FilmReview, { ControlIcon } from "./film-review";
 import ConversionProgress from "./conversion-progress";
@@ -319,6 +319,7 @@ export default function Home() {
       </div></header>
       {coach && <section id="add-plays-panel" className="libraryDetails watchUpload" hidden={!showUpload} aria-labelledby="add-plays-heading">
         <h2 id="add-plays-heading">Add plays</h2>
+        {game && <SessionTitleForm key={`${game.id}:${game.title}`} api={api} session={game} disabled={!api || loading || busy} onBusyChange={setBusy} onSaved={session => { saveSession(session); setMessage("Game title saved."); }} />}
         <p className="muted">{game ? `New clips will be added to ${game.title}.` : "New clips will be saved without a session. You can assign them to a session from the library."}</p>
         <UploadPlays key={gameId} api={api} gameId={gameId} inputRef={uploadInputRef} onFilesSelected={() => setShowUpload(true)} disabled={!api || loading || busy} onBusyChange={setBusy}
           onUploaded={film => { revision.current += 1; setFilms(items => [film, ...items.filter(item => item.id !== film.id)]); }} />

@@ -11,6 +11,36 @@ export function sessionDate(value: string) {
   return new Date(`${value}T12:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 }
 
+export function SessionTitleForm({ api, session, disabled, onSaved, onBusyChange }: {
+  api: string; session: Game; disabled: boolean;
+  onSaved: (session: Game) => void; onBusyChange: (busy: boolean) => void;
+}) {
+  const [title, setTitle] = useState(session.title);
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const id = useId();
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (disabled || saving || !title.trim()) return;
+    setSaving(true); onBusyChange(true); setError("");
+    try {
+      const { opponent, session_type, event, participants, played_on, notes, tags } = session;
+      const saved = await apiJson<Game>(`${api}/api/games/${session.id}`, {
+        method: "PUT", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title: title.trim(), opponent, session_type, event, participants, played_on, notes, tags }),
+      });
+      setTitle(saved.title); onSaved(saved);
+    } catch (e) { setError(e instanceof Error ? e.message : "Could not save game title."); }
+    finally { setSaving(false); onBusyChange(false); }
+  }
+  return <form className="uploadGameTitle" onSubmit={save}>
+    <label htmlFor={`upload-game-title-${id}`}>Game title</label>
+    <div><input id={`upload-game-title-${id}`} value={title} onChange={event => setTitle(event.target.value)} maxLength={120} required disabled={disabled || saving} />
+      <button type="submit" className="secondary" disabled={disabled || saving || !title.trim() || title.trim() === session.title}>{saving ? "Saving…" : "Save title"}</button></div>
+    {error && <p className="notice error" role="alert">{error}</p>}
+  </form>;
+}
+
 export default function SessionForm({ api, session, suggestions, disabled, onSaved, onBusyChange }: {
   api: string; session?: Game; suggestions: string[]; disabled?: boolean;
   onSaved: (session: Game) => void; onBusyChange: (busy: boolean) => void;

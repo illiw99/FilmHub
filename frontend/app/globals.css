@@ -248,6 +248,10 @@ html[data-theme] .filmApp .processingPlayer{background:var(--theme-surface);colo
 .reviewWorkspace>.playMetadata{border-radius:12px;box-shadow:0 10px 40px #0003}
 .watchScreen>#add-plays-panel{padding:12px 16px}
 #add-plays-panel h2{margin:0 0 8px;font-size:15px}
+.uploadGameTitle{max-width:650px;margin:12px 0}
+.uploadGameTitle>div{display:flex;align-items:center;gap:8px}
+.uploadGameTitle input{flex:1;min-width:0;margin:5px 0}
+.uploadGameTitle button{flex-shrink:0;white-space:nowrap}
 .watchHeaderActions .uploadIconButton{display:inline-flex;align-items:center;justify-content:center;min-width:36px;min-height:36px;padding:8px}
 @media(min-width:1100px){
   .reviewWorkspace{grid-template-columns:minmax(0,1fr) 320px;align-items:stretch}

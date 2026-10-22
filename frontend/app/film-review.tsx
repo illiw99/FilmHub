@@ -26,11 +26,11 @@ export function ControlIcon({ name }: { name: "back" | "forward" | "play" | "pau
   </svg>;
 }
 
-export default function FilmReview({ muted = false, onMutedChange, focusMode = false, canNext = true, canPrevious = true, onDuration, api, film, canEdit = false, autoPlay = false, playRequest = 0, onFinished, onNext, onPrevious }: Props) {
+export default function FilmReview({ muted = true, onMutedChange, focusMode = false, canNext = true, canPrevious = true, onDuration, api, film, canEdit = false, autoPlay = false, playRequest = 0, onFinished, onNext, onPrevious }: Props) {
   const player = useRef<HTMLVideoElement>(null);
   const fullscreenPlayer = useRef<HTMLDivElement>(null);
   const [fullscreen, setFullscreen] = useState(false);
-  const [localMuted, setLocalMuted] = useState(false);
+  const [localMuted, setLocalMuted] = useState(true);
   const soundOff = onMutedChange ? muted : localMuted;
   const scrubbing = useRef(false);
   const resumeAfterScrub = useRef(false);

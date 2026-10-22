@@ -50,7 +50,7 @@ export default function Home() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [playIntent, setPlayIntent] = useState(false);
-  const [muted, setMuted] = useState(false);
+  const [muted, setMuted] = useState(true);
   const [playRequest, setPlayRequest] = useState(0);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");

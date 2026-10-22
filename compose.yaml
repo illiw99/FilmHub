@@ -20,6 +20,8 @@ x-backend-env: &backend-env
   CORS_ORIGINS: http://localhost:${WEB_PORT:-3000},http://127.0.0.1:${WEB_PORT:-3000}
 services:
   db:
+    # A second Compose project must not open the same PostgreSQL storage.
+    container_name: film-hub-db
     image: postgres:17-bookworm
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-filmhub}
@@ -88,6 +90,6 @@ services:
 volumes:
   # Keep existing storage names so the project rename preserves saved data.
   postgres_data:
-    name: flag-football-film-hub_postgres_data
+    name: ${POSTGRES_VOLUME_NAME:-flag-football-film-hub_postgres_data}
   film_data:
     name: flag-football-film-hub_film_data

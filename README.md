@@ -21,6 +21,14 @@ You do not need Node.js, Python, or PostgreSQL installed on the host.
 
 ## Quick start: VS Code Dev Container
 
+The local database uses a fixed container name, `film-hub-db`, to prevent two
+Compose projects from opening the same PostgreSQL volume. Stop older project
+stacks before upgrading from a version without this guard. Never run two
+PostgreSQL containers against the same data volume, even briefly.
+For database recovery, `POSTGRES_VOLUME_NAME` in `.env` can select a separately
+restored and validated volume; leave it unset to retain the existing storage.
+Keep the original volume and a logical backup until recovery is verified.
+
 If using the ZIP, extract it into `~/Development`; it contains a top-level
 `film-hub/` folder. If the project was already installed there,
 use that existing folder.

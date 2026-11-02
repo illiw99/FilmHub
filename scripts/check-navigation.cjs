@@ -9,8 +9,8 @@ let browser;
 before(async () => { browser = await chromium.launch(); });
 after(async () => { await browser?.close(); });
 
-async function fixture(t, signedIn = true, role = 'coach') {
-  const context = await browser.newContext();
+async function fixture(t, signedIn = true, role = 'coach', hasTouch = false) {
+  const context = await browser.newContext({ hasTouch });
   const page = await context.newPage();
   page.setDefaultTimeout(10000);
   page.setDefaultNavigationTimeout(10000);
@@ -24,6 +24,7 @@ async function fixture(t, signedIn = true, role = 'coach') {
     if (request.isNavigationRequest() && request.frame() === page.mainFrame()) counts.documents++;
   });
   const identity = { username: 'Fixture Coach', role, mode: 'accounts', team_id: 'fixture-team', is_maintainer: false };
+  const drawings = [];
   const games = [{ id: 'fixture-session', title: 'Practice Fixture', opponent: '', created_at: '2026-01-01', session_type: 'training', event: '', participants: '', played_on: null, notes: '', tags: [] }];
   const films = ['First play', 'Second play', 'Third play', 'Unassigned play'].map((title, index) => ({
     id: `fixture-play-${index + 1}`, game_id: index === 3 ? null : 'fixture-session', position: 4 - index,
@@ -49,6 +50,26 @@ async function fixture(t, signedIn = true, role = 'coach') {
       if (!film) return route.fulfill({ status: 404, json: { detail: 'Film not found.' } });
       Object.assign(film, route.request().postDataJSON());
       return route.fulfill({ json: film });
+    }
+    const drawingPath = path.match(/^\/api\/films\/([^/]+)\/drawings(?:\/([^/]+))?$/);
+    if (drawingPath) {
+      const [, filmId, sceneId] = drawingPath;
+      const method = route.request().method();
+      if (method === 'GET') return route.fulfill({ json: drawings.filter(item => item.film_id === filmId) });
+      if (role !== 'coach') return route.fulfill({ status: 403, json: { detail: 'Coach access required.' } });
+      if (method === 'POST') {
+        const scene = { ...route.request().postDataJSON(), id: 'drawing-' + (drawings.length + 1), film_id: filmId, revision: 1, author: 'Fixture Coach', created_at: '2026-01-01', updated_at: '2026-01-01' };
+        drawings.push(scene); return route.fulfill({ status: 201, json: scene });
+      }
+      const scene = drawings.find(item => item.id === sceneId && item.film_id === filmId);
+      if (!scene) return route.fulfill({ status: 404, json: { detail: 'Drawing not found.' } });
+      if (method === 'PUT') {
+        const data = route.request().postDataJSON();
+        if (scene.revision !== data.revision) return route.fulfill({ status: 409, json: { detail: 'Drawing changed. Reload before editing.' } });
+        Object.assign(scene, data, { revision: scene.revision + 1 });
+        return route.fulfill({ json: scene });
+      }
+      drawings.splice(drawings.indexOf(scene), 1); return route.fulfill({ status: 204 });
     }
     if (path.endsWith('/clips')) return route.fulfill({ json: [] });
     if (path.endsWith('/video')) return route.fulfill({ status: 204 });
@@ -481,4 +502,152 @@ test('wide video button fills browser width and restores details without losing 
   await page.setViewportSize({ width: 393, height: 852 });
   await page.getByRole('button', { name: 'Expand video to browser width', exact: true }).click();
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+});
+
+async function mockDrawingVideo(page, time = 2) {
+  await page.locator('video').evaluate((video, initial) => {
+    let current = initial, paused = true;
+    Object.defineProperty(video, 'duration', { get: () => 30, configurable: true });
+    Object.defineProperty(video, 'currentTime', { get: () => current, set: value => { current = value; }, configurable: true });
+    Object.defineProperty(video, 'paused', { get: () => paused, configurable: true });
+    video.pause = () => { paused = true; video.dispatchEvent(new Event('pause')); };
+    video.play = () => { paused = false; video.dispatchEvent(new Event('play')); video.dispatchEvent(new Event('playing')); return Promise.resolve(); };
+    video.dispatchEvent(new Event('loadedmetadata'));
+  }, time);
+}
+async function drawArrow(page) {
+  await page.getByRole('button', { name: /✎ Draw/ }).click();
+  await page.getByRole('combobox', { name: 'Drawing tool', exact: true }).selectOption('arrow');
+  const rect = await page.getByLabel('Video drawing surface', { exact: true }).boundingBox();
+  await page.mouse.move(rect.x + rect.width * .2, rect.y + rect.height * .7);
+  await page.mouse.down();
+  await page.mouse.move(rect.x + rect.width * .7, rect.y + rect.height * .8, { steps: 3 });
+  await page.mouse.up();
+}
+
+test('drawings save multiple frame scenes, survive drafts and reload, and pause playback', async t => {
+  const { page } = await fixture(t);
+  await page.goto(base + '/sessions/fixture-session?play=fixture-play-1');
+  await selected(page, 1);
+  await mockDrawingVideo(page);
+  await drawArrow(page);
+  assert.equal(await page.locator('.drawingSurface g').count(), 1);
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  assert.equal(await page.locator('.drawingSurface g').count(), 0);
+  await page.getByRole('button', { name: 'Redo', exact: true }).click();
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await page.getByRole('button', { name: 'Play 2: Second play', exact: true }).click();
+  await page.getByRole('button', { name: 'Play 1: First play', exact: true }).click();
+  await mockDrawingVideo(page);
+  await page.getByRole('button', { name: /✎ Draw/ }).click();
+  assert.equal(await page.locator('.drawingSurface g').count(), 1);
+  await page.getByRole('button', { name: 'Save drawing', exact: true }).click();
+  await page.waitForFunction(() => !document.querySelector('.drawingToolbar')?.textContent.includes('Unsaved'));
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await page.locator('video').evaluate(video => { video.currentTime = 5; });
+  await drawArrow(page);
+  await page.getByRole('button', { name: 'Save drawing', exact: true }).click();
+  await page.waitForFunction(() => document.querySelector('[aria-label="Saved drawing scenes"]')?.options.length === 3);
+  await page.reload();
+  await selected(page, 1);
+  await mockDrawingVideo(page, 0);
+  await page.getByRole('combobox', { name: 'Saved drawing scenes', exact: true }).waitFor();
+  await page.locator('video').evaluate(video => video.play());
+  await page.locator('video').evaluate(video => { video.currentTime = 2.1; });
+  await page.waitForFunction(() => document.querySelector('video').paused && document.querySelector('video').currentTime === 2);
+  assert.equal(await page.locator('.drawingSurface g').count(), 1);
+  await page.locator('video').evaluate(video => video.play());
+  await page.locator('video').evaluate(video => { video.currentTime = 3; });
+  await page.waitForFunction(() => !document.querySelector('video').paused);
+  await page.getByRole('combobox', { name: 'Saved drawing scenes', exact: true }).selectOption('drawing-2');
+  await page.getByRole('button', { name: 'Edit drawing', exact: true }).click();
+  await page.getByRole('button', { name: 'Clear', exact: true }).click();
+  await page.getByRole('button', { name: 'Discard changes', exact: true }).click();
+  assert.equal(await page.locator('.drawingSurface g').count(), 1);
+  page.once('dialog', dialog => dialog.accept());
+  await page.getByRole('button', { name: 'Delete scene', exact: true }).click();
+  await page.waitForFunction(() => document.querySelector('[aria-label="Saved drawing scenes"]')?.options.length === 2);
+});
+
+test('players see drawing viewing controls without drawing mutation tools', async t => {
+  const { page } = await fixture(t, true, 'player');
+  await page.goto(base + '/sessions/fixture-session?play=fixture-play-1');
+  await selected(page, 1);
+  assert.equal(await page.getByRole('button', { name: /✎ Draw/ }).count(), 0);
+  await page.getByRole('checkbox', { name: 'Drawings', exact: true }).waitFor();
+});
+
+test('same-frame scenes each pause once and dropdown preserves selected scene', async t => {
+  const { page } = await fixture(t);
+  const scenes = [1, 2].map(n => ({ id: 'same-' + n, film_id: 'fixture-play-1', time_us: 0, schema_version: 1, shapes: [{id:'arrow-' + n,type:'arrow',color:'#ffcc00',width:.004,points:[{x:.1,y:.1},{x:n*.2,y:.5}]}], revision:1,author:'Coach '+n,created_at:'2026-01-01',updated_at:'2026-01-01' }));
+  await page.route('**/mock-api/api/films/fixture-play-1/drawings', route => route.fulfill({ json: scenes }));
+  await page.goto(base + '/sessions/fixture-session?play=fixture-play-1');
+  await selected(page,1);
+  await mockDrawingVideo(page,0);
+  const selector=page.getByRole('combobox',{name:'Saved drawing scenes',exact:true});
+  await selector.waitFor();
+  await page.locator('video').evaluate(video=>video.play());
+  await page.waitForFunction(()=>document.querySelector('video').paused);
+  assert.equal(await selector.inputValue(),'same-1');
+  await page.locator('video').evaluate(video=>video.play());
+  await page.waitForFunction(()=>document.querySelector('video').paused);
+  assert.equal(await selector.inputValue(),'same-2');
+  await page.locator('video').evaluate(video=>video.play());
+  await page.waitForTimeout(100);
+  assert.equal(await page.locator('video').evaluate(video=>video.paused),false);
+  await selector.selectOption('same-2');
+  await page.locator('video').evaluate(video=>video.dispatchEvent(new Event('seeked')));
+  assert.equal(await selector.inputValue(),'same-2');
+});
+
+test('drawing payload errors keep draft; touch, text and resizing use image coordinates', async t => {
+  const { page } = await fixture(t, true, 'coach', true);
+  await page.setViewportSize({width:393,height:852});
+  await page.goto(base + '/sessions/fixture-session?play=fixture-play-1');
+  await selected(page,1); await mockDrawingVideo(page);
+  await drawArrow(page);
+  const before = await page.locator('.drawingSurface line').getAttribute('x1');
+  await page.getByRole('button',{name:'Done',exact:true}).click();
+  await page.getByRole('button',{name:'Expand video to browser width',exact:true}).click();
+  await page.getByRole('button',{name:/✎ Draw/}).click();
+  assert.equal(await page.locator('.drawingSurface line').getAttribute('x1'),before);
+  await page.getByRole('combobox',{name:'Drawing tool',exact:true}).selectOption('text');
+  await page.getByRole('textbox',{name:'Drawing text',exact:true}).fill('Read this');
+  const surface = await page.getByLabel('Video drawing surface',{exact:true}).boundingBox();
+  await page.touchscreen.tap(surface.x + surface.width * .5, surface.y + surface.height * .85);
+  assert.equal(await page.locator('.drawingSurface text').textContent(),'Read this');
+  await page.route('**/mock-api/api/films/fixture-play-1/drawings',route=>route.fulfill({status:409,json:{detail:'Drawing changed. Reload before saving.'}}),{times:1});
+  await page.getByRole('button',{name:'Save drawing',exact:true}).click();
+  await page.getByRole('alert').filter({hasText:'Drawing changed'}).waitFor();
+  assert.equal(await page.locator('.drawingSurface g').count(),2);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
+});
+
+test('real decoded frame anchors and letterbox geometry use the video image', async t => {
+  const { page } = await fixture(t);
+  await page.goto(base + '/sessions/fixture-session?play=fixture-play-1');
+  await selected(page,1);
+  const mediaTime = await page.locator('video').evaluate(async video => {
+    const canvas=document.createElement('canvas');canvas.width=320;canvas.height=240;
+    const ctx=canvas.getContext('2d');
+    const stream=canvas.captureStream(10);
+    const chunks=[];
+    const recorder=new MediaRecorder(stream,{mimeType:'video/webm;codecs=vp8'});
+    recorder.ondataavailable=e=>chunks.push(e.data);
+    const stopped=new Promise(resolve=>recorder.onstop=resolve);
+    recorder.start();
+    for(let i=0;i<10;i++) {ctx.fillStyle=i%2?'blue':'green';ctx.fillRect(0,0,320,240);await new Promise(resolve=>setTimeout(resolve,100));}
+    recorder.stop();await stopped;stream.getTracks().forEach(track=>track.stop());
+    const ready=new Promise(resolve=>video.addEventListener('loadedmetadata',resolve,{once:true}));
+    video.src=URL.createObjectURL(new Blob(chunks,{type:'video/webm'}));await ready;
+    const frame=new Promise(resolve=>video.requestVideoFrameCallback((_now,metadata)=>resolve(metadata.mediaTime)));
+    video.currentTime=.35;
+    return await frame;
+  });
+  await drawArrow(page);
+  const box=await page.getByLabel('Video drawing surface',{exact:true}).boundingBox();
+  assert.ok(Math.abs(box.width/box.height - 4/3)<.01);
+  const saved=page.waitForRequest(request=>request.method()==='POST'&&request.url().endsWith('/drawings'));
+  await page.getByRole('button',{name:'Save drawing',exact:true}).click();
+  assert.equal((await saved).postDataJSON().time_us,Math.round(mediaTime*1000000));
 });

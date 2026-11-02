@@ -8,7 +8,7 @@
 | [Accounts](accounts.md) | Authentication modes, invitations, roles and local account setup |
 | [Home-server hosting](home-server.md) | Production Compose examples, Nginx, storage and operations |
 | [Product roadmap](product-roadmap.md) | Product direction and historical release stages |
-| [Video drawing design](video-drawing-design.md) | Hudl drawing reference and proposed Film Hub annotation workflow |
+| [Video drawing design](video-drawing-design.md) | Frame-anchored drawings, API, extension points and Hudl reference |
 | [Workflow reference](hudl-workflow-reference.md) | Product design reference; not implemented-feature documentation |
 | [Agent workflow](multi-agent-workflow.md) | Optional Codex roles, handoffs and validation |
 

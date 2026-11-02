@@ -1,6 +1,6 @@
 # Video drawing design
 
-Status: proposal for discussion; drawing is not implemented.
+Status: initial drawing implementation complete; deployment requires migration 0011.
 Reference review: 2026-11-02.
 
 ## What Hudl documents
@@ -25,73 +25,97 @@ not a claim that the regular football player has identical timing or saving.
 These sources describe product behavior. They do not establish whether Hudl uses
 SVG, canvas, a particular database, or any other private implementation.
 
-## Proposed Film Hub experience
+## Film Hub workflow
 
-1. A compact pen button in the existing video controls opens drawing mode and
-   pauses on the current moment. No separate page or permanent sidebar.
-2. A small toolbar over the video offers select/move, freehand, arrow, line,
-   circle, rectangle and text, with color and stroke-width controls.
-3. Undo/redo and delete-selected support corrections. Clear drawing is undoable.
-   Touch and mouse use the same tools; touch scrolling is suppressed only on the
-   drawing surface while drawing mode is active.
-4. Save stores a drawing scene at that clip timestamp. A timeline marker lets
-   viewers jump back to it. A scene can contain several shapes.
-5. Proposed replay behavior: when playback crosses a saved scene, pause at its
-   timestamp and show it. Play continues past that scene without immediately
-   stopping again. Replay/seek back makes it eligible again. A show/hide drawings
-   control allows uninterrupted viewing. Scrubbing shows matching markers without
-   repeatedly triggering pause events.
-6. Closing drawing mode, seeking or changing clips retains unsaved drawing drafts.
-   Save/discard controls and navigation warnings must distinguish drawing drafts
-   from play-information drafts.
-7. Drawings stay aligned in normal, browser-width and browser-fullscreen views.
-   Controls remain available during editing rather than fading mid-stroke.
-   Native iOS video fullscreen may not support custom overlays; keep annotation
-   editing in the inline/browser-width player if that limitation applies.
-8. Coaches create/edit shared scenes; players view them. Saved scenes are visible
-   to the same team that can view the clip. Store the author and audit changes.
+Coaches use **✎ Draw** under the timeline to pause the video and open the drawing
+toolbar. Choose arrow, line, rectangle, ellipse, freehand, text, or select/move.
+Choose color and stroke width; text has a separate plain-text field. Undo/redo,
+delete shape and clear support corrections. Save drawing persists the scene.
+Done closes the toolbar; it keeps unfinished drawing drafts.
 
-Suggested follow-up: a temporary laser pen for live explanations, usable while
-playing or paused. Its strokes fade and are not saved. Label this clearly so
-temporary strokes cannot be confused with saved drawings.
+Each film supports multiple independent scenes, including multiple scenes at the
+same media timestamp. A scene contains multiple shapes. The saved-scene selector
+jumps to a timestamp; Edit drawing edits that scene. Draw starts a new scene at the
+current moment when no unfinished draft exists. Delete scene removes a saved scene
+after confirmation. Saved author names appear in the selector.
 
-## Proposed implementation
+Playback pauses on each encountered scene, including separate scenes on the same
+frame. Continuing skips scenes already presented in that playback pass. Rewinding
+makes later scenes eligible again. Uncheck Drawings for uninterrupted viewing.
+The scene selector provides timestamp navigation; graphical timeline markers are
+a future enhancement.
 
-Use a vector overlay over the actual displayed video image, excluding black
-letterbox bars. Store geometry in normalized image coordinates so resizing does
-not move drawings off players. Render text as plain text, not supplied HTML.
+Drawings work in normal, browser-width and browser-fullscreen layouts, including
+letterboxed media. Editing pauses playback and blocks timeline seeking/replay
+until Done; changing clips retains the drawing draft. Drafts live in the page's
+memory, including across library navigation, and refresh/close warns before
+discarding them. Signing out or session expiry clears drafts. A failed save keeps
+the draft. Conflicts reject stale edits; reload and explicitly resolve rather
+than overwriting another coach. Native iOS video fullscreen cannot host the custom
+overlay; use inline or browser-width mode for drawing there.
 
-Keep scenes as separate metadata linked to the film ID and media timestamp.
-Do not modify uploaded footage or transcode it when saving a drawing. Existing
-browser-to-API streaming stays unchanged; ordinary drawing needs no FFmpeg or GPU.
-This is our proposed architecture, not a description of Hudl's internals.
+Players have viewing controls but cannot create, change or delete scenes.
+Every endpoint checks the parent film's team; coach mutations are audited with
+actor identity, film, scene, timestamp, revision and shape count.
 
-Persist scene ID, film association, timestamp, versioned shape data, author,
-creation/update times and an edit revision. Validate timestamps, coordinates,
-tool types, text lengths and shape/point counts on the server. Apply team checks
-and coach permissions on every read/write, reject stale edits rather than silently
-overwriting another coach, and remove scene records with their film.
+## Frame anchoring and storage
 
-Likely integration points: player/overlay in `frontend/app/film-review.tsx`,
-layout in `frontend/app/page.tsx`, styles in `frontend/app/globals.css`, API and
-models under `backend/app/`, and an Alembic migration. Implementation should get
-an independent review of access control, persistence and concurrent edits.
+The anchor is an integer media timestamp in microseconds, not a frame number
+calculated with a guessed frame rate. When available, the player captures the
+presented frame's media time through requestVideoFrameCallback; otherwise it uses
+the current media playback time. This fallback is less precise and is not a
+guarantee of exact decoder-frame access. This representation supports
+variable-frame-rate footage and avoids assuming 25/30/60 fps.
 
-## Decisions to settle together
+Scenes are separate rows in video_drawings linked to the film, with stable UUID,
+time_us, schema_version, shape JSON, revision, author and creation/update times.
+Uploaded footage and direct browser-to-API streaming are unchanged. Saving a
+drawing requires neither transcoding nor a GPU. Film deletion removes its scenes.
 
-- Confirm pause-at-drawing replay versus showing drawings for a timed interval
-  while the video keeps moving. The proposed first version uses pause-at-drawing.
-- Confirm saved shared coach drawings first, with temporary laser pen next.
-- Confirm the proposed initial tools and whether text is needed immediately.
+Shapes use normalized coordinates within the displayed video image, excluding
+letterbox bars. The SVG renderer scales them with the image. Scene schema v1
+supports freehand, line, arrow, rectangle, ellipse and text. Every shape has an ID,
+type, hex color, normalized stroke width and points; text additionally has plain
+text. There is no executable HTML in drawing content.
 
-Automatic tracking, moving graphics, private audiences, simultaneous collaborative
-editing and video exports with drawings are later scope.
+## API contract and extension points
 
-## Acceptance checks for implementation
+- GET /api/films/{film_id}/drawings lists ordered scenes.
+- POST the same path accepts {time_us, schema_version: 1, shapes}.
+- PUT /api/films/{film_id}/drawings/{scene_id} accepts the same plus revision.
+- DELETE the scene path requires ?revision=N.
+- Mutations reject deleting films and stale revisions (409).
+- Shapes are limited to 100 per scene and 5000 total points, with at most 1000
+  points per freehand stroke. Text is limited to 240 characters. Coordinates,
+  colors, tool types, timestamps (0–24 hours), unknown fields and nonfinite values
+  are validated. The API cannot currently check against the source's actual
+  duration because the film model does not persist duration.
 
-- Create, edit, undo/redo, save and reload a scene at the intended timestamp.
-- Preserve drafts across clips, view changes and failed saves; warn on leaving.
-- Keep positions correct with letterboxing, resizing, touch and fullscreen.
-- Verify pause behavior for playback, seeking, replay, repeat and next/previous.
-- Verify player read-only access, team isolation, audit authorship and edit conflicts.
-- Bound payloads and freehand point counts to keep playback and drawing responsive.
+The overlay, renderer and editor are isolated in frontend/app/video-drawings.tsx;
+the versioned API lives in backend/app/drawings.py. Add a compatible tool by
+extending the typed shape validation, renderer and toolbar, with round-trip tests.
+Breaking geometry changes require a new schema version, migration/reader support,
+and compatibility tests; do not reinterpret existing v1 shapes. The current
+database constraint explicitly accepts v1 only.
+
+Future additions can include temporary fading laser strokes, graphical timeline
+markers, exact frame stepping, automatic tracking, animated paths, private
+audiences and exporting burned-in drawings. The media timestamp/scene IDs allow
+these additions without flattening drawings into the original video. Those
+features are not part of the initial implementation.
+
+## Validation and deployment
+
+Backend tests cover multiple scenes/timestamps, same-frame scenes, persistence,
+bounded payloads, coach/player permissions, team isolation, stale revisions,
+auditing and film cleanup. Disposable SQLite migration tests upgrade/downgrade
+0011 and verify cascade behavior. Browser fixtures cover drawing, undo/redo,
+draft switching, saving/reloading, pause/continue, same-frame selection, touch,
+text, resizing and failed saves. A generated in-memory WebM test also verifies
+the actual decoded-frame media timestamp and 4:3 letterbox geometry.
+
+Migration 0011 must be applied through the normal authorized deployment workflow
+before using drawing endpoints. No live migration was applied by implementation.
+PostgreSQL concurrency uses parent-film row locks plus compare-and-swap revision
+updates; direct concurrent PostgreSQL runtime testing and physical-device Safari
+testing remain separate deployment checks.

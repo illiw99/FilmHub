@@ -576,3 +576,6 @@ def delete_film(film_id: str, db: Session = Depends(get_db), user: Identity = De
 
 app.include_router(api)
 app.include_router(account_router)
+from .drawings import router as drawing_router
+
+app.include_router(drawing_router)

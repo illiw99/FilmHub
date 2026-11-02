@@ -1,4 +1,5 @@
 "use client";
+import VideoDrawings, { type DrawingDrafts, type DrawingDraft } from "./video-drawings";
 import { apiFetch } from "./api-client";
 
 import { useEffect, useRef, useState, type FormEvent, type CSSProperties } from "react";
@@ -20,6 +21,8 @@ type Props = {
   muted?: boolean;
   onMutedChange?: (muted: boolean) => void;
   focusMode?: boolean;
+  drawingDrafts?: DrawingDrafts;
+  onDrawingDraft?: (id: string, draft?: DrawingDraft) => void;
   wideView?: boolean;
   onToggleWideView?: () => void;
   canNext?: boolean;
@@ -105,6 +108,8 @@ export default function FilmReview({
   muted = true,
   onMutedChange,
   focusMode = false,
+  drawingDrafts = {},
+  onDrawingDraft,
   wideView = false,
   onToggleWideView,
   canNext = true,
@@ -121,6 +126,7 @@ export default function FilmReview({
 }: Props) {
   const player = useRef<HTMLVideoElement>(null);
   const fullscreenPlayer = useRef<HTMLDivElement>(null);
+  const [drawingEditing, setDrawingEditing] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [controlsVisible, setControlsVisible] = useState(true);
   const [localMuted, setLocalMuted] = useState(true);
@@ -149,7 +155,7 @@ export default function FilmReview({
   useEffect(() => {
     const container = fullscreenPlayer.current;
     setControlsVisible(true);
-    if (!container || !fullscreen || paused || error || !duration) return;
+    if (!container || !fullscreen || paused || drawingEditing || error || !duration) return;
     let timer: ReturnType<typeof setTimeout>;
     let disposed = false;
     function reveal(event?: Event) {
@@ -191,7 +197,7 @@ export default function FilmReview({
       container.removeEventListener("focusout", afterFocus);
       window.removeEventListener("keydown", reveal);
     };
-  }, [fullscreen, paused, error, duration, film.id]);
+  }, [fullscreen, paused, drawingEditing, error, duration, film.id]);
 
   useEffect(() => {
     const update = () =>
@@ -303,6 +309,7 @@ export default function FilmReview({
   }, [paused, film.id]);
 
   function seek(seconds: number) {
+    if (drawingEditing) return;
     const video = player.current;
     if (!video || !duration) return;
     const target = Math.max(rangeStart, Math.min(rangeEnd, seconds));
@@ -339,6 +346,7 @@ export default function FilmReview({
   }
 
   function togglePlayback() {
+    if (drawingEditing) return;
     const video = player.current;
     if (!video || !duration) return;
     if (video.paused) {
@@ -348,11 +356,13 @@ export default function FilmReview({
   }
 
   function replay() {
+    if (drawingEditing) return;
     seek(rangeStart);
     player.current?.play().catch(() => setError("Press Play to start playback."));
   }
 
   function fullPlay() {
+    if (drawingEditing) return;
     const video = player.current;
     if (!video) return;
     playbackEnd.current = null;
@@ -412,7 +422,7 @@ export default function FilmReview({
     }
     window.addEventListener("keydown", keyboard);
     return () => window.removeEventListener("keydown", keyboard);
-  }, [onNext, onPrevious, onMutedChange, soundOff, duration, activeClip, clips]);
+  }, [onNext, onPrevious, onMutedChange, soundOff, duration, activeClip, clips, drawingEditing]);
 
   async function saveClip(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -544,7 +554,10 @@ export default function FilmReview({
                   setError("Your browser paused automatic playback. Press Play to continue."),
                 );
           }}
-          onPlay={() => setPaused(false)}
+          onPlay={() => {
+            if (drawingEditing) player.current?.pause();
+            else setPaused(false);
+          }}
           onPlaying={() => {
             setPaused(false);
             setError("");
@@ -607,7 +620,7 @@ export default function FilmReview({
               max={rangeEnd || 1}
               step="0.01"
               value={Math.max(rangeStart, Math.min(rangeEnd, currentTime))}
-              disabled={!duration}
+              disabled={!duration || drawingEditing}
               onPointerDown={(event) => {
                 event.currentTarget.setPointerCapture(event.pointerId);
                 beginScrub();
@@ -690,6 +703,17 @@ export default function FilmReview({
               </svg>
             </button>
           </div>
+          {onDrawingDraft && (
+            <VideoDrawings
+              api={api}
+              filmId={film.id}
+              canEdit={canEdit}
+              videoRef={player}
+              drafts={drawingDrafts}
+              onDraft={onDrawingDraft}
+              onEditing={setDrawingEditing}
+            />
+          )}
           <div className="replayActions">
             <div className="replayButtons">
               {onPrevious && (

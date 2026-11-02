@@ -12,7 +12,7 @@ import time
 from sqlalchemy import case, delete, select, update
 from . import config
 from .db import SessionLocal
-from .models import Clip, Comment, Film
+from .models import Clip, Comment, DrawingScene, Film
 
 logger = logging.getLogger(__name__)
 
@@ -201,6 +201,7 @@ def process_next(sessions=SessionLocal, deletion_cooldowns=None):
                 # Missing files are harmless on a retry after partial cleanup.
                 for path in paths:
                     path.unlink(missing_ok=True)
+                db.execute(delete(DrawingScene).where(DrawingScene.film_id == film.id))
                 db.execute(delete(Comment).where(Comment.film_id == film.id))
                 db.execute(delete(Clip).where(Clip.film_id == film.id))
                 db.delete(film)

@@ -153,3 +153,13 @@ No live migration was performed during implementation. Rebuild the Dev Container
 (or restart/rebuild the backend through the existing host Docker workflow) to run
 the startup migration before using the new fields. Database and video volumes
 must be retained. SMTP and account settings do not change.
+
+## Draw on video
+
+Coaches can pause and draw directly over a video with **✎ Draw**. Save multiple
+scenes at separate frames/timestamps; use the saved drawing selector to revisit
+them. Players can view saved scenes. Drawings pause playback on those scenes
+unless the Drawings checkbox is off. Draft drawings survive clip/library changes
+in this page until saved, discarded or signed out. See
+[Video drawings](video-drawing-design.md) for tools, frame anchoring, permissions,
+API, migration requirements and extension points.

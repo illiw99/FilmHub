@@ -5,6 +5,7 @@ import { apiFetch, apiJson } from "./api-client";
 import { useEffect, useRef, useState } from "react";
 import SessionForm, { SessionTitleForm, sessionDate, sessionTypes } from "./session-form";
 import OrganizePlays from "./organize-plays";
+import type { DrawingDraft, DrawingDrafts } from "./video-drawings";
 import FilmReview, { ControlIcon } from "./film-review";
 import ConversionProgress from "./conversion-progress";
 import ThemeToggle from "./theme-toggle";
@@ -99,6 +100,7 @@ export default function Home() {
   const [clipResult, setClipResult] = useState("");
   const [clipTag, setClipTag] = useState("");
   const [reviewOnly, setReviewOnly] = useState(false);
+  const [drawingDrafts, setDrawingDrafts] = useState<DrawingDrafts>({});
   const [drafts, setDrafts] = useState<Record<string, PlayDraft>>({});
   const [hiddenColumns, setHiddenColumns] = useState<string[]>([]);
   const optionalColumns = [
@@ -119,15 +121,23 @@ export default function Home() {
       return next;
     });
   }
+  function updateDrawingDraft(id: string, draft?: DrawingDraft) {
+    setDrawingDrafts((items) => {
+      const next = { ...items };
+      if (draft) next[id] = draft;
+      else delete next[id];
+      return next;
+    });
+  }
   useEffect(() => {
-    if (!Object.keys(drafts).length) return;
+    if (!Object.keys(drafts).length && !Object.keys(drawingDrafts).length) return;
     const warn = (event: BeforeUnloadEvent) => {
       event.preventDefault();
       event.returnValue = "";
     };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [drafts]);
+  }, [drafts, drawingDrafts]);
   const [showUpload, setShowUpload] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -292,6 +302,7 @@ export default function Home() {
       setFilms([]);
       setGames([]);
       setDrafts({});
+      setDrawingDrafts({});
       setNeedsLogin(true);
       setAuthAction("login");
       setAuthToken("");
@@ -505,6 +516,7 @@ export default function Home() {
       }
       const updated: Film = await response.json();
       updateDraft(film.id);
+      updateDrawingDraft(film.id);
       revision.current += 1;
       setFilms((items) => items.map((item) => (item.id === updated.id ? updated : item)));
       if (currentFilm?.id === film.id) {
@@ -529,8 +541,8 @@ export default function Home() {
 
   async function signOut() {
     if (
-      Object.keys(drafts).length &&
-      !window.confirm("Discard unsaved play information and sign out?")
+      (Object.keys(drafts).length || Object.keys(drawingDrafts).length) &&
+      !window.confirm("Discard unsaved play information and drawings and sign out?")
     )
       return;
     setBusy(true);
@@ -542,6 +554,7 @@ export default function Home() {
       setFilms([]);
       setGames([]);
       setDrafts({});
+      setDrawingDrafts({});
       writeFilmLocation({ screen: "library", gameId: "", selectedId: null }, "replace");
       setAdminOpen(false);
       setScreen("library");
@@ -1104,6 +1117,8 @@ export default function Home() {
                       muted={muted}
                       onMutedChange={setMuted}
                       focusMode={true}
+                      drawingDrafts={drawingDrafts}
+                      onDrawingDraft={updateDrawingDraft}
                       wideView={wideView}
                       onToggleWideView={() => setWideView((value) => !value)}
                       canNext={canNext}

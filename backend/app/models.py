@@ -95,3 +95,25 @@ class Comment(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
     )
+
+
+class DrawingScene(Base):
+    __tablename__ = "video_drawings"
+    __table_args__ = (
+        CheckConstraint("time_us >= 0 AND time_us <= 86400000000", name="valid_drawing_time"),
+        CheckConstraint("schema_version = 1", name="valid_drawing_schema"),
+        CheckConstraint("revision >= 1", name="valid_drawing_revision"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    film_id: Mapped[str] = mapped_column(ForeignKey("films.id", ondelete="CASCADE"), index=True)
+    time_us: Mapped[int] = mapped_column(BigInteger)
+    schema_version: Mapped[int] = mapped_column(Integer)
+    shapes: Mapped[list[dict]] = mapped_column(JSON)
+    revision: Mapped[int] = mapped_column(Integer, default=1)
+    author: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )

@@ -336,3 +336,38 @@ def test_play_metadata_migration_preserves_library_and_discussion(tmp_path):
     with engine.connect() as c:
         assert c.execute(text("SELECT down,comment FROM films")).one() == (None, "")
     engine.dispose()
+
+
+def test_drawing_migration_preserves_films_and_cascades(tmp_path):
+    url = f"sqlite:///{tmp_path / 'drawings.db'}"
+    env = {**os.environ, "DATABASE_URL": url}
+    backend = Path(__file__).resolve().parents[1]
+
+    def migrate(*args):
+        subprocess.run([sys.executable, "-m", "alembic", *args], cwd=backend, env=env, check=True)
+
+    migrate("upgrade", "0010")
+    engine = create_engine(url)
+    with engine.begin() as db:
+        db.execute(
+            text(
+                "INSERT INTO films (id,title,opponent,notes,filename,content_type,size_bytes,created_at) VALUES ('f','Play','','','f.mp4','video/mp4',10,'2026-01-01')"
+            )
+        )
+    migrate("upgrade", "head")
+    with engine.begin() as db:
+        db.execute(text("PRAGMA foreign_keys=ON"))
+        db.execute(
+            text(
+                "INSERT INTO video_drawings (id,film_id,time_us,schema_version,shapes,revision,author,created_at,updated_at) VALUES ('d','f',33367,1,'[]',1,'Coach','2026-01-01','2026-01-01')"
+            )
+        )
+        assert db.execute(text("SELECT time_us FROM video_drawings")).scalar() == 33367
+        db.execute(text("DELETE FROM films WHERE id='f'"))
+        assert db.execute(text("SELECT COUNT(*) FROM video_drawings")).scalar() == 0
+    migrate("downgrade", "0010")
+    assert "video_drawings" not in inspect(engine).get_table_names()
+    assert "films" in inspect(engine).get_table_names()
+    migrate("upgrade", "head")
+    assert "video_drawings" in inspect(engine).get_table_names()
+    engine.dispose()

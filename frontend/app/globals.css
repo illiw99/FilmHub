@@ -3512,3 +3512,75 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
   height: min(56.25vw, calc(100dvh - 180px));
   max-height: none;
 }
+
+.fullscreenPlayer {
+  position: relative;
+}
+.drawingControls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  font-size: 12px;
+}
+.drawingControls label {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  margin: 0;
+  font-size: 12px;
+}
+.drawingControls input {
+  width: auto;
+  margin: 0;
+}
+.drawingControls select {
+  max-width: 210px;
+}
+.drawingSurface {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  overflow: hidden;
+}
+.drawingEditable {
+  pointer-events: auto;
+  touch-action: none;
+  cursor: crosshair;
+}
+.drawingToolbar {
+  position: absolute;
+  z-index: 4;
+  top: 48px;
+  left: 8px;
+  right: 8px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 8px;
+  border-radius: 8px;
+  background: var(--theme-surface);
+  color: var(--theme-text);
+  box-shadow: 0 3px 14px #0005;
+  font-size: 12px;
+}
+.drawingToolbar button,
+.drawingToolbar select,
+.drawingToolbar input {
+  width: auto;
+  margin: 0;
+  padding: 5px;
+  max-width: 180px;
+  font-size: 12px;
+}
+.drawingToolbar input[type="color"] {
+  width: 34px;
+  height: 30px;
+  padding: 2px;
+}
+.drawingToolbar button {
+  background: var(--theme-raised);
+  border: 1px solid var(--theme-border);
+}

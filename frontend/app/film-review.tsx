@@ -150,6 +150,7 @@ export default function FilmReview({
   }
   const [drawingEditing, setDrawingEditing] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
+  const [wideSize, setWideSize] = useState<{ width: number; height: number } | null>(null);
   const [controlsVisible, setControlsVisible] = useState(true);
   const [localMuted, setLocalMuted] = useState(true);
   const soundOff = onMutedChange ? muted : localMuted;
@@ -231,6 +232,50 @@ export default function FilmReview({
     document.addEventListener("fullscreenchange", update);
     return () => document.removeEventListener("fullscreenchange", update);
   }, []);
+
+  useEffect(() => {
+    const video = player.current;
+    const container = fullscreenPlayer.current?.closest<HTMLElement>(".cinemaPlayer");
+    if (!wideView || fullscreen || !video || !container) {
+      setWideSize(null);
+      return;
+    }
+    function fit() {
+      if (!video || !container) return;
+      const ratio =
+        video.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : 16 / 9;
+      const chrome =
+        container.getBoundingClientRect().height - video.getBoundingClientRect().height;
+      const viewport = window.visualViewport?.height ?? window.innerHeight;
+      const height = Math.min(Math.max(60, viewport - chrome - 16), container.clientWidth / ratio);
+      const width = Math.min(container.clientWidth, height * ratio);
+      const next = { width: Math.floor(width), height: Math.floor(width / ratio) };
+      setWideSize((current) =>
+        current?.width === next.width && current?.height === next.height ? current : next,
+      );
+    }
+    const observer = new ResizeObserver(fit);
+    observer.observe(container);
+    fit();
+    video.addEventListener("loadedmetadata", fit);
+    video.addEventListener("resize", fit);
+    window.addEventListener("resize", fit);
+    window.visualViewport?.addEventListener("resize", fit);
+    return () => {
+      observer.disconnect();
+      video.removeEventListener("loadedmetadata", fit);
+      video.removeEventListener("resize", fit);
+      window.removeEventListener("resize", fit);
+      window.visualViewport?.removeEventListener("resize", fit);
+    };
+  }, [wideView, fullscreen, film.id]);
+
+  useEffect(() => {
+    if (wideView)
+      fullscreenPlayer.current
+        ?.closest(".cinemaPlayer")
+        ?.scrollIntoView({ block: "start", behavior: "smooth" });
+  }, [wideView]);
 
   async function toggleFullscreen() {
     const container =
@@ -565,6 +610,11 @@ export default function FilmReview({
           </div>
         </div>
         <video
+          style={
+            wideView && !fullscreen && wideSize
+              ? { width: wideSize.width, height: wideSize.height }
+              : undefined
+          }
           crossOrigin="use-credentials"
           ref={player}
           muted={soundOff}

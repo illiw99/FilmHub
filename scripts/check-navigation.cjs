@@ -479,7 +479,7 @@ test('login stays on the library without repeated document reloads', async t => 
   assert.equal(await page.locator('.libraryScreen').count(), 1);
 });
 
-test('wide video button fills browser width and restores details without losing drafts', async t => {
+test('wide video button expands within viewport and restores details without losing drafts', async t => {
   const { page } = await fixture(t);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(base + '/sessions/fixture-session?play=fixture-play-1');
@@ -493,7 +493,7 @@ test('wide video button fills browser width and restores details without losing 
   assert.equal(await page.locator('.playMetadata').isVisible(), false);
   assert.equal(await page.evaluate(() => document.fullscreenElement === null), true);
   const width = await page.locator('video').evaluate(video => video.getBoundingClientRect().width);
-  assert.ok(width >= 1436 && width > normalWidth);
+  assert.ok(width <= 1440 && width > normalWidth);
   await page.getByRole('button', { name: 'Play 2: Second play', exact: true }).click();
   await page.getByRole('button', { name: 'Play 1: First play', exact: true }).click();
   await page.getByRole('button', { name: 'Restore video and play information', exact: true }).click();
@@ -794,4 +794,28 @@ test('pointer-clicked pen does not capture Space; deletion fades then resumes pl
   await page.locator('.drawingDot.drawingDeleting').waitFor();
   await page.waitForFunction(()=>!document.querySelector('.drawingDot')&&!document.querySelector('video').paused);
   assert.equal(await page.locator('.drawingSurface').count(),0);
+});
+
+
+test('expanded video fits both viewport dimensions using intrinsic video aspect ratio',async t=>{
+  const {page}=await fixture(t);
+  await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');await selected(page,1);
+  await page.getByRole('button',{name:'Expand video to browser width',exact:true}).click();
+  for(const [width,height,vw,vh] of [[1440,900,1920,1080],[1440,500,1920,1080],[900,900,1080,1920],[393,852,640,480],[852,393,640,480]]) {
+    await page.setViewportSize({width,height});
+    await page.locator('video').evaluate((video,[w,h])=>{
+      Object.defineProperty(video,'videoWidth',{get:()=>w,configurable:true});
+      Object.defineProperty(video,'videoHeight',{get:()=>h,configurable:true});
+      video.dispatchEvent(new Event('resize'));
+    },[vw,vh]);
+    await page.waitForFunction(({ratio,maxHeight})=>{
+      const video=document.querySelector('video').getBoundingClientRect();
+      const panel=document.querySelector('.cinemaPlayer').getBoundingClientRect();
+      return Math.abs(video.width/video.height-ratio)<.01 && panel.height<=maxHeight;
+    },{ratio:vw/vh,maxHeight:height});
+    const rect=await page.locator('video').boundingBox();
+    assert.ok(rect.width<=width);
+    assert.ok(rect.height<=height);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  }
 });

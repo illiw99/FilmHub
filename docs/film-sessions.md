@@ -174,3 +174,9 @@ Autosave continues across clip/library navigation. Failed saves keep strokes and
 retry when reopening the pen; refresh warns about unsaved changes. See
 [Video drawings](video-drawing-design.md) for frame anchoring, permissions, API,
 migration requirements and extension points.
+
+
+The expanded-view icon beside fullscreen hides play information and fits the
+video's intrinsic aspect ratio within both browser width and available height,
+including the title and playback controls. Resizing or rotating the window
+recalculates the fit. The video is centered without cropping or stretching.

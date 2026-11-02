@@ -2,19 +2,41 @@
 import { useRef, useState, type RefObject } from "react";
 import type { Film } from "./types";
 
-type Item = { id: string; file: File; status: "pending" | "uploading" | "uploaded" | "failed"; progress: number; error: string };
-type Props = { api: string; gameId: string; onUploaded: (film: Film) => void; onBusyChange: (busy: boolean) => void; disabled?: boolean; inputRef?: RefObject<HTMLInputElement | null>; onFilesSelected?: () => void };
+type Item = {
+  id: string;
+  file: File;
+  status: "pending" | "uploading" | "uploaded" | "failed";
+  progress: number;
+  error: string;
+};
+type Props = {
+  api: string;
+  gameId: string;
+  onUploaded: (film: Film) => void;
+  onBusyChange: (busy: boolean) => void;
+  disabled?: boolean;
+  inputRef?: RefObject<HTMLInputElement | null>;
+  onFilesSelected?: () => void;
+};
 
-export default function UploadPlays({ api, gameId, onUploaded, onBusyChange, disabled, inputRef, onFilesSelected }: Props) {
+export default function UploadPlays({
+  api,
+  gameId,
+  onUploaded,
+  onBusyChange,
+  disabled,
+  inputRef,
+  onFilesSelected,
+}: Props) {
   const [items, setItems] = useState<Item[]>([]);
   const [busy, setBusy] = useState(false);
   const stop = useRef(false);
   const [message, setMessage] = useState("");
   function change(id: string, patch: Partial<Item>) {
-    setItems(current => current.map(item => item.id === id ? { ...item, ...patch } : item));
+    setItems((current) => current.map((item) => (item.id === id ? { ...item, ...patch } : item)));
   }
   function move(index: number, offset: number) {
-    setItems(current => {
+    setItems((current) => {
       const next = [...current];
       [next[index], next[index + offset]] = [next[index + offset], next[index]];
       return next;
@@ -22,73 +44,176 @@ export default function UploadPlays({ api, gameId, onUploaded, onBusyChange, dis
   }
   async function upload() {
     if (busy) return;
-    stop.current = false; setBusy(true); onBusyChange(true); setMessage("");
+    stop.current = false;
+    setBusy(true);
+    onBusyChange(true);
+    setMessage("");
     let uploaded = 0;
     try {
-      for (const item of items.filter(entry => entry.status !== "uploaded")) {
+      for (const item of items.filter((entry) => entry.status !== "uploaded")) {
         if (stop.current) break;
         change(item.id, { status: "uploading", progress: 0, error: "" });
         const data = new FormData();
         data.set("game_id", gameId);
-        data.set("title", (item.file.name.replace(/\.[^.]+$/, "").trim() || "Untitled play").slice(0, 120));
+        data.set(
+          "title",
+          (item.file.name.replace(/\.[^.]+$/, "").trim() || "Untitled play").slice(0, 120),
+        );
         data.set("video", item.file);
         try {
           const film = await new Promise<Film>((resolve, reject) => {
             const request = new XMLHttpRequest();
             request.open("POST", `${api}/api/films`);
             request.withCredentials = true;
-            request.upload.onprogress = event => {
-              if (event.lengthComputable) change(item.id, { progress: Math.round(event.loaded / event.total * 100) });
+            request.upload.onprogress = (event) => {
+              if (event.lengthComputable)
+                change(item.id, { progress: Math.round((event.loaded / event.total) * 100) });
             };
-            request.onerror = () => reject(new Error("Connection lost. Check the library before retrying this file."));
+            request.onerror = () =>
+              reject(new Error("Connection lost. Check the library before retrying this file."));
             request.onload = () => {
               try {
                 const payload = JSON.parse(request.responseText);
-                if (request.status !== 201) throw new Error(typeof payload.detail === "string" ? payload.detail : "Upload rejected. Check file type and size.");
+                if (request.status !== 201)
+                  throw new Error(
+                    typeof payload.detail === "string"
+                      ? payload.detail
+                      : "Upload rejected. Check file type and size.",
+                  );
                 resolve(payload as Film);
               } catch (error) {
-                reject(error instanceof SyntaxError ? new Error("Upload rejected by the server or proxy. Check its upload limit.") : error);
+                reject(
+                  error instanceof SyntaxError
+                    ? new Error("Upload rejected by the server or proxy. Check its upload limit.")
+                    : error,
+                );
               }
             };
             request.send(data);
           });
           change(item.id, { status: "uploaded", progress: 100 });
-          onUploaded(film); uploaded += 1;
+          onUploaded(film);
+          uploaded += 1;
         } catch (error) {
-          change(item.id, { status: "failed", error: error instanceof Error ? error.message : "Upload failed." });
-          setMessage("Upload stopped at the failed file. Completed uploads are saved. Retry to continue with the remaining files.");
+          change(item.id, {
+            status: "failed",
+            error: error instanceof Error ? error.message : "Upload failed.",
+          });
+          setMessage(
+            "Upload stopped at the failed file. Completed uploads are saved. Retry to continue with the remaining files.",
+          );
           return;
         }
       }
-      setMessage(stop.current ? "Stopped after the current file. Completed uploads are saved." : `${uploaded} plays uploaded. Video processing continues in the background.`);
-    } finally { setBusy(false); onBusyChange(false); }
+      setMessage(
+        stop.current
+          ? "Stopped after the current file. Completed uploads are saved."
+          : `${uploaded} plays uploaded. Video processing continues in the background.`,
+      );
+    } finally {
+      setBusy(false);
+      onBusyChange(false);
+    }
   }
-  const remaining = items.filter(item => item.status !== "uploaded").length;
-  return <section aria-label="Upload plays" className="uploadQueue">
-    <p className="muted">Select the play files for this game. Review their order before uploading; files upload one at a time in this order.</p>
-    <label htmlFor="play-files">Video files</label>
-    <input ref={inputRef} id="play-files" type="file" multiple accept="video/mp4,video/webm,.mp4,.webm" disabled={busy || disabled}
-      onChange={event => {
-        const files = Array.from(event.target.files || []);
-        if (!files.length) return;
-        setItems(files.map(file => ({ id: crypto.randomUUID(), file, status: "pending", progress: 0, error: "" })));
-        setMessage("");
-        event.target.value = "";
-        onFilesSelected?.();
-      }} />
-    {items.length > 0 && <ol className="uploadItems">{items.map((item, index) => <li key={item.id}>
-      <div className="queueFile"><strong>{item.file.name}</strong><small>{(item.file.size / 1048576).toFixed(1)} MB · {item.status}</small>
-        {item.status === "uploading" && <progress aria-label={`Uploading ${item.file.name}`} max="100" value={item.progress} />}
-        {item.error && <span role="alert" className="inlineError">{item.error}</span>}
+  const remaining = items.filter((item) => item.status !== "uploaded").length;
+  return (
+    <section aria-label="Upload plays" className="uploadQueue">
+      <p className="muted">
+        Select the play files for this game. Review their order before uploading; files upload one
+        at a time in this order.
+      </p>
+      <label htmlFor="play-files">Video files</label>
+      <input
+        ref={inputRef}
+        id="play-files"
+        type="file"
+        multiple
+        accept="video/mp4,video/webm,.mp4,.webm"
+        disabled={busy || disabled}
+        onChange={(event) => {
+          const files = Array.from(event.target.files || []);
+          if (!files.length) return;
+          setItems(
+            files.map((file) => ({
+              id: crypto.randomUUID(),
+              file,
+              status: "pending",
+              progress: 0,
+              error: "",
+            })),
+          );
+          setMessage("");
+          event.target.value = "";
+          onFilesSelected?.();
+        }}
+      />
+      {items.length > 0 && (
+        <ol className="uploadItems">
+          {items.map((item, index) => (
+            <li key={item.id}>
+              <div className="queueFile">
+                <strong>{item.file.name}</strong>
+                <small>
+                  {(item.file.size / 1048576).toFixed(1)} MB · {item.status}
+                </small>
+                {item.status === "uploading" && (
+                  <progress
+                    aria-label={`Uploading ${item.file.name}`}
+                    max="100"
+                    value={item.progress}
+                  />
+                )}
+                {item.error && (
+                  <span role="alert" className="inlineError">
+                    {item.error}
+                  </span>
+                )}
+              </div>
+              {!items.some((entry) => entry.status === "uploaded") && (
+                <div className="orderButtons">
+                  <button
+                    className="secondary"
+                    aria-label={`Move ${item.file.name} earlier`}
+                    disabled={busy || index === 0}
+                    onClick={() => move(index, -1)}
+                  >
+                    ↑
+                  </button>
+                  <button
+                    className="secondary"
+                    aria-label={`Move ${item.file.name} later`}
+                    disabled={busy || index === items.length - 1}
+                    onClick={() => move(index, 1)}
+                  >
+                    ↓
+                  </button>
+                </div>
+              )}
+            </li>
+          ))}
+        </ol>
+      )}
+      {message && (
+        <p role="status" className="muted">
+          {message}
+        </p>
+      )}
+      <div className="queueActions">
+        <button className="secondary" disabled={busy || disabled || !remaining} onClick={upload}>
+          {busy ? "Uploading…" : `Upload ${remaining || ""} remaining plays`}
+        </button>
+        {busy && (
+          <button
+            className="secondary"
+            onClick={() => {
+              stop.current = true;
+              setMessage("Will stop after the current file finishes.");
+            }}
+          >
+            Stop after current file
+          </button>
+        )}
       </div>
-      {!items.some(entry => entry.status === "uploaded") && <div className="orderButtons">
-        <button className="secondary" aria-label={`Move ${item.file.name} earlier`} disabled={busy || index === 0} onClick={() => move(index, -1)}>↑</button>
-        <button className="secondary" aria-label={`Move ${item.file.name} later`} disabled={busy || index === items.length - 1} onClick={() => move(index, 1)}>↓</button>
-      </div>}
-    </li>)}</ol>}
-    {message && <p role="status" className="muted">{message}</p>}
-    <div className="queueActions"><button className="secondary" disabled={busy || disabled || !remaining} onClick={upload}>{busy ? "Uploading…" : `Upload ${remaining || ""} remaining plays`}</button>
-      {busy && <button className="secondary" onClick={() => { stop.current = true; setMessage("Will stop after the current file finishes."); }}>Stop after current file</button>}
-    </div>
-  </section>;
+    </section>
+  );
 }

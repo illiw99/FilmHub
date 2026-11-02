@@ -1,4 +1,5 @@
 """Group films by game while retaining unassigned legacy footage."""
+
 from alembic import op
 import sqlalchemy as sa
 

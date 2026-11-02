@@ -3,16 +3,21 @@ from sqlalchemy import Boolean, DateTime, ForeignKey, JSON, String, Text, Unique
 from sqlalchemy.orm import Mapped, mapped_column
 from .db import Base
 
-INITIAL_TEAM = '00000000-0000-0000-0000-000000000001'
-def now(): return datetime.now(timezone.utc)
+INITIAL_TEAM = "00000000-0000-0000-0000-000000000001"
+
+
+def now():
+    return datetime.now(timezone.utc)
+
 
 class Team(Base):
-    __tablename__ = 'teams'
+    __tablename__ = "teams"
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     name: Mapped[str] = mapped_column(String(120))
 
+
 class User(Base):
-    __tablename__ = 'users'
+    __tablename__ = "users"
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     email: Mapped[str] = mapped_column(String(254), unique=True)
     name: Mapped[str] = mapped_column(String(120))
@@ -20,38 +25,42 @@ class User(Base):
     disabled: Mapped[bool] = mapped_column(Boolean, default=False)
     is_maintainer: Mapped[bool] = mapped_column(Boolean, default=False)
 
+
 class Membership(Base):
-    __tablename__ = 'memberships'
-    __table_args__ = (UniqueConstraint('user_id', 'team_id'),)
+    __tablename__ = "memberships"
+    __table_args__ = (UniqueConstraint("user_id", "team_id"),)
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
-    user_id: Mapped[str] = mapped_column(ForeignKey('users.id'))
-    team_id: Mapped[str] = mapped_column(ForeignKey('teams.id'))
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
+    team_id: Mapped[str] = mapped_column(ForeignKey("teams.id"))
     role: Mapped[str] = mapped_column(String(10))
 
+
 class LoginSession(Base):
-    __tablename__ = 'login_sessions'
+    __tablename__ = "login_sessions"
     digest: Mapped[str] = mapped_column(String(64), primary_key=True)
-    user_id: Mapped[str] = mapped_column(ForeignKey('users.id'), index=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
+
 class AccountToken(Base):
-    __tablename__ = 'account_tokens'
+    __tablename__ = "account_tokens"
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     digest: Mapped[str] = mapped_column(String(64), unique=True)
     kind: Mapped[str] = mapped_column(String(12))
     email: Mapped[str] = mapped_column(String(254))
-    team_id: Mapped[str] = mapped_column(ForeignKey('teams.id'))
+    team_id: Mapped[str] = mapped_column(ForeignKey("teams.id"))
     role: Mapped[str] = mapped_column(String(10))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     used: Mapped[bool] = mapped_column(Boolean, default=False)
 
+
 class Audit(Base):
-    __tablename__ = 'audit_events'
+    __tablename__ = "audit_events"
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     actor: Mapped[str] = mapped_column(String(120))
     action: Mapped[str] = mapped_column(String(80))
     target: Mapped[str] = mapped_column(String(120))
     team_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
-    actor_name: Mapped[str] = mapped_column(String(120), default='', server_default='')
-    details: Mapped[dict] = mapped_column(JSON, default=dict, server_default='{}')
+    actor_name: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    details: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")

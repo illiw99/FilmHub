@@ -1,4 +1,5 @@
 """Invitation-only accounts. Raw credentials and tokens never enter audit records."""
+
 import hashlib
 import hmac
 import secrets
@@ -11,290 +12,627 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 from . import config
 from .db import get_db
-from .account_models import INITIAL_TEAM, AccountToken, Audit, LoginSession, Membership, Team, User, now
+from .account_models import (
+    INITIAL_TEAM,
+    AccountToken,
+    Audit,
+    LoginSession,
+    Membership,
+    Team,
+    User,
+    now,
+)
 
 from collections import OrderedDict
 from threading import Lock
 from time import monotonic
+
 _attempts = OrderedDict()
 _attempt_lock = Lock()
+
+
 def rate_limit(key, limit, *, increment=True):
-    current=monotonic()
+    current = monotonic()
     with _attempt_lock:
-        count,until=_attempts.get(key,(0,current+900))
-        if current>until: count,until=0,current+900
-        if count>=limit: raise HTTPException(429,'Too many attempts. Try again later.',headers={'Retry-After':str(max(1,int(until-current)))})
+        count, until = _attempts.get(key, (0, current + 900))
+        if current > until:
+            count, until = 0, current + 900
+        if count >= limit:
+            raise HTTPException(
+                429,
+                "Too many attempts. Try again later.",
+                headers={"Retry-After": str(max(1, int(until - current)))},
+            )
         if increment:
-            _attempts[key]=(count+1,until); _attempts.move_to_end(key)
-            while len(_attempts)>10000: _attempts.popitem(last=False)
+            _attempts[key] = (count + 1, until)
+            _attempts.move_to_end(key)
+            while len(_attempts) > 10000:
+                _attempts.popitem(last=False)
+
 
 def throttle(request: Request):
     # Shared reverse-proxy peers get a generous coarse budget. Ignore XFF.
-    if request.url.path in {'/auth/login','/auth/forgot-password','/auth/accept-invite','/auth/reset-password'}:
-        rate_limit(('peer',request.client.host if request.client else 'unknown'),300)
+    if request.url.path in {
+        "/auth/login",
+        "/auth/forgot-password",
+        "/auth/accept-invite",
+        "/auth/reset-password",
+    }:
+        rate_limit(("peer", request.client.host if request.client else "unknown"), 300)
+
 
 router = APIRouter()
-COOKIE = 'filmhub_session'
-def digest(value): return hashlib.sha256(value.encode()).hexdigest()
+COOKIE = "filmhub_session"
+
+
+def digest(value):
+    return hashlib.sha256(value.encode()).hexdigest()
+
+
 def password_hash(value):
     salt = secrets.token_bytes(16)
-    return salt.hex() + ':' + hashlib.scrypt(value.encode(), salt=salt, n=16384, r=8, p=1).hex()
+    return salt.hex() + ":" + hashlib.scrypt(value.encode(), salt=salt, n=16384, r=8, p=1).hex()
+
+
 def verify(value, encoded):
     try:
-        salt, expected = encoded.split(':')
-        return hmac.compare_digest(hashlib.scrypt(value.encode(), salt=bytes.fromhex(salt), n=16384, r=8, p=1).hex(), expected)
-    except (ValueError, TypeError): return False
-DUMMY = password_hash('invalid dummy password')
-def unexpired(value): return value.replace(tzinfo=timezone.utc) > now()
-def audit(db, actor, action, target, team_id=None, *, actor_name='', details=None):
-    db.add(Audit(id=str(uuid4()), actor=actor, action=action, target=target, team_id=team_id,
-                 actor_name=actor_name, details=details or {}))
+        salt, expected = encoded.split(":")
+        return hmac.compare_digest(
+            hashlib.scrypt(value.encode(), salt=bytes.fromhex(salt), n=16384, r=8, p=1).hex(),
+            expected,
+        )
+    except (ValueError, TypeError):
+        return False
+
+
+DUMMY = password_hash("invalid dummy password")
+
+
+def unexpired(value):
+    return value.replace(tzinfo=timezone.utc) > now()
+
+
+def audit(db, actor, action, target, team_id=None, *, actor_name="", details=None):
+    db.add(
+        Audit(
+            id=str(uuid4()),
+            actor=actor,
+            action=action,
+            target=target,
+            team_id=team_id,
+            actor_name=actor_name,
+            details=details or {},
+        )
+    )
+
 
 class Identity(BaseModel):
     username: str
     role: str
     mode: str
-    email: str = ''
+    email: str = ""
     is_maintainer: bool = False
     team_id: str | None = INITIAL_TEAM
     user_id: str | None = None
 
+
 def csrf(request: Request):
-    if request.method not in {'GET','HEAD','OPTIONS'}:
-        origin = request.headers.get('origin')
-        if config.AUTH_MODE == 'accounts':
-            if origin not in config.CORS_ORIGINS: raise HTTPException(403, 'A trusted Origin header is required.')
-        elif (origin and origin not in config.CORS_ORIGINS) or request.headers.get('sec-fetch-site') == 'cross-site':
-            raise HTTPException(403, 'Cross-origin changes are not allowed.')
+    if request.method not in {"GET", "HEAD", "OPTIONS"}:
+        origin = request.headers.get("origin")
+        if config.AUTH_MODE == "accounts":
+            if origin not in config.CORS_ORIGINS:
+                raise HTTPException(403, "A trusted Origin header is required.")
+        elif (origin and origin not in config.CORS_ORIGINS) or request.headers.get(
+            "sec-fetch-site"
+        ) == "cross-site":
+            raise HTTPException(403, "Cross-origin changes are not allowed.")
+
 
 def account_identity(request, db):
-    session = db.get(LoginSession, digest(request.cookies.get(COOKIE, '')))
+    session = db.get(LoginSession, digest(request.cookies.get(COOKIE, "")))
     user = db.get(User, session.user_id) if session and unexpired(session.expires_at) else None
-    if not user or user.disabled: raise HTTPException(401, 'Please sign in.')
-    membership = db.scalar(select(Membership).where(Membership.user_id == user.id).order_by(Membership.team_id))
-    return Identity(username=user.name, role=membership.role if membership else 'player', mode='accounts', email=user.email,
-                    is_maintainer=user.is_maintainer, team_id=membership.team_id if membership else None, user_id=user.id)
+    if not user or user.disabled:
+        raise HTTPException(401, "Please sign in.")
+    membership = db.scalar(
+        select(Membership).where(Membership.user_id == user.id).order_by(Membership.team_id)
+    )
+    return Identity(
+        username=user.name,
+        role=membership.role if membership else "player",
+        mode="accounts",
+        email=user.email,
+        is_maintainer=user.is_maintainer,
+        team_id=membership.team_id if membership else None,
+        user_id=user.id,
+    )
+
 
 def identity(request: Request, db: Session = Depends(get_db)):
     csrf(request)
-    if config.AUTH_MODE == 'accounts': return account_identity(request, db)
-    if config.AUTH_MODE == 'development': return Identity(username='dev-coach', role='coach', mode='development')
-    if config.AUTH_MODE != 'proxy' or not config.FILMHUB_PROXY_KEY: raise HTTPException(503, 'Authentication is not configured.')
-    if not hmac.compare_digest(request.headers.get('X-Filmhub-Proxy-Key','').encode(), config.FILMHUB_PROXY_KEY.encode()): raise HTTPException(401, 'Trusted proxy authentication required.')
+    if config.AUTH_MODE == "accounts":
+        return account_identity(request, db)
+    if config.AUTH_MODE == "development":
+        return Identity(username="dev-coach", role="coach", mode="development")
+    if config.AUTH_MODE != "proxy" or not config.FILMHUB_PROXY_KEY:
+        raise HTTPException(503, "Authentication is not configured.")
+    if not hmac.compare_digest(
+        request.headers.get("X-Filmhub-Proxy-Key", "").encode(), config.FILMHUB_PROXY_KEY.encode()
+    ):
+        raise HTTPException(401, "Trusted proxy authentication required.")
     import re
-    username = request.headers.get('X-Filmhub-User','')
-    if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.@-]{0,119}', username): raise HTTPException(401, 'Invalid proxy identity.')
-    return Identity(username=username, role='coach' if username in config.FILMHUB_COACH_USERS else 'player', mode='proxy')
+
+    username = request.headers.get("X-Filmhub-User", "")
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.@-]{0,119}", username):
+        raise HTTPException(401, "Invalid proxy identity.")
+    return Identity(
+        username=username,
+        role="coach" if username in config.FILMHUB_COACH_USERS else "player",
+        mode="proxy",
+    )
+
 
 def maintainer(user: Identity = Depends(identity)):
-    if user.mode != 'accounts' or not user.is_maintainer: raise HTTPException(403, 'Maintainer access required.')
+    if user.mode != "accounts" or not user.is_maintainer:
+        raise HTTPException(403, "Maintainer access required.")
     return user
 
+
 def account_mode(request: Request):
-    if config.AUTH_MODE != 'accounts': raise HTTPException(404, 'Account authentication is not enabled.')
+    if config.AUTH_MODE != "accounts":
+        raise HTTPException(404, "Account authentication is not enabled.")
     csrf(request)
     throttle(request)
 
+
 class Email(BaseModel):
     email: str = Field(min_length=3, max_length=254)
-    @field_validator('email')
+
+    @field_validator("email")
     @classmethod
     def normalized(cls, value):
         value = value.strip().lower()
-        if '@' not in value or any(c.isspace() for c in value): raise ValueError('Enter a valid email address.')
+        if "@" not in value or any(c.isspace() for c in value):
+            raise ValueError("Enter a valid email address.")
         return value
+
+
 class Login(Email):
     password: str = Field(max_length=1024)
+
+
 class Password(BaseModel):
     token: str = Field(max_length=200)
-    password: str = Field(min_length=12,max_length=1024)
+    password: str = Field(min_length=12, max_length=1024)
+
+
 class Accept(Password):
-    name: str = Field(min_length=1,max_length=120)
+    name: str = Field(min_length=1, max_length=120)
+
+
 class Invite(Email):
-    role: Literal['coach','player'] = 'player'
+    role: Literal["coach", "player"] = "player"
+
+
 class UserChange(BaseModel):
     disabled: bool | None = None
     is_maintainer: bool | None = None
-    role: Literal['coach','player'] | None = None
+    role: Literal["coach", "player"] | None = None
+
 
 def start_session(db, response, user):
     token = secrets.token_urlsafe(32)
-    db.add(LoginSession(digest=digest(token), user_id=user.id, expires_at=now()+timedelta(days=config.AUTH_SESSION_DAYS)))
-    response.set_cookie(COOKIE, token, max_age=config.AUTH_SESSION_DAYS*86400, httponly=True, secure=config.AUTH_COOKIE_SECURE, samesite='lax', path='/')
+    db.add(
+        LoginSession(
+            digest=digest(token),
+            user_id=user.id,
+            expires_at=now() + timedelta(days=config.AUTH_SESSION_DAYS),
+        )
+    )
+    response.set_cookie(
+        COOKIE,
+        token,
+        max_age=config.AUTH_SESSION_DAYS * 86400,
+        httponly=True,
+        secure=config.AUTH_COOKIE_SECURE,
+        samesite="lax",
+        path="/",
+    )
 
-def token_link(db, email, kind, role='player'):
-    db.execute(update(AccountToken).where(AccountToken.email==email, AccountToken.kind==kind, AccountToken.team_id==INITIAL_TEAM).values(used=True))
-    raw=secrets.token_urlsafe(32)
-    token=AccountToken(id=str(uuid4()),digest=digest(raw),kind=kind,email=email,team_id=INITIAL_TEAM,role=role,expires_at=now()+timedelta(hours=48 if kind=='invite' else 1))
+
+def token_link(db, email, kind, role="player"):
+    db.execute(
+        update(AccountToken)
+        .where(
+            AccountToken.email == email,
+            AccountToken.kind == kind,
+            AccountToken.team_id == INITIAL_TEAM,
+        )
+        .values(used=True)
+    )
+    raw = secrets.token_urlsafe(32)
+    token = AccountToken(
+        id=str(uuid4()),
+        digest=digest(raw),
+        kind=kind,
+        email=email,
+        team_id=INITIAL_TEAM,
+        role=role,
+        expires_at=now() + timedelta(hours=48 if kind == "invite" else 1),
+    )
     db.add(token)
-    link=config.AUTH_PUBLIC_URL + '/#' + kind + '=' + raw
+    link = config.AUTH_PUBLIC_URL + "/#" + kind + "=" + raw
     return token, link
 
+
 def consume(db, raw, kind):
-    token=db.scalar(select(AccountToken).where(AccountToken.digest==digest(raw),AccountToken.kind==kind).with_for_update())
-    if not token or token.used or not unexpired(token.expires_at): raise HTTPException(400,'This link is invalid or expired.')
-    result=db.execute(update(AccountToken).where(AccountToken.id==token.id,AccountToken.used.is_(False)).values(used=True))
-    if result.rowcount != 1: raise HTTPException(400,'This link is invalid or expired.')
+    token = db.scalar(
+        select(AccountToken)
+        .where(AccountToken.digest == digest(raw), AccountToken.kind == kind)
+        .with_for_update()
+    )
+    if not token or token.used or not unexpired(token.expires_at):
+        raise HTTPException(400, "This link is invalid or expired.")
+    result = db.execute(
+        update(AccountToken)
+        .where(AccountToken.id == token.id, AccountToken.used.is_(False))
+        .values(used=True)
+    )
+    if result.rowcount != 1:
+        raise HTTPException(400, "This link is invalid or expired.")
     return token
 
-@router.post('/auth/login', dependencies=[Depends(account_mode)])
-def login(payload: Login, response: Response, request: Request, db: Session=Depends(get_db)):
-    account_key=('login-failure',digest(payload.email))
-    rate_limit(account_key,10,increment=False)
-    user=db.scalar(select(User).where(User.email==payload.email))
-    valid=verify(payload.password,user.password_hash if user else DUMMY)
+
+@router.post("/auth/login", dependencies=[Depends(account_mode)])
+def login(payload: Login, response: Response, request: Request, db: Session = Depends(get_db)):
+    account_key = ("login-failure", digest(payload.email))
+    rate_limit(account_key, 10, increment=False)
+    user = db.scalar(select(User).where(User.email == payload.email))
+    valid = verify(payload.password, user.password_hash if user else DUMMY)
     if not user or not valid or user.disabled:
-        rate_limit(account_key,10)
-        raise HTTPException(401,'Invalid email or password.')
+        rate_limit(account_key, 10)
+        raise HTTPException(401, "Invalid email or password.")
     with _attempt_lock:
-        _attempts.pop(account_key,None)
-    start_session(db,response,user)
-    audit(db,user.id,'login',user.id)
+        _attempts.pop(account_key, None)
+    start_session(db, response, user)
+    audit(db, user.id, "login", user.id)
     db.commit()
-    membership=db.scalar(select(Membership).where(Membership.user_id==user.id).order_by(Membership.team_id))
-    return Identity(username=user.name,role=membership.role if membership else 'player',mode='accounts',email=user.email,is_maintainer=user.is_maintainer,team_id=membership.team_id if membership else None,user_id=user.id)
+    membership = db.scalar(
+        select(Membership).where(Membership.user_id == user.id).order_by(Membership.team_id)
+    )
+    return Identity(
+        username=user.name,
+        role=membership.role if membership else "player",
+        mode="accounts",
+        email=user.email,
+        is_maintainer=user.is_maintainer,
+        team_id=membership.team_id if membership else None,
+        user_id=user.id,
+    )
 
-@router.post('/auth/logout', dependencies=[Depends(account_mode)])
-def logout(request:Request,response:Response,db:Session=Depends(get_db)):
-    session_digest=digest(request.cookies.get(COOKIE,''))
-    session=db.get(LoginSession,session_digest)
-    user=db.get(User,session.user_id) if session and unexpired(session.expires_at) else None
-    if user and not user.disabled: audit(db,user.id,'logout',user.id)
-    db.execute(delete(LoginSession).where(LoginSession.digest==session_digest))
-    db.commit(); response.delete_cookie(COOKIE,path='/',secure=config.AUTH_COOKIE_SECURE,httponly=True,samesite='lax')
-    return {'ok':True}
 
-@router.post('/auth/accept-invite',dependencies=[Depends(account_mode)])
-def accept(payload:Accept,response:Response,db:Session=Depends(get_db)):
-    token=consume(db,payload.token,'invite')
-    if db.scalar(select(User).where(User.email==token.email)): raise HTTPException(409,'This account already exists. Ask a maintainer for access.')
-    user=User(id=str(uuid4()),email=token.email,name=payload.name.strip(),password_hash=password_hash(payload.password),disabled=False,is_maintainer=False)
-    if not user.name: raise HTTPException(422,'Please enter a name.')
-    db.add(user); db.flush()
-    db.add(Membership(id=str(uuid4()),user_id=user.id,team_id=token.team_id,role=token.role))
-    start_session(db,response,user); audit(db,user.id,'invitation.accept',token.id,token.team_id); db.commit()
-    return Identity(username=user.name,email=user.email,role=token.role,mode='accounts',team_id=token.team_id,user_id=user.id)
+@router.post("/auth/logout", dependencies=[Depends(account_mode)])
+def logout(request: Request, response: Response, db: Session = Depends(get_db)):
+    session_digest = digest(request.cookies.get(COOKIE, ""))
+    session = db.get(LoginSession, session_digest)
+    user = db.get(User, session.user_id) if session and unexpired(session.expires_at) else None
+    if user and not user.disabled:
+        audit(db, user.id, "logout", user.id)
+    db.execute(delete(LoginSession).where(LoginSession.digest == session_digest))
+    db.commit()
+    response.delete_cookie(
+        COOKIE, path="/", secure=config.AUTH_COOKIE_SECURE, httponly=True, samesite="lax"
+    )
+    return {"ok": True}
 
-@router.post('/auth/forgot-password',dependencies=[Depends(account_mode)])
-def forgot(payload:Email,db:Session=Depends(get_db)):
+
+@router.post("/auth/accept-invite", dependencies=[Depends(account_mode)])
+def accept(payload: Accept, response: Response, db: Session = Depends(get_db)):
+    token = consume(db, payload.token, "invite")
+    if db.scalar(select(User).where(User.email == token.email)):
+        raise HTTPException(409, "This account already exists. Ask a maintainer for access.")
+    user = User(
+        id=str(uuid4()),
+        email=token.email,
+        name=payload.name.strip(),
+        password_hash=password_hash(payload.password),
+        disabled=False,
+        is_maintainer=False,
+    )
+    if not user.name:
+        raise HTTPException(422, "Please enter a name.")
+    db.add(user)
+    db.flush()
+    db.add(Membership(id=str(uuid4()), user_id=user.id, team_id=token.team_id, role=token.role))
+    start_session(db, response, user)
+    audit(db, user.id, "invitation.accept", token.id, token.team_id)
+    db.commit()
+    return Identity(
+        username=user.name,
+        email=user.email,
+        role=token.role,
+        mode="accounts",
+        team_id=token.team_id,
+        user_id=user.id,
+    )
+
+
+@router.post("/auth/forgot-password", dependencies=[Depends(account_mode)])
+def forgot(payload: Email, db: Session = Depends(get_db)):
     if config.SMTP_HOST:
-        user=db.scalar(select(User).where(User.email==payload.email,User.disabled.is_(False)))
+        user = db.scalar(select(User).where(User.email == payload.email, User.disabled.is_(False)))
         if user:
-            token,link=token_link(db,user.email,'reset'); db.commit(); deliver(user.email,link,'Password reset')
-    return {'ok':True}
+            token, link = token_link(db, user.email, "reset")
+            db.commit()
+            deliver(user.email, link, "Password reset")
+    return {"ok": True}
 
-@router.post('/auth/reset-password',dependencies=[Depends(account_mode)])
-def reset(payload:Password,db:Session=Depends(get_db)):
-    token=consume(db,payload.token,'reset')
-    user=db.scalar(select(User).where(User.email==token.email,User.disabled.is_(False)).with_for_update())
-    if not user: raise HTTPException(400,'This link is invalid or expired.')
-    user.password_hash=password_hash(payload.password)
-    db.execute(delete(LoginSession).where(LoginSession.user_id==user.id)); audit(db,user.id,'password.reset',user.id); db.commit()
-    return {'ok':True}
 
-def user_out(db,user):
-    membership=db.scalar(select(Membership).where(Membership.user_id==user.id,Membership.team_id==INITIAL_TEAM))
-    return dict(id=user.id,email=user.email,name=user.name,disabled=user.disabled,is_maintainer=user.is_maintainer,role=membership.role if membership else None,team_id=membership.team_id if membership else None)
+@router.post("/auth/reset-password", dependencies=[Depends(account_mode)])
+def reset(payload: Password, db: Session = Depends(get_db)):
+    token = consume(db, payload.token, "reset")
+    user = db.scalar(
+        select(User).where(User.email == token.email, User.disabled.is_(False)).with_for_update()
+    )
+    if not user:
+        raise HTTPException(400, "This link is invalid or expired.")
+    user.password_hash = password_hash(payload.password)
+    db.execute(delete(LoginSession).where(LoginSession.user_id == user.id))
+    audit(db, user.id, "password.reset", user.id)
+    db.commit()
+    return {"ok": True}
 
-@router.get('/admin/users')
-def users(actor:Identity=Depends(maintainer),db:Session=Depends(get_db)):
-    return [user_out(db,u) for u in db.scalars(select(User).order_by(User.email))]
 
-@router.patch('/admin/users/{user_id}')
-def change_user(user_id:str,payload:UserChange,actor:Identity=Depends(maintainer),db:Session=Depends(get_db)):
+def user_out(db, user):
+    membership = db.scalar(
+        select(Membership).where(Membership.user_id == user.id, Membership.team_id == INITIAL_TEAM)
+    )
+    return dict(
+        id=user.id,
+        email=user.email,
+        name=user.name,
+        disabled=user.disabled,
+        is_maintainer=user.is_maintainer,
+        role=membership.role if membership else None,
+        team_id=membership.team_id if membership else None,
+    )
+
+
+@router.get("/admin/users")
+def users(actor: Identity = Depends(maintainer), db: Session = Depends(get_db)):
+    return [user_out(db, u) for u in db.scalars(select(User).order_by(User.email))]
+
+
+@router.patch("/admin/users/{user_id}")
+def change_user(
+    user_id: str,
+    payload: UserChange,
+    actor: Identity = Depends(maintainer),
+    db: Session = Depends(get_db),
+):
     # Lock all maintainers in consistent order so concurrent removals cannot remove both.
-    maintainers=db.scalars(select(User).where(User.is_maintainer.is_(True)).order_by(User.id).with_for_update()).all()
-    user=db.get(User,user_id)
-    if not user: raise HTTPException(404,'User not found.')
-    disabled=payload.disabled if payload.disabled is not None else user.disabled
-    maintaining=payload.is_maintainer if payload.is_maintainer is not None else user.is_maintainer
-    if user.is_maintainer and not user.disabled and (disabled or not maintaining) and len([u for u in maintainers if not u.disabled])<=1: raise HTTPException(409,'Keep at least one active maintainer.')
+    maintainers = db.scalars(
+        select(User).where(User.is_maintainer.is_(True)).order_by(User.id).with_for_update()
+    ).all()
+    user = db.get(User, user_id)
+    if not user:
+        raise HTTPException(404, "User not found.")
+    disabled = payload.disabled if payload.disabled is not None else user.disabled
+    maintaining = payload.is_maintainer if payload.is_maintainer is not None else user.is_maintainer
+    if (
+        user.is_maintainer
+        and not user.disabled
+        and (disabled or not maintaining)
+        and len([u for u in maintainers if not u.disabled]) <= 1
+    ):
+        raise HTTPException(409, "Keep at least one active maintainer.")
     if disabled != user.disabled:
-        audit(db,actor.user_id,'user.disable' if disabled else 'user.enable',user.id)
+        audit(db, actor.user_id, "user.disable" if disabled else "user.enable", user.id)
     if maintaining != user.is_maintainer:
-        audit(db,actor.user_id,'maintainer.grant' if maintaining else 'maintainer.revoke',user.id)
-    user.disabled=disabled; user.is_maintainer=maintaining
+        audit(
+            db, actor.user_id, "maintainer.grant" if maintaining else "maintainer.revoke", user.id
+        )
+    user.disabled = disabled
+    user.is_maintainer = maintaining
     if payload.role:
-        membership=db.scalar(select(Membership).where(Membership.user_id==user.id,Membership.team_id==INITIAL_TEAM))
-        previous=membership.role if membership else 'none'
+        membership = db.scalar(
+            select(Membership).where(
+                Membership.user_id == user.id, Membership.team_id == INITIAL_TEAM
+            )
+        )
+        previous = membership.role if membership else "none"
         if previous != payload.role:
-            audit(db,actor.user_id,'role.change.'+previous+'.'+payload.role,user.id,INITIAL_TEAM)
-        if membership: membership.role=payload.role
-        else: db.add(Membership(id=str(uuid4()),user_id=user.id,team_id=INITIAL_TEAM,role=payload.role))
-    db.execute(delete(LoginSession).where(LoginSession.user_id==user.id)); db.commit()
-    return user_out(db,user)
+            audit(
+                db,
+                actor.user_id,
+                "role.change." + previous + "." + payload.role,
+                user.id,
+                INITIAL_TEAM,
+            )
+        if membership:
+            membership.role = payload.role
+        else:
+            db.add(
+                Membership(
+                    id=str(uuid4()), user_id=user.id, team_id=INITIAL_TEAM, role=payload.role
+                )
+            )
+    db.execute(delete(LoginSession).where(LoginSession.user_id == user.id))
+    db.commit()
+    return user_out(db, user)
 
-@router.post('/admin/users/{user_id}/revoke-sessions')
-def revoke(user_id:str,actor:Identity=Depends(maintainer),db:Session=Depends(get_db)):
-    if not db.get(User,user_id): raise HTTPException(404,'User not found.')
-    db.execute(delete(LoginSession).where(LoginSession.user_id==user_id)); audit(db,actor.user_id,'sessions.revoke',user_id); db.commit(); return {'ok':True}
 
-@router.post('/admin/users/{user_id}/reset-password')
-def issue_reset(user_id:str,actor:Identity=Depends(maintainer),db:Session=Depends(get_db)):
-    user=db.get(User,user_id)
-    if not user or user.disabled: raise HTTPException(404,'User not found.')
-    token,link=token_link(db,user.email,'reset'); audit(db,actor.user_id,'reset.issue',user_id); db.commit()
-    delivered=deliver(user.email,link,'Password reset')
-    return dict(link=link,expires_at=token.expires_at,delivered=delivered)
+@router.post("/admin/users/{user_id}/revoke-sessions")
+def revoke(user_id: str, actor: Identity = Depends(maintainer), db: Session = Depends(get_db)):
+    if not db.get(User, user_id):
+        raise HTTPException(404, "User not found.")
+    db.execute(delete(LoginSession).where(LoginSession.user_id == user_id))
+    audit(db, actor.user_id, "sessions.revoke", user_id)
+    db.commit()
+    return {"ok": True}
 
-def invite_out(t): return dict(id=t.id,email=t.email,role=t.role,expires_at=t.expires_at,used=t.used,team_id=t.team_id)
-@router.get('/admin/invitations')
-def invitations(actor:Identity=Depends(maintainer),db:Session=Depends(get_db)):
-    return [invite_out(t) for t in db.scalars(select(AccountToken).where(AccountToken.kind=='invite').order_by(AccountToken.expires_at.desc()))]
-@router.post('/admin/invitations',status_code=201)
-def invite(payload:Invite,actor:Identity=Depends(maintainer),db:Session=Depends(get_db)):
-    if db.scalar(select(User).where(User.email==payload.email)): raise HTTPException(409,'Account already exists; edit its membership instead.')
-    token,link=token_link(db,payload.email,'invite',payload.role); audit(db,actor.user_id,'invitation.issue',token.id,INITIAL_TEAM); db.commit()
-    return {**invite_out(token),'link':link,'delivered':deliver(payload.email,link,'Team invitation')}
-@router.delete('/admin/invitations/{token_id}')
-def cancel(token_id:str,actor:Identity=Depends(maintainer),db:Session=Depends(get_db)):
-    token=db.get(AccountToken,token_id)
-    if not token or token.kind!='invite': raise HTTPException(404,'Invitation not found.')
-    token.used=True; audit(db,actor.user_id,'invitation.cancel',token.id,token.team_id); db.commit(); return {'ok':True}
-@router.get('/admin/audit')
-def events(actor:Identity=Depends(maintainer),db:Session=Depends(get_db)):
-    rows = db.execute(select(Audit, User.name).outerjoin(User, Audit.actor == User.id)
-                      .order_by(Audit.created_at.desc(), Audit.id).limit(500))
-    return [dict(id=a.id, created_at=a.created_at, actor=a.actor, actor_name=a.actor_name or name or a.actor,
-                 action=a.action, target=a.target, team_id=a.team_id, details=a.details) for a, name in rows]
-@router.get('/admin/diagnostics')
-def diagnostics(actor:Identity=Depends(maintainer),db:Session=Depends(get_db)):
+
+@router.post("/admin/users/{user_id}/reset-password")
+def issue_reset(user_id: str, actor: Identity = Depends(maintainer), db: Session = Depends(get_db)):
+    user = db.get(User, user_id)
+    if not user or user.disabled:
+        raise HTTPException(404, "User not found.")
+    token, link = token_link(db, user.email, "reset")
+    audit(db, actor.user_id, "reset.issue", user_id)
+    db.commit()
+    delivered = deliver(user.email, link, "Password reset")
+    return dict(link=link, expires_at=token.expires_at, delivered=delivered)
+
+
+def invite_out(t):
+    return dict(
+        id=t.id, email=t.email, role=t.role, expires_at=t.expires_at, used=t.used, team_id=t.team_id
+    )
+
+
+@router.get("/admin/invitations")
+def invitations(actor: Identity = Depends(maintainer), db: Session = Depends(get_db)):
+    return [
+        invite_out(t)
+        for t in db.scalars(
+            select(AccountToken)
+            .where(AccountToken.kind == "invite")
+            .order_by(AccountToken.expires_at.desc())
+        )
+    ]
+
+
+@router.post("/admin/invitations", status_code=201)
+def invite(payload: Invite, actor: Identity = Depends(maintainer), db: Session = Depends(get_db)):
+    if db.scalar(select(User).where(User.email == payload.email)):
+        raise HTTPException(409, "Account already exists; edit its membership instead.")
+    token, link = token_link(db, payload.email, "invite", payload.role)
+    audit(db, actor.user_id, "invitation.issue", token.id, INITIAL_TEAM)
+    db.commit()
+    return {
+        **invite_out(token),
+        "link": link,
+        "delivered": deliver(payload.email, link, "Team invitation"),
+    }
+
+
+@router.delete("/admin/invitations/{token_id}")
+def cancel(token_id: str, actor: Identity = Depends(maintainer), db: Session = Depends(get_db)):
+    token = db.get(AccountToken, token_id)
+    if not token or token.kind != "invite":
+        raise HTTPException(404, "Invitation not found.")
+    token.used = True
+    audit(db, actor.user_id, "invitation.cancel", token.id, token.team_id)
+    db.commit()
+    return {"ok": True}
+
+
+@router.get("/admin/audit")
+def events(actor: Identity = Depends(maintainer), db: Session = Depends(get_db)):
+    rows = db.execute(
+        select(Audit, User.name)
+        .outerjoin(User, Audit.actor == User.id)
+        .order_by(Audit.created_at.desc(), Audit.id)
+        .limit(500)
+    )
+    return [
+        dict(
+            id=a.id,
+            created_at=a.created_at,
+            actor=a.actor,
+            actor_name=a.actor_name or name or a.actor,
+            action=a.action,
+            target=a.target,
+            team_id=a.team_id,
+            details=a.details,
+        )
+        for a, name in rows
+    ]
+
+
+@router.get("/admin/diagnostics")
+def diagnostics(actor: Identity = Depends(maintainer), db: Session = Depends(get_db)):
     from .models import Film
-    return dict(email_configured=bool(config.SMTP_HOST),email_delivery_failed=_delivery_failed,processing_failures=[dict(id=f.id,team_id=f.team_id,error=f.processing_error) for f in db.scalars(select(Film).where(Film.status=='failed').limit(100))])
 
-_delivery_failed=False
-def deliver(email,link,subject):
+    return dict(
+        email_configured=bool(config.SMTP_HOST),
+        email_delivery_failed=_delivery_failed,
+        processing_failures=[
+            dict(id=f.id, team_id=f.team_id, error=f.processing_error)
+            for f in db.scalars(select(Film).where(Film.status == "failed").limit(100))
+        ],
+    )
+
+
+_delivery_failed = False
+
+
+def deliver(email, link, subject):
     global _delivery_failed
-    if not config.SMTP_HOST: return False
+    if not config.SMTP_HOST:
+        return False
     import smtplib
     import ssl
     from email.message import EmailMessage
-    msg=EmailMessage(); msg['From']=config.SMTP_FROM; msg['To']=email; msg['Subject']=subject
-    msg.set_content(f'{subject}\n\n{link}\n\nThis link expires and can be used once.')
+
+    msg = EmailMessage()
+    msg["From"] = config.SMTP_FROM
+    msg["To"] = email
+    msg["Subject"] = subject
+    msg.set_content(f"{subject}\n\n{link}\n\nThis link expires and can be used once.")
     try:
-        with smtplib.SMTP(config.SMTP_HOST,config.SMTP_PORT,timeout=10) as smtp:
-            if config.SMTP_STARTTLS: smtp.starttls(context=ssl.create_default_context())
-            if config.SMTP_USERNAME: smtp.login(config.SMTP_USERNAME,config.SMTP_PASSWORD)
+        with smtplib.SMTP(config.SMTP_HOST, config.SMTP_PORT, timeout=10) as smtp:
+            if config.SMTP_STARTTLS:
+                smtp.starttls(context=ssl.create_default_context())
+            if config.SMTP_USERNAME:
+                smtp.login(config.SMTP_USERNAME, config.SMTP_PASSWORD)
             smtp.send_message(msg)
-        _delivery_failed=False; return True
-    except (OSError,smtplib.SMTPException):
-        _delivery_failed=True; return False
+        _delivery_failed = False
+        return True
+    except (OSError, smtplib.SMTPException):
+        _delivery_failed = True
+        return False
+
 
 def bootstrap():
     import argparse, getpass
     from .db import SessionLocal
-    parser=argparse.ArgumentParser(); parser.add_argument('command',choices=['bootstrap']); parser.add_argument('--email',required=True); parser.add_argument('--name',required=True)
-    args=parser.parse_args(); email=Email(email=args.email).email
-    password=getpass.getpass('Password (12+ characters): ')
-    if len(password)<12 or len(password)>1024: parser.error('Password must be 12–1024 characters.')
-    with SessionLocal() as db:
-        if db.scalar(select(User).where(User.is_maintainer.is_(True),User.disabled.is_(False))): parser.error('An active maintainer already exists. Use administration.')
-        if not db.get(Team,INITIAL_TEAM): parser.error('Run the reviewed schema migration first.')
-        if db.scalar(select(User).where(User.email==email)): parser.error('Account already exists.')
-        user=User(id=str(uuid4()),email=email,name=args.name,password_hash=password_hash(password),is_maintainer=True,disabled=False)
-        db.add(user); db.flush(); db.add(Membership(id=str(uuid4()),user_id=user.id,team_id=INITIAL_TEAM,role='coach')); audit(db,user.id,'maintainer.bootstrap',user.id,INITIAL_TEAM); db.commit()
-    print('Initial maintainer and coach membership created.')
-if __name__=='__main__': bootstrap()
 
-@router.get('/auth/status')
-def auth_status(): return {'mode':config.AUTH_MODE}
+    parser = argparse.ArgumentParser()
+    parser.add_argument("command", choices=["bootstrap"])
+    parser.add_argument("--email", required=True)
+    parser.add_argument("--name", required=True)
+    args = parser.parse_args()
+    email = Email(email=args.email).email
+    password = getpass.getpass("Password (12+ characters): ")
+    if len(password) < 12 or len(password) > 1024:
+        parser.error("Password must be 12–1024 characters.")
+    with SessionLocal() as db:
+        if db.scalar(select(User).where(User.is_maintainer.is_(True), User.disabled.is_(False))):
+            parser.error("An active maintainer already exists. Use administration.")
+        if not db.get(Team, INITIAL_TEAM):
+            parser.error("Run the reviewed schema migration first.")
+        if db.scalar(select(User).where(User.email == email)):
+            parser.error("Account already exists.")
+        user = User(
+            id=str(uuid4()),
+            email=email,
+            name=args.name,
+            password_hash=password_hash(password),
+            is_maintainer=True,
+            disabled=False,
+        )
+        db.add(user)
+        db.flush()
+        db.add(Membership(id=str(uuid4()), user_id=user.id, team_id=INITIAL_TEAM, role="coach"))
+        audit(db, user.id, "maintainer.bootstrap", user.id, INITIAL_TEAM)
+        db.commit()
+    print("Initial maintainer and coach membership created.")
+
+
+if __name__ == "__main__":
+    bootstrap()
+
+
+@router.get("/auth/status")
+def auth_status():
+    return {"mode": config.AUTH_MODE}

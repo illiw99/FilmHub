@@ -9,8 +9,14 @@ export function readFilmLocation(url: URL): FilmLocation {
   if (match) {
     try {
       const session = decodeURIComponent(match[1]);
-      return { screen: "watch", gameId: session === "ungrouped" ? "" : session, selectedId: url.searchParams.get("play") || null };
-    } catch { /* Invalid encoded paths fall back to the library. */ }
+      return {
+        screen: "watch",
+        gameId: session === "ungrouped" ? "" : session,
+        selectedId: url.searchParams.get("play") || null,
+      };
+    } catch {
+      /* Invalid encoded paths fall back to the library. */
+    }
   }
   return { screen: "library", gameId: "", selectedId: null };
 }
@@ -22,9 +28,17 @@ export function filmUrl(location: FilmLocation): string {
   return `/sessions/${encodeURIComponent(location.gameId || "ungrouped")}${query.size ? `?${query}` : ""}`;
 }
 
-export function writeFilmLocation(location: FilmLocation, mode: "push" | "replace", fromLibrary = false) {
+export function writeFilmLocation(
+  location: FilmLocation,
+  mode: "push" | "replace",
+  fromLibrary = false,
+) {
   const url = filmUrl(location);
   if (`${window.location.pathname}${window.location.search}` === url) return;
   // Let Next.js retain its own router state; store only our navigation marker.
-  window.history[mode === "push" ? "pushState" : "replaceState"]({ filmhubFromLibrary: fromLibrary }, "", url);
+  window.history[mode === "push" ? "pushState" : "replaceState"](
+    { filmhubFromLibrary: fromLibrary },
+    "",
+    url,
+  );
 }

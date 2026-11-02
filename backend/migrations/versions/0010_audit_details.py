@@ -1,4 +1,5 @@
 """Preserve actor names and operation details in audit history."""
+
 from alembic import op
 import sqlalchemy as sa
 
@@ -9,8 +10,12 @@ depends_on = None
 
 
 def upgrade():
-    op.add_column("audit_events", sa.Column("actor_name", sa.String(120), nullable=False, server_default=""))
-    op.add_column("audit_events", sa.Column("details", sa.JSON(), nullable=False, server_default="{}"))
+    op.add_column(
+        "audit_events", sa.Column("actor_name", sa.String(120), nullable=False, server_default="")
+    )
+    op.add_column(
+        "audit_events", sa.Column("details", sa.JSON(), nullable=False, server_default="{}")
+    )
 
 
 def downgrade():

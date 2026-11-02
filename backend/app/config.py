@@ -20,7 +20,9 @@ FFMPEG_PATH = os.getenv("FFMPEG_PATH", "ffmpeg")
 
 AUTH_MODE = os.getenv("AUTH_MODE", "development")
 FILMHUB_PROXY_KEY = os.getenv("FILMHUB_PROXY_KEY", "")
-FILMHUB_COACH_USERS = {user.strip() for user in os.getenv("FILMHUB_COACH_USERS", "").split(",") if user.strip()}
+FILMHUB_COACH_USERS = {
+    user.strip() for user in os.getenv("FILMHUB_COACH_USERS", "").split(",") if user.strip()
+}
 
 FFPROBE_PATH = os.getenv("FFPROBE_PATH", "ffprobe")
 

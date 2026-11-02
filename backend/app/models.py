@@ -1,12 +1,26 @@
 from datetime import date, datetime, timezone
-from sqlalchemy import BigInteger, CheckConstraint, Date, DateTime, JSON, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    Date,
+    DateTime,
+    JSON,
+    Float,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 from .db import Base
 from .account_models import INITIAL_TEAM
 
+
 class Game(Base):
     __tablename__ = "games"
-    team_id: Mapped[str] = mapped_column(ForeignKey("teams.id"), default=INITIAL_TEAM, server_default=INITIAL_TEAM, index=True)
+    team_id: Mapped[str] = mapped_column(
+        ForeignKey("teams.id"), default=INITIAL_TEAM, server_default=INITIAL_TEAM, index=True
+    )
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     title: Mapped[str] = mapped_column(String(120))
     opponent: Mapped[str] = mapped_column(String(120), default="")
@@ -16,16 +30,22 @@ class Game(Base):
     played_on: Mapped[date | None] = mapped_column(Date, nullable=True)
     notes: Mapped[str] = mapped_column(Text, default="", server_default="")
     tags: Mapped[list[str]] = mapped_column(JSON, default=list, server_default="[]")
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
 
 
 class Film(Base):
     __tablename__ = "films"
-    team_id: Mapped[str] = mapped_column(ForeignKey("teams.id"), default=INITIAL_TEAM, server_default=INITIAL_TEAM, index=True)
+    team_id: Mapped[str] = mapped_column(
+        ForeignKey("teams.id"), default=INITIAL_TEAM, server_default=INITIAL_TEAM, index=True
+    )
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     title: Mapped[str] = mapped_column(String(120))
     opponent: Mapped[str] = mapped_column(String(120), default="")
-    game_id: Mapped[str | None] = mapped_column(ForeignKey("games.id", name="fk_films_game_id_games"), index=True, nullable=True)
+    game_id: Mapped[str | None] = mapped_column(
+        ForeignKey("games.id", name="fk_films_game_id_games"), index=True, nullable=True
+    )
     position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     notes: Mapped[str] = mapped_column(Text, default="")
     down: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 0 = PAT; 1–4 = down
@@ -42,12 +62,18 @@ class Film(Base):
     status: Mapped[str] = mapped_column(String(20), default="queued", server_default="original")
     processing_progress: Mapped[float | None] = mapped_column(Float, nullable=True)
     processing_error: Mapped[str] = mapped_column(String(200), default="", server_default="")
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
 
 
 class Clip(Base):
     __tablename__ = "clips"
-    __table_args__ = (CheckConstraint("start_seconds >= 0 AND end_seconds > start_seconds", name="valid_clip_range"),)
+    __table_args__ = (
+        CheckConstraint(
+            "start_seconds >= 0 AND end_seconds > start_seconds", name="valid_clip_range"
+        ),
+    )
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     film_id: Mapped[str] = mapped_column(ForeignKey("films.id"), index=True)
     title: Mapped[str] = mapped_column(String(120))
@@ -55,7 +81,9 @@ class Clip(Base):
     end_seconds: Mapped[float] = mapped_column(Float)
     tag: Mapped[str] = mapped_column(String(40), default="")
     notes: Mapped[str] = mapped_column(Text, default="")
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
 
 
 class Comment(Base):
@@ -64,4 +92,6 @@ class Comment(Base):
     film_id: Mapped[str] = mapped_column(ForeignKey("films.id"), index=True)
     author: Mapped[str] = mapped_column(String(120))
     body: Mapped[str] = mapped_column(Text)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )

@@ -4,9 +4,7 @@ from pathlib import Path
 from typing import Literal
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
-import hmac
-import re
+from fastapi import APIRouter, Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -17,11 +15,13 @@ from . import config
 from .db import engine, get_db as health_db
 from .models import Clip, Comment, Film, Game
 
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     config.MEDIA_ROOT.mkdir(parents=True, exist_ok=True)
     yield
     engine.dispose()
+
 
 app = FastAPI(title="Film Hub", version="0.1.0", lifespan=lifespan)
 app.add_middleware(
@@ -35,6 +35,7 @@ app.add_middleware(
 
 from .accounts import Identity, identity, router as account_router, audit
 from .team_access import get_db
+
 
 def coach(user: Identity = Depends(identity)):
     if user.role != "coach":
@@ -82,9 +83,11 @@ class FilmOut(BaseModel):
     processing_progress: float | None
     created_at: datetime
 
+
 @app.get("/health/live")
 def live():
     return {"status": "ok"}
+
 
 @app.get("/health/ready")
 def ready(db: Session = Depends(health_db)):
@@ -99,6 +102,7 @@ def ready(db: Session = Depends(health_db)):
     except Exception:
         return JSONResponse(status_code=503, content={"status": "not_ready"})
     return {"status": "ready"}
+
 
 class GameInput(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=120)
@@ -133,8 +137,14 @@ class GameInput(BaseModel):
     @model_validator(mode="after")
     def generate_title(self):
         if self.title is None:
-            parts = [self.event, self.participants, self.played_on.isoformat() if self.played_on else ""]
-            self.title = (" · ".join(part for part in parts if part) or self.session_type.title())[:120]
+            parts = [
+                self.event,
+                self.participants,
+                self.played_on.isoformat() if self.played_on else "",
+            ]
+            self.title = (" · ".join(part for part in parts if part) or self.session_type.title())[
+                :120
+            ]
         return self
 
 
@@ -177,7 +187,9 @@ class AssignSessionInput(BaseModel):
     @field_validator("film_ids")
     @classmethod
     def unique_ids(cls, values):
-        if any(not value.strip() or len(value) > 36 for value in values) or len(set(values)) != len(values):
+        if any(not value.strip() or len(value) > 36 for value in values) or len(set(values)) != len(
+            values
+        ):
             raise ValueError("Film ids must be nonempty and unique.")
         return values
 
@@ -187,7 +199,11 @@ def assign_session(payload: AssignSessionInput, db: Session = Depends(get_db)):
     lock_order(db)
     if db.get(Game, payload.game_id) is None:
         raise HTTPException(404, "Game not found.")
-    films = db.scalars(select(Film).where(Film.id.in_(payload.film_ids)).order_by(Film.position, Film.created_at, Film.id)).all()
+    films = db.scalars(
+        select(Film)
+        .where(Film.id.in_(payload.film_ids))
+        .order_by(Film.position, Film.created_at, Film.id)
+    ).all()
     if len(films) != len(payload.film_ids):
         raise HTTPException(404, "Film not found.")
     if any(film.status == "deleting" for film in films):
@@ -224,7 +240,9 @@ def assign_film_game(film_id: str, payload: FilmGameInput, db: Session = Depends
 
 class FilmMetadataInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    down: int | None = Field(default=None, ge=0, le=4, strict=True, description="0 = PAT; 1–4 = down")
+    down: int | None = Field(
+        default=None, ge=0, le=4, strict=True, description="0 = PAT; 1–4 = down"
+    )
     distance: int | None = Field(default=None, ge=0, le=2147483647, strict=True)
     formation: str = Field(default="", max_length=120)
     offense_call: str = Field(default="", max_length=120)
@@ -233,7 +251,9 @@ class FilmMetadataInput(BaseModel):
     tags: list[str] = Field(default_factory=list)
     comment: str = Field(default="", max_length=4000)
 
-    @field_validator("formation", "offense_call", "defense_call", "result", "comment", mode="before")
+    @field_validator(
+        "formation", "offense_call", "defense_call", "result", "comment", mode="before"
+    )
     @classmethod
     def strip_text(cls, value):
         return value.strip() if isinstance(value, str) else value
@@ -245,9 +265,18 @@ class FilmMetadataInput(BaseModel):
 
 
 @api.patch("/api/films/{film_id}", response_model=FilmOut, dependencies=[Depends(coach)])
-def update_film_metadata(film_id: str, payload: FilmMetadataInput, db: Session = Depends(get_db), user: Identity = Depends(coach)):
-    film = db.scalar(select(Film).where(Film.id == film_id).with_for_update()
-                     .execution_options(populate_existing=True))
+def update_film_metadata(
+    film_id: str,
+    payload: FilmMetadataInput,
+    db: Session = Depends(get_db),
+    user: Identity = Depends(coach),
+):
+    film = db.scalar(
+        select(Film)
+        .where(Film.id == film_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
     if film is None:
         raise HTTPException(404, "Film not found.")
     if film.status == "deleting":
@@ -259,8 +288,15 @@ def update_film_metadata(film_id: str, payload: FilmMetadataInput, db: Session =
             changes[key] = {"before": before, "after": value}
         setattr(film, key, value)
     if changes:
-        audit(db, user.user_id or user.username, "film.metadata.update", film.id, film.team_id,
-              actor_name=user.username, details={"title": film.title, "game_id": film.game_id, "changes": changes})
+        audit(
+            db,
+            user.user_id or user.username,
+            "film.metadata.update",
+            film.id,
+            film.team_id,
+            actor_name=user.username,
+            details={"title": film.title, "game_id": film.game_id, "changes": changes},
+        )
     db.commit()
     db.refresh(film)
     return film
@@ -268,7 +304,10 @@ def update_film_metadata(film_id: str, payload: FilmMetadataInput, db: Session =
 
 @api.get("/api/films", response_model=list[FilmOut])
 def list_films(db: Session = Depends(get_db)):
-    return db.scalars(select(Film).order_by(Film.game_id, Film.position, Film.created_at, Film.id)).all()
+    return db.scalars(
+        select(Film).order_by(Film.game_id, Film.position, Film.created_at, Film.id)
+    ).all()
+
 
 @api.post("/api/films", response_model=FilmOut, status_code=201, dependencies=[Depends(coach)])
 def upload_film(
@@ -303,13 +342,33 @@ def upload_film(
         if size == 0:
             raise HTTPException(422, "The video file is empty.")
         lock_order(db)
-        film = Film(id=film_id, game_id=game_id, position=append_position(db, game_id), title=title, opponent=opponent.strip(), notes=notes.strip(),
-                    filename=path.name, content_type=video.content_type, size_bytes=size)
+        film = Film(
+            id=film_id,
+            game_id=game_id,
+            position=append_position(db, game_id),
+            title=title,
+            opponent=opponent.strip(),
+            notes=notes.strip(),
+            filename=path.name,
+            content_type=video.content_type,
+            size_bytes=size,
+        )
         db.add(film)
-        audit(db, user.user_id or user.username, "film.upload", film.id, user.team_id,
-              actor_name=user.username, details={"title": title, "game_id": game_id,
-                  "original_filename": Path((video.filename or "").replace("\\", "/")).name[:255],
-                  "size_bytes": size, "content_type": video.content_type})
+        audit(
+            db,
+            user.user_id or user.username,
+            "film.upload",
+            film.id,
+            user.team_id,
+            actor_name=user.username,
+            details={
+                "title": title,
+                "game_id": game_id,
+                "original_filename": Path((video.filename or "").replace("\\", "/")).name[:255],
+                "size_bytes": size,
+                "content_type": video.content_type,
+            },
+        )
         db.commit()
         db.refresh(film)
         return film
@@ -319,6 +378,7 @@ def upload_film(
         raise
     finally:
         video.file.close()
+
 
 @api.get("/api/films/{film_id}/video")
 def stream_film(film_id: str, db: Session = Depends(get_db)):
@@ -331,11 +391,16 @@ def stream_film(film_id: str, db: Session = Depends(get_db)):
         raise HTTPException(409, "This play is being permanently deleted.")
     if film.status == "failed":
         raise HTTPException(409, "Video processing failed. Retry processing first.")
-    path = config.MEDIA_ROOT / (f"{film.id}.playback.mp4" if film.status == "ready" else film.filename)
+    path = config.MEDIA_ROOT / (
+        f"{film.id}.playback.mp4" if film.status == "ready" else film.filename
+    )
     if path.resolve().parent != config.MEDIA_ROOT.resolve() or not path.is_file():
         raise HTTPException(404, "Video file is missing.")
-    return FileResponse(path, media_type="video/mp4" if film.status == "ready" else film.content_type,
-                        headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})
+    return FileResponse(
+        path,
+        media_type="video/mp4" if film.status == "ready" else film.content_type,
+        headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"},
+    )
 
 
 class ClipInput(BaseModel):
@@ -368,11 +433,19 @@ class ClipOut(ClipInput):
 def list_clips(film_id: str, db: Session = Depends(get_db)):
     if db.get(Film, film_id) is None:
         raise HTTPException(404, "Film not found.")
-    return db.scalars(select(Clip).where(Clip.film_id == film_id)
-                      .order_by(Clip.start_seconds, Clip.created_at, Clip.id)).all()
+    return db.scalars(
+        select(Clip)
+        .where(Clip.film_id == film_id)
+        .order_by(Clip.start_seconds, Clip.created_at, Clip.id)
+    ).all()
 
 
-@api.post("/api/films/{film_id}/clips", response_model=ClipOut, status_code=201, dependencies=[Depends(coach)])
+@api.post(
+    "/api/films/{film_id}/clips",
+    response_model=ClipOut,
+    status_code=201,
+    dependencies=[Depends(coach)],
+)
 def create_clip(film_id: str, payload: ClipInput, db: Session = Depends(get_db)):
     if db.get(Film, film_id) is None:
         raise HTTPException(404, "Film not found.")
@@ -391,8 +464,11 @@ def create_clip(film_id: str, payload: ClipInput, db: Session = Depends(get_db))
 def retry_processing(film_id: str, db: Session = Depends(get_db)):
     if db.get(Film, film_id) is None:
         raise HTTPException(404, "Film not found.")
-    changed = db.execute(update(Film).where(Film.id == film_id, Film.status.in_(["failed", "original"]))
-                         .values(status="queued", processing_error="", processing_progress=None))
+    changed = db.execute(
+        update(Film)
+        .where(Film.id == film_id, Film.status.in_(["failed", "original"]))
+        .values(status="queued", processing_error="", processing_progress=None)
+    )
     if changed.rowcount != 1:
         db.rollback()
         raise HTTPException(409, "This video is already queued, processing, or ready.")
@@ -413,7 +489,9 @@ def order_plays(payload: PlayOrderInput, db: Session = Depends(get_db)):
     films = db.scalars(select(Film).where(Film.game_id == payload.game_id)).all()
     by_id = {film.id: film for film in films}
     if len(payload.film_ids) != len(set(payload.film_ids)) or set(payload.film_ids) != set(by_id):
-        raise HTTPException(409, "Play list changed. Refresh and submit the complete current order.")
+        raise HTTPException(
+            409, "Play list changed. Refresh and submit the complete current order."
+        )
     ordered = [by_id[film_id] for film_id in payload.film_ids]
     for position, film in enumerate(ordered, 1):
         film.position = position
@@ -442,12 +520,18 @@ class CommentOut(CommentInput):
 def list_comments(film_id: str, db: Session = Depends(get_db)):
     if db.get(Film, film_id) is None:
         raise HTTPException(404, "Film not found.")
-    return db.scalars(select(Comment).where(Comment.film_id == film_id)
-                      .order_by(Comment.created_at, Comment.id)).all()
+    return db.scalars(
+        select(Comment).where(Comment.film_id == film_id).order_by(Comment.created_at, Comment.id)
+    ).all()
 
 
 @api.post("/api/films/{film_id}/comments", response_model=CommentOut, status_code=201)
-def create_comment(film_id: str, payload: CommentInput, user: Identity = Depends(identity), db: Session = Depends(get_db)):
+def create_comment(
+    film_id: str,
+    payload: CommentInput,
+    user: Identity = Depends(identity),
+    db: Session = Depends(get_db),
+):
     if db.get(Film, film_id) is None:
         raise HTTPException(404, "Film not found.")
     comment = Comment(id=str(uuid4()), film_id=film_id, author=user.username, body=payload.body)
@@ -457,7 +541,9 @@ def create_comment(film_id: str, payload: CommentInput, user: Identity = Depends
     return comment
 
 
-@api.delete("/api/films/{film_id}", response_model=FilmOut, status_code=202, dependencies=[Depends(coach)])
+@api.delete(
+    "/api/films/{film_id}", response_model=FilmOut, status_code=202, dependencies=[Depends(coach)]
+)
 def delete_film(film_id: str, db: Session = Depends(get_db), user: Identity = Depends(identity)):
     lock_order(db)
     film = db.scalar(select(Film).where(Film.id == film_id).with_for_update())
@@ -466,9 +552,21 @@ def delete_film(film_id: str, db: Session = Depends(get_db), user: Identity = De
     if film.status == "processing":
         raise HTTPException(409, "Wait for video processing to finish before deleting this play.")
     if film.status != "deleting":
-        audit(db, user.user_id or user.username, "film.delete", film.id, film.team_id,
-              actor_name=user.username, details={"title": film.title, "game_id": film.game_id,
-                  "filename": film.filename, "size_bytes": film.size_bytes, "status": "deletion_requested"})
+        audit(
+            db,
+            user.user_id or user.username,
+            "film.delete",
+            film.id,
+            film.team_id,
+            actor_name=user.username,
+            details={
+                "title": film.title,
+                "game_id": film.game_id,
+                "filename": film.filename,
+                "size_bytes": film.size_bytes,
+                "status": "deletion_requested",
+            },
+        )
     film.status = "deleting"
     film.processing_error = ""
     response = FilmOut.model_validate(film)

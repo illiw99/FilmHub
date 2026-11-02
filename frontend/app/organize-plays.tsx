@@ -4,36 +4,146 @@ import { apiJson } from "./api-client";
 import SessionForm from "./session-form";
 import type { Film, Game } from "./types";
 
-export default function OrganizePlays({ api, films, sessions, suggestions, disabled, onSessionSaved, onAssigned, onBusyChange }: {
-  api: string; films: Film[]; sessions: Game[]; suggestions: string[]; disabled?: boolean;
-  onSessionSaved: (session: Game) => void; onAssigned: (films: Film[]) => void; onBusyChange: (busy: boolean) => void;
+export default function OrganizePlays({
+  api,
+  films,
+  sessions,
+  suggestions,
+  disabled,
+  onSessionSaved,
+  onAssigned,
+  onBusyChange,
+}: {
+  api: string;
+  films: Film[];
+  sessions: Game[];
+  suggestions: string[];
+  disabled?: boolean;
+  onSessionSaved: (session: Game) => void;
+  onAssigned: (films: Film[]) => void;
+  onBusyChange: (busy: boolean) => void;
 }) {
   const [selected, setSelected] = useState<string[]>([]);
   const [target, setTarget] = useState("");
   const [createNew, setCreateNew] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
-  const candidates = films.filter(film => !film.game_id && film.status !== "deleting").sort((a, b) => a.position - b.position || a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
-  const available = new Set(candidates.map(film => film.id));
-  const chosen = selected.filter(id => available.has(id));
+  const candidates = films
+    .filter((film) => !film.game_id && film.status !== "deleting")
+    .sort(
+      (a, b) =>
+        a.position - b.position ||
+        a.created_at.localeCompare(b.created_at) ||
+        a.id.localeCompare(b.id),
+    );
+  const available = new Set(candidates.map((film) => film.id));
+  const chosen = selected.filter((id) => available.has(id));
   async function assign() {
     if (!target || !chosen.length) return;
-    onBusyChange(true); setError(""); setMessage("");
+    onBusyChange(true);
+    setError("");
+    setMessage("");
     try {
-      const moved = await apiJson<Film[]>(`${api}/api/films/assign-session`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ game_id: target, film_ids: chosen }) });
-      onAssigned(moved); setSelected([]); setMessage(`${moved.length} plays assigned to the session.`);
-    } catch (e) { setError(e instanceof Error ? e.message : "Could not organize plays."); }
-    finally { onBusyChange(false); }
+      const moved = await apiJson<Film[]>(`${api}/api/films/assign-session`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ game_id: target, film_ids: chosen }),
+      });
+      onAssigned(moved);
+      setSelected([]);
+      setMessage(`${moved.length} plays assigned to the session.`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not organize plays.");
+    } finally {
+      onBusyChange(false);
+    }
   }
-  return <details className="organizePlays libraryDetails"><summary>Organize ungrouped uploads ({candidates.length})</summary>
-    <p>Select plays and assign them together to an existing or new film session.</p>
-    {error && <p className="notice error" role="alert">{error}</p>}{message && <p className="notice" role="status">{message}</p>}
-    <fieldset disabled={disabled || !api}><div className="organizeActions"><button type="button" className="secondary" onClick={() => setSelected(candidates.slice(0, 1000).map(film => film.id))}>Select all{candidates.length > 1000 ? " (first 1,000)" : ""}</button><button type="button" className="secondary" onClick={() => setSelected([])}>Clear selection</button><span>{chosen.length} selected</span></div>
-      <div className="organizeList">{candidates.length === 0 ? <p>No ungrouped plays.</p> : candidates.map(film => <label key={film.id}><input type="checkbox" checked={chosen.includes(film.id)} disabled={!chosen.includes(film.id) && chosen.length >= 1000} onChange={event => setSelected(current => event.target.checked ? [...current, film.id] : current.filter(id => id !== film.id))} /><span>{film.title}</span></label>)}</div>
-      <label htmlFor="organize-session">Destination session</label><select id="organize-session" value={target} onChange={e => setTarget(e.target.value)}><option value="">Choose a session</option>{sessions.map(session => <option key={session.id} value={session.id}>{session.title}</option>)}</select>
-      <button type="button" className="secondary" onClick={() => setCreateNew(value => !value)}>{createNew ? "Close new session" : "Create a new session"}</button>
-      <button type="button" className="primary" disabled={!target || !chosen.length || chosen.length > 1000} onClick={assign}>Assign {chosen.length || "selected"} plays</button>
-    </fieldset>
-    {createNew && <SessionForm api={api} suggestions={suggestions} disabled={disabled} onBusyChange={onBusyChange} onSaved={session => { onSessionSaved(session); setTarget(session.id); setCreateNew(false); setMessage("Session created. Assign your selected plays above."); }} />}
-  </details>;
+  return (
+    <details className="organizePlays libraryDetails">
+      <summary>Organize ungrouped uploads ({candidates.length})</summary>
+      <p>Select plays and assign them together to an existing or new film session.</p>
+      {error && (
+        <p className="notice error" role="alert">
+          {error}
+        </p>
+      )}
+      {message && (
+        <p className="notice" role="status">
+          {message}
+        </p>
+      )}
+      <fieldset disabled={disabled || !api}>
+        <div className="organizeActions">
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => setSelected(candidates.slice(0, 1000).map((film) => film.id))}
+          >
+            Select all{candidates.length > 1000 ? " (first 1,000)" : ""}
+          </button>
+          <button type="button" className="secondary" onClick={() => setSelected([])}>
+            Clear selection
+          </button>
+          <span>{chosen.length} selected</span>
+        </div>
+        <div className="organizeList">
+          {candidates.length === 0 ? (
+            <p>No ungrouped plays.</p>
+          ) : (
+            candidates.map((film) => (
+              <label key={film.id}>
+                <input
+                  type="checkbox"
+                  checked={chosen.includes(film.id)}
+                  disabled={!chosen.includes(film.id) && chosen.length >= 1000}
+                  onChange={(event) =>
+                    setSelected((current) =>
+                      event.target.checked
+                        ? [...current, film.id]
+                        : current.filter((id) => id !== film.id),
+                    )
+                  }
+                />
+                <span>{film.title}</span>
+              </label>
+            ))
+          )}
+        </div>
+        <label htmlFor="organize-session">Destination session</label>
+        <select id="organize-session" value={target} onChange={(e) => setTarget(e.target.value)}>
+          <option value="">Choose a session</option>
+          {sessions.map((session) => (
+            <option key={session.id} value={session.id}>
+              {session.title}
+            </option>
+          ))}
+        </select>
+        <button type="button" className="secondary" onClick={() => setCreateNew((value) => !value)}>
+          {createNew ? "Close new session" : "Create a new session"}
+        </button>
+        <button
+          type="button"
+          className="primary"
+          disabled={!target || !chosen.length || chosen.length > 1000}
+          onClick={assign}
+        >
+          Assign {chosen.length || "selected"} plays
+        </button>
+      </fieldset>
+      {createNew && (
+        <SessionForm
+          api={api}
+          suggestions={suggestions}
+          disabled={disabled}
+          onBusyChange={onBusyChange}
+          onSaved={(session) => {
+            onSessionSaved(session);
+            setTarget(session.id);
+            setCreateNew(false);
+            setMessage("Session created. Assign your selected plays above.");
+          }}
+        />
+      )}
+    </details>
+  );
 }

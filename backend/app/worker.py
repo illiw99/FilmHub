@@ -1,4 +1,5 @@
 """Single-worker durable queue. Run as a separate service: python -m app.worker."""
+
 import fcntl
 import json
 import math
@@ -18,10 +19,28 @@ logger = logging.getLogger(__name__)
 
 def probe_duration(source: Path):
     try:
-        result = subprocess.run([config.FFPROBE_PATH, "-v", "error", "-protocol_whitelist", "file",
-                                 "-format_whitelist", "mov,matroska,webm", "-select_streams", "v:0",
-                                 "-show_entries", "stream=duration:format=duration", "-of", "json", str(source)],
-                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True, timeout=30)
+        result = subprocess.run(
+            [
+                config.FFPROBE_PATH,
+                "-v",
+                "error",
+                "-protocol_whitelist",
+                "file",
+                "-format_whitelist",
+                "mov,matroska,webm",
+                "-select_streams",
+                "v:0",
+                "-show_entries",
+                "stream=duration:format=duration",
+                "-of",
+                "json",
+                str(source),
+            ],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            check=True,
+            timeout=30,
+        )
         data = json.loads(result.stdout)
         candidates = [stream.get("duration") for stream in data.get("streams", [])]
         candidates.append(data.get("format", {}).get("duration"))
@@ -39,13 +58,51 @@ def probe_duration(source: Path):
 
 def transcode(source: Path, destination: Path, on_progress=None):
     # Only local file inputs: an uploaded playlist cannot request remote URLs.
-    command = [config.FFMPEG_PATH, "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
-               "-protocol_whitelist", "file", "-format_whitelist", "mov,matroska,webm", "-threads", "2", "-i", str(source),
-               "-map", "0:v:0", "-map", "0:a:0?", "-sn", "-dn",
-               "-vf", "scale=w='min(1920,iw)':h='min(1080,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1",
-               "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p",
-               "-threads", "2", "-c:a", "aac", "-b:a", "128k", "-ac", "2",
-               "-movflags", "+faststart", "-map_metadata", "-1", str(destination)]
+    command = [
+        config.FFMPEG_PATH,
+        "-nostdin",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-y",
+        "-protocol_whitelist",
+        "file",
+        "-format_whitelist",
+        "mov,matroska,webm",
+        "-threads",
+        "2",
+        "-i",
+        str(source),
+        "-map",
+        "0:v:0",
+        "-map",
+        "0:a:0?",
+        "-sn",
+        "-dn",
+        "-vf",
+        "scale=w='min(1920,iw)':h='min(1080,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "veryfast",
+        "-crf",
+        "23",
+        "-pix_fmt",
+        "yuv420p",
+        "-threads",
+        "2",
+        "-c:a",
+        "aac",
+        "-b:a",
+        "128k",
+        "-ac",
+        "2",
+        "-movflags",
+        "+faststart",
+        "-map_metadata",
+        "-1",
+        str(destination),
+    ]
     duration = probe_duration(source) if on_progress is not None else None
     progress_path = destination.with_suffix(".progress")
     progress_path.unlink(missing_ok=True)
@@ -56,13 +113,15 @@ def transcode(source: Path, destination: Path, on_progress=None):
         on_progress(0)
     process = None
     try:
-        process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        process = subprocess.Popen(
+            command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+        )
         while True:
             remaining = config.TRANSCODE_TIMEOUT_SECONDS - (time.monotonic() - started)
             if remaining <= 0:
                 raise subprocess.TimeoutExpired(command, config.TRANSCODE_TIMEOUT_SECONDS)
             try:
-                code = process.wait(timeout=min(.5, remaining))
+                code = process.wait(timeout=min(0.5, remaining))
             except subprocess.TimeoutExpired:
                 code = None
             if duration is not None and progress_path.exists():
@@ -75,7 +134,12 @@ def transcode(source: Path, destination: Path, on_progress=None):
                 for line in lines:
                     if line.startswith("out_time_us="):
                         try:
-                            percent = min(99, max(0, int(int(line.split("=", 1)[1]) / 1_000_000 / duration * 100)))
+                            percent = min(
+                                99,
+                                max(
+                                    0, int(int(line.split("=", 1)[1]) / 1_000_000 / duration * 100)
+                                ),
+                            )
                         except ValueError:
                             continue
                         if percent > previous:
@@ -97,7 +161,11 @@ def transcode(source: Path, destination: Path, on_progress=None):
 def recover_interrupted(sessions=SessionLocal):
     # Called only while holding the shared-volume singleton lock.
     with sessions() as db:
-        db.execute(update(Film).where(Film.status == "processing").values(status="queued", processing_progress=None))
+        db.execute(
+            update(Film)
+            .where(Film.status == "processing")
+            .values(status="queued", processing_progress=None)
+        )
         db.commit()
 
 
@@ -108,16 +176,25 @@ def process_next(sessions=SessionLocal, deletion_cooldowns=None):
         if cooldowns[film_id] <= now:
             del cooldowns[film_id]
     with sessions() as db:
-        film = db.scalar(select(Film).where(Film.status.in_(["queued", "deleting"]), Film.id.not_in(list(cooldowns)))
-                         .order_by(case((Film.status == "deleting", 0), else_=1), Film.created_at, Film.id)
-                         .limit(1).with_for_update(skip_locked=True))
+        film = db.scalar(
+            select(Film)
+            .where(Film.status.in_(["queued", "deleting"]), Film.id.not_in(list(cooldowns)))
+            .order_by(case((Film.status == "deleting", 0), else_=1), Film.created_at, Film.id)
+            .limit(1)
+            .with_for_update(skip_locked=True)
+        )
         if film is None:
             return False
         if film.status == "deleting":
             deleting_id = film.id
             try:
                 root = config.MEDIA_ROOT.resolve()
-                paths = [root / film.filename, root / f"{film.id}.playback.mp4", root / f"{film.id}.pending.mp4", root / f"{film.id}.pending.progress"]
+                paths = [
+                    root / film.filename,
+                    root / f"{film.id}.playback.mp4",
+                    root / f"{film.id}.pending.mp4",
+                    root / f"{film.id}.pending.progress",
+                ]
                 if any(path.resolve().parent != root for path in paths):
                     raise ValueError("Refusing to delete media outside its storage directory")
                 # Durable 'deleting' status remains if files or transaction fail.
@@ -143,6 +220,7 @@ def process_next(sessions=SessionLocal, deletion_cooldowns=None):
     destination = config.MEDIA_ROOT / f"{film_id}.playback.mp4"
     try:
         last_write = -math.inf
+
         def report_progress(percent):
             nonlocal last_write
             now = time.monotonic()
@@ -150,12 +228,16 @@ def process_next(sessions=SessionLocal, deletion_cooldowns=None):
                 return
             try:
                 with sessions() as progress_db:
-                    progress_db.execute(update(Film).where(Film.id == film_id, Film.status == "processing")
-                                        .values(processing_progress=percent))
+                    progress_db.execute(
+                        update(Film)
+                        .where(Film.id == film_id, Film.status == "processing")
+                        .values(processing_progress=percent)
+                    )
                     progress_db.commit()
                 last_write = now
             except Exception:
                 logger.warning("Could not persist progress for film %s", film_id, exc_info=True)
+
         transcode(config.MEDIA_ROOT / filename, temporary, on_progress=report_progress)
         os.replace(temporary, destination)  # Same volume: never serve partial output.
         with sessions() as db:

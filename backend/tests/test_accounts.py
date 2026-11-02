@@ -7,290 +7,568 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 from app import config
 from app.accounts import password_hash, digest
-from app.account_models import INITIAL_TEAM, AccountToken, Audit, LoginSession, Membership, Team, User, now
+from app.account_models import (
+    INITIAL_TEAM,
+    AccountToken,
+    Audit,
+    LoginSession,
+    Membership,
+    Team,
+    User,
+    now,
+)
 from app.db import Base, get_db
 from app.main import app
 from app.models import Film, Game
 
-ORIGIN={'Origin':'http://localhost:3000'}
-@pytest.fixture
-def accounts(tmp_path,monkeypatch):
-    from app.accounts import _attempts
-    _attempts.clear()
-    monkeypatch.setattr(config,'AUTH_MODE','accounts'); monkeypatch.setattr(config,'AUTH_COOKIE_SECURE',False)
-    monkeypatch.setattr(config,'MEDIA_ROOT',tmp_path); monkeypatch.setattr(config,'SMTP_HOST','')
-    engine=create_engine('sqlite://',connect_args={'check_same_thread':False},poolclass=StaticPool)
-    Base.metadata.create_all(engine); sessions=sessionmaker(bind=engine)
-    def override():
-        with sessions() as db: yield db
-    app.dependency_overrides[get_db]=override
-    with sessions() as db:
-        db.add_all([Team(id=INITIAL_TEAM,name='Initial'),Team(id='other',name='Other')])
-        for uid,team,maintainer,role in [('admin',INITIAL_TEAM,True,'coach'),('other','other',False,'coach'),('player',INITIAL_TEAM,False,'player'),('ops',None,True,None)]:
-            db.add(User(id=uid,email=uid+'@example.com',name=uid,password_hash=password_hash('correct password'),disabled=False,is_maintainer=maintainer)); db.flush()
-            if team: db.add(Membership(id=uid,user_id=uid,team_id=team,role=role))
-        db.add(Game(id='other-game',team_id='other',title='Private',opponent=''))
-        db.add(Film(id='other-film',team_id='other',title='Private',filename='other.mp4',content_type='video/mp4',size_bytes=5,status='original',game_id='other-game'))
-        db.commit()
-    with TestClient(app) as client: yield client,sessions
-    app.dependency_overrides.clear(); engine.dispose()
+ORIGIN = {"Origin": "http://localhost:3000"}
 
-def login(c,user='admin'):
-    return c.post('/auth/login',json={'email':user+'@example.com','password':'correct password'},headers=ORIGIN)
-def token(response): return urlsplit(response.json()['link']).fragment.split('=',1)[1]
+
+@pytest.fixture
+def accounts(tmp_path, monkeypatch):
+    from app.accounts import _attempts
+
+    _attempts.clear()
+    monkeypatch.setattr(config, "AUTH_MODE", "accounts")
+    monkeypatch.setattr(config, "AUTH_COOKIE_SECURE", False)
+    monkeypatch.setattr(config, "MEDIA_ROOT", tmp_path)
+    monkeypatch.setattr(config, "SMTP_HOST", "")
+    engine = create_engine(
+        "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+    )
+    Base.metadata.create_all(engine)
+    sessions = sessionmaker(bind=engine)
+
+    def override():
+        with sessions() as db:
+            yield db
+
+    app.dependency_overrides[get_db] = override
+    with sessions() as db:
+        db.add_all([Team(id=INITIAL_TEAM, name="Initial"), Team(id="other", name="Other")])
+        for uid, team, maintainer, role in [
+            ("admin", INITIAL_TEAM, True, "coach"),
+            ("other", "other", False, "coach"),
+            ("player", INITIAL_TEAM, False, "player"),
+            ("ops", None, True, None),
+        ]:
+            db.add(
+                User(
+                    id=uid,
+                    email=uid + "@example.com",
+                    name=uid,
+                    password_hash=password_hash("correct password"),
+                    disabled=False,
+                    is_maintainer=maintainer,
+                )
+            )
+            db.flush()
+            if team:
+                db.add(Membership(id=uid, user_id=uid, team_id=team, role=role))
+        db.add(Game(id="other-game", team_id="other", title="Private", opponent=""))
+        db.add(
+            Film(
+                id="other-film",
+                team_id="other",
+                title="Private",
+                filename="other.mp4",
+                content_type="video/mp4",
+                size_bytes=5,
+                status="original",
+                game_id="other-game",
+            )
+        )
+        db.commit()
+    with TestClient(app) as client:
+        yield client, sessions
+    app.dependency_overrides.clear()
+    engine.dispose()
+
+
+def login(c, user="admin"):
+    return c.post(
+        "/auth/login",
+        json={"email": user + "@example.com", "password": "correct password"},
+        headers=ORIGIN,
+    )
+
+
+def token(response):
+    return urlsplit(response.json()["link"]).fragment.split("=", 1)[1]
+
 
 def test_auth_csrf_cookie_logout(accounts):
-    c,s=accounts
-    assert c.get('/api/films').status_code==401
-    assert c.post('/auth/login',json={'email':'admin@example.com','password':'correct password'}).status_code==403
-    result=login(c); assert result.status_code==200
-    assert 'HttpOnly' in result.headers['set-cookie'] and 'SameSite=lax' in result.headers['set-cookie']
-    assert c.get('/api/me').json()['is_maintainer']
-    assert c.post('/api/games',json={'title':'X'},headers={'Origin':'https://evil.test'}).status_code==403
-    assert c.post('/auth/logout',headers=ORIGIN).status_code==200
-    assert c.get('/api/me').status_code==401
+    c, s = accounts
+    assert c.get("/api/films").status_code == 401
+    assert (
+        c.post(
+            "/auth/login", json={"email": "admin@example.com", "password": "correct password"}
+        ).status_code
+        == 403
+    )
+    result = login(c)
+    assert result.status_code == 200
+    assert (
+        "HttpOnly" in result.headers["set-cookie"]
+        and "SameSite=lax" in result.headers["set-cookie"]
+    )
+    assert c.get("/api/me").json()["is_maintainer"]
+    assert (
+        c.post(
+            "/api/games", json={"title": "X"}, headers={"Origin": "https://evil.test"}
+        ).status_code
+        == 403
+    )
+    assert c.post("/auth/logout", headers=ORIGIN).status_code == 200
+    assert c.get("/api/me").status_code == 401
+
 
 def test_team_isolation_every_route_and_new_ownership(accounts):
-    c,s=accounts; login(c)
-    assert c.get('/api/films').json()==[]; assert c.get('/api/games').json()==[]
-    for path in ['video','clips','comments']:
-        assert c.get('/api/films/other-film/'+path).status_code==404
-    for path,payload in [('game',{'game_id':None}),('clips',{'title':'X','start_seconds':0,'end_seconds':2}),('comments',{'body':'X'}),('retry',{})]:
-        assert c.post('/api/films/other-film/'+path,json=payload,headers=ORIGIN).status_code==404
-    assert c.delete('/api/films/other-film',headers=ORIGIN).status_code==404
-    assert c.post('/api/plays/order',json={'game_id':'other-game','film_ids':['other-film']},headers=ORIGIN).status_code==404
-    assert c.post('/api/plays/order',json={'game_id':None,'film_ids':['other-film']},headers=ORIGIN).status_code==409
-    assert c.post('/api/films',data={'title':'Bad','game_id':'other-game'},files={'video':('x.mp4',b'123','video/mp4')},headers=ORIGIN).status_code==404
-    game=c.post('/api/games',json={'title':'Mine'},headers=ORIGIN).json()
-    film=c.post('/api/films',data={'title':'Mine'},files={'video':('x.mp4',b'123','video/mp4')},headers=ORIGIN).json()
-    assert c.post('/api/films/'+film['id']+'/game',json={'game_id':'other-game'},headers=ORIGIN).status_code==404
+    c, s = accounts
+    login(c)
+    assert c.get("/api/films").json() == []
+    assert c.get("/api/games").json() == []
+    for path in ["video", "clips", "comments"]:
+        assert c.get("/api/films/other-film/" + path).status_code == 404
+    for path, payload in [
+        ("game", {"game_id": None}),
+        ("clips", {"title": "X", "start_seconds": 0, "end_seconds": 2}),
+        ("comments", {"body": "X"}),
+        ("retry", {}),
+    ]:
+        assert (
+            c.post("/api/films/other-film/" + path, json=payload, headers=ORIGIN).status_code == 404
+        )
+    assert c.delete("/api/films/other-film", headers=ORIGIN).status_code == 404
+    assert (
+        c.post(
+            "/api/plays/order",
+            json={"game_id": "other-game", "film_ids": ["other-film"]},
+            headers=ORIGIN,
+        ).status_code
+        == 404
+    )
+    assert (
+        c.post(
+            "/api/plays/order", json={"game_id": None, "film_ids": ["other-film"]}, headers=ORIGIN
+        ).status_code
+        == 409
+    )
+    assert (
+        c.post(
+            "/api/films",
+            data={"title": "Bad", "game_id": "other-game"},
+            files={"video": ("x.mp4", b"123", "video/mp4")},
+            headers=ORIGIN,
+        ).status_code
+        == 404
+    )
+    game = c.post("/api/games", json={"title": "Mine"}, headers=ORIGIN).json()
+    film = c.post(
+        "/api/films",
+        data={"title": "Mine"},
+        files={"video": ("x.mp4", b"123", "video/mp4")},
+        headers=ORIGIN,
+    ).json()
+    assert (
+        c.post(
+            "/api/films/" + film["id"] + "/game", json={"game_id": "other-game"}, headers=ORIGIN
+        ).status_code
+        == 404
+    )
     with s() as db:
-        assert db.get(Game,game['id']).team_id==INITIAL_TEAM
-        assert db.get(Film,film['id']).team_id==INITIAL_TEAM
-    login(c,'other'); assert [f['id'] for f in c.get('/api/films').json()]==['other-film']
-    login(c,'ops'); assert c.get('/api/films').status_code==403
+        assert db.get(Game, game["id"]).team_id == INITIAL_TEAM
+        assert db.get(Film, film["id"]).team_id == INITIAL_TEAM
+    login(c, "other")
+    assert [f["id"] for f in c.get("/api/films").json()] == ["other-film"]
+    login(c, "ops")
+    assert c.get("/api/films").status_code == 403
+
 
 def test_invitation_single_use_expiry_cancel_and_secrets(accounts):
-    c,s=accounts; login(c)
-    invite=c.post('/admin/invitations',json={'email':'NEW@example.com','role':'player'},headers=ORIGIN)
-    assert invite.status_code==201; raw=token(invite)
-    with s() as db:
-        stored=db.get(AccountToken,invite.json()['id']); assert stored.digest==digest(raw) and stored.email=='new@example.com'
-    payload={'token':raw,'name':'New player','password':'new secure password'}
-    assert c.post('/auth/accept-invite',json=payload,headers=ORIGIN).status_code==200
-    assert c.post('/auth/accept-invite',json=payload,headers=ORIGIN).status_code==400
-    assert c.post('/api/games',json={'title':'No'},headers=ORIGIN).status_code==403
-    assert c.get('/admin/users').status_code==403
+    c, s = accounts
     login(c)
-    revoked=c.post('/admin/invitations',json={'email':'cancel@example.com'},headers=ORIGIN)
-    c.delete('/admin/invitations/'+revoked.json()['id'],headers=ORIGIN)
-    assert c.post('/auth/accept-invite',json={**payload,'token':token(revoked)},headers=ORIGIN).status_code==400
-    expired=c.post('/admin/invitations',json={'email':'expire@example.com'},headers=ORIGIN)
-    with s() as db: db.get(AccountToken,expired.json()['id']).expires_at=now()-timedelta(seconds=1); db.commit()
-    assert c.post('/auth/accept-invite',json={**payload,'token':token(expired)},headers=ORIGIN).status_code==400
-    assert raw not in str(c.get('/admin/invitations').json())+str(c.get('/admin/audit').json())
+    invite = c.post(
+        "/admin/invitations", json={"email": "NEW@example.com", "role": "player"}, headers=ORIGIN
+    )
+    assert invite.status_code == 201
+    raw = token(invite)
+    with s() as db:
+        stored = db.get(AccountToken, invite.json()["id"])
+        assert stored.digest == digest(raw) and stored.email == "new@example.com"
+    payload = {"token": raw, "name": "New player", "password": "new secure password"}
+    assert c.post("/auth/accept-invite", json=payload, headers=ORIGIN).status_code == 200
+    assert c.post("/auth/accept-invite", json=payload, headers=ORIGIN).status_code == 400
+    assert c.post("/api/games", json={"title": "No"}, headers=ORIGIN).status_code == 403
+    assert c.get("/admin/users").status_code == 403
+    login(c)
+    revoked = c.post("/admin/invitations", json={"email": "cancel@example.com"}, headers=ORIGIN)
+    c.delete("/admin/invitations/" + revoked.json()["id"], headers=ORIGIN)
+    assert (
+        c.post(
+            "/auth/accept-invite", json={**payload, "token": token(revoked)}, headers=ORIGIN
+        ).status_code
+        == 400
+    )
+    expired = c.post("/admin/invitations", json={"email": "expire@example.com"}, headers=ORIGIN)
+    with s() as db:
+        db.get(AccountToken, expired.json()["id"]).expires_at = now() - timedelta(seconds=1)
+        db.commit()
+    assert (
+        c.post(
+            "/auth/accept-invite", json={**payload, "token": token(expired)}, headers=ORIGIN
+        ).status_code
+        == 400
+    )
+    assert raw not in str(c.get("/admin/invitations").json()) + str(c.get("/admin/audit").json())
+
 
 def test_reset_disable_session_revoke_last_maintainer(accounts):
-    c,s=accounts; login(c)
-    reset=c.post('/admin/users/player/reset-password',headers=ORIGIN); raw=token(reset)
-    assert c.post('/auth/forgot-password',json={'email':'missing@example.com'},headers=ORIGIN).json()==c.post('/auth/forgot-password',json={'email':'player@example.com'},headers=ORIGIN).json()
-    assert c.post('/auth/reset-password',json={'token':raw,'password':'replacement password'},headers=ORIGIN).status_code==200
-    assert c.post('/auth/reset-password',json={'token':raw,'password':'replacement password'},headers=ORIGIN).status_code==400
-    assert c.patch('/admin/users/ops',json={'is_maintainer':False},headers=ORIGIN).status_code==200
-    assert c.patch('/admin/users/admin',json={'disabled':True},headers=ORIGIN).status_code==409
-    assert c.patch('/admin/users/player',json={'disabled':True},headers=ORIGIN).status_code==200
-    assert c.post('/admin/users/admin/revoke-sessions',headers=ORIGIN).status_code==200
-    assert c.get('/api/me').status_code==401
-    assert login(c,'player').status_code==401
+    c, s = accounts
     login(c)
-    assert c.get('/admin/diagnostics').status_code==200
-    assert c.delete('/admin/audit').status_code==405
+    reset = c.post("/admin/users/player/reset-password", headers=ORIGIN)
+    raw = token(reset)
+    assert (
+        c.post(
+            "/auth/forgot-password", json={"email": "missing@example.com"}, headers=ORIGIN
+        ).json()
+        == c.post(
+            "/auth/forgot-password", json={"email": "player@example.com"}, headers=ORIGIN
+        ).json()
+    )
+    assert (
+        c.post(
+            "/auth/reset-password",
+            json={"token": raw, "password": "replacement password"},
+            headers=ORIGIN,
+        ).status_code
+        == 200
+    )
+    assert (
+        c.post(
+            "/auth/reset-password",
+            json={"token": raw, "password": "replacement password"},
+            headers=ORIGIN,
+        ).status_code
+        == 400
+    )
+    assert (
+        c.patch("/admin/users/ops", json={"is_maintainer": False}, headers=ORIGIN).status_code
+        == 200
+    )
+    assert c.patch("/admin/users/admin", json={"disabled": True}, headers=ORIGIN).status_code == 409
+    assert (
+        c.patch("/admin/users/player", json={"disabled": True}, headers=ORIGIN).status_code == 200
+    )
+    assert c.post("/admin/users/admin/revoke-sessions", headers=ORIGIN).status_code == 200
+    assert c.get("/api/me").status_code == 401
+    assert login(c, "player").status_code == 401
+    login(c)
+    assert c.get("/admin/diagnostics").status_code == 200
+    assert c.delete("/admin/audit").status_code == 405
 
 
 def test_throttle_and_expired_sessions(accounts):
-    c,s=accounts
+    c, s = accounts
     login(c)
     with s() as db:
-        session=db.scalar(select(LoginSession)); session.expires_at=now()-timedelta(seconds=1); db.commit()
-    assert c.get('/api/me').status_code==401
+        session = db.scalar(select(LoginSession))
+        session.expires_at = now() - timedelta(seconds=1)
+        db.commit()
+    assert c.get("/api/me").status_code == 401
     for _ in range(10):
-        assert c.post('/auth/login',json={'email':'admin@example.com','password':'wrong'},headers=ORIGIN).status_code==401
-    assert login(c).status_code==429
+        assert (
+            c.post(
+                "/auth/login",
+                json={"email": "admin@example.com", "password": "wrong"},
+                headers=ORIGIN,
+            ).status_code
+            == 401
+        )
+    assert login(c).status_code == 429
 
 
-def test_secure_cookie_default(accounts,monkeypatch):
-    c,s=accounts
-    monkeypatch.setattr(config,'AUTH_COOKIE_SECURE',True)
-    response=login(c)
-    assert 'Secure' in response.headers['set-cookie']
+def test_secure_cookie_default(accounts, monkeypatch):
+    c, s = accounts
+    monkeypatch.setattr(config, "AUTH_COOKIE_SECURE", True)
+    response = login(c)
+    assert "Secure" in response.headers["set-cookie"]
 
 
 def test_shared_proxy_logins_logout_and_account_failure_limit(accounts):
-    c,s=accounts
+    c, s = accounts
     # More than the former peer limit of 30, all through the same proxy peer.
     for _ in range(35):
-        assert login(c).status_code==200
-        assert c.post('/auth/logout',headers=ORIGIN).status_code==200
+        assert login(c).status_code == 200
+        assert c.post("/auth/logout", headers=ORIGIN).status_code == 200
     for _ in range(10):
-        assert c.post('/auth/login',json={'email':' ADMIN@example.com ','password':'wrong'},headers=ORIGIN).status_code==401
-    assert login(c).status_code==429
+        assert (
+            c.post(
+                "/auth/login",
+                json={"email": " ADMIN@example.com ", "password": "wrong"},
+                headers=ORIGIN,
+            ).status_code
+            == 401
+        )
+    assert login(c).status_code == 429
     # Account lockout does not lock another team member behind that proxy.
-    assert login(c,'player').status_code==200
-    assert c.post('/auth/logout',headers=ORIGIN).status_code==200
-    assert login(c,'player').status_code==200
-    assert c.post('/auth/logout',headers=ORIGIN).status_code==200
+    assert login(c, "player").status_code == 200
+    assert c.post("/auth/logout", headers=ORIGIN).status_code == 200
+    assert login(c, "player").status_code == 200
+    assert c.post("/auth/logout", headers=ORIGIN).status_code == 200
 
 
 def test_disabled_user_sessions_reset_and_detailed_audit(accounts):
-    c,s=accounts
-    assert login(c,'player').status_code==200
-    player_cookie=c.cookies.get('filmhub_session')
+    c, s = accounts
+    assert login(c, "player").status_code == 200
+    player_cookie = c.cookies.get("filmhub_session")
     login(c)
-    reset=c.post('/admin/users/player/reset-password',headers=ORIGIN)
-    assert c.patch('/admin/users/player',json={'disabled':True,'role':'coach'},headers=ORIGIN).status_code==200
-    assert c.post('/auth/reset-password',json={'token':token(reset),'password':'replacement password'},headers=ORIGIN).status_code==400
+    reset = c.post("/admin/users/player/reset-password", headers=ORIGIN)
+    assert (
+        c.patch(
+            "/admin/users/player", json={"disabled": True, "role": "coach"}, headers=ORIGIN
+        ).status_code
+        == 200
+    )
+    assert (
+        c.post(
+            "/auth/reset-password",
+            json={"token": token(reset), "password": "replacement password"},
+            headers=ORIGIN,
+        ).status_code
+        == 400
+    )
     with TestClient(app) as player:
-        player.cookies.set('filmhub_session',player_cookie)
-        assert player.get('/api/me').status_code==401
-    assert c.patch('/admin/users/ops',json={'is_maintainer':False},headers=ORIGIN).status_code==200
-    events=c.get('/admin/audit').json()
-    assert any(e['action']=='user.disable' and e['target']=='player' for e in events)
-    assert any(e['action']=='role.change.player.coach' and e['target']=='player' and e['team_id']==INITIAL_TEAM for e in events)
-    assert any(e['action']=='maintainer.revoke' and e['target']=='ops' for e in events)
-    assert c.post('/auth/logout',headers=ORIGIN).status_code==200
+        player.cookies.set("filmhub_session", player_cookie)
+        assert player.get("/api/me").status_code == 401
+    assert (
+        c.patch("/admin/users/ops", json={"is_maintainer": False}, headers=ORIGIN).status_code
+        == 200
+    )
+    events = c.get("/admin/audit").json()
+    assert any(e["action"] == "user.disable" and e["target"] == "player" for e in events)
+    assert any(
+        e["action"] == "role.change.player.coach"
+        and e["target"] == "player"
+        and e["team_id"] == INITIAL_TEAM
+        for e in events
+    )
+    assert any(e["action"] == "maintainer.revoke" and e["target"] == "ops" for e in events)
+    assert c.post("/auth/logout", headers=ORIGIN).status_code == 200
     login(c)
-    assert any(e['action']=='logout' and e['actor']=='admin' for e in c.get('/admin/audit').json())
+    assert any(
+        e["action"] == "logout" and e["actor"] == "admin" for e in c.get("/admin/audit").json()
+    )
 
 
 def test_film_audit_preserves_person_changes_and_deleted_play(accounts):
     from app import worker
+
     c, sessions = accounts
     login(c)
-    response = c.post('/api/films', data={'title': 'Final play'},
-                      files={'video': ('final.mp4', b'footage', 'video/mp4')}, headers=ORIGIN)
+    response = c.post(
+        "/api/films",
+        data={"title": "Final play"},
+        files={"video": ("final.mp4", b"footage", "video/mp4")},
+        headers=ORIGIN,
+    )
     assert response.status_code == 201
     film = response.json()
-    url = '/api/films/' + film['id']
-    assert c.patch(url, json={'down': 0, 'comment': 'PAT attempt', 'tags': ['PAT']}, headers=ORIGIN).status_code == 200
-    assert c.patch(url, json={'down': 0, 'comment': ' PAT attempt '}, headers=ORIGIN).status_code == 200
-    assert c.patch(url, json={'comment': 'Good decision'}, headers=ORIGIN).status_code == 200
+    url = "/api/films/" + film["id"]
+    assert (
+        c.patch(
+            url, json={"down": 0, "comment": "PAT attempt", "tags": ["PAT"]}, headers=ORIGIN
+        ).status_code
+        == 200
+    )
+    assert (
+        c.patch(url, json={"down": 0, "comment": " PAT attempt "}, headers=ORIGIN).status_code
+        == 200
+    )
+    assert c.patch(url, json={"comment": "Good decision"}, headers=ORIGIN).status_code == 200
     assert c.delete(url, headers=ORIGIN).status_code == 202
     assert c.delete(url, headers=ORIGIN).status_code == 202
     assert worker.process_next(sessions)
-    assert c.get('/api/films').json() == []
+    assert c.get("/api/films").json() == []
     # Snapshot names and play titles remain useful after later account changes/deletion.
     with sessions() as db:
-        db.get(User, 'admin').name = 'Renamed coach'
+        db.get(User, "admin").name = "Renamed coach"
         db.commit()
-    events = [e for e in c.get('/admin/audit').json() if e['target'] == film['id']]
+    events = [e for e in c.get("/admin/audit").json() if e["target"] == film["id"]]
     assert len(events) == 4
-    assert all(e['actor'] == 'admin' and e['actor_name'] == 'admin' and e['team_id'] == INITIAL_TEAM and e['created_at'] for e in events)
-    assert all(e['details']['title'] == 'Final play' for e in events)
-    uploaded = next(e for e in events if e['action'] == 'film.upload')
-    assert uploaded['details']['original_filename'] == 'final.mp4'
-    assert uploaded['details']['size_bytes'] == 7
-    changes = [e['details']['changes'] for e in events if e['action'] == 'film.metadata.update']
-    assert {'comment': {'before': 'PAT attempt', 'after': 'Good decision'}} in changes
-    assert any(change['down'] == {'before': None, 'after': 0} for change in changes if 'down' in change)
-    deleted = next(e for e in events if e['action'] == 'film.delete')
-    assert deleted['details']['status'] == 'deletion_requested'
-    assert deleted['details']['size_bytes'] == 7
+    assert all(
+        e["actor"] == "admin"
+        and e["actor_name"] == "admin"
+        and e["team_id"] == INITIAL_TEAM
+        and e["created_at"]
+        for e in events
+    )
+    assert all(e["details"]["title"] == "Final play" for e in events)
+    uploaded = next(e for e in events if e["action"] == "film.upload")
+    assert uploaded["details"]["original_filename"] == "final.mp4"
+    assert uploaded["details"]["size_bytes"] == 7
+    changes = [e["details"]["changes"] for e in events if e["action"] == "film.metadata.update"]
+    assert {"comment": {"before": "PAT attempt", "after": "Good decision"}} in changes
+    assert any(
+        change["down"] == {"before": None, "after": 0} for change in changes if "down" in change
+    )
+    deleted = next(e for e in events if e["action"] == "film.delete")
+    assert deleted["details"]["status"] == "deletion_requested"
+    assert deleted["details"]["size_bytes"] == 7
 
 
 def test_film_audit_rejected_actions_and_access(accounts):
     c, sessions = accounts
     login(c)
-    film = c.post('/api/films', data={'title': 'Mine'}, files={'video': ('x.mp4', b'123', 'video/mp4')}, headers=ORIGIN).json()
-    url = '/api/films/' + film['id']
-    assert c.patch(url, json={'down': 9}, headers=ORIGIN).status_code == 422
-    assert c.patch('/api/films/other-film', json={'down': 1}, headers=ORIGIN).status_code == 404
-    assert c.delete('/api/films/other-film', headers=ORIGIN).status_code == 404
-    assert c.post('/api/films', data={'title': 'Bad'}, files={'video': ('bad.txt', b'123', 'text/plain')}, headers=ORIGIN).status_code == 415
-    login(c, 'player')
-    assert c.get('/admin/audit').status_code == 403
-    assert c.patch(url, json={'down': 1}, headers=ORIGIN).status_code == 403
+    film = c.post(
+        "/api/films",
+        data={"title": "Mine"},
+        files={"video": ("x.mp4", b"123", "video/mp4")},
+        headers=ORIGIN,
+    ).json()
+    url = "/api/films/" + film["id"]
+    assert c.patch(url, json={"down": 9}, headers=ORIGIN).status_code == 422
+    assert c.patch("/api/films/other-film", json={"down": 1}, headers=ORIGIN).status_code == 404
+    assert c.delete("/api/films/other-film", headers=ORIGIN).status_code == 404
+    assert (
+        c.post(
+            "/api/films",
+            data={"title": "Bad"},
+            files={"video": ("bad.txt", b"123", "text/plain")},
+            headers=ORIGIN,
+        ).status_code
+        == 415
+    )
+    login(c, "player")
+    assert c.get("/admin/audit").status_code == 403
+    assert c.patch(url, json={"down": 1}, headers=ORIGIN).status_code == 403
     assert c.delete(url, headers=ORIGIN).status_code == 403
-    assert c.post('/api/films', data={'title': 'No'}, files={'video': ('x.mp4', b'123', 'video/mp4')}, headers=ORIGIN).status_code == 403
-    login(c, 'other')
-    assert c.get('/admin/audit').status_code == 403
+    assert (
+        c.post(
+            "/api/films",
+            data={"title": "No"},
+            files={"video": ("x.mp4", b"123", "video/mp4")},
+            headers=ORIGIN,
+        ).status_code
+        == 403
+    )
+    login(c, "other")
+    assert c.get("/admin/audit").status_code == 403
     with sessions() as db:
-        events = db.scalars(select(Audit).where(Audit.action.like('film.%'))).all()
-        assert len(events) == 1 and events[0].action == 'film.upload'
-        assert events[0].actor == 'admin' and events[0].target == film['id']
+        events = db.scalars(select(Audit).where(Audit.action.like("film.%"))).all()
+        assert len(events) == 1 and events[0].action == "film.upload"
+        assert events[0].actor == "admin" and events[0].target == film["id"]
 
 
-@pytest.mark.parametrize('operation', ['upload', 'metadata', 'delete'])
+@pytest.mark.parametrize("operation", ["upload", "metadata", "delete"])
 def test_film_operation_rolls_back_if_audit_fails(accounts, monkeypatch, operation):
     import app.main as main
+
     c, sessions = accounts
     login(c)
-    film = c.post('/api/films', data={'title': 'Saved'}, files={'video': ('x.mp4', b'123', 'video/mp4')}, headers=ORIGIN).json()
-    url = '/api/films/' + film['id']
+    film = c.post(
+        "/api/films",
+        data={"title": "Saved"},
+        files={"video": ("x.mp4", b"123", "video/mp4")},
+        headers=ORIGIN,
+    ).json()
+    url = "/api/films/" + film["id"]
     original_audit = main.audit
+
     def failed_audit(*args, **kwargs):
         original_audit(*args, **kwargs)
-        raise RuntimeError('Audit storage failed')
-    monkeypatch.setattr(main, 'audit', failed_audit)
-    with pytest.raises(RuntimeError, match='Audit storage failed'):
-        if operation == 'upload':
-            c.post('/api/films', data={'title': 'Rejected'}, files={'video': ('y.mp4', b'456', 'video/mp4')}, headers=ORIGIN)
-        elif operation == 'metadata':
-            c.patch(url, json={'comment': 'Rejected change'}, headers=ORIGIN)
+        raise RuntimeError("Audit storage failed")
+
+    monkeypatch.setattr(main, "audit", failed_audit)
+    with pytest.raises(RuntimeError, match="Audit storage failed"):
+        if operation == "upload":
+            c.post(
+                "/api/films",
+                data={"title": "Rejected"},
+                files={"video": ("y.mp4", b"456", "video/mp4")},
+                headers=ORIGIN,
+            )
+        elif operation == "metadata":
+            c.patch(url, json={"comment": "Rejected change"}, headers=ORIGIN)
         else:
             c.delete(url, headers=ORIGIN)
     with sessions() as db:
-        assert len(db.scalars(select(Audit).where(Audit.action.like('film.%'))).all()) == 1
+        assert len(db.scalars(select(Audit).where(Audit.action.like("film.%"))).all()) == 1
         assert len(db.scalars(select(Film).where(Film.team_id == INITIAL_TEAM)).all()) == 1
-        saved = db.get(Film, film['id'])
-        assert saved.comment == '' and saved.status == 'queued'
-    assert len(list(config.MEDIA_ROOT.glob('*.mp4'))) == 1
+        saved = db.get(Film, film["id"])
+        assert saved.comment == "" and saved.status == "queued"
+    assert len(list(config.MEDIA_ROOT.glob("*.mp4"))) == 1
 
 
 def test_metadata_audit_refreshes_previously_loaded_values(accounts):
     c, sessions = accounts
     login(c)
-    film = c.post('/api/films', data={'title': 'Play'}, files={'video': ('x.mp4', b'123', 'video/mp4')}, headers=ORIGIN).json()
-    url = '/api/films/' + film['id']
+    film = c.post(
+        "/api/films",
+        data={"title": "Play"},
+        files={"video": ("x.mp4", b"123", "video/mp4")},
+        headers=ORIGIN,
+    ).json()
+    url = "/api/films/" + film["id"]
     with sessions() as stale:
-        previously_loaded = stale.get(Film, film['id'])
-        assert previously_loaded.comment == ''
+        previously_loaded = stale.get(Film, film["id"])
+        assert previously_loaded.comment == ""
         with sessions() as other:
-            other.get(Film, film['id']).comment = 'Latest saved value'
+            other.get(Film, film["id"]).comment = "Latest saved value"
             other.commit()
         original_override = app.dependency_overrides[get_db]
+
         def reuse_session():
             yield stale
+
         app.dependency_overrides[get_db] = reuse_session
         try:
-            assert c.patch(url, json={'comment': 'New value'}, headers=ORIGIN).status_code == 200
+            assert c.patch(url, json={"comment": "New value"}, headers=ORIGIN).status_code == 200
         finally:
             app.dependency_overrides[get_db] = original_override
     with sessions() as db:
-        event = db.scalar(select(Audit).where(Audit.action == 'film.metadata.update'))
-        assert event.details['changes']['comment'] == {'before': 'Latest saved value', 'after': 'New value'}
+        event = db.scalar(select(Audit).where(Audit.action == "film.metadata.update"))
+        assert event.details["changes"]["comment"] == {
+            "before": "Latest saved value",
+            "after": "New value",
+        }
 
 
 def test_smtp_uses_verified_tls_and_generic_failure(monkeypatch):
     import smtplib
     import ssl
     from app.accounts import deliver
+
     calls = []
+
     class SMTP:
-        def __init__(self, *args, **kwargs): pass
-        def __enter__(self): return self
-        def __exit__(self, *args): pass
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
         def starttls(self, *, context):
             assert context.check_hostname
             assert context.verify_mode == ssl.CERT_REQUIRED
             calls.append("verified TLS")
-        def send_message(self, message): calls.append("sent")
+
+        def send_message(self, message):
+            calls.append("sent")
+
     monkeypatch.setattr(config, "SMTP_HOST", "smtp.example.test")
     monkeypatch.setattr(config, "SMTP_STARTTLS", True)
     monkeypatch.setattr(config, "SMTP_USERNAME", "")
     monkeypatch.setattr(smtplib, "SMTP", SMTP)
     assert deliver("player@example.test", "https://film.example.test/#invite=test", "Invitation")
     assert calls == ["verified TLS", "sent"]
-    def failed(*args, **kwargs): raise OSError("private upstream detail")
+
+    def failed(*args, **kwargs):
+        raise OSError("private upstream detail")
+
     monkeypatch.setattr(smtplib, "SMTP", failed)
     assert deliver("player@example.test", "https://film.example.test/#reset=test", "Reset") is False
 
@@ -298,33 +576,53 @@ def test_smtp_uses_verified_tls_and_generic_failure(monkeypatch):
 def test_sessions_and_bulk_assignment_team_isolation(accounts):
     c, sessions = accounts
     login(c)
-    own = c.post('/api/games', json={}, headers=ORIGIN).json()['id']
-    film = c.post('/api/films', data={'title': 'Own'}, files={'video': ('x.mp4', b'123', 'video/mp4')}, headers=ORIGIN).json()['id']
-    assert c.put('/api/games/other-game', json={'title': 'Changed'}, headers=ORIGIN).status_code == 404
-    url = '/api/films/assign-session'
-    assert c.post(url, json={'game_id': 'other-game', 'film_ids': [film]}, headers=ORIGIN).status_code == 404
-    assert c.post(url, json={'game_id': own, 'film_ids': [film, 'other-film']}, headers=ORIGIN).status_code == 404
+    own = c.post("/api/games", json={}, headers=ORIGIN).json()["id"]
+    film = c.post(
+        "/api/films",
+        data={"title": "Own"},
+        files={"video": ("x.mp4", b"123", "video/mp4")},
+        headers=ORIGIN,
+    ).json()["id"]
+    assert (
+        c.put("/api/games/other-game", json={"title": "Changed"}, headers=ORIGIN).status_code == 404
+    )
+    url = "/api/films/assign-session"
+    assert (
+        c.post(url, json={"game_id": "other-game", "film_ids": [film]}, headers=ORIGIN).status_code
+        == 404
+    )
+    assert (
+        c.post(
+            url, json={"game_id": own, "film_ids": [film, "other-film"]}, headers=ORIGIN
+        ).status_code
+        == 404
+    )
     with sessions() as db:
         assert db.get(Film, film).game_id is None
-        assert db.get(Film, 'other-film').game_id == 'other-game'
-        assert db.get(Game, 'other-game').title == 'Private'
-    login(c, 'player')
-    assert c.put('/api/games/' + own, json={}, headers=ORIGIN).status_code == 403
-    assert c.post(url, json={'game_id': own, 'film_ids': [film]}, headers=ORIGIN).status_code == 403
+        assert db.get(Film, "other-film").game_id == "other-game"
+        assert db.get(Game, "other-game").title == "Private"
+    login(c, "player")
+    assert c.put("/api/games/" + own, json={}, headers=ORIGIN).status_code == 403
+    assert c.post(url, json={"game_id": own, "film_ids": [film]}, headers=ORIGIN).status_code == 403
 
 
 def test_play_metadata_coach_and_team_access(accounts):
     c, sessions = accounts
     login(c)
-    assert c.patch('/api/films/other-film', json={'down': 1}, headers=ORIGIN).status_code == 404
-    film = c.post('/api/films', data={'title': 'Mine'}, files={'video': ('x.mp4', b'123', 'video/mp4')}, headers=ORIGIN).json()
-    url = '/api/films/' + film['id']
-    assert c.patch(url, json={'down': 2}, headers=ORIGIN).status_code == 200
-    login(c, 'player')
-    assert c.patch(url, json={'down': 3}, headers=ORIGIN).status_code == 403
-    assert c.get('/api/films').json()[0]['down'] == 2
-    login(c, 'other')
-    assert c.patch(url, json={'down': 4}, headers=ORIGIN).status_code == 404
+    assert c.patch("/api/films/other-film", json={"down": 1}, headers=ORIGIN).status_code == 404
+    film = c.post(
+        "/api/films",
+        data={"title": "Mine"},
+        files={"video": ("x.mp4", b"123", "video/mp4")},
+        headers=ORIGIN,
+    ).json()
+    url = "/api/films/" + film["id"]
+    assert c.patch(url, json={"down": 2}, headers=ORIGIN).status_code == 200
+    login(c, "player")
+    assert c.patch(url, json={"down": 3}, headers=ORIGIN).status_code == 403
+    assert c.get("/api/films").json()[0]["down"] == 2
+    login(c, "other")
+    assert c.patch(url, json={"down": 4}, headers=ORIGIN).status_code == 404
     with sessions() as db:
-        assert db.get(Film, film['id']).down == 2
-        assert db.get(Film, 'other-film').down is None
+        assert db.get(Film, film["id"]).down == 2
+        assert db.get(Film, "other-film").down is None

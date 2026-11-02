@@ -1,4 +1,5 @@
 """Persist uploaded play order and attributed discussion."""
+
 from alembic import op
 import sqlalchemy as sa
 
@@ -11,7 +12,8 @@ depends_on = None
 def upgrade():
     with op.batch_alter_table("films") as batch:
         batch.add_column(sa.Column("position", sa.Integer(), nullable=False, server_default="0"))
-    op.execute(sa.text("""
+    op.execute(
+        sa.text("""
         UPDATE films SET position = (
             SELECT COUNT(*) FROM films AS preceding
             WHERE (preceding.game_id = films.game_id OR
@@ -19,7 +21,8 @@ def upgrade():
               AND (preceding.created_at < films.created_at OR
                    (preceding.created_at = films.created_at AND preceding.id <= films.id))
         )
-    """))
+    """)
+    )
     op.create_table(
         "comments",
         sa.Column("id", sa.String(36), primary_key=True),

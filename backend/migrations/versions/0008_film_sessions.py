@@ -1,4 +1,5 @@
 """Extend legacy games into film sessions without changing film references."""
+
 from alembic import op
 import sqlalchemy as sa
 

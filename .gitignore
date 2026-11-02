@@ -14,3 +14,6 @@
 
 # Private editor recovery backup (may include authentication)
 .devcontainer/editor-state-backup/
+
+# Formatter cache
+.ruff_cache/

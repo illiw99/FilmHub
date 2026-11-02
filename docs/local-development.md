@@ -3,6 +3,20 @@
 Run Docker commands on the host; run source checks in the editor container.
 Paths in shell examples are relative to the repository root unless stated otherwise.
 
+## Repeated browser reloads
+
+The frontend development command uses Webpack. The Turbopack development server
+was observed repeatedly sending `HMR hash mismatch` reloads, making the login and
+library screens flash. After updating the development command, rebuild only the
+frontend from a host terminal:
+
+```bash
+docker compose up -d --build --no-deps frontend
+```
+
+Then reload the browser tab. Rebuilding the frontend does not require rebuilding
+the editor container or changing database/video volumes.
+
 ## Requirements
 
 - Linux with Docker Engine and Docker Compose v2 or later (`docker compose`).

@@ -442,3 +442,18 @@ test('column controls hide matching headers and cells without hiding play select
   await page.getByRole('checkbox', { name: 'Formation', exact: true }).check();
   await page.getByRole('columnheader', { name: 'Formation', exact: true }).waitFor();
 });
+
+test('login stays on the library without repeated document reloads', async t => {
+  const { page, counts } = await fixture(t, false);
+  await page.goto(base);
+  await page.locator('.accessScreen').waitFor();
+  await page.getByLabel('Email', { exact: true }).fill('coach@example.com');
+  await page.getByLabel('Password', { exact: true }).fill('fixture-password');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await page.getByRole('button', { name: /Practice Fixture/ }).waitFor();
+  const documents = counts.documents;
+  await page.waitForTimeout(3000);
+  assert.equal(counts.documents, documents);
+  assert.equal(await page.locator('.accessScreen').count(), 0);
+  assert.equal(await page.locator('.libraryScreen').count(), 1);
+});

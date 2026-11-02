@@ -3500,3 +3500,15 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
   width: auto;
   margin: 0;
 }
+
+.reviewWorkspace.wideVideoView {
+  grid-template-columns: minmax(0, 1fr);
+  margin-inline: 0;
+}
+.reviewWorkspace.wideVideoView > .playMetadata {
+  display: none;
+}
+.reviewWorkspace.wideVideoView .cinemaPlayer video {
+  height: min(56.25vw, calc(100dvh - 180px));
+  max-height: none;
+}

@@ -457,3 +457,28 @@ test('login stays on the library without repeated document reloads', async t => 
   assert.equal(await page.locator('.accessScreen').count(), 0);
   assert.equal(await page.locator('.libraryScreen').count(), 1);
 });
+
+test('wide video button fills browser width and restores details without losing drafts', async t => {
+  const { page } = await fixture(t);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(base + '/sessions/fixture-session?play=fixture-play-1');
+  await selected(page, 1);
+  const comment = page.locator('textarea[name="comment"]');
+  await comment.fill('Keep while watching wide');
+  const expand = page.getByRole('button', { name: 'Expand video to browser width', exact: true });
+  const normalWidth = await page.locator('video').evaluate(video => video.getBoundingClientRect().width);
+  assert.equal(await expand.evaluate(button => button.nextElementSibling.classList.contains('fullscreenToggle')), true);
+  await expand.click();
+  assert.equal(await page.locator('.playMetadata').isVisible(), false);
+  assert.equal(await page.evaluate(() => document.fullscreenElement === null), true);
+  const width = await page.locator('video').evaluate(video => video.getBoundingClientRect().width);
+  assert.ok(width >= 1436 && width > normalWidth);
+  await page.getByRole('button', { name: 'Play 2: Second play', exact: true }).click();
+  await page.getByRole('button', { name: 'Play 1: First play', exact: true }).click();
+  await page.getByRole('button', { name: 'Restore video and play information', exact: true }).click();
+  assert.equal(await comment.inputValue(), 'Keep while watching wide');
+  assert.equal(await page.locator('.playMetadata').isVisible(), true);
+  await page.setViewportSize({ width: 393, height: 852 });
+  await page.getByRole('button', { name: 'Expand video to browser width', exact: true }).click();
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+});

@@ -132,6 +132,7 @@ export default function Home() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [playIntent, setPlayIntent] = useState(false);
+  const [wideView, setWideView] = useState(false);
   const [muted, setMuted] = useState(true);
   const [playRequest, setPlayRequest] = useState(0);
   const [error, setError] = useState("");
@@ -1094,7 +1095,7 @@ export default function Home() {
             </div>
           ) : (
             <>
-              <div className="reviewWorkspace">
+              <div className={`reviewWorkspace${wideView ? " wideVideoView" : ""}`}>
                 <section className="cinemaPlayer" aria-label="Selected play">
                   {currentFilm.status === "ready" || currentFilm.status === "original" ? (
                     <FilmReview
@@ -1103,6 +1104,8 @@ export default function Home() {
                       muted={muted}
                       onMutedChange={setMuted}
                       focusMode={true}
+                      wideView={wideView}
+                      onToggleWideView={() => setWideView((value) => !value)}
                       canNext={canNext}
                       canPrevious={canPrevious}
                       canEdit={coach}

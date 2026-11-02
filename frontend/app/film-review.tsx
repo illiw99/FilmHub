@@ -20,6 +20,8 @@ type Props = {
   muted?: boolean;
   onMutedChange?: (muted: boolean) => void;
   focusMode?: boolean;
+  wideView?: boolean;
+  onToggleWideView?: () => void;
   canNext?: boolean;
   canPrevious?: boolean;
   onDuration?: (seconds: number) => void;
@@ -103,6 +105,8 @@ export default function FilmReview({
   muted = true,
   onMutedChange,
   focusMode = false,
+  wideView = false,
+  onToggleWideView,
   canNext = true,
   canPrevious = true,
   onDuration,
@@ -631,6 +635,32 @@ export default function FilmReview({
               onChange={(event) => seek(Number(event.target.value))}
             />
             <span>{timelineTime(Math.max(0, rangeEnd - rangeStart))}</span>
+            {onToggleWideView && !fullscreen && (
+              <button
+                type="button"
+                className="secondary fullscreenToggle wideViewToggle"
+                onClick={onToggleWideView}
+                aria-pressed={wideView}
+                aria-label={
+                  wideView ? "Restore video and play information" : "Expand video to browser width"
+                }
+                title={
+                  wideView ? "Restore video and play information" : "Expand video to browser width"
+                }
+              >
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  aria-hidden="true"
+                >
+                  <rect x={wideView ? 5 : 2} y="5" width={wideView ? 14 : 20} height="14" rx="1" />
+                </svg>
+              </button>
+            )}
             <button
               type="button"
               className="secondary fullscreenToggle"

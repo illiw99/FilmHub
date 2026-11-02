@@ -37,7 +37,7 @@ def test_persistence_revision_and_audit(client):
     rows = client.get(url).json()
     assert {row["id"] for row in rows} == {first["id"], second["id"], same_frame["id"]}
     assert [row["time_us"] for row in rows] == [33367, 33367, 33368]
-    assert rows[0]["shapes"] == [{**drawing()["shapes"][0], "text": None}]
+    assert rows[0]["shapes"] == [{**drawing()["shapes"][0], "style": "solid", "text": None}]
     path = f"{url}/{first['id']}"
     changed = {**drawing(99999), "revision": 1}
     response = client.put(path, json=changed)
@@ -90,6 +90,8 @@ def test_invalid_scene(client, change):
         {"width": 0.031},
         {"color": "red"},
         {"type": "unknown"},
+        {"style": "dotted"},
+        {"style": None},
         {"points": [{"x": -0.1, "y": 0}, {"x": 1, "y": 1}]},
         {"points": [{"x": 0.1, "y": 0.2}]},
         {"text": "a" * 241},
@@ -102,6 +104,36 @@ def test_invalid_shape(client, change):
     payload = drawing()
     payload["shapes"][0].update(change)
     assert client.post(f"/api/films/{film['id']}/drawings", json=payload).status_code == 422
+
+
+@pytest.mark.parametrize("style", ["solid", "dashed", "dash-dotted"])
+def test_stroke_style_roundtrip(client, style):
+    film = upload(client).json()
+    url = f"/api/films/{film['id']}/drawings"
+    payload = drawing()
+    payload["shapes"][0]["style"] = style
+    response = client.post(url, json=payload)
+    assert response.status_code == 201
+    scene = response.json()
+    assert scene["shapes"][0]["style"] == style
+    assert client.get(url).json()[0]["shapes"][0]["style"] == style
+    response = client.put(f"{url}/{scene['id']}", json={**payload, "revision": 1})
+    assert response.status_code == 200
+    assert response.json()["shapes"][0]["style"] == style
+
+
+def test_legacy_stored_shape_defaults_to_solid(client):
+    film = upload(client).json()
+    url = f"/api/films/{film['id']}/drawings"
+    scene = client.post(url, json=drawing()).json()
+    assert scene["shapes"][0]["style"] == "solid"
+    for db in app.dependency_overrides[get_db]():
+        stored = db.get(DrawingScene, scene["id"])
+        stored.shapes = drawing()["shapes"]
+        db.commit()
+    response = client.get(url)
+    assert response.status_code == 200
+    assert response.json()[0]["shapes"][0]["style"] == "solid"
 
 
 def test_limits_and_nonfinite(client):

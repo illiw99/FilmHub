@@ -45,6 +45,7 @@ class Shape(BaseModel):
     type: Literal["freehand", "line", "arrow", "rectangle", "ellipse", "text"]
     color: str = Field(pattern=r"^#[0-9a-fA-F]{6}$")
     width: float = Field(ge=0.001, le=0.03)
+    style: Literal["solid", "dashed", "dash-dotted"] = "solid"
     points: list[Point] = Field(min_length=1, max_length=1000)
     text: str | None = Field(default=None, max_length=240)
 

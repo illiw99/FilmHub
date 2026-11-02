@@ -1,3 +1,12 @@
 node_modules
 .next
 *.tsbuildinfo
+
+# Keep local secrets, editor recovery state and caches out of build contexts.
+.env
+.env.*
+!.env.example
+!.env.home.example
+**/editor-state-backup/
+**/.ruff_cache/
+**/.codex/runs/

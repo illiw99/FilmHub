@@ -1,0 +1,279 @@
+# Local development
+
+Run Docker commands on the host; run source checks in the editor container.
+Paths in shell examples are relative to the repository root unless stated otherwise.
+
+## Requirements
+
+- Linux with Docker Engine and Docker Compose v2 or later (`docker compose`).
+- A working Docker daemon accessible by your user: `docker info` must succeed.
+- VS Code and Microsoft's **Dev Containers** extension for the editor workflow.
+- Internet access on the first build to download images and locked dependencies.
+- Free disk space for container images and videos; uploads may temporarily use
+  extra space while the multipart request is parsed.
+
+You do not need Node.js, Python, or PostgreSQL installed on the host.
+
+## Quick start: VS Code Dev Container
+
+The local database uses a fixed container name, `film-hub-db`, to prevent two
+Compose projects from opening the same PostgreSQL volume. Stop older project
+stacks before upgrading from a version without this guard. Never run two
+PostgreSQL containers against the same data volume, even briefly.
+For database recovery, `POSTGRES_VOLUME_NAME` in `.env` can select a separately
+restored and validated volume; leave it unset to retain the existing storage.
+Keep the original volume and a logical backup until recovery is verified.
+
+Open your checkout in VS Code from its repository root:
+
+```bash
+code .
+```
+
+1. Run **Dev Containers: Reopen in Container** from the VS Code Command Palette.
+2. Wait for the images to build, services to start, and the setup command to finish.
+   The setup creates `.env` from `.env.example` only when it does not already exist.
+3. Open **http://localhost:3000** in your Linux browser.
+4. Upload a short MP4 or WebM and select it in the film library.
+
+The dedicated editor container supplies Node.js 24, Python 3.12, Git, and local
+project dependencies. VS Code adjusts its non-root user's UID/GID to your Linux
+user, so files created in the editor belong to you. The application services run
+separately and start automatically. There is no Docker socket mounted in the
+editor container; run Docker commands in a **host terminal**.
+
+### Preserve Codex chats across editor rebuilds
+
+The editor mounts named volumes at `/home/vscode/.codex` (Codex sessions,
+settings, and local authentication) and `/home/vscode/.vscode-server` (VS Code
+extensions and editor state). Ordinary container rebuilds reuse these volumes.
+Keep the same Compose project name and Docker host. Removing these volumes
+also removes their saved state; volume persistence is not a backup.
+
+If `.devcontainer/editor-state-backup/` exists, the editor setup automatically
+restores its `codex/` and `vscode-data/` snapshots on the first setup of each
+new state volume. A marker prevents repeated restoration on later rebuilds.
+This private, Git-ignored recovery folder can contain authentication; do not
+share it or include it in project ZIPs. Remove it after verifying the restored
+history and persistent mounts. VS Code extension binaries are reinstalled
+separately; only their editor data is included in this recovery snapshot.
+
+When upgrading an existing editor that did not have these mounts, back up its
+state **before rebuilding**. In a host Bash terminal, from the project root:
+
+```bash
+editor_id=$(docker compose -f compose.yaml -f .devcontainer/compose.devcontainer.yaml ps -q workspace)
+test -n "$editor_id" || { echo "Editor container not found"; exit 1; }
+backup_dir=$(mktemp -d "$HOME/filmhub-editor-backup.XXXXXX")
+docker cp "$editor_id:/home/vscode/.codex" "$backup_dir/codex"
+docker cp "$editor_id:/home/vscode/.vscode-server" "$backup_dir/vscode-server"
+echo "Private editor backup: $backup_dir"
+```
+
+Stop active Codex tasks before copying. The backup can contain credentials and
+private conversations; keep it outside the repository and do not share it.
+After **Dev Containers: Rebuild Container**, close the remote VS Code window
+and restore from the same host terminal before opening Codex again:
+
+```bash
+editor_id=$(docker compose -f compose.yaml -f .devcontainer/compose.devcontainer.yaml ps -q workspace)
+test -n "$editor_id" || { echo "Start the editor container before restoring"; exit 1; }
+docker cp "$backup_dir/codex/." "$editor_id:/home/vscode/.codex/"
+docker cp "$backup_dir/vscode-server/." "$editor_id:/home/vscode/.vscode-server/"
+docker exec --user root "$editor_id" chown -R vscode:vscode /home/vscode/.codex /home/vscode/.vscode-server
+```
+
+If closing VS Code stops the container, start just the existing editor with
+`docker compose -f compose.yaml -f .devcontainer/compose.devcontainer.yaml start workspace`.
+Reopen the container and check Codex history. For a chat missing after an earlier
+rebuild, check host `~/.codex`, backups, and retained old containers using
+`docker ps -a`; copy any surviving state out before deleting containers.
+This container cannot inspect the host Docker daemon.
+
+## Quick start: Docker Compose alone
+
+Run in a **host terminal**, from the project root:
+
+```bash
+bash scripts/init-env.sh
+docker compose up --build --wait --wait-timeout 300
+```
+
+Open:
+
+- Web app: http://localhost:3000
+- API documentation: http://localhost:8000/docs
+- API liveness: http://localhost:8000/health/live
+- API readiness (database/schema and video storage): http://localhost:8000/health/ready
+- Frontend health: http://localhost:3000/health
+
+The first build can take several minutes. If the wait times out, inspect logs;
+it does not necessarily mean the build or services have stopped.
+
+```bash
+docker compose ps
+docker compose logs --tail=100 backend frontend db
+```
+
+## Local networking and configuration
+
+Only the web and API ports are published, explicitly on **127.0.0.1**.
+PostgreSQL has **no host port**. The services listen on their container interfaces
+so they can communicate over Compose's private network. Do not change the host
+bindings to `0.0.0.0` for this starter.
+
+The browser obtains the API address from Next.js's runtime `/config` endpoint
+and uploads/streams directly to the local API. This avoids routing large videos
+through Next.js request buffering. CORS allows exactly the configured localhost
+and 127.0.0.1 web origins. Docker service names such as `backend` and `db` are
+used only inside containers, never as browser URLs.
+
+Edit `.env` before starting, or recreate services after changing it:
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `WEB_PORT` | `3000` | Loopback web port |
+| `API_PORT` | `8000` | Loopback API port and runtime browser API address |
+| `POSTGRES_DB` | `filmhub` | Local database name |
+| `POSTGRES_USER` | `filmhub` | Local database user |
+| `POSTGRES_PASSWORD` | `filmhub_local_only` | Development-only database password |
+| `MAX_UPLOAD_MB` | `512` | Maximum saved video size, in MiB |
+
+For example, use `WEB_PORT=3001` if port 3000 is taken. API address and CORS origins
+follow the port settings automatically. Run `docker compose up -d --build` from
+the host, or rebuild the Dev Container after changes. Credentials are passed as
+separate database parameters, so punctuation in passwords is not URL-encoded by
+hand. Follow Docker Compose `.env` quoting rules for values containing `$` or `#`.
+
+## Development workflow
+
+- Edit `frontend/app/` for UI changes and `backend/app/` for API changes.
+  Both services hot reload from mounted source.
+- The frontend's `app/`, `public/`, and `next.config.ts` are mounted read-only into
+  its service. Package files and other frontend build settings are copied into
+  the image. After changing dependencies, TypeScript config, Dockerfiles, or
+  environment settings, rebuild the relevant service from the host.
+- Backend source is mounted read-only into its service; dependencies live in its
+  image. Editing source in the workspace still works normally.
+- Frontend dependencies in the editor are separate from those in the service
+  image. After updating `package.json`, run `npm install` in `frontend/` to update
+  the lockfile, then rebuild the frontend service.
+- Backend `requirements.in` records direct dependencies and `requirements.txt`
+  pins the tested full resolution. Update the lock in a clean Python 3.12 virtual
+  environment and rebuild after dependency changes.
+
+### Checks
+
+Inside the VS Code Dev Container terminal:
+
+```bash
+bash scripts/check.sh
+```
+
+This runs isolated backend tests, TypeScript checking, and a Next.js build.
+The tests use disposable SQLite databases and temporary video directories, so
+they do not modify the development library. Migration tests exercise an upgrade,
+downgrade, and re-upgrade. PostgreSQL-specific behavior still requires the live
+Compose stack.
+
+Without opening VS Code, run from a host terminal with the stack running:
+
+```bash
+docker compose exec backend python -m pytest -q -p no:cacheprovider
+docker compose exec frontend npm run typecheck
+# Use a separate container so a build does not overwrite the dev server's .next files:
+docker compose run --rm --no-deps frontend npm run build
+```
+
+Configuration checks, without starting containers:
+
+```bash
+docker compose config --quiet
+docker compose -f compose.yaml -f .devcontainer/compose.devcontainer.yaml config --quiet
+```
+
+Compose project names are `film-hub` (local) and `film-hub-home` (home server).
+Database and video volumes retain their original storage names so the rename
+preserves existing data.
+
+### Database migrations
+
+The backend runs `alembic upgrade head` before starting. Initial schema is
+versioned in `backend/migrations/versions/0001_films.py`.
+
+After changing SQLAlchemy models, generate and review a migration in the editor
+container (the configured database is reachable as `db`):
+
+```bash
+cd /workspace/backend
+alembic revision --autogenerate -m "describe the schema change"
+alembic upgrade head
+```
+
+### Stop, restart, and data
+
+Closing the Dev Container window stops its Compose services by configuration.
+To stop the application from a host terminal:
+
+```bash
+docker compose stop
+```
+
+To restart: reopen in the Dev Container, or run `docker compose up -d`.
+`docker compose down` removes application containers/network but retains the
+named `postgres_data` and `film_data` volumes. Metadata and film files survive
+container rebuilds. Back up **both** volumes to preserve a library.
+
+### Recreate containers while keeping imported videos
+
+To recreate just the editor container, use **Dev Containers: Rebuild Container**
+in the VS Code Command Palette. Imported videos and their database records stay
+in the existing named volumes; your editor state also has persistent volumes.
+
+To rebuild and recreate the entire local Dev Container stack, close the remote
+VS Code window, then run this from the project root in a **host terminal**:
+
+```bash
+docker compose -f compose.yaml -f .devcontainer/compose.devcontainer.yaml -f compose.accounts.yaml up -d --build --force-recreate
+```
+
+Then open the project in VS Code and run **Dev Containers: Reopen in Container**.
+The application is unavailable while its services restart. This command reuses
+the existing volumes, including `flag-football-film-hub_film_data` (videos) and
+`flag-football-film-hub_postgres_data` (library records and accounts). Keep the
+same Docker host and existing database credentials. Do not remove these volumes
+or use `down --volumes` when you want to keep the library.
+
+**Destructive reset:** only when you intend to erase all local film and database
+data, close the Dev Container and run:
+
+```bash
+docker compose -f compose.yaml -f .devcontainer/compose.devcontainer.yaml down --volumes
+```
+
+Changing database credentials in `.env` does not change credentials inside an
+already-initialized PostgreSQL volume. Keep the original values, change them in
+PostgreSQL deliberately, or reset disposable development data as above.
+
+## Troubleshooting
+
+- **Docker permission denied:** fix Docker access on your Linux host using your
+  installation's documented setup; confirm `docker info` works as your user.
+  Avoid running VS Code as root. This project does not change Docker permissions.
+- **API not ready:** inspect `docker compose logs backend db`. Readiness checks
+  require the migrated `films` table and writable media storage.
+- **Browser cannot load library:** in VS Code’s Ports panel, ensure `frontend:3000`
+  and `backend:8000` are forwarded to local ports 3000 and 8000. Open
+  http://127.0.0.1:8000/health/ready in your browser; it must report ready.
+  An older running backend may need `cd backend && python -m alembic upgrade head`
+  from the editor after adding migrations. Confirm both ports are healthy and check the
+  runtime config at `/config`. Use localhost or 127.0.0.1 rather than a custom host.
+- **A film won't play:** the container extension does not guarantee codec support.
+  Try MP4 with H.264 video/AAC audio, or browser-compatible WebM. New footage is converted in the background; check worker logs for failed jobs.
+- **Upload rejected:** check the file type, title, and `MAX_UPLOAD_MB`. The size
+  check applies to saved video bytes after multipart parsing; this is not a
+  hardened ingress upload limiter.
+- **Port busy:** adjust `.env` and recreate the affected services.
+- **Failed dependency setup:** rerun `bash scripts/setup-workspace.sh` in the
+  editor container after restoring network access.
+

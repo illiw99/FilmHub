@@ -80,7 +80,7 @@ from the selector and rejected by the API.
 
 ## Clip list and play information
 
-The video heading shows the selected play's position in the full saved order,
+The video heading shows the selected play's position in the full name order,
 for example **12 / 48**, aligned beside the review star. The timeline has a slim
 progress track, smooth updates during playback, compact minute/second labels and
 the fullscreen button on its right. The existing speed selector supports 0.25×–2×;
@@ -103,7 +103,7 @@ video fullscreen retain the browser's own fullscreen controls.
 
 Quick filters combine Down (including PAT), Formation, Result, Tag and **★ For
 review** with text search. They filter the table only; playback and the play
-counter follow the full saved order. Clear filters restores the complete list.
+counter follow the full name order. Clear filters restores the complete list.
 
 Coaches mark plays with the star beside the video title or in the clip row.
 Marks are shared with the team and persist as the `Review` tag using the existing
@@ -112,7 +112,7 @@ but cannot change them. The star manages this reserved tag separately from the
 other editable tags, so saving an open play-information form retains the mark.
 The normal limit of 20 tags still applies; no new database migration is needed.
 
-After choosing a session, Clips shows a compact table in saved playback order:
+After choosing a session, Clips shows a compact table in natural title/filename order:
 Play, Down & Distance, Formation, O# Call, D# Call, Result, Tags, and Comment.
 Select a play row to watch it; the active row is highlighted. On narrow screens,
 scroll the table horizontally to see every column. Search matches titles and

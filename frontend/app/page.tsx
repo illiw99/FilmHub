@@ -5,6 +5,7 @@ import { apiFetch, apiJson } from "./api-client";
 import { useEffect, useRef, useState } from "react";
 import SessionForm, { SessionTitleForm, sessionDate, sessionTypes } from "./session-form";
 import OrganizePlays from "./organize-plays";
+import { useDrawingAutosave } from "./use-drawing-autosave";
 import type { DrawingDraft, DrawingDrafts } from "./video-drawings";
 import FilmReview, { ControlIcon } from "./film-review";
 import ConversionProgress from "./conversion-progress";
@@ -100,8 +101,17 @@ export default function Home() {
   const [clipResult, setClipResult] = useState("");
   const [clipTag, setClipTag] = useState("");
   const [reviewOnly, setReviewOnly] = useState(false);
+  const [drawingSessions, setDrawingSessions] = useState<Record<string, string>>({});
   const [drawingDrafts, setDrawingDrafts] = useState<DrawingDrafts>({});
   const [drafts, setDrafts] = useState<Record<string, PlayDraft>>({});
+  const drawingAutosave = useDrawingAutosave(
+    api,
+    identity?.role === "coach" ? identity.username + ":" + (identity.team_id ?? "") : "",
+    drawingDrafts,
+    setDrawingDrafts,
+    films,
+    drawingSessions,
+  );
   const [hiddenColumns, setHiddenColumns] = useState<string[]>([]);
   const optionalColumns = [
     "Down & Distance",
@@ -303,6 +313,7 @@ export default function Home() {
       setGames([]);
       setDrafts({});
       setDrawingDrafts({});
+      setDrawingSessions({});
       setNeedsLogin(true);
       setAuthAction("login");
       setAuthToken("");
@@ -555,6 +566,7 @@ export default function Home() {
       setGames([]);
       setDrafts({});
       setDrawingDrafts({});
+      setDrawingSessions({});
       writeFilmLocation({ screen: "library", gameId: "", selectedId: null }, "replace");
       setAdminOpen(false);
       setScreen("library");
@@ -697,7 +709,12 @@ export default function Home() {
     );
 
   return (
-    <main className={`filmApp ${screen === "watch" ? "watchScreen" : "libraryScreen"}`}>
+    <main
+      className={`filmApp ${screen === "watch" ? "watchScreen" : "libraryScreen"}`}
+      onPointerUpCapture={(event) =>
+        (event.target as Element).closest<HTMLButtonElement>("button")?.blur()
+      }
+    >
       <div className="appTopbar">
         <span>Film Hub</span>
         <div className="accountActions">
@@ -1118,6 +1135,12 @@ export default function Home() {
                       onMutedChange={setMuted}
                       focusMode={true}
                       drawingDrafts={drawingDrafts}
+                      onDrawingSession={(id, key) =>
+                        setDrawingSessions((items) => ({ ...items, [id]: key }))
+                      }
+                      drawingUpdates={drawingAutosave.updates}
+                      drawingErrors={drawingAutosave.errors}
+                      onRetryDrawing={drawingAutosave.retry}
                       onDrawingDraft={updateDrawingDraft}
                       wideView={wideView}
                       onToggleWideView={() => setWideView((value) => !value)}

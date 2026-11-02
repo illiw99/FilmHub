@@ -156,10 +156,21 @@ must be retained. SMTP and account settings do not change.
 
 ## Draw on video
 
-Coaches can pause and draw directly over a video with **✎ Draw**. Save multiple
-scenes at separate frames/timestamps; use the saved drawing selector to revisit
-them. Players can view saved scenes. Drawings pause playback on those scenes
-unless the Drawings checkbox is off. Draft drawings survive clip/library changes
-in this page until saved, discarded or signed out. See
-[Video drawings](video-drawing-design.md) for tools, frame anchoring, permissions,
-API, migration requirements and extension points.
+The pen icon beside the timebar opens a freehand toolbar with icon-only pen
+settings, undo, redo and clear. Pen settings choose color, thickness, and solid,
+dashed or dash-dotted strokes. All strokes stay on one frame until leaving drawing
+mode. Changes save automatically; empty drawings leave no timestamp.
+
+Fixed dots on the timebar jump to saved drawing frames. Clicking a dot and opening
+the pen edits that drawing. Playback pauses at drawings; after clicking a dot,
+Play continues immediately. When stopped on a drawing, the yellow dot replaces
+the blue playhead thumb; frame callbacks avoid an overshoot/seek-back where supported. Coaches can press **D** while paused at a drawing to
+delete that point and continue playback; typing fields are ignored. Deleted
+points fade out and keep their position until deletion completes. Pointer-clicked
+buttons release focus so Space controls playback rather than clicking the pen again. Play, Enter/Space, replay and seeking close the
+drawing toolbar and continue playback. Players can use dots but cannot edit.
+
+Autosave continues across clip/library navigation. Failed saves keep strokes and
+retry when reopening the pen; refresh warns about unsaved changes. See
+[Video drawings](video-drawing-design.md) for frame anchoring, permissions, API,
+migration requirements and extension points.

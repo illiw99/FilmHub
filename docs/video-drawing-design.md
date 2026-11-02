@@ -27,36 +27,51 @@ SVG, canvas, a particular database, or any other private implementation.
 
 ## Film Hub workflow
 
-Coaches use **✎ Draw** under the timeline to pause the video and open the drawing
-toolbar. Choose arrow, line, rectangle, ellipse, freehand, text, or select/move.
-Choose color and stroke width; text has a separate plain-text field. Undo/redo,
-delete shape and clear support corrections. Save drawing persists the scene.
-Done closes the toolbar; it keeps unfinished drawing drafts.
+Coaches use the **pen icon** beside the timebar to pause and open a compact
+icon-only freehand toolbar. It contains pen settings, undo, redo and clear.
+Click the toolbar pen to choose color, thickness and solid, dashed or dash-dotted
+strokes. There are no save/check or close/X controls.
 
-Each film supports multiple independent scenes, including multiple scenes at the
-same media timestamp. A scene contains multiple shapes. The saved-scene selector
-jumps to a timestamp; Edit drawing edits that scene. Draw starts a new scene at the
-current moment when no unfinished draft exists. Delete scene removes a saved scene
-after confirmation. Saved author names appear in the selector.
+All strokes in one open drawing session share one fixed frame timestamp and one
+scene, including strokes added after an automatic save. The frame remains locked
+until playback, replay, Enter/Space, a seek/forward action, a clip change or clicking
+the main pen closes drawing mode. Playback commands resume the stream. Opening
+the pen at an existing dot edits that scene rather than creating another one.
 
-Playback pauses on each encountered scene, including separate scenes on the same
-frame. Continuing skips scenes already presented in that playback pass. Rewinding
-makes later scenes eligible again. Uncheck Drawings for uninterrupted viewing.
-The scene selector provides timestamp navigation; graphical timeline markers are
-a future enhancement.
+Nonempty changes automatically save after a stroke is complete, with a short
+debounce; writes serialize per video and retain newer strokes while an earlier
+request is pending. Autosave lives above the player so it continues through clip
+and library navigation. Empty new sessions create no scene or timestamp. Clearing
+a saved scene removes it automatically; undo/redo persists the resulting state.
 
-Drawings work in normal, browser-width and browser-fullscreen layouts, including
-letterboxed media. Editing pauses playback and blocks timeline seeking/replay
-until Done; changing clips retains the drawing draft. Drafts live in the page's
-memory, including across library navigation, and refresh/close warns before
-discarding them. Signing out or session expiry clears drafts. A failed save keeps
-the draft. Conflicts reject stale edits; reload and explicitly resolve rather
-than overwriting another coach. Native iOS video fullscreen cannot host the custom
-overlay; use inline or browser-width mode for drawing there.
+Saved drawings have fixed dots directly on the seek track. Clicking one pauses
+and shows that frame; pressing Play continues without immediately stopping again
+on the same drawing. Normal playback stops once at each encountered drawing. On browsers with decoded-
+frame callbacks, the matching frame is paused without seeking back from a later
+frame. A timer/seek fallback remains for older browsers. While stopped on a drawing,
+the blue playhead thumb is hidden and the timeline uses the yellow drawing dot
+and exact scene time. Deleting the point keeps that frame time fixed while the
+yellow marker disappears and the blue thumb returns in the same position. The drawing/marker fade out while
+deletion saves; successful deletion continues playback, while failed deletion
+restores visibility and retains the pending edit.
+While paused on a drawing, coaches can press **D** to delete the current scene.
+Pointer-clicked buttons release focus so Space remains a playback shortcut
+rather than activating the previously clicked pen. Keyboard-tabbed controls keep
+normal accessible focus behavior. The shortcut ignores typing fields and is disabled while editing or playing.
+Several timestamps per video are supported. Multiple scenes at an identical
+timestamp share one dot; repeated clicks cycle those scenes. Rewinding makes
+later scenes eligible for playback again.
 
-Players have viewing controls but cannot create, change or delete scenes.
-Every endpoint checks the parent film's team; coach mutations are audited with
-actor identity, film, scene, timestamp, revision and shape count.
+Drawings align in normal, browser-width and browser-fullscreen layouts, including
+letterboxed media. Failed writes retain unsaved strokes and show an error;
+reopening the pen retries. Refresh/close warns while unsaved changes remain.
+Signing out/session expiry clears local drafts. Native iOS video fullscreen does
+not host custom overlays; use inline or browser-width mode for editing.
+
+Players can use the timeline dots but have no pen/editing controls. Every endpoint
+checks the parent film's team; coach mutations are audited with actor identity,
+film, scene, timestamp, revision and shape count. Revision conflicts reject stale
+edits rather than overwriting another coach.
 
 ## Frame anchoring and storage
 
@@ -72,10 +87,12 @@ time_us, schema_version, shape JSON, revision, author and creation/update times.
 Uploaded footage and direct browser-to-API streaming are unchanged. Saving a
 drawing requires neither transcoding nor a GPU. Film deletion removes its scenes.
 
-Shapes use normalized coordinates within the displayed video image, excluding
+The initial UI creates freehand strokes. The renderer/API retain other shape
+types for future extensions and compatibility. Shapes use normalized coordinates within the displayed video image, excluding
 letterbox bars. The SVG renderer scales them with the image. Scene schema v1
 supports freehand, line, arrow, rectangle, ellipse and text. Every shape has an ID,
-type, hex color, normalized stroke width and points; text additionally has plain
+type, hex color, normalized stroke width, points, and an optional style
+(solid by default, dashed or dash-dotted); text additionally has plain
 text. There is no executable HTML in drawing content.
 
 ## API contract and extension points
@@ -92,14 +109,15 @@ text. There is no executable HTML in drawing content.
   duration because the film model does not persist duration.
 
 The overlay, renderer and editor are isolated in frontend/app/video-drawings.tsx;
-the versioned API lives in backend/app/drawings.py. Add a compatible tool by
+autosave is isolated in frontend/app/use-drawing-autosave.ts, and the versioned
+API lives in backend/app/drawings.py. Add a compatible tool by
 extending the typed shape validation, renderer and toolbar, with round-trip tests.
 Breaking geometry changes require a new schema version, migration/reader support,
 and compatibility tests; do not reinterpret existing v1 shapes. The current
 database constraint explicitly accepts v1 only.
 
-Future additions can include temporary fading laser strokes, graphical timeline
-markers, exact frame stepping, automatic tracking, animated paths, private
+Future additions can include additional editor tools, temporary fading laser
+strokes, exact frame stepping, automatic tracking, animated paths, private
 audiences and exporting burned-in drawings. The media timestamp/scene IDs allow
 these additions without flattening drawings into the original video. Those
 features are not part of the initial implementation.
@@ -111,7 +129,7 @@ bounded payloads, coach/player permissions, team isolation, stale revisions,
 auditing and film cleanup. Disposable SQLite migration tests upgrade/downgrade
 0011 and verify cascade behavior. Browser fixtures cover drawing, undo/redo,
 draft switching, saving/reloading, pause/continue, same-frame selection, touch,
-text, resizing and failed saves. A generated in-memory WebM test also verifies
+stroke styles, resizing and failed saves. A generated in-memory WebM test also verifies
 the actual decoded-frame media timestamp and 4:3 letterbox geometry.
 
 Migration 0011 must be applied through the normal authorized deployment workflow

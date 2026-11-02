@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
+import type { DrawingUpdate } from "./use-drawing-autosave";
 import { apiJson } from "./api-client";
 
 type Point = { x: number; y: number };
@@ -10,6 +11,7 @@ export type Shape = {
   type: Tool;
   color: string;
   width: number;
+  style?: "solid" | "dashed" | "dash-dotted";
   points: Point[];
   text?: string | null;
 };
@@ -24,9 +26,15 @@ export type DrawingScene = {
   created_at: string;
   updated_at: string;
 };
-export type DrawingDraft = { scene?: DrawingScene; time_us: number; shapes: Shape[] };
+export type DrawingDraft = {
+  key: string;
+  pending?: boolean;
+  scene?: DrawingScene;
+  time_us: number;
+  shapes: Shape[];
+};
 export type DrawingDrafts = Record<string, DrawingDraft>;
-const tools: Tool[] = ["freehand", "arrow", "line", "rectangle", "ellipse", "text"];
+
 const timestamp = (us: number) => (us / 1000000).toFixed(3) + "s";
 const same = (a: Shape[], b: Shape[]) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -34,7 +42,16 @@ export default function VideoDrawings({
   api,
   filmId,
   canEdit,
+  onPausedScene,
+  onSession,
+  exitRequest,
+  update,
+  saveError,
+  onRetry,
   videoRef,
+  timelineRef,
+  rangeStart,
+  rangeEnd,
   drafts,
   onDraft,
   onEditing,
@@ -42,7 +59,16 @@ export default function VideoDrawings({
   api: string;
   filmId: string;
   canEdit: boolean;
+  onPausedScene: (time: number | null) => void;
+  onSession: (id: string, key: string) => void;
+  exitRequest: number;
+  update?: DrawingUpdate;
+  saveError?: string;
+  onRetry: () => void;
   videoRef: RefObject<HTMLVideoElement | null>;
+  timelineRef: RefObject<HTMLDivElement | null>;
+  rangeStart: number;
+  rangeEnd: number;
   drafts: DrawingDrafts;
   onDraft: (id: string, value?: DrawingDraft) => void;
   onEditing: (value: boolean) => void;
@@ -52,18 +78,24 @@ export default function VideoDrawings({
   const [editing, setEditing] = useState(false);
   const [active, setActive] = useState<DrawingScene | null>(null);
   const [anchor, setAnchor] = useState(0);
-  const [tool, setTool] = useState<Tool | "select">("arrow");
+  const tool: Tool = "freehand";
   const [color, setColor] = useState("#ffcc00");
   const [width, setWidth] = useState(0.004);
-  const [text, setText] = useState("");
-  const [selected, setSelected] = useState("");
-  const [shown, setShown] = useState(true);
-  const [busy, setBusy] = useState(false);
+  const [style, setStyle] = useState<"solid" | "dashed" | "dash-dotted">("solid");
+  const [settings, setSettings] = useState(false);
+
+  const shown = true;
+  const busy = false;
   const [error, setError] = useState("");
   const [box, setBox] = useState({ left: 0, top: 0, width: 0, height: 0 });
+  const [markerHost, setMarkerHost] = useState<HTMLDivElement | null>(null);
   const [host, setHost] = useState<HTMLElement | null>(null);
   const [undo, setUndo] = useState<Shape[][]>([]);
   const [redo, setRedo] = useState<Shape[][]>([]);
+  const pauseCallback = useRef(onPausedScene);
+  pauseCallback.current = onPausedScene;
+  const editorKey = useRef("");
+  const sessionScene = useRef<DrawingScene | undefined>(undefined);
   const gesture = useRef<{
     start: Point;
     original: Shape[];
@@ -74,9 +106,15 @@ export default function VideoDrawings({
   const presentedTime = useRef<number | null>(null);
   const consumed = useRef(new Set<string>());
   const requestedScene = useRef<DrawingScene | null>(null);
-  const draft = drafts[filmId];
+  const candidateDraft = drafts[filmId];
+  const draft =
+    candidateDraft && (!editing || candidateDraft.key === editorKey.current)
+      ? candidateDraft
+      : undefined;
   const shapes = draft?.shapes ?? (editing ? (active?.shapes ?? []) : (active?.shapes ?? []));
   working.current = shapes;
+  const latestUpdate = useRef(update);
+  latestUpdate.current = update;
   const currentFilm = useRef(filmId);
   currentFilm.current = filmId;
   const editingRef = useRef(false);
@@ -93,7 +131,7 @@ export default function VideoDrawings({
     setEditing(false);
     onEditing(false);
     setError("");
-    setSelected("");
+
     setUndo([]);
     setRedo([]);
     consumed.current.clear();
@@ -105,7 +143,15 @@ export default function VideoDrawings({
     })
       .then((items) => {
         if (!controller.signal.aborted) {
-          setScenes(items);
+          const change = latestUpdate.current;
+          const filtered = items.filter(
+            (scene) => scene.id !== (change?.deletedId ?? change?.scene?.id),
+          );
+          setScenes(
+            change?.scene
+              ? [...filtered, change.scene].sort((a, b) => a.time_us - b.time_us)
+              : filtered,
+          );
           setLoadedFilm(filmId);
         }
       })
@@ -121,6 +167,7 @@ export default function VideoDrawings({
     const video = videoRef.current;
     if (!video) return;
     setHost(video.parentElement);
+    setMarkerHost(timelineRef.current);
     function resize() {
       if (!video) return;
       const parent = video.parentElement!.getBoundingClientRect(),
@@ -149,14 +196,14 @@ export default function VideoDrawings({
     let frame = 0;
     function observeFrame(_now: number, metadata: VideoFrameCallbackMetadata) {
       presentedTime.current = Math.round(metadata.mediaTime * 1000000);
+      tick(metadata.mediaTime, true);
       frame = video!.requestVideoFrameCallback(observeFrame);
     }
     if (video.requestVideoFrameCallback) frame = video.requestVideoFrameCallback(observeFrame);
     let previous = video.currentTime - 0.00001;
-    function tick() {
-      const now = video!.currentTime;
+    function tick(now = video!.currentTime, exactFrame = false) {
       const items = sceneRef.current;
-      if (now < previous - 0.05) consumed.current.clear();
+      if (now < previous - 0.05 && !requestedScene.current) consumed.current.clear();
       if (!video!.paused && !video!.seeking && !editingRef.current && shownRef.current) {
         const scene = items.find(
           (item) =>
@@ -166,13 +213,17 @@ export default function VideoDrawings({
         );
         if (scene) {
           consumed.current.add(scene.id);
-          requestedScene.current = scene;
+          const target = scene.time_us / 1000000;
+          const seekBack = !exactFrame || Math.abs(now - target) > 0.000002;
+          requestedScene.current = seekBack ? scene : null;
+          pauseCallback.current(target);
           video!.pause();
-          video!.currentTime = scene.time_us / 1000000;
+          if (seekBack) video!.currentTime = target;
           setActive(scene);
           previous = scene.time_us / 1000000;
           return;
         }
+        pauseCallback.current(null);
         setActive(null);
       }
       previous = now;
@@ -182,6 +233,7 @@ export default function VideoDrawings({
       const requested = requestedScene.current;
       requestedScene.current = null;
       if (requested && Math.abs(requested.time_us / 1000000 - now) < 0.0005) {
+        consumed.current.add(requested.id);
         if (!editingRef.current) setActive(requested);
       } else {
         for (const item of sceneRef.current)
@@ -194,7 +246,9 @@ export default function VideoDrawings({
       }
       previous = now - 0.00001;
     }
-    const timer = setInterval(tick, 30);
+    const timer = setInterval(() => {
+      if (!video!.requestVideoFrameCallback || !video!.videoWidth) tick();
+    }, 30);
     video.addEventListener("seeked", sought);
 
     return () => {
@@ -210,6 +264,80 @@ export default function VideoDrawings({
     };
   }, [videoRef, filmId]);
 
+  useEffect(() => {
+    pauseCallback.current(active && videoRef.current?.paused ? active.time_us / 1000000 : null);
+  }, [active, editing, filmId, videoRef]);
+
+  useEffect(() => {
+    if (!update) return;
+    if (update.scene) consumed.current.add(update.scene.id);
+    const sameSession = editingRef.current && update.key === editorKey.current;
+    if (sameSession) sessionScene.current = update.scene;
+    setScenes((items) => {
+      const next = items.filter((scene) => scene.id !== (update.deletedId ?? update.scene?.id));
+      return update.scene ? [...next, update.scene].sort((a, b) => a.time_us - b.time_us) : next;
+    });
+    if (
+      update.scene &&
+      (sameSession ||
+        Math.abs((videoRef.current?.currentTime ?? -1) - update.scene.time_us / 1000000) < 0.001)
+    )
+      setActive(update.scene);
+    else if (update.deletedId)
+      setActive((current) => (current?.id === update.deletedId ? null : current));
+    if (update.resume && update.key === editorKey.current && active?.id === update.deletedId) {
+      setEditing(false);
+      onEditing(false);
+      setSettings(false);
+      const frame = requestAnimationFrame(() => {
+        if (currentFilm.current === filmId && editorKey.current === update.key)
+          videoRef.current?.play().catch(() => setError("Press Play to continue."));
+      });
+      return () => cancelAnimationFrame(frame);
+    }
+  }, [update, filmId]);
+
+  useEffect(() => {
+    if (gesture.current) {
+      gesture.current = null;
+      replace(working.current, false);
+    }
+    setEditing(false);
+    onEditing(false);
+    setSettings(false);
+    if (active) consumed.current.add(active.id);
+    // Exit is a playback command, not a dependency on scene/editor state.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [exitRequest]);
+
+  useEffect(() => {
+    function deletePoint(event: KeyboardEvent) {
+      const target = event.target as HTMLElement | null;
+      if (
+        event.key.toLowerCase() !== "d" ||
+        event.repeat ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        target?.closest("input,textarea,select,[contenteditable=true]") ||
+        !canEdit ||
+        editing ||
+        !active ||
+        !videoRef.current?.paused ||
+        (presentedTime.current !== active.time_us &&
+          Math.abs(videoRef.current.currentTime - active.time_us / 1000000) > 0.001)
+      )
+        return;
+      event.preventDefault();
+      const key = crypto.randomUUID();
+      editorKey.current = key;
+      onSession(filmId, key);
+      onDraft(filmId, { key, time_us: active.time_us, scene: active, shapes: [] });
+    }
+    window.addEventListener("keydown", deletePoint);
+    return () => window.removeEventListener("keydown", deletePoint);
+  }, [active, canEdit, editing, filmId, onDraft, onSession, videoRef]);
+
   function replace(next: Shape[], history = true) {
     if (history) {
       const previous = working.current;
@@ -217,13 +345,15 @@ export default function VideoDrawings({
       setRedo([]);
     }
     working.current = next;
-    if (same(next, draft?.scene?.shapes ?? active?.shapes ?? [])) {
+    if (same(next, draft?.scene?.shapes ?? sessionScene.current?.shapes ?? [])) {
       onDraft(filmId);
       return;
     }
     onDraft(filmId, {
+      key: draft?.key ?? editorKey.current,
+      pending: gesture.current !== null,
       time_us: draft?.time_us ?? anchor,
-      scene: draft?.scene ?? active ?? undefined,
+      scene: draft?.scene ?? sessionScene.current,
       shapes: next,
     });
   }
@@ -231,16 +361,21 @@ export default function VideoDrawings({
     const video = videoRef.current;
     if (!video || loadedFilm !== filmId) return;
     video.pause();
+    editorKey.current = draft?.key ?? crypto.randomUUID();
+    if (scene && draft?.scene?.id === scene.id) scene = undefined;
     if (!scene && draft) video.currentTime = draft.time_us / 1000000;
     if (scene) {
       if (draft && !window.confirm("Discard this clip's unsaved drawing and open another scene?"))
         return;
       onDraft(filmId);
+      editorKey.current = crypto.randomUUID();
       requestedScene.current = scene;
       consumed.current.add(scene.id);
       video.currentTime = scene.time_us / 1000000;
     }
+    onSession(filmId, editorKey.current);
     const saved = scene ?? draft?.scene ?? null;
+    sessionScene.current = saved ?? undefined;
     setActive(saved);
     setAnchor(
       scene?.time_us ??
@@ -250,73 +385,10 @@ export default function VideoDrawings({
     );
     setEditing(true);
     onEditing(true);
-    setShown(true);
-    setSelected("");
+
     setUndo([]);
     setRedo([]);
     setError("");
-  }
-  async function save() {
-    if (!draft || busy) return;
-    const id = filmId;
-    setBusy(true);
-    setError("");
-    try {
-      const saved = await apiJson<DrawingScene>(
-        api + "/api/films/" + id + "/drawings" + (draft.scene ? "/" + draft.scene.id : ""),
-        {
-          method: draft.scene ? "PUT" : "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            time_us: draft.time_us,
-            schema_version: 1,
-            shapes: draft.shapes,
-            ...(draft.scene ? { revision: draft.scene.revision } : {}),
-          }),
-        },
-      );
-      if (currentFilm.current === id) {
-        setScenes((items) =>
-          [...items.filter((item) => item.id !== saved.id), saved].sort(
-            (a, b) => a.time_us - b.time_us,
-          ),
-        );
-        setActive(saved);
-        setUndo([]);
-        setRedo([]);
-      }
-      onDraft(id);
-    } catch (e) {
-      if (currentFilm.current === id)
-        setError(e instanceof Error ? e.message : "Could not save drawing.");
-    } finally {
-      setBusy(false);
-    }
-  }
-  async function removeScene() {
-    if (!active || busy || !window.confirm("Delete this saved drawing scene?")) return;
-    const scene = active,
-      id = filmId;
-    setBusy(true);
-    setError("");
-    try {
-      await apiJson(
-        api + "/api/films/" + id + "/drawings/" + scene.id + "?revision=" + scene.revision,
-        { method: "DELETE" },
-      );
-      if (currentFilm.current === id) {
-        setScenes((items) => items.filter((item) => item.id !== scene.id));
-        setActive(null);
-        setEditing(false);
-        onEditing(false);
-      }
-      onDraft(id);
-    } catch (e) {
-      if (currentFilm.current === id)
-        setError(e instanceof Error ? e.message : "Could not delete drawing.");
-    } finally {
-      setBusy(false);
-    }
   }
   function jump(scene: DrawingScene) {
     if (editing) {
@@ -325,13 +397,13 @@ export default function VideoDrawings({
     }
     const video = videoRef.current;
     if (video) {
+      pauseCallback.current(scene.time_us / 1000000);
       video.pause();
       requestedScene.current = scene;
       consumed.current.add(scene.id);
       video.currentTime = scene.time_us / 1000000;
     }
     setActive(scene);
-    setShown(true);
   }
   function point(event: React.PointerEvent<SVGSVGElement>): Point {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -342,54 +414,103 @@ export default function VideoDrawings({
   }
   const display = editing ? shapes : (active?.shapes ?? []);
   const visible = shown && (editing || active !== null);
+  const deletingVisual = !saveError && !!draft?.scene && !draft.shapes.length;
   return (
     <>
-      <div className="drawingControls">
-        {canEdit && (
-          <button
-            type="button"
-            className="secondary"
-            disabled={busy || loadedFilm !== filmId}
-            aria-pressed={editing}
-            onClick={() => (editing ? (setEditing(false), onEditing(false)) : open())}
-          >
-            ✎ Draw{draft ? " •" : ""}
-          </button>
+      {canEdit && (
+        <button
+          type="button"
+          className="secondary fullscreenToggle drawingPen"
+          aria-label="Draw"
+          title={
+            editing
+              ? "Close drawing tools"
+              : draft
+                ? "Continue unsaved drawing"
+                : "Draw on this frame"
+          }
+          disabled={busy || loadedFilm !== filmId}
+          aria-pressed={editing}
+          onClick={() => {
+            if (editing) {
+              setEditing(false);
+              onEditing(false);
+              return;
+            }
+            onRetry();
+            const time = videoRef.current?.currentTime ?? 0;
+            const atFrame =
+              active && Math.abs(active.time_us / 1000000 - time) < 0.001
+                ? active
+                : scenes.find(
+                    (scene) =>
+                      scene.time_us === presentedTime.current ||
+                      Math.abs(scene.time_us / 1000000 - time) < 0.001,
+                  );
+            open(atFrame);
+          }}
+        >
+          <DrawingIcon name="pen" />
+          {draft && <span className="drawingDirty" aria-hidden="true" />}
+        </button>
+      )}
+      {(saveError || error) && (
+        <span className="drawingError" role="alert">
+          {saveError || error}
+        </span>
+      )}
+      {markerHost &&
+        rangeEnd > rangeStart &&
+        createPortal(
+          <div className="drawingMarkers">
+            {[...new Set(scenes.map((scene) => scene.time_us))]
+              .filter((time) => time / 1000000 >= rangeStart && time / 1000000 <= rangeEnd)
+              .map((time) => {
+                const group = scenes.filter((scene) => scene.time_us === time);
+                return (
+                  <button
+                    type="button"
+                    key={time}
+                    className={`drawingDot${deletingVisual && group.some((scene) => scene.id === draft?.scene?.id) ? " drawingDeleting" : ""}`}
+                    aria-label={
+                      "Drawing at " +
+                      timestamp(time) +
+                      (group.length > 1 ? " (" + group.length + " scenes)" : "")
+                    }
+                    title={
+                      "Drawing at " +
+                      timestamp(time) +
+                      (group.length > 1 ? " · Click again for next scene" : "")
+                    }
+                    aria-pressed={active?.time_us === time}
+                    style={{
+                      left:
+                        "calc(" +
+                        ((time / 1000000 - rangeStart) / (rangeEnd - rangeStart)) * 100 +
+                        "% + " +
+                        (5 - 10 * ((time / 1000000 - rangeStart) / (rangeEnd - rangeStart))) +
+                        "px)",
+                    }}
+                    onClick={() => {
+                      const index = group.findIndex((scene) => scene.id === active?.id);
+                      jump(group[(index + 1) % group.length]);
+                    }}
+                  />
+                );
+              })}
+          </div>,
+          markerHost,
         )}
-        <label>
-          <input type="checkbox" checked={shown} onChange={(e) => setShown(e.target.checked)} />
-          Drawings
-        </label>
-        {scenes.length > 0 && (
-          <select
-            aria-label="Saved drawing scenes"
-            value={active?.id ?? ""}
-            onChange={(e) => {
-              const scene = scenes.find((item) => item.id === e.target.value);
-              if (scene) jump(scene);
-            }}
-          >
-            <option value="">Jump to drawing ({scenes.length})</option>
-            {scenes.map((scene, i) => (
-              <option key={scene.id} value={scene.id}>
-                {i + 1} · {timestamp(scene.time_us)} · {scene.author}
-              </option>
-            ))}
-          </select>
-        )}
-        {active && canEdit && !editing && (
-          <button type="button" className="secondary" onClick={() => open(active)}>
-            Edit drawing
-          </button>
-        )}
-        {error && <span role="alert">{error}</span>}
-      </div>
       {host &&
         createPortal(
           <>
             {visible && (
               <svg
-                className={"drawingSurface" + (editing ? " drawingEditable" : "")}
+                className={
+                  "drawingSurface" +
+                  (editing ? " drawingEditable" : "") +
+                  (deletingVisual ? " drawingDeleting" : "")
+                }
                 style={box}
                 viewBox="0 0 1000 1000"
                 preserveAspectRatio="none"
@@ -398,49 +519,29 @@ export default function VideoDrawings({
                   if (!editing || busy || !canEdit) return;
                   event.preventDefault();
                   videoRef.current?.pause();
-                  const start = point(event),
-                    id =
-                      (event.target as Element)
-                        .closest("[data-shape]")
-                        ?.getAttribute("data-shape") ?? "";
-                  if (tool === "select") {
-                    setSelected(id);
-                    if (id)
-                      gesture.current = {
-                        start,
-                        shapeId: id,
-                        original: working.current,
-                        moving: true,
-                      };
-                  } else {
-                    if (
-                      working.current.length >= 100 ||
-                      working.current.reduce((n, s) => n + s.points.length, 0) >= 4998
-                    ) {
-                      setError("Drawing limit reached. Remove shapes or save a separate scene.");
-                      return;
-                    }
-                    if (tool === "text" && !text.trim()) {
-                      setError("Enter drawing text first.");
-                      return;
-                    }
-                    const shape: Shape = {
-                      id: crypto.randomUUID(),
-                      type: tool,
-                      color,
-                      width,
-                      points: tool === "text" ? [start] : [start, start],
-                      ...(tool === "text" ? { text: text.trim() } : {}),
-                    };
-                    gesture.current = {
-                      start,
-                      shapeId: shape.id,
-                      original: working.current,
-                      moving: false,
-                    };
-                    replace([...working.current, shape]);
-                    setSelected(shape.id);
+                  const start = point(event);
+                  if (
+                    working.current.length >= 100 ||
+                    working.current.reduce((n, s) => n + s.points.length, 0) >= 4998
+                  ) {
+                    setError("Drawing limit reached.");
+                    return;
                   }
+                  const shape: Shape = {
+                    id: crypto.randomUUID(),
+                    type: tool,
+                    color,
+                    width,
+                    style,
+                    points: [start, start],
+                  };
+                  gesture.current = {
+                    start,
+                    shapeId: shape.id,
+                    original: working.current,
+                    moving: false,
+                  };
+                  replace([...working.current, shape]);
                   event.currentTarget.setPointerCapture(event.pointerId);
                 }}
                 onPointerMove={(event) => {
@@ -493,10 +594,12 @@ export default function VideoDrawings({
                     setRedo([]);
                   }
                   gesture.current = null;
+                  replace(working.current, false);
                 }}
                 onPointerCancel={() => {
-                  if (gesture.current) replace(gesture.current.original, false);
+                  const original = gesture.current?.original;
                   gesture.current = null;
+                  if (original) replace(original, false);
                 }}
               >
                 {display.map((shape) => {
@@ -505,16 +608,18 @@ export default function VideoDrawings({
                   const common = {
                     stroke: shape.color,
                     strokeWidth: shape.width * 1000,
+                    strokeDasharray:
+                      shape.style === "dashed"
+                        ? "18 12"
+                        : shape.style === "dash-dotted"
+                          ? "18 10 2 10"
+                          : undefined,
                     fill: "none",
                     strokeLinecap: "round" as const,
                     strokeLinejoin: "round" as const,
                   };
                   return (
-                    <g
-                      key={shape.id}
-                      data-shape={shape.id}
-                      opacity={editing && selected && selected !== shape.id ? 0.65 : 1}
-                    >
+                    <g key={shape.id} data-shape={shape.id}>
                       {shape.type === "freehand" ? (
                         <polyline
                           {...common}
@@ -581,117 +686,93 @@ export default function VideoDrawings({
             )}
             {editing && (
               <div className="drawingToolbar" aria-label="Drawing tools">
-                <strong>
-                  {timestamp(draft?.time_us ?? anchor)}
-                  {draft ? " · Unsaved" : ""}
-                </strong>
-                <select
-                  aria-label="Drawing tool"
-                  value={tool}
-                  disabled={busy}
-                  onChange={(e) => setTool(e.target.value as Tool | "select")}
+                <span className="srOnly">
+                  Freehand drawing at {timestamp(draft?.time_us ?? anchor)}
+                </span>
+                <button
+                  type="button"
+                  aria-label="Pen settings"
+                  title="Pen settings"
+                  aria-expanded={settings}
+                  onClick={() => setSettings((value) => !value)}
                 >
-                  <option value="select">Select / move</option>
-                  {tools.map((t) => (
-                    <option key={t}>{t}</option>
-                  ))}
-                </select>
-                <input
-                  type="color"
-                  aria-label="Drawing color"
-                  value={color}
-                  onChange={(e) => setColor(e.target.value)}
-                />
-                <select
-                  aria-label="Stroke width"
-                  value={width}
-                  onChange={(e) => setWidth(Number(e.target.value))}
-                >
-                  <option value=".002">Thin</option>
-                  <option value=".004">Medium</option>
-                  <option value=".008">Thick</option>
-                </select>
-                {tool === "text" && (
-                  <input
-                    aria-label="Drawing text"
-                    maxLength={240}
-                    value={text}
-                    onChange={(e) => setText(e.target.value)}
-                  />
+                  <DrawingIcon name="pen" />
+                </button>
+                {settings && (
+                  <div className="drawingPenSettings">
+                    <label>
+                      Color
+                      <input
+                        type="color"
+                        aria-label="Drawing color"
+                        value={color}
+                        onChange={(event) => setColor(event.target.value)}
+                      />
+                    </label>
+                    <label>
+                      Thickness
+                      <select
+                        aria-label="Stroke width"
+                        value={width}
+                        onChange={(event) => setWidth(Number(event.target.value))}
+                      >
+                        <option value=".002">Thin</option>
+                        <option value=".004">Medium</option>
+                        <option value=".008">Thick</option>
+                      </select>
+                    </label>
+                    <label>
+                      Style
+                      <select
+                        aria-label="Stroke style"
+                        value={style}
+                        onChange={(event) => setStyle(event.target.value as typeof style)}
+                      >
+                        <option value="solid">Solid</option>
+                        <option value="dashed">Dashed</option>
+                        <option value="dash-dotted">Dash-dotted</option>
+                      </select>
+                    </label>
+                  </div>
                 )}
                 <button
                   type="button"
+                  aria-label="Undo"
+                  title="Undo"
                   disabled={busy || !undo.length}
                   onClick={() => {
-                    const last = undo[undo.length - 1];
+                    const last = undo[undo.length - 1],
+                      previous = working.current;
                     setUndo((items) => items.slice(0, -1));
-                    const previous = working.current;
                     setRedo((items) => [...items, previous]);
                     replace(last, false);
                   }}
                 >
-                  Undo
+                  <DrawingIcon name="undo" />
                 </button>
                 <button
                   type="button"
+                  aria-label="Redo"
+                  title="Redo"
                   disabled={busy || !redo.length}
                   onClick={() => {
-                    const last = redo[redo.length - 1];
+                    const last = redo[redo.length - 1],
+                      previous = working.current;
                     setRedo((items) => items.slice(0, -1));
-                    const previous = working.current;
                     setUndo((items) => [...items, previous]);
                     replace(last, false);
                   }}
                 >
-                  Redo
+                  <DrawingIcon name="redo" />
                 </button>
                 <button
                   type="button"
-                  disabled={busy || !selected}
-                  onClick={() => {
-                    replace(shapes.filter((s) => s.id !== selected));
-                    setSelected("");
-                  }}
+                  aria-label="Clear"
+                  title="Clear drawing"
+                  disabled={busy || !shapes.length}
+                  onClick={() => replace([])}
                 >
-                  Delete shape
-                </button>
-                <button type="button" disabled={busy || !shapes.length} onClick={() => replace([])}>
-                  Clear
-                </button>
-                <button
-                  type="button"
-                  disabled={busy || !draft || same(draft.shapes, draft.scene?.shapes ?? [])}
-                  onClick={save}
-                >
-                  Save drawing
-                </button>
-                {draft && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => {
-                      onDraft(filmId);
-                      setUndo([]);
-                      setRedo([]);
-                    }}
-                  >
-                    Discard changes
-                  </button>
-                )}
-                {active && (
-                  <button type="button" disabled={busy} onClick={removeScene}>
-                    Delete scene
-                  </button>
-                )}
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => {
-                    setEditing(false);
-                    onEditing(false);
-                  }}
-                >
-                  Done
+                  <DrawingIcon name="clear" />
                 </button>
               </div>
             )}
@@ -699,5 +780,31 @@ export default function VideoDrawings({
           host,
         )}
     </>
+  );
+}
+
+function DrawingIcon({ name }: { name: "pen" | "undo" | "redo" | "clear" | "save" | "close" }) {
+  const paths = {
+    pen: "m4 16-1 5 5-1L20 8l-4-4L4 16Zm10-10 4 4",
+    undo: "M9 5 3 11l6 6M3 11h11a6 6 0 0 1 0 12",
+    redo: "m15 5 6 6-6 6m6-6H10a6 6 0 0 0 0 12",
+    clear: "M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7",
+    save: "m5 12 4 4L19 6",
+    close: "m6 6 12 12M6 18 18 6",
+  };
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d={paths[name]} />
+    </svg>
   );
 }

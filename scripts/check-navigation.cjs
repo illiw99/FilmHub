@@ -515,112 +515,142 @@ async function mockDrawingVideo(page, time = 2) {
     video.dispatchEvent(new Event('loadedmetadata'));
   }, time);
 }
-async function drawArrow(page) {
-  await page.getByRole('button', { name: /✎ Draw/ }).click();
-  await page.getByRole('combobox', { name: 'Drawing tool', exact: true }).selectOption('arrow');
-  const rect = await page.getByLabel('Video drawing surface', { exact: true }).boundingBox();
-  await page.mouse.move(rect.x + rect.width * .2, rect.y + rect.height * .7);
-  await page.mouse.down();
-  await page.mouse.move(rect.x + rect.width * .7, rect.y + rect.height * .8, { steps: 3 });
-  await page.mouse.up();
+async function drawStroke(page) {
+  await page.getByRole('button', { name: 'Draw', exact: true }).click();
+  await stroke(page);
+}
+async function stroke(page) {
+  const rect=await page.getByLabel('Video drawing surface',{exact:true}).boundingBox();
+  await page.mouse.move(rect.x+rect.width*.2,rect.y+rect.height*.7);
+  await page.mouse.down();await page.mouse.move(rect.x+rect.width*.7,rect.y+rect.height*.8,{steps:3});await page.mouse.up();
 }
 
-test('drawings save multiple frame scenes, survive drafts and reload, and pause playback', async t => {
+test('freehand autosaves multiple timestamp dots and pen edits the selected scene', async t => {
   const { page } = await fixture(t);
   await page.goto(base + '/sessions/fixture-session?play=fixture-play-1');
-  await selected(page, 1);
-  await mockDrawingVideo(page);
-  await drawArrow(page);
-  assert.equal(await page.locator('.drawingSurface g').count(), 1);
-  await page.getByRole('button', { name: 'Undo', exact: true }).click();
-  assert.equal(await page.locator('.drawingSurface g').count(), 0);
-  await page.getByRole('button', { name: 'Redo', exact: true }).click();
-  await page.getByRole('button', { name: 'Done', exact: true }).click();
-  await page.getByRole('button', { name: 'Play 2: Second play', exact: true }).click();
-  await page.getByRole('button', { name: 'Play 1: First play', exact: true }).click();
-  await mockDrawingVideo(page);
-  await page.getByRole('button', { name: /✎ Draw/ }).click();
-  assert.equal(await page.locator('.drawingSurface g').count(), 1);
-  await page.getByRole('button', { name: 'Save drawing', exact: true }).click();
-  await page.waitForFunction(() => !document.querySelector('.drawingToolbar')?.textContent.includes('Unsaved'));
-  await page.getByRole('button', { name: 'Done', exact: true }).click();
-  await page.locator('video').evaluate(video => { video.currentTime = 5; });
-  await drawArrow(page);
-  await page.getByRole('button', { name: 'Save drawing', exact: true }).click();
-  await page.waitForFunction(() => document.querySelector('[aria-label="Saved drawing scenes"]')?.options.length === 3);
-  await page.reload();
-  await selected(page, 1);
-  await mockDrawingVideo(page, 0);
-  await page.getByRole('combobox', { name: 'Saved drawing scenes', exact: true }).waitFor();
-  await page.locator('video').evaluate(video => video.play());
-  await page.locator('video').evaluate(video => { video.currentTime = 2.1; });
-  await page.waitForFunction(() => document.querySelector('video').paused && document.querySelector('video').currentTime === 2);
-  assert.equal(await page.locator('.drawingSurface g').count(), 1);
-  await page.locator('video').evaluate(video => video.play());
-  await page.locator('video').evaluate(video => { video.currentTime = 3; });
-  await page.waitForFunction(() => !document.querySelector('video').paused);
-  await page.getByRole('combobox', { name: 'Saved drawing scenes', exact: true }).selectOption('drawing-2');
-  await page.getByRole('button', { name: 'Edit drawing', exact: true }).click();
-  await page.getByRole('button', { name: 'Clear', exact: true }).click();
-  await page.getByRole('button', { name: 'Discard changes', exact: true }).click();
-  assert.equal(await page.locator('.drawingSurface g').count(), 1);
-  page.once('dialog', dialog => dialog.accept());
-  await page.getByRole('button', { name: 'Delete scene', exact: true }).click();
-  await page.waitForFunction(() => document.querySelector('[aria-label="Saved drawing scenes"]')?.options.length === 2);
-});
-
-test('players see drawing viewing controls without drawing mutation tools', async t => {
-  const { page } = await fixture(t, true, 'player');
-  await page.goto(base + '/sessions/fixture-session?play=fixture-play-1');
-  await selected(page, 1);
-  assert.equal(await page.getByRole('button', { name: /✎ Draw/ }).count(), 0);
-  await page.getByRole('checkbox', { name: 'Drawings', exact: true }).waitFor();
-});
-
-test('same-frame scenes each pause once and dropdown preserves selected scene', async t => {
-  const { page } = await fixture(t);
-  const scenes = [1, 2].map(n => ({ id: 'same-' + n, film_id: 'fixture-play-1', time_us: 0, schema_version: 1, shapes: [{id:'arrow-' + n,type:'arrow',color:'#ffcc00',width:.004,points:[{x:.1,y:.1},{x:n*.2,y:.5}]}], revision:1,author:'Coach '+n,created_at:'2026-01-01',updated_at:'2026-01-01' }));
-  await page.route('**/mock-api/api/films/fixture-play-1/drawings', route => route.fulfill({ json: scenes }));
-  await page.goto(base + '/sessions/fixture-session?play=fixture-play-1');
-  await selected(page,1);
-  await mockDrawingVideo(page,0);
-  const selector=page.getByRole('combobox',{name:'Saved drawing scenes',exact:true});
-  await selector.waitFor();
-  await page.locator('video').evaluate(video=>video.play());
-  await page.waitForFunction(()=>document.querySelector('video').paused);
-  assert.equal(await selector.inputValue(),'same-1');
-  await page.locator('video').evaluate(video=>video.play());
-  await page.waitForFunction(()=>document.querySelector('video').paused);
-  assert.equal(await selector.inputValue(),'same-2');
-  await page.locator('video').evaluate(video=>video.play());
-  await page.waitForTimeout(100);
-  assert.equal(await page.locator('video').evaluate(video=>video.paused),false);
-  await selector.selectOption('same-2');
-  await page.locator('video').evaluate(video=>video.dispatchEvent(new Event('seeked')));
-  assert.equal(await selector.inputValue(),'same-2');
-});
-
-test('drawing payload errors keep draft; touch, text and resizing use image coordinates', async t => {
-  const { page } = await fixture(t, true, 'coach', true);
-  await page.setViewportSize({width:393,height:852});
-  await page.goto(base + '/sessions/fixture-session?play=fixture-play-1');
-  await selected(page,1); await mockDrawingVideo(page);
-  await drawArrow(page);
-  const before = await page.locator('.drawingSurface line').getAttribute('x1');
-  await page.getByRole('button',{name:'Done',exact:true}).click();
-  await page.getByRole('button',{name:'Expand video to browser width',exact:true}).click();
-  await page.getByRole('button',{name:/✎ Draw/}).click();
-  assert.equal(await page.locator('.drawingSurface line').getAttribute('x1'),before);
-  await page.getByRole('combobox',{name:'Drawing tool',exact:true}).selectOption('text');
-  await page.getByRole('textbox',{name:'Drawing text',exact:true}).fill('Read this');
-  const surface = await page.getByLabel('Video drawing surface',{exact:true}).boundingBox();
-  await page.touchscreen.tap(surface.x + surface.width * .5, surface.y + surface.height * .85);
-  assert.equal(await page.locator('.drawingSurface text').textContent(),'Read this');
-  await page.route('**/mock-api/api/films/fixture-play-1/drawings',route=>route.fulfill({status:409,json:{detail:'Drawing changed. Reload before saving.'}}),{times:1});
-  await page.getByRole('button',{name:'Save drawing',exact:true}).click();
-  await page.getByRole('alert').filter({hasText:'Drawing changed'}).waitFor();
+  await selected(page,1);await mockDrawingVideo(page);
+  await page.getByRole('button',{name:'Draw',exact:true}).click();
+  assert.equal(await page.locator('.drawingDot').count(),0);
+  assert.equal(await page.getByRole('button',{name:'Save drawing',exact:true}).count(),0);
+  assert.equal(await page.getByRole('button',{name:'Done',exact:true}).count(),0);
+  await stroke(page);
+  const first=page.getByRole('button',{name:'Drawing at 2.000s',exact:true});
+  await first.waitFor();
+  await page.getByRole('button',{name:'Draw',exact:true}).click();
+  await page.locator('video').evaluate(video=>{video.currentTime=5;});
+  await page.getByRole('button',{name:'Draw',exact:true}).click();
+  await stroke(page);
+  const second=page.getByRole('button',{name:'Drawing at 5.000s',exact:true});
+  await second.waitFor();
+  await first.click();
+  await page.getByRole('button',{name:'Draw',exact:true}).click();
+  const updated=page.waitForRequest(request=>request.method()==='PUT'&&request.url().endsWith('/drawing-1'));
+  await stroke(page);
+  await updated;
+  await page.waitForFunction(()=>!document.querySelector('.drawingDirty'));
+  assert.equal(await page.locator('.drawingDot').count(),2);
   assert.equal(await page.locator('.drawingSurface g').count(),2);
-  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
+  await page.reload();await selected(page,1);await mockDrawingVideo(page,0);
+  await first.waitFor();
+  await page.locator('video').evaluate(video=>video.play());
+  await page.locator('video').evaluate(video=>{video.currentTime=2.1;});
+  await page.waitForFunction(()=>document.querySelector('video').paused&&document.querySelector('video').currentTime===2);
+  await page.locator('.replaySeekTrack.drawingPaused').waitFor();
+  assert.equal(await page.locator('.drawingSurface g').count(),2);
+  await page.locator('video').evaluate(video=>video.play());
+  await page.locator('video').evaluate(video=>{video.currentTime=5.1;});
+  await page.waitForFunction(()=>document.querySelector('video').paused&&document.querySelector('video').currentTime===5);
+  assert.equal(await page.locator('.drawingSurface g').count(),1);
+  await page.getByRole('button',{name:'Draw',exact:true}).click();
+  await page.getByRole('button',{name:'Clear',exact:true}).click();
+  await page.waitForFunction(()=>document.querySelectorAll('.drawingDot').length===1);
+});
+
+test('pen settings save color thickness and dashed styles; undo redo and touch work', async t=>{
+  const {page}=await fixture(t,true,'coach',true);
+  await page.setViewportSize({width:393,height:852});
+  await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');await selected(page,1);await mockDrawingVideo(page);
+  await page.getByRole('button',{name:'Draw',exact:true}).click();
+  await page.getByRole('button',{name:'Pen settings',exact:true}).click();
+  await page.getByLabel('Drawing color',{exact:true}).fill('#ff0000');
+  await page.getByLabel('Stroke width',{exact:true}).selectOption('.008');
+  await page.getByLabel('Stroke style',{exact:true}).selectOption('dash-dotted');
+  await page.getByRole('button',{name:'Pen settings',exact:true}).click();
+  await stroke(page);
+  await page.getByRole('button',{name:'Undo',exact:true}).click();
+  assert.equal(await page.locator('.drawingSurface g').count(),0);
+  await page.getByRole('button',{name:'Redo',exact:true}).click();
+  await page.getByRole('button',{name:'Drawing at 2.000s',exact:true}).waitFor();
+  const line=page.locator('.drawingSurface polyline');
+  assert.equal(await line.getAttribute('stroke'),'#ff0000');
+  assert.equal(await line.getAttribute('stroke-width'),'8');
+  assert.equal(await line.getAttribute('stroke-dasharray'),'18 10 2 10');
+  const dots=await page.locator('.drawingDot').boundingBox();
+  const track=await page.locator('.replaySeekTrack').boundingBox();
+  assert.ok(Math.abs(dots.y+dots.height/2-(track.y+track.height/2))<1);
+  const surface=await page.getByLabel('Video drawing surface',{exact:true}).boundingBox();
+  await page.touchscreen.tap(surface.x+surface.width*.5,surface.y+surface.height*.85);
+  await page.waitForFunction(()=>!document.querySelector('.drawingDirty'));
+  assert.equal(await page.locator('.drawingSurface polyline').count(),2);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+});
+
+test('autosave continues across library navigation and preserves edits made during a save', async t=>{
+  const {page}=await fixture(t);
+  await page.goto(base);await page.getByRole('button',{name:/Practice Fixture/}).click();await selected(page,1);await mockDrawingVideo(page);
+  await page.route('**/mock-api/api/films/fixture-play-1/drawings',async route=>{
+    if(route.request().method()==='POST') await new Promise(resolve=>setTimeout(resolve,500));
+    return route.fallback();
+  });
+  await drawStroke(page);
+  await page.waitForRequest(request=>request.method()==='POST'&&request.url().endsWith('/drawings'));
+  await stroke(page);
+  await page.getByRole('button',{name:'← Library',exact:true}).click();
+  await page.waitForTimeout(1200);
+  await page.goForward();await selected(page,1);await mockDrawingVideo(page);
+  const dot=page.getByRole('button',{name:'Drawing at 2.000s',exact:true});
+  await dot.waitFor();await dot.click();
+  assert.equal(await page.locator('.drawingSurface polyline').count(),2);
+});
+
+test('failed autosave keeps strokes and retries on reopening the pen', async t=>{
+  const {page}=await fixture(t);
+  await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');await selected(page,1);await mockDrawingVideo(page);
+  await page.route('**/mock-api/api/films/fixture-play-1/drawings',route=>route.fulfill({status:503,json:{detail:'Save unavailable'}}),{times:1});
+  await drawStroke(page);
+  await page.getByRole('alert').filter({hasText:'Save unavailable'}).waitFor();
+  assert.equal(await page.locator('.drawingSurface polyline').count(),1);
+  await page.getByRole('button',{name:'Draw',exact:true}).click();
+  await page.getByRole('button',{name:'Draw',exact:true}).click();
+  await page.getByRole('button',{name:'Drawing at 2.000s',exact:true}).waitFor();
+});
+
+test('players can navigate dots without pen or editing controls', async t=>{
+  const {page}=await fixture(t,true,'player');
+  await page.route('**/mock-api/api/films/fixture-play-1/drawings',route=>route.fulfill({json:[{id:'read-only',film_id:'fixture-play-1',time_us:2000000,schema_version:1,shapes:[{id:'stroke',type:'freehand',color:'#ffcc00',width:.004,points:[{x:.1,y:.1},{x:.5,y:.5}]}],revision:1,author:'Coach'}]}));
+  await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');await selected(page,1);await mockDrawingVideo(page);
+  const dot=page.getByRole('button',{name:'Drawing at 2.000s',exact:true});
+  await dot.waitFor();await dot.click();
+  assert.equal(await page.locator('.drawingSurface g').count(),1);
+  assert.equal(await page.getByRole('button',{name:'Draw',exact:true}).count(),0);
+  assert.equal(await page.locator('.drawingToolbar').count(),0);
+});
+
+test('same-frame scenes each pause once and timeline dot cycles selected scenes', async t=>{
+  const {page}=await fixture(t);
+  const scenes=[1,2].map(n=>({id:'same-'+n,film_id:'fixture-play-1',time_us:0,schema_version:1,shapes:[{id:'stroke-'+n,type:'freehand',color:'#ffcc00',width:.004,points:[{x:.1,y:.1},{x:n*.2,y:.5}]}],revision:1,author:'Coach'}));
+  await page.route('**/mock-api/api/films/fixture-play-1/drawings',route=>route.fulfill({json:scenes}));
+  await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');await selected(page,1);await mockDrawingVideo(page,0);
+  const dot=page.getByRole('button',{name:'Drawing at 0.000s (2 scenes)',exact:true});await dot.waitFor();
+  for(const n of [1,2]) {
+    await page.locator('video').evaluate(video=>video.play());
+    await page.waitForFunction(()=>document.querySelector('video').paused);
+    assert.equal(await page.locator('.drawingSurface g').getAttribute('data-shape'),'stroke-'+n);
+  }
+  await page.locator('video').evaluate(video=>video.play());await page.waitForTimeout(100);
+  assert.equal(await page.locator('video').evaluate(video=>video.paused),false);
+  await dot.click();await dot.click();await page.locator('video').evaluate(video=>video.dispatchEvent(new Event('seeked')));
+  assert.equal(await page.locator('.drawingSurface g').getAttribute('data-shape'),'stroke-2');
 });
 
 test('real decoded frame anchors and letterbox geometry use the video image', async t => {
@@ -644,10 +674,124 @@ test('real decoded frame anchors and letterbox geometry use the video image', as
     video.currentTime=.35;
     return await frame;
   });
-  await drawArrow(page);
+  const saved=page.waitForRequest(request=>request.method()==='POST'&&request.url().endsWith('/drawings'));
+  await drawStroke(page);
   const box=await page.getByLabel('Video drawing surface',{exact:true}).boundingBox();
   assert.ok(Math.abs(box.width/box.height - 4/3)<.01);
-  const saved=page.waitForRequest(request=>request.method()==='POST'&&request.url().endsWith('/drawings'));
-  await page.getByRole('button',{name:'Save drawing',exact:true}).click();
   assert.equal((await saved).postDataJSON().time_us,Math.round(mediaTime*1000000));
+  await page.waitForFunction(()=>!document.querySelector('.drawingDirty'));
+  const secondSave=page.waitForRequest(request=>request.method()==='PUT'&&request.url().endsWith('/drawing-1'));
+  await stroke(page);
+  assert.equal((await secondSave).postDataJSON().time_us,Math.round(mediaTime*1000000));
+  await page.waitForFunction(()=>!document.querySelector('.drawingDirty'));
+  assert.equal(await page.locator('.drawingDot').count(),1);
+  assert.equal(await page.locator('.drawingSurface polyline').count(),2);
+
+  await page.getByRole('button',{name:'Draw',exact:true}).click();
+  await page.locator('video').evaluate(async video=>{
+    video.pause();
+    await new Promise(resolve=>{video.addEventListener('seeked',resolve,{once:true});video.currentTime=0;});
+    window.drawingSeekBacks=0;
+    video.addEventListener('seeking',()=>{window.drawingSeekBacks++;});
+    await video.play();
+  });
+  await page.waitForFunction(()=>document.querySelector('video').paused && document.querySelector('.replaySeekTrack.drawingPaused'));
+  assert.equal(await page.locator('video').evaluate(video=>video.paused),true);
+  assert.equal(await page.evaluate(()=>window.drawingSeekBacks),0);
+  assert.equal(await page.getByRole('slider',{name:'Playback position',exact:true}).inputValue(),String(Math.round(mediaTime*1000000)/1000000));
+  await page.keyboard.press('d');
+  await page.waitForTimeout(50);
+  assert.equal(await page.getByRole('slider',{name:'Playback position',exact:true}).inputValue(),String(Math.round(mediaTime*1000000)/1000000));
+  await page.waitForFunction(()=>!document.querySelector('.drawingDot')&&!document.querySelector('video').paused);
+  assert.equal(await page.locator('.replaySeekTrack.drawingPaused').count(),0);
+
+
+});
+
+test('clicking a drawing dot then play continues with a single click, including rewind',async t=>{
+  const {page}=await fixture(t);
+  const scene={id:'viewed',film_id:'fixture-play-1',time_us:2000000,schema_version:1,shapes:[{id:'stroke',type:'freehand',color:'#ffcc00',width:.004,points:[{x:.1,y:.1},{x:.5,y:.5}]}],revision:1,author:'Coach'};
+  await page.route('**/mock-api/api/films/fixture-play-1/drawings',route=>route.fulfill({json:[scene]}));
+  await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');await selected(page,1);await mockDrawingVideo(page,8);
+  const dot=page.getByRole('button',{name:'Drawing at 2.000s',exact:true});await dot.waitFor();await page.waitForTimeout(100);
+  await dot.click();await page.waitForTimeout(100);
+  await page.locator('video').evaluate(video=>video.dispatchEvent(new Event('seeked')));
+  await page.getByRole('button',{name:'Play',exact:true}).click();
+  await page.locator('video').evaluate(video=>{video.currentTime=2.1;});
+  await page.waitForTimeout(100);
+  assert.equal(await page.locator('video').evaluate(video=>video.paused),false);
+});
+
+test('play enter and replay close the editor and continue playback',async t=>{
+  const {page}=await fixture(t);
+  await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');await selected(page,1);await mockDrawingVideo(page);
+  for(const command of ['play','enter','replay']) {
+    await page.getByRole('button',{name:'Draw',exact:true}).click();
+    await page.locator('.drawingToolbar').waitFor();
+    if(command==='enter') {await page.getByRole('button',{name:'Draw',exact:true}).evaluate(button=>button.blur());await page.keyboard.press('Enter');}
+    else await page.getByRole('button',{name:command==='play'?'Play':'Replay',exact:true}).click();
+    await page.waitForFunction(()=>!document.querySelector('.drawingToolbar'));
+    assert.equal(await page.locator('video').evaluate(video=>video.paused),false);
+  }
+});
+
+for (const strokeBeforeResponse of [true,false]) test('an in-flight save never rebases onto another timestamp scene: '+strokeBeforeResponse,async t=>{
+  const {page}=await fixture(t);
+  await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');await selected(page,1);await mockDrawingVideo(page);
+  await drawStroke(page);await page.getByRole('button',{name:'Drawing at 2.000s',exact:true}).waitFor();
+  await page.getByRole('button',{name:'Draw',exact:true}).click();await page.locator('video').evaluate(video=>{video.currentTime=5;});
+  await drawStroke(page);await page.getByRole('button',{name:'Drawing at 5.000s',exact:true}).waitFor();
+  await page.getByRole('button',{name:'Drawing at 2.000s',exact:true}).click();await page.getByRole('button',{name:'Draw',exact:true}).click();
+  let release;
+  const held=new Promise(resolve=>release=resolve);
+  await page.route('**/mock-api/api/films/fixture-play-1/drawings/drawing-1',async route=>{
+    if(route.request().method()==='PUT'){await held;await route.fallback();}else await route.fallback();
+  });
+  const pending=page.waitForRequest(request=>request.method()==='PUT'&&request.url().endsWith('/drawing-1'));
+  await stroke(page);await pending;
+  await page.getByRole('button',{name:'Drawing at 5.000s',exact:true}).click();
+  page.once('dialog',dialog=>dialog.accept());
+  await page.getByRole('button',{name:'Draw',exact:true}).click();
+  const next=page.waitForRequest(request=>request.method()==='PUT'&&request.url().endsWith('/drawing-2'));
+  if(strokeBeforeResponse)await stroke(page);
+  release();
+  if(!strokeBeforeResponse){await page.waitForTimeout(75);await stroke(page);}
+  await next;await page.waitForFunction(()=>!document.querySelector('.drawingDirty'));
+  await page.reload();await selected(page,1);await mockDrawingVideo(page);
+  await page.getByRole('button',{name:'Drawing at 2.000s',exact:true}).waitFor();
+  assert.equal(await page.locator('.drawingDot').count(),2);
+});
+
+test('D deletes the viewed drawing point while typing D leaves it intact',async t=>{
+  const {page}=await fixture(t);
+  await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');await selected(page,1);await mockDrawingVideo(page);
+  await drawStroke(page);
+  const dot=page.getByRole('button',{name:'Drawing at 2.000s',exact:true});await dot.waitFor();
+  await page.getByRole('button',{name:'Draw',exact:true}).click();await dot.click();
+  await page.locator('textarea[name="comment"]').fill('D');
+  await page.locator('textarea[name="comment"]').press('d');
+  assert.equal(await dot.count(),1);
+  await dot.click();await page.keyboard.press('d');
+  await page.waitForFunction(()=>!document.querySelector('.drawingDot'));
+  await page.locator('textarea[name="comment"]').fill('');
+  await page.reload();await selected(page,1);await mockDrawingVideo(page);
+  await page.getByRole('button',{name:'Draw',exact:true}).waitFor();
+  assert.equal(await page.locator('.drawingDot').count(),0);
+});
+
+test('pointer-clicked pen does not capture Space; deletion fades then resumes playback',async t=>{
+  const {page}=await fixture(t);
+  await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');await selected(page,1);await mockDrawingVideo(page);
+  const pen=page.getByRole('button',{name:'Draw',exact:true});await pen.click();
+  assert.equal(await pen.evaluate(button=>document.activeElement===button),false);
+  await page.keyboard.press('Space');
+  await page.waitForFunction(()=>!document.querySelector('.drawingToolbar')&&!document.querySelector('video').paused);
+  await page.keyboard.press('Space');
+  await drawStroke(page);
+  const dot=page.getByRole('button',{name:'Drawing at 2.000s',exact:true});await dot.waitFor();
+  await pen.click();await dot.click();
+  await page.keyboard.press('d');
+  await page.locator('.drawingDot.drawingDeleting').waitFor();
+  await page.waitForFunction(()=>!document.querySelector('.drawingDot')&&!document.querySelector('video').paused);
+  assert.equal(await page.locator('.drawingSurface').count(),0);
 });

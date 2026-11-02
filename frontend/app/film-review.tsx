@@ -1,4 +1,5 @@
 "use client";
+import type { DrawingUpdate } from "./use-drawing-autosave";
 import VideoDrawings, { type DrawingDrafts, type DrawingDraft } from "./video-drawings";
 import { apiFetch } from "./api-client";
 
@@ -22,6 +23,10 @@ type Props = {
   onMutedChange?: (muted: boolean) => void;
   focusMode?: boolean;
   drawingDrafts?: DrawingDrafts;
+  onDrawingSession?: (id: string, key: string) => void;
+  drawingUpdates?: Record<string, DrawingUpdate>;
+  drawingErrors?: Record<string, string>;
+  onRetryDrawing?: (id: string) => void;
   onDrawingDraft?: (id: string, draft?: DrawingDraft) => void;
   wideView?: boolean;
   onToggleWideView?: () => void;
@@ -109,6 +114,10 @@ export default function FilmReview({
   onMutedChange,
   focusMode = false,
   drawingDrafts = {},
+  onDrawingSession,
+  drawingUpdates = {},
+  drawingErrors = {},
+  onRetryDrawing,
   onDrawingDraft,
   wideView = false,
   onToggleWideView,
@@ -126,6 +135,19 @@ export default function FilmReview({
 }: Props) {
   const player = useRef<HTMLVideoElement>(null);
   const fullscreenPlayer = useRef<HTMLDivElement>(null);
+  const drawingTimeline = useRef<HTMLDivElement>(null);
+  const drawingStopTime = useRef<number | null>(null);
+  const [drawingStopped, setDrawingStopped] = useState(false);
+  function drawingPause(time: number | null) {
+    if (time !== null || !player.current?.paused) drawingStopTime.current = time;
+    setDrawingStopped(time !== null);
+    if (time !== null) setCurrentTime(time);
+  }
+  const [drawingExit, setDrawingExit] = useState(0);
+  function exitDrawing() {
+    setDrawingEditing(false);
+    setDrawingExit((value) => value + 1);
+  }
   const [drawingEditing, setDrawingEditing] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [controlsVisible, setControlsVisible] = useState(true);
@@ -252,6 +274,8 @@ export default function FilmReview({
 
   // Preserve the video element across play changes, including native iOS fullscreen.
   useEffect(() => {
+    drawingStopTime.current = null;
+    setDrawingStopped(false);
     setDuration(0);
     setCurrentTime(0);
     setPaused(true);
@@ -300,7 +324,13 @@ export default function FilmReview({
     let frame: number;
     function updateProgress() {
       const video = player.current;
-      if (video && !scrubbing.current && !video.seeking && pendingSeek.current === null)
+      if (
+        video &&
+        !video.paused &&
+        !scrubbing.current &&
+        !video.seeking &&
+        pendingSeek.current === null
+      )
         setCurrentTime(video.currentTime);
       frame = requestAnimationFrame(updateProgress);
     }
@@ -309,7 +339,9 @@ export default function FilmReview({
   }, [paused, film.id]);
 
   function seek(seconds: number) {
-    if (drawingEditing) return;
+    drawingStopTime.current = null;
+    setDrawingStopped(false);
+    if (drawingEditing) exitDrawing();
     const video = player.current;
     if (!video || !duration) return;
     const target = Math.max(rangeStart, Math.min(rangeEnd, seconds));
@@ -327,7 +359,8 @@ export default function FilmReview({
   function beginScrub() {
     if (scrubbing.current || !player.current || !duration) return;
     scrubbing.current = true;
-    resumeAfterScrub.current = !player.current.paused;
+    resumeAfterScrub.current = drawingEditing || !player.current.paused;
+    if (drawingEditing) exitDrawing();
     player.current.pause();
   }
 
@@ -346,7 +379,7 @@ export default function FilmReview({
   }
 
   function togglePlayback() {
-    if (drawingEditing) return;
+    if (drawingEditing) exitDrawing();
     const video = player.current;
     if (!video || !duration) return;
     if (video.paused) {
@@ -356,13 +389,15 @@ export default function FilmReview({
   }
 
   function replay() {
-    if (drawingEditing) return;
+    if (drawingEditing) exitDrawing();
     seek(rangeStart);
     player.current?.play().catch(() => setError("Press Play to start playback."));
   }
 
   function fullPlay() {
-    if (drawingEditing) return;
+    drawingStopTime.current = null;
+    setDrawingStopped(false);
+    if (drawingEditing) exitDrawing();
     const video = player.current;
     if (!video) return;
     playbackEnd.current = null;
@@ -399,7 +434,7 @@ export default function FilmReview({
         return;
       const video = player.current;
       if (!video || event.repeat) return;
-      if (event.code === "Space") {
+      if (event.code === "Space" || (event.key === "Enter" && drawingEditing)) {
         event.preventDefault();
         togglePlayback();
       } else if (event.key === "ArrowRight") {
@@ -555,8 +590,9 @@ export default function FilmReview({
                 );
           }}
           onPlay={() => {
-            if (drawingEditing) player.current?.pause();
-            else setPaused(false);
+            drawingPause(null);
+            if (drawingEditing) exitDrawing();
+            setPaused(false);
           }}
           onPlaying={() => {
             setPaused(false);
@@ -577,7 +613,11 @@ export default function FilmReview({
           onTimeUpdate={(event) => {
             const video = event.currentTarget;
             if (scrubbing.current || video.seeking || pendingSeek.current !== null) return;
-            setCurrentTime(video.currentTime);
+            setCurrentTime(
+              video.paused && drawingStopTime.current !== null
+                ? drawingStopTime.current
+                : video.currentTime,
+            );
             if (playbackEnd.current !== null && video.currentTime >= playbackEnd.current) {
               if (repeat) {
                 video.currentTime = rangeStart;
@@ -607,47 +647,79 @@ export default function FilmReview({
         <section className="replayBar" aria-label="Replay controls">
           <div className="replayTimeline">
             <output>{timelineTime(Math.max(0, currentTime - rangeStart))}</output>
-            <input
-              type="range"
-              aria-label="Playback position"
-              aria-valuetext={`${timestamp(currentTime)} of ${timestamp(rangeEnd)}`}
-              style={
-                {
-                  "--play-progress": `${rangeEnd > rangeStart ? Math.max(0, Math.min(100, ((currentTime - rangeStart) / (rangeEnd - rangeStart)) * 100)) : 0}%`,
-                } as CSSProperties
-              }
-              min={rangeStart}
-              max={rangeEnd || 1}
-              step="0.01"
-              value={Math.max(rangeStart, Math.min(rangeEnd, currentTime))}
-              disabled={!duration || drawingEditing}
-              onPointerDown={(event) => {
-                event.currentTarget.setPointerCapture(event.pointerId);
-                beginScrub();
-              }}
-              onPointerUp={finishScrub}
-              onPointerCancel={finishScrub}
-              onLostPointerCapture={finishScrub}
-              onKeyDown={(event) => {
-                if (
-                  [
-                    "ArrowLeft",
-                    "ArrowRight",
-                    "ArrowUp",
-                    "ArrowDown",
-                    "Home",
-                    "End",
-                    "PageUp",
-                    "PageDown",
-                  ].includes(event.key)
-                )
+            <div
+              className={`replaySeekTrack${drawingStopped ? " drawingPaused" : ""}`}
+              ref={drawingTimeline}
+            >
+              <input
+                type="range"
+                aria-label="Playback position"
+                aria-valuetext={`${timestamp(currentTime)} of ${timestamp(rangeEnd)}`}
+                style={
+                  {
+                    "--play-progress": `${rangeEnd > rangeStart ? Math.max(0, Math.min(100, ((currentTime - rangeStart) / (rangeEnd - rangeStart)) * 100)) : 0}%`,
+                  } as CSSProperties
+                }
+                min={rangeStart}
+                max={rangeEnd || 1}
+                step="any"
+                value={Math.max(rangeStart, Math.min(rangeEnd, currentTime))}
+                disabled={!duration}
+                onPointerDown={(event) => {
+                  event.currentTarget.setPointerCapture(event.pointerId);
                   beginScrub();
-              }}
-              onKeyUp={finishScrub}
-              onBlur={finishScrub}
-              onChange={(event) => seek(Number(event.target.value))}
-            />
+                }}
+                onPointerUp={finishScrub}
+                onPointerCancel={finishScrub}
+                onLostPointerCapture={finishScrub}
+                onKeyDown={(event) => {
+                  if (
+                    [
+                      "ArrowLeft",
+                      "ArrowRight",
+                      "ArrowUp",
+                      "ArrowDown",
+                      "Home",
+                      "End",
+                      "PageUp",
+                      "PageDown",
+                    ].includes(event.key)
+                  )
+                    beginScrub();
+                  if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) {
+                    event.preventDefault();
+                    seek(
+                      Number(event.currentTarget.value) +
+                        (["ArrowLeft", "ArrowDown"].includes(event.key) ? -0.01 : 0.01),
+                    );
+                  }
+                }}
+                onKeyUp={finishScrub}
+                onBlur={finishScrub}
+                onChange={(event) => seek(Number(event.target.value))}
+              />
+            </div>
             <span>{timelineTime(Math.max(0, rangeEnd - rangeStart))}</span>
+            {onDrawingDraft && (
+              <VideoDrawings
+                api={api}
+                filmId={film.id}
+                canEdit={canEdit}
+                videoRef={player}
+                timelineRef={drawingTimeline}
+                rangeStart={rangeStart}
+                rangeEnd={rangeEnd}
+                drafts={drawingDrafts}
+                onPausedScene={drawingPause}
+                onSession={(id, key) => onDrawingSession?.(id, key)}
+                exitRequest={drawingExit}
+                update={drawingUpdates[film.id]}
+                saveError={drawingErrors[film.id]}
+                onRetry={() => onRetryDrawing?.(film.id)}
+                onDraft={onDrawingDraft}
+                onEditing={setDrawingEditing}
+              />
+            )}
             {onToggleWideView && !fullscreen && (
               <button
                 type="button"
@@ -703,17 +775,6 @@ export default function FilmReview({
               </svg>
             </button>
           </div>
-          {onDrawingDraft && (
-            <VideoDrawings
-              api={api}
-              filmId={film.id}
-              canEdit={canEdit}
-              videoRef={player}
-              drafts={drawingDrafts}
-              onDraft={onDrawingDraft}
-              onEditing={setDrawingEditing}
-            />
-          )}
           <div className="replayActions">
             <div className="replayButtons">
               {onPrevious && (
@@ -849,6 +910,12 @@ export default function FilmReview({
           >
             <kbd>Space</kbd> play/pause · <kbd>←</kbd>/<kbd>→</kbd> previous/next · <kbd>R</kbd>{" "}
             replay · <kbd>L</kbd> repeat · <kbd>M</kbd> mute
+            {canEdit && (
+              <>
+                {" "}
+                · <kbd>D</kbd> delete drawing
+              </>
+            )}
           </small>
         </section>
       </div>

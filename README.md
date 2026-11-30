@@ -8,6 +8,14 @@ Built with Next.js 16 and TypeScript, FastAPI, SQLAlchemy, Alembic and PostgreSQ
 Video files stay on your server in persistent storage; a background FFmpeg worker
 creates browser-compatible playback copies while preserving originals.
 
+## AI-assisted, human-guided
+
+Film Hub is developed with AI coding assistants under the maintainer's
+direction. The maintainer defines the requirements and priorities and provides
+feedback from using the app. AI assistants help write and revise the code,
+tests, automation, and documentation. Third-party dependencies retain their
+own authorship and licenses.
+
 ## Start locally
 
 Install Docker Engine and Compose v2. From the repository root in a host terminal:

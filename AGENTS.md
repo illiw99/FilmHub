@@ -7,8 +7,9 @@ Read `docs/code-map.md` first; open README sections and source only as needed.
 ## Continuous commit history
 
 - Make commits automatically as work progresses, after each coherent, completed
-  change and its relevant checks. The user has authorized this ongoing workflow;
-  no additional confirmation is needed for local commits.
+  change and its relevant checks. Push completed commits to the current branch’s
+  configured upstream using a normal, non-force push. The user has authorized
+  these commits and pushes as part of the ongoing workflow.
 - Keep commits focused and descriptive so the history forms a useful timeline.
   Split independent changes into separate commits; keep tightly coupled changes
   together so each commit leaves the project in a usable state.
@@ -16,9 +17,9 @@ Read `docs/code-map.md` first; open README sections and source only as needed.
   exclude secrets, local state, generated files, and footage.
 - Record validation and any unavailable checks in the task report. Do not claim
   failed or unverified work passed, or commit incomplete work as finished.
-- Do not amend, squash, or rewrite existing history unless requested. Pushing,
-  publishing, and deployment still require user authorization.
-- Report the new commit hashes and a brief description when handing work back.
+- Do not amend, squash, or rewrite existing history unless requested. Release creation,
+  manual publishing, and deployment still require user authorization.
+- Report the new commit hashes, push status, and a brief description when handing work back.
 
 ## Efficient automatic delegation
 

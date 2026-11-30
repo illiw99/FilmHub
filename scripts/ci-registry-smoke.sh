@@ -71,3 +71,7 @@ with engine.connect() as connection:
 assert applied == heads, (applied, heads)
 PY
 printf 'Production image smoke passed.\n'
+
+if [[ ${1:-} == --browser ]]; then
+  NAVIGATION_BASE_URL="http://127.0.0.1:$WEB_PORT" node --test scripts/check-navigation.cjs
+fi

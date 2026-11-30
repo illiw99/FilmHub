@@ -33,6 +33,10 @@ jobs:
       - run: bash scripts/format.sh --check
       - run: bash scripts/check.sh
       - run: python scripts/check-agents.py
+      - name: Install browser test dependencies
+        run: |
+          npm install --prefix "$RUNNER_TEMP/browser" --no-package-lock playwright@1.56.1
+          "$RUNNER_TEMP/browser/node_modules/.bin/playwright" install --with-deps chromium
       - name: Build production images and smoke disposable stack
         env:
           FILMHUB_IMAGE_TAG: sha-${{ github.sha }}
@@ -40,19 +44,7 @@ jobs:
           export FILMHUB_IMAGE_PREFIX="ghcr.io/${GITHUB_REPOSITORY,,}"
           docker build --platform linux/amd64 --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$FILMHUB_IMAGE_PREFIX/backend:$FILMHUB_IMAGE_TAG" backend
           docker build --platform linux/amd64 --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --label "org.opencontainers.image.revision=$GITHUB_SHA" -f frontend/Dockerfile.home -t "$FILMHUB_IMAGE_PREFIX/frontend:$FILMHUB_IMAGE_TAG" frontend
-          bash scripts/ci-registry-smoke.sh
-      - name: Browser navigation regression on the production frontend image
-        env:
-          FILMHUB_IMAGE_TAG: sha-${{ github.sha }}
-        run: |
-          set -euo pipefail
-          npm install --prefix "$RUNNER_TEMP/browser" --no-package-lock playwright@1.56.1
-          "$RUNNER_TEMP/browser/node_modules/.bin/playwright" install --with-deps chromium
-          image="ghcr.io/${GITHUB_REPOSITORY,,}/frontend:$FILMHUB_IMAGE_TAG"
-          container=$(docker run --detach --rm -p 127.0.0.1:3100:3000 "$image")
-          trap 'docker stop "$container" >/dev/null' EXIT
-          curl --fail --silent --show-error --retry 30 --retry-connrefused --retry-delay 1 http://127.0.0.1:3100/health
-          NODE_PATH="$RUNNER_TEMP/browser/node_modules" node --test scripts/check-navigation.cjs
+          NODE_PATH="$RUNNER_TEMP/browser/node_modules" bash scripts/ci-registry-smoke.sh --browser
       - name: Export the checked production images
         env:
           FILMHUB_IMAGE_TAG: sha-${{ github.sha }}

@@ -71,6 +71,7 @@ FastAPI. PostgreSQL stores metadata; a separate volume stores footage.
 - [Film sessions and viewer](docs/film-sessions.md)
 - [Accounts and invitations](docs/accounts.md)
 - [Home-server hosting](docs/home-server.md)
+- [Portainer deployment](docs/portainer.md)
 - [Security reporting](SECURITY.md)
 
 ## Development checks
@@ -93,7 +94,9 @@ checks require an optional Playwright installation and a running frontend; see
 Local host bindings are loopback-only and PostgreSQL has no published port.
 Home-server deployment uses a separate Compose stack and Nginx; follow the
 [hosting guide](docs/home-server.md) and [account setup](docs/accounts.md) before
-exposing an installation. Back up both database and footage volumes.
+exposing an installation. For Portainer, use the
+[stack setup guide](docs/portainer.md) to pull GHCR images or build from Git.
+Back up both database and footage volumes.
 
 The application does not provide adaptive HLS, video export, drawing tools,
 automated backups or quotas. Saved segments do not create separate video files.

@@ -4016,3 +4016,11 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
     justify-content: center;
   }
 }
+
+.reportScroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.scoutReport tfoot {
+  font-weight: 700;
+}

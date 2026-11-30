@@ -4,6 +4,7 @@ import AdminConsole from "./admin-console";
 import { apiFetch, apiJson } from "./api-client";
 import { useEffect, useRef, useState } from "react";
 import SessionForm, { sessionDate, sessionTypes } from "./session-form";
+import ScoutSheet, { useScoutDraftStore } from "./scout-sheet";
 import GameStats, { statLabel, matchesStat, type StatSelection } from "./game-stats";
 import ClipActions from "./clip-actions";
 import OrganizePlays from "./organize-plays";
@@ -28,6 +29,11 @@ export default function Home() {
   const [authToken, setAuthToken] = useState("");
   const [adminOpen, setAdminOpen] = useState(false);
   const [identity, setIdentity] = useState<Identity | null>(null);
+  const scoutDraftStore = useScoutDraftStore(
+    identity?.role === "coach"
+      ? JSON.stringify([identity.mode, identity.email || identity.username, identity.team_id])
+      : "",
+  );
   const [games, setGames] = useState<Game[]>([]);
   const [films, setFilms] = useState<Film[]>([]);
   const [gameId, setGameId] = useState("");
@@ -37,7 +43,7 @@ export default function Home() {
   const [creating, setCreating] = useState(false);
   const [editingGame, setEditingGame] = useState(false);
   const [libraryFiltersOpen, setLibraryFiltersOpen] = useState(false);
-  const [gameView, setGameView] = useState<"clips" | "stats">("clips");
+  const [gameView, setGameView] = useState<"clips" | "breakdown" | "stats">("clips");
   const [statFilter, setStatFilter] = useState<StatSelection | null>(null);
   const [actionFilmId, setActionFilmId] = useState<string | null>(null);
   const [libraryQuery, setLibraryQuery] = useState("");
@@ -1017,6 +1023,17 @@ export default function Home() {
               <button aria-pressed={gameView === "clips"} onClick={() => setGameView("clips")}>
                 Clips
               </button>
+              {coach && game && (
+                <button
+                  aria-pressed={gameView === "breakdown"}
+                  onClick={() => {
+                    setGameView("breakdown");
+                    setPlayIntent(false);
+                  }}
+                >
+                  Breakdown
+                </button>
+              )}
               {game && (
                 <button
                   aria-pressed={gameView === "stats"}
@@ -1118,6 +1135,20 @@ export default function Home() {
                 Return to library
               </button>
             </div>
+          ) : gameView === "breakdown" && game && coach ? (
+            <ScoutSheet
+              key={game.id}
+              api={api}
+              films={plays.filter((film) => film.status !== "deleting")}
+              gameId={game.id}
+              draftStore={scoutDraftStore}
+              onUpdated={assignedPlays}
+              onSelect={(id) => {
+                clearClipFilters();
+                setGameView("clips");
+                selectPlay(id);
+              }}
+            />
           ) : gameView === "stats" && game ? (
             <GameStats
               key={game.id}

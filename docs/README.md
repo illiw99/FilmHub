@@ -2,7 +2,7 @@
 
 A coach coming off the field should be able to create Saturday’s game, drop in the clips and start watching. At the next team meeting, the coach should be able to answer “Which passes did we miss?” and replay those snaps directly from the game statistics.
 
-The organizing rule is **team → game → clips**. Opening a game gives the coach two views, **Clips** and **Stats**. A clip in the game list represents one play. A coach can save a shorter teaching excerpt inside that clip. The excerpt shares the play’s breakdown and contributes no additional play to the statistics.
+The organizing rule is **team → game → clips**. Opening a game gives the coach three views, **Clips**, **Breakdown** and **Stats**. A clip in the game list represents one play. A coach can save a shorter teaching excerpt inside that clip. The excerpt shares the play’s breakdown and contributes no additional play to the statistics.
 
 ## 1. Make the game library easy to scan
 
@@ -24,7 +24,9 @@ Manage clips where they are watched. A coach can rename a clip, change game orde
 
 **Log play** records the unit (offense or defense), down, formation and result beside the video. Open **More fields** for side, offensive and defensive calls, situation, distance in yards or a category, line to gain, play modifier, receiver and position, alignment, coverage, blitz, and coaching notes. The game and clip supply the date, tape and clip identity. **Save and next** advances through the current selection.
 
-The scouting workbook’s *Auswertung* sheet counts offensive snaps, formations, sides and calls per tape. In **Stats**, choose a breakdown and a unit, then optionally compare another game. Each number opens its contributing clips in game order. Receivers, positions and defensive looks use the same report. Column values come from the team’s logged plays. A blank field appears as *Unlogged*. Replays and teaching excerpts add zero snaps to the totals.
+In **Breakdown**, each row is one clip. Use **Overview** for the most common fields, or switch to Situation, Offense, Defense or Outcome. Tab across a row or use Alt + Up/Down to keep the same column on the next clip. Select a suggestion or enter your own terminology. Press Enter in a text cell or select **Save** for that row. Drafts stay in memory while you watch another clip or visit another game in the same tab. Save before closing the tab.
+
+The scouting workbook’s *Auswertung* sheet counts offensive snaps, formations, sides and calls per tape. In **Stats**, choose a breakdown and a unit, then choose a second game or **All games**. The Total column combines selected games. **Count and % of column** shows how often a value occurred among eligible clips, including unlogged clips. Select a positive game count to replay its contributing clips in game order. **Export CSV** downloads the current breakdown, game columns and totals. Receivers, positions and defensive looks use the same report. Column values come from the team’s logged plays. A blank field appears as *Unlogged*. Replays and teaching excerpts add zero snaps to the totals.
 
 For offensive snaps, Catch and Catch FD count as complete. Inc, Incomplete and Drop count as incomplete, and Pick counts as intercepted. A coach can set **Offensive pass** explicitly for ambiguous results such as TD. An explicit classification takes precedence. Defensive snaps, non-attempts and unclassified outcomes are excluded from the completion-rate denominator.
 
@@ -36,6 +38,8 @@ Open a clip with the video, play/pause, previous, next and replay immediately av
 
 **Acceptance check.** If Clips 4 and 9 are the only incompletions, replay stays on 4, Next takes the coach to 9, and automatic advance stops there. Clearing the filter leaves 9 selected in the full game. A player can follow the same sequence on a phone without opening an editor.
 
-## First delivery
+## Coaching review
 
-Ship the library and the **New game → Add clips → Watch** path together. Test it with a coach on a phone using two games and a handful of sample clips. Then use that same footage to check logging, compare two games in Stats, and replay the clips behind a number. These are delivery criteria for the redesign.
+A coach can trim, rename or delete a teaching excerpt from its **⋯** menu under **Saved excerpts**. Keep the team’s terms consistent by reusing values offered in each breakdown column. For a season review, select **All games** in Stats and filter to offense or defense.
+
+The separate watch, breakdown and report views follow Hudl’s football workflow. Its breakdown table also supports suggested values, keyboard entry and saving edits. [Hudl breakdown data](https://support.hudl.com/s/article/edit-breakdown-data-hudl-classic?language=en_US) · [Hudl football workflow guide](https://static.hudl.com/craft/New-Hudl-Football-23-PreSeason-4-Tips-Sheet.pdf)

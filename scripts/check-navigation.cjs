@@ -903,3 +903,67 @@ test('a formation draft preserves scouting fields changed by another coach durin
   await page.getByRole('button',{name:'Save play information'}).click();
   assert.deepEqual((await save).postDataJSON(),{formation:'Bunch'});
 });
+
+test('workbook rows retain drafts on replay and failure and merge scouting fields on save', async t => {
+  const {page} = await fixture(t);
+  await page.setViewportSize({width:390,height:844});
+  const button = name => page.getByRole('button',{name,exact:true});
+  await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');
+  await button('Breakdown').click();
+  await page.getByLabel('Formation for First play').fill('Singleback');
+  await page.getByLabel('Formation for First play').press('Alt+ArrowDown');
+  assert.ok(await page.getByLabel('Formation for Second play').evaluate(el=>el===document.activeElement));
+  await button('Second play').click();
+  await selected(page,2);
+  await button('Breakdown').click();
+  assert.equal(await page.getByLabel('Formation for First play').inputValue(),'Singleback');
+  await button('Offense').click();
+  await page.getByLabel('Unit for First play').selectOption('O');
+  await page.getByLabel('Side for First play').selectOption('Right');
+  const receiver = page.getByLabel('Receiver for First play',{exact:true});
+  await receiver.fill('Slot A');
+  const endpoint = '**/mock-api/api/films/fixture-play-1';
+  await page.route(endpoint, route => route.fulfill({status:503,json:{detail:'Try again'}}),{times:1});
+  await receiver.press('Enter');
+  await page.getByRole('alert').filter({hasText:'Try again'}).waitFor();
+  const patch = page.waitForRequest(r => r.method()==='PATCH');
+  await receiver.press('Enter');
+  assert.deepEqual((await patch).postDataJSON(), {formation:'Singleback',scout:{unit:'O',side:'Right',receiver:'Slot A'}});
+  await page.getByText('All changes saved').waitFor();
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
+  await button('Stats').click();
+  await page.getByLabel('Compare game').selectOption('*');
+  await page.getByRole('combobox',{name:'Show',exact:true}).selectOption('share');
+  await page.getByRole('button',{name:'Formations / motions: Singleback, 1 clips in Practice Fixture'}).getByText(/33%/).waitFor();
+  const download=page.waitForEvent('download');
+  await button('Export CSV').click();
+  const csv=require('node:fs').readFileSync(await (await download).path(),'utf8');
+  assert.match(csv,/"Singleback","1 \(33%\)","0 \(0%\)","1 \(25%\)"/);
+  assert.match(csv,/"Total","3 \(100%\)","1 \(100%\)","4 \(100%\)"/);
+});
+
+test('a saving workbook row stays locked across views while other rows remain editable',async t=>{
+  const {page}=await fixture(t);
+  const tab=name=>page.getByRole('button',{name,exact:true});
+  await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');
+  await tab('Breakdown').click();
+  const first=page.getByLabel('Formation for First play');
+  let release;
+  const gate=new Promise(resolve=>{release=resolve;});
+  await page.route('**/mock-api/api/films/fixture-play-1',async route=>{
+    await gate; await route.fallback();
+  });
+  await first.fill('I formation');
+  await first.press('Enter');
+  await page.waitForFunction(()=>document.querySelector('#scout-fixture-play-1-formation')?.disabled);
+  await tab('Stats').click();
+  await tab('Breakdown').click();
+  assert.ok(await first.isDisabled());
+  const second=page.getByLabel('Formation for Second play');
+  await second.fill('Empty');
+  release();
+  await page.waitForFunction(()=>document.querySelector('#scout-fixture-play-1-formation')?.disabled===false);
+  assert.equal(await first.inputValue(),'I formation');
+  assert.equal(await second.inputValue(),'Empty');
+  await page.getByText('1 unsaved field',{exact:true}).waitFor();
+});

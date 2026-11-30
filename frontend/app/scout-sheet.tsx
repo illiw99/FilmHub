@@ -1,0 +1,417 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { apiJson } from "./api-client";
+import { scoutLabels } from "./game-stats";
+import type { Film, PassOutcome, ScoutData } from "./types";
+import "./scout-sheet.css";
+
+type EditableField =
+  | "down"
+  | "distance"
+  | "formation"
+  | "offense_call"
+  | "defense_call"
+  | "result"
+  | "pass_outcome"
+  | "tags"
+  | "comment"
+  | keyof ScoutData;
+export type ScoutRowDrafts = Record<string, Partial<Record<EditableField, string>>>;
+export type ScoutDraftStore = {
+  drafts: Record<string, ScoutRowDrafts>;
+  pending: ReadonlySet<string>;
+  start: (id: string) => boolean;
+  finish: (id: string) => void;
+  update: (gameId: string, change: (rows: ScoutRowDrafts) => ScoutRowDrafts) => void;
+};
+
+export function useScoutDraftStore(identityKey: string): ScoutDraftStore {
+  const [state, setState] = useState({ identityKey, drafts: {} as Record<string, ScoutRowDrafts> });
+  const locks = useMemo(() => new Set<string>(), [identityKey]);
+  const [, refreshLocks] = useState(0);
+  const drafts = state.identityKey === identityKey ? state.drafts : {};
+  useEffect(() => {
+    if (state.identityKey !== identityKey) setState({ identityKey, drafts: {} });
+  }, [identityKey, state.identityKey]);
+  useEffect(() => {
+    if (!Object.values(drafts).some((gameDrafts) => Object.keys(gameDrafts).length)) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [drafts]);
+  return {
+    drafts,
+    pending: locks,
+    start: (id) => {
+      if (locks.has(id)) return false;
+      locks.add(id);
+      refreshLocks((n) => n + 1);
+      return true;
+    },
+    finish: (id) => {
+      locks.delete(id);
+      refreshLocks((n) => n + 1);
+    },
+    update: (gameId, change) =>
+      setState((current) => {
+        if (current.identityKey !== identityKey) return current;
+        const next = { ...current.drafts };
+        const rows = change(next[gameId] ?? {});
+        if (Object.keys(rows).length) next[gameId] = rows;
+        else delete next[gameId];
+        return { ...current, drafts: next };
+      }),
+  };
+}
+
+type Props = {
+  films: Film[];
+  api: string;
+  onUpdated: (films: Film[]) => void;
+  onSelect: (id: string) => void;
+  gameId: string;
+  draftStore: ScoutDraftStore;
+};
+const columns: { label: string; fields: EditableField[] }[] = [
+  { label: "Overview", fields: ["unit", "down", "formation", "offense_call", "result"] },
+  {
+    label: "Situation",
+    fields: ["down", "distance", "situation", "distance_band", "line_to_gain"],
+  },
+  {
+    label: "Offense",
+    fields: [
+      "unit",
+      "formation",
+      "offense_call",
+      "side",
+      "modifier",
+      "receiver",
+      "position",
+      "pass_outcome",
+    ],
+  },
+  { label: "Defense", fields: ["defense_call", "alignment", "coverage", "blitz", "defense_note"] },
+  { label: "Outcome", fields: ["result", "tags", "comment"] },
+];
+const labels: Record<EditableField, string> = {
+  down: "Down",
+  distance: "Distance",
+  formation: "Formation",
+  offense_call: "O# Call",
+  defense_call: "D# Call",
+  result: "Result",
+  pass_outcome: "Pass outcome",
+  tags: "Tags",
+  comment: "Comment",
+  ...scoutLabels,
+};
+const passOptions: PassOutcome[] = ["complete", "incomplete", "intercepted", "non_attempt"];
+function read(film: Film, field: EditableField): string {
+  if (field in scoutLabels) return film.scout?.[field as keyof ScoutData] ?? "";
+  if (field === "down" || field === "distance")
+    return film[field] === null ? "" : String(film[field]);
+  if (field === "tags") return film.tags.join(", ");
+  if (field === "pass_outcome") return film.pass_outcome ?? "";
+  if (field === "comment") return film.comment;
+  if (
+    field === "formation" ||
+    field === "offense_call" ||
+    field === "defense_call" ||
+    field === "result"
+  )
+    return film[field];
+  return "";
+}
+function patchValue(field: EditableField, raw: string): Record<string, unknown> {
+  if (field === "down" || field === "distance")
+    return { [field]: raw.trim() === "" ? null : Number(raw) };
+  if (field === "pass_outcome") return { [field]: raw || null };
+  if (field === "tags")
+    return {
+      tags: raw
+        .split(",")
+        .map((tag) => tag.trim())
+        .filter(Boolean),
+    };
+  return { [field]: raw.trim() };
+}
+export default function ScoutSheet({ films, api, onUpdated, onSelect, gameId, draftStore }: Props) {
+  const drafts = draftStore.drafts[gameId] ?? {};
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const saving = draftStore.pending;
+  const [group, setGroup] = useState(columns[0]);
+  const suggestions = useMemo(() => {
+    const result: Partial<Record<EditableField, string[]>> = {};
+    for (const column of columns)
+      for (const field of column.fields) {
+        result[field] = [
+          ...new Set(films.map((film) => read(film, field).trim()).filter(Boolean)),
+        ].sort();
+      }
+    return result;
+  }, [films]);
+  const dirtyCount = Object.values(drafts).reduce(
+    (sum, draft) => sum + Object.keys(draft).length,
+    0,
+  );
+  function value(film: Film, field: EditableField) {
+    return drafts[film.id]?.[field] ?? read(film, field);
+  }
+  function change(film: Film, field: EditableField, raw: string) {
+    draftStore.update(gameId, (rows) => {
+      const row = { ...rows[film.id] };
+      if (raw === read(film, field)) delete row[field];
+      else row[field] = raw;
+      const next = { ...rows, [film.id]: row };
+      if (!Object.keys(row).length) delete next[film.id];
+      return next;
+    });
+    setErrors((all) => ({ ...all, [film.id]: "" }));
+  }
+  async function save(film: Film) {
+    const draft = drafts[film.id];
+    if (!draft || saving.has(film.id)) return;
+    const patch: Record<string, unknown> = {};
+    for (const [field, raw] of Object.entries(draft) as [EditableField, string][]) {
+      if (
+        (field === "down" || field === "distance") &&
+        raw.trim() &&
+        (!/^\d+$/.test(raw.trim()) || Number(raw) > (field === "down" ? 4 : 2147483647))
+      ) {
+        setErrors((all) => ({
+          ...all,
+          [film.id]: `${labels[field]} must be a whole number${field === "down" ? " from 0 to 4" : " from 0 to 2,147,483,647"}.`,
+        }));
+        return;
+      }
+      const limit =
+        field === "comment" || field === "defense_note"
+          ? 4000
+          : field in scoutLabels ||
+              field === "formation" ||
+              field === "offense_call" ||
+              field === "defense_call" ||
+              field === "result"
+            ? 120
+            : field === "tags"
+              ? 40
+              : undefined;
+      if (field === "tags" && raw.split(",").filter((tag) => tag.trim()).length > 20) {
+        setErrors((all) => ({ ...all, [film.id]: "At most 20 tags are allowed." }));
+        return;
+      }
+      if (limit !== undefined && raw.split(",").some((tag) => tag.trim().length > limit)) {
+        setErrors((all) => ({
+          ...all,
+          [film.id]: `${labels[field]} must be ${limit} characters or fewer.`,
+        }));
+        return;
+      }
+      if (field in scoutLabels) {
+        const scout = (patch.scout ??= {}) as Record<string, string>;
+        scout[field] = raw.trim();
+      } else Object.assign(patch, patchValue(field, raw));
+    }
+    if (!draftStore.start(film.id)) return;
+    setErrors((all) => ({ ...all, [film.id]: "" }));
+    try {
+      const updated = await apiJson<Film>(`${api}/api/films/${film.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(patch),
+      });
+      onUpdated([updated]);
+      draftStore.update(gameId, (rows) => {
+        const row = { ...rows[film.id] };
+        for (const [field, saved] of Object.entries(draft) as [EditableField, string][]) {
+          if (row[field] === saved) delete row[field];
+        }
+        const next = { ...rows, [film.id]: row };
+        if (!Object.keys(row).length) delete next[film.id];
+        return next;
+      });
+    } catch (error) {
+      setErrors((all) => ({
+        ...all,
+        [film.id]: error instanceof Error ? error.message : "Could not save this clip.",
+      }));
+    } finally {
+      draftStore.finish(film.id);
+    }
+  }
+  function cell(film: Film, field: EditableField) {
+    const id = `scout-${film.id}-${field}`;
+    const listId = `scout-${gameId}-${field}-suggestions`;
+    const val = value(film, field);
+    if (field === "unit" || field === "side" || field === "pass_outcome") {
+      const opts =
+        field === "unit"
+          ? [
+              ["O", "Offense"],
+              ["D", "Defense"],
+            ]
+          : field === "side"
+            ? [
+                ["Left", "Left"],
+                ["Right", "Right"],
+              ]
+            : passOptions.map((option) => [option, option.replaceAll("_", " ")]);
+      return (
+        <select
+          id={id}
+          disabled={saving.has(film.id)}
+          aria-label={`${labels[field]} for ${film.title}`}
+          value={val}
+          onChange={(event) => change(film, field, event.target.value)}
+        >
+          <option value="">—</option>
+          {opts.map(([key, text]) => (
+            <option key={key} value={key}>
+              {text}
+            </option>
+          ))}
+        </select>
+      );
+    }
+    return (
+      <input
+        id={id}
+        disabled={saving.has(film.id)}
+        aria-label={`${labels[field]} for ${film.title}`}
+        value={val}
+        list={listId}
+        maxLength={field === "comment" || field === "defense_note" || field === "tags" ? 4000 : 120}
+        onChange={(event) => change(film, field, event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" && !event.shiftKey) {
+            event.preventDefault();
+            void save(film);
+          }
+        }}
+      />
+    );
+  }
+  return (
+    <section
+      className="scoutSheet"
+      aria-label="Coach scouting workbook"
+      onKeyDown={(event) => {
+        if (!event.altKey || !["ArrowDown", "ArrowUp"].includes(event.key)) return;
+        const control = event.target;
+        if (!(control instanceof HTMLInputElement || control instanceof HTMLSelectElement)) return;
+        const row = control.closest("tr");
+        const next =
+          event.key === "ArrowDown" ? row?.nextElementSibling : row?.previousElementSibling;
+        const index = control.closest("td")?.cellIndex;
+        if (next instanceof HTMLTableRowElement && index !== undefined) {
+          const input = next.cells[index]?.querySelector<HTMLInputElement | HTMLSelectElement>(
+            "input,select",
+          );
+          if (input && !input.disabled) {
+            event.preventDefault();
+            input.focus();
+          }
+        }
+      }}
+    >
+      <header className="scoutSheetHeader">
+        <div>
+          <h2>Scouting workbook</h2>
+          <p>Tab across · Alt + ↑/↓ between clips · Enter saves a text entry</p>
+        </div>
+        <span aria-live="polite">
+          {dirtyCount
+            ? `${dirtyCount} unsaved field${dirtyCount === 1 ? "" : "s"}`
+            : "All changes saved"}
+        </span>
+      </header>
+      <div className="gameViews scoutGroups" aria-label="Scouting fields">
+        {columns.map((column) => (
+          <button
+            key={column.label}
+            aria-pressed={column.label === group.label}
+            onClick={() => setGroup(column)}
+          >
+            {column.label}
+          </button>
+        ))}
+      </div>
+      {group.fields.map((field) => (
+        <datalist key={field} id={`scout-${gameId}-${field}-suggestions`}>
+          {(suggestions[field] ?? []).map((option) => (
+            <option key={option} value={option} />
+          ))}
+        </datalist>
+      ))}
+      {!films.length ? (
+        <p className="scoutSheetEmpty">No clips to scout yet.</p>
+      ) : (
+        <div className="scoutSheetScroll">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Clip</th>
+                {group.fields.map((field) => (
+                  <th key={field} scope="col">
+                    {labels[field]}
+                  </th>
+                ))}
+                <th scope="col">Changes</th>
+              </tr>
+            </thead>
+            <tbody>
+              {films.map((film) => (
+                <tr key={film.id}>
+                  <th scope="row">
+                    <button
+                      className="scoutClipLink"
+                      type="button"
+                      onClick={() => onSelect(film.id)}
+                    >
+                      {film.title}
+                    </button>
+                    <small>{film.status === "ready" ? "Ready" : film.status}</small>
+                  </th>
+                  {group.fields.map((field) => (
+                    <td key={field}>{cell(film, field)}</td>
+                  ))}
+                  <td className="scoutSaveCell">
+                    <button
+                      type="button"
+                      disabled={!drafts[film.id] || saving.has(film.id)}
+                      onClick={() => void save(film)}
+                    >
+                      {saving.has(film.id) ? "Saving…" : "Save"}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!drafts[film.id] || saving.has(film.id)}
+                      onClick={() => {
+                        const next = { ...drafts };
+                        delete next[film.id];
+                        draftStore.update(gameId, () => next);
+                      }}
+                    >
+                      Discard
+                    </button>
+                    {errors[film.id] && <span role="alert">{errors[film.id]}</span>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {dirtyCount > 0 && (
+        <span className="scoutSheetSrOnly" role="status">
+          Unsaved scouting edits will remain in this sheet until saved or discarded.
+        </span>
+      )}
+    </section>
+  );
+}

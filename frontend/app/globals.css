@@ -3697,3 +3697,322 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
     transition: none;
   }
 }
+
+/* Game library and breakdown */
+.libraryScreen .libraryHeading,
+.dialogHeading,
+.gameViews,
+.teamBrand {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.libraryHeading {
+  margin: 28px 0 16px;
+  padding: 0;
+  border: 0;
+}
+.libraryHeading h1 {
+  font-size: clamp(2rem, 5vw, 3rem);
+  margin: 0;
+  letter-spacing: -0.045em;
+}
+.libraryHeading .primary {
+  width: auto;
+  min-height: 44px;
+  padding: 10px 18px;
+}
+.teamBrand {
+  justify-content: flex-start;
+}
+.teamBrand > span:last-child {
+  border-left: 1px solid var(--theme-border);
+  padding-left: 12px;
+  color: var(--theme-muted);
+}
+.brandMark {
+  color: var(--theme-accent);
+}
+.teamMenu {
+  position: relative;
+}
+.teamMenu summary,
+.gameViews button,
+.clipOptions {
+  min-width: 44px;
+  min-height: 44px;
+}
+.teamMenu summary {
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  font-size: 1.4rem;
+}
+.teamMenu > div {
+  position: absolute;
+  right: 0;
+  z-index: 4;
+  display: grid;
+  gap: 8px;
+  min-width: 180px;
+  padding: 14px;
+  border: 1px solid var(--theme-border);
+  border-radius: 8px;
+  background: var(--theme-surface);
+}
+.teamMenu > div span {
+  overflow-wrap: anywhere;
+}
+.gameList {
+  border-top: 1px solid var(--theme-border);
+}
+.gameRow {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 8px;
+  text-align: left;
+  color: var(--theme-text);
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--theme-border);
+  border-radius: 0;
+}
+.gameRow:hover,
+.gameRow:focus-visible {
+  background: var(--theme-raised);
+}
+.gameGlyph {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 8px;
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-border);
+  color: var(--theme-accent);
+}
+.gameRowTitle {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.gameRowTitle strong {
+  font-size: 1.05rem;
+}
+.gameRow small {
+  display: block;
+  margin-top: 4px;
+  color: var(--theme-muted);
+}
+.gameRowCount {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.newGamePanel,
+.gameStats,
+.clipActionsDialog {
+  color: var(--theme-text);
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-border);
+  border-radius: 12px;
+  padding: 18px;
+}
+.newGamePanel {
+  margin-bottom: 16px;
+}
+.libraryScreen .libraryFilters {
+  display: flex;
+  gap: 8px;
+  margin: 15px 0;
+}
+.libraryFilters #library-search {
+  flex: 1;
+  margin: 0;
+  min-width: 0;
+}
+.libraryScreen .sessionFilters {
+  margin-bottom: 16px;
+}
+.gameViews {
+  justify-content: flex-start;
+  border-bottom: 1px solid var(--theme-border);
+  margin: 0 0 14px;
+}
+.gameViews button {
+  background: transparent;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  color: var(--theme-muted);
+  border-radius: 0;
+  padding: 0 12px;
+}
+.gameViews button[aria-pressed="true"] {
+  color: var(--theme-text);
+  border-bottom-color: var(--theme-accent);
+  font-weight: 700;
+}
+.gameViews .gameOptions {
+  margin-left: auto;
+}
+.breakdownDetails {
+  margin: 12px 0;
+}
+.breakdownDetails summary,
+.teamMenu summary {
+  cursor: pointer;
+}
+.statHighlights,
+.reportControls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.statHighlights > button {
+  flex: 1 1 120px;
+  padding: 12px;
+  border: 1px solid var(--theme-border);
+  background: var(--theme-raised);
+  color: var(--theme-text);
+  text-align: left;
+}
+.statHighlights > button:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.statHighlights span,
+.statHighlights strong {
+  display: block;
+}
+.statHighlights span {
+  font-size: 0.85rem;
+  color: var(--theme-muted);
+}
+.statHighlights strong {
+  font-size: clamp(1.25rem, 3vw, 1.8rem);
+  margin-top: 5px;
+}
+.reportControls {
+  margin: 16px 0;
+  align-items: end;
+}
+.reportControls label {
+  flex: 1 1 125px;
+  margin: 0;
+}
+.reportControls select {
+  display: block;
+  width: 100%;
+  margin: 4px 0 0;
+  min-height: 44px;
+}
+.scoutReport {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.scoutReport th,
+.scoutReport td {
+  border-bottom: 1px solid var(--theme-border);
+  padding: 7px;
+  overflow-wrap: anywhere;
+}
+.scoutReport th {
+  text-align: left;
+}
+.scoutReport th:not(:first-child),
+.scoutReport td {
+  text-align: right;
+}
+.scoutReport th small {
+  display: block;
+}
+.scoutReport td button {
+  min-width: 48px;
+  min-height: 44px;
+  color: var(--theme-accent);
+  background: var(--theme-raised);
+  border: 1px solid var(--theme-border);
+}
+.gameViews,
+.gameStats {
+  margin-inline: clamp(8px, 2vw, 28px);
+}
+.clipActionsDialog {
+  width: min(380px, calc(100vw - 24px));
+  max-height: 88dvh;
+  overflow-y: auto;
+}
+.clipActionsDialog::backdrop {
+  background: #0008;
+}
+.clipActionsDialog fieldset {
+  border: 0;
+  padding: 0;
+}
+.clipActionsDialog form {
+  margin: 12px 0;
+}
+.dialogHeading h2 {
+  margin: 0;
+  font-size: 1.1rem;
+  overflow-wrap: anywhere;
+}
+.dropClips {
+  border: 1px dashed var(--theme-border);
+  padding: 12px;
+  border-radius: 8px;
+}
+.watchUpload[hidden] {
+  display: none;
+}
+.filmApp :is(button, summary):focus-visible {
+  outline: 2px solid var(--theme-focus);
+  outline-offset: 2px;
+}
+@media (max-width: 600px) {
+  .filmApp > .appTopbar {
+    flex-wrap: nowrap;
+  }
+  .filmApp .accountActions {
+    width: auto;
+    flex-shrink: 0;
+  }
+  .teamBrand {
+    min-width: 0;
+    gap: 7px;
+  }
+  .teamBrand > span:last-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .gameRow {
+    gap: 10px;
+  }
+}
+
+/* The fullscreen player owns the viewport; excerpts stay in the game view. */
+.cinemaPlayer:fullscreen .viewer > details {
+  display: none;
+}
+
+.themeToggle > .themeLabel {
+  font-size: inherit;
+}
+.teamBrand strong {
+  white-space: nowrap;
+}
+@media (max-width: 600px) {
+  .filmApp .themeToggle > .themeLabel {
+    display: none;
+  }
+  .filmApp .themeToggle {
+    min-width: 44px;
+    min-height: 44px;
+    justify-content: center;
+  }
+}

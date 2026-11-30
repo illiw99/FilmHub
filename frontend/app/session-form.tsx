@@ -17,83 +17,6 @@ export function sessionDate(value: string) {
   });
 }
 
-export function SessionTitleForm({
-  api,
-  session,
-  disabled,
-  onSaved,
-  onBusyChange,
-}: {
-  api: string;
-  session: Game;
-  disabled: boolean;
-  onSaved: (session: Game) => void;
-  onBusyChange: (busy: boolean) => void;
-}) {
-  const [title, setTitle] = useState(session.title);
-  const [error, setError] = useState("");
-  const [saving, setSaving] = useState(false);
-  const id = useId();
-  async function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (disabled || saving || !title.trim()) return;
-    setSaving(true);
-    onBusyChange(true);
-    setError("");
-    try {
-      const { opponent, session_type, event, participants, played_on, notes, tags } = session;
-      const saved = await apiJson<Game>(`${api}/api/games/${session.id}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title: title.trim(),
-          opponent,
-          session_type,
-          event,
-          participants,
-          played_on,
-          notes,
-          tags,
-        }),
-      });
-      setTitle(saved.title);
-      onSaved(saved);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not save game title.");
-    } finally {
-      setSaving(false);
-      onBusyChange(false);
-    }
-  }
-  return (
-    <form className="uploadGameTitle" onSubmit={save}>
-      <label htmlFor={`upload-game-title-${id}`}>Game title</label>
-      <div>
-        <input
-          id={`upload-game-title-${id}`}
-          value={title}
-          onChange={(event) => setTitle(event.target.value)}
-          maxLength={120}
-          required
-          disabled={disabled || saving}
-        />
-        <button
-          type="submit"
-          className="secondary"
-          disabled={disabled || saving || !title.trim() || title.trim() === session.title}
-        >
-          {saving ? "Saving…" : "Save title"}
-        </button>
-      </div>
-      {error && (
-        <p className="notice error" role="alert">
-          {error}
-        </p>
-      )}
-    </form>
-  );
-}
-
 export default function SessionForm({
   api,
   session,
@@ -118,7 +41,15 @@ export default function SessionForm({
   const [participants, setParticipants] = useState(
     session?.participants || session?.opponent || "",
   );
-  const [date, setDate] = useState(session?.played_on || "");
+  const [date, setDate] = useState(() => {
+    if (session) return session.played_on || "";
+    const today = new Date();
+    return [
+      today.getFullYear(),
+      String(today.getMonth() + 1).padStart(2, "0"),
+      String(today.getDate()).padStart(2, "0"),
+    ].join("-");
+  });
   const id = useId();
   function combinedTags() {
     const result = [...tags];
@@ -147,14 +78,16 @@ export default function SessionForm({
       addTag();
     }
   }
-  const automaticTitle =
-    [event.trim(), participants.trim(), date || ""].filter(Boolean).join(" · ") ||
-    sessionTypes.find((item) => item.value === type)?.label;
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
     const form = event.currentTarget,
       data = new FormData(form);
+    const title = String(data.get("title") || "").trim();
+    if (!title) {
+      setError("Enter an opponent or game name.");
+      return;
+    }
     let nextTags: string[];
     try {
       nextTags = combinedTags();
@@ -169,10 +102,11 @@ export default function SessionForm({
         method: session ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          title: String(data.get("title") || "").trim() || null,
+          title,
           opponent: session?.opponent || "",
           session_type: type,
           event: String(data.get("event") || ""),
+          season: String(data.get("season") || "").trim(),
           participants: String(data.get("participants") || ""),
           played_on: date || null,
           notes: String(data.get("notes") || ""),
@@ -193,22 +127,12 @@ export default function SessionForm({
     <form className="sessionForm" onSubmit={submit}>
       <fieldset disabled={disabled || saving || !api}>
         <div className="sessionFormGrid">
+          <label>
+            Opponent or game name
+            <input name="title" required maxLength={120} defaultValue={session?.title || ""} />
+          </label>
           <div>
-            <label htmlFor={`session-type-${id}`}>Type</label>
-            <select
-              id={`session-type-${id}`}
-              value={type}
-              onChange={(e) => setType(e.target.value as SessionType)}
-            >
-              {sessionTypes.map((item) => (
-                <option key={item.value} value={item.value}>
-                  {item.label}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label htmlFor={`session-date-${id}`}>Date played / recorded</label>
+            <label htmlFor={`session-date-${id}`}>Game date</label>
             <input
               id={`session-date-${id}`}
               type="date"
@@ -216,95 +140,107 @@ export default function SessionForm({
               onChange={(e) => setDate(e.target.value)}
             />
           </div>
-          <div>
-            <label htmlFor={`session-event-${id}`}>Competition / event</label>
-            <input
-              id={`session-event-${id}`}
-              name="event"
-              value={event}
-              onChange={(e) => setEvent(e.target.value)}
-              maxLength={120}
-              placeholder="FLA2026 or Summer Camp"
-            />
-          </div>
-          <div>
-            <label htmlFor={`session-participants-${id}`}>Teams / participants</label>
-            <input
-              id={`session-participants-${id}`}
-              name="participants"
-              value={participants}
-              onChange={(e) => setParticipants(e.target.value)}
-              maxLength={240}
-              placeholder="Vienna vs Graz, or your team"
-            />
-          </div>
         </div>
-        <label htmlFor={`session-title-${id}`}>
-          Title <span>(optional)</span>
-        </label>
-        <input
-          id={`session-title-${id}`}
-          name="title"
-          defaultValue={session?.title || ""}
-          maxLength={120}
-          placeholder={automaticTitle}
-        />
-        <small>Leave blank to generate a title from the event, participants and date.</small>
-        <label htmlFor={`session-tags-${id}`}>Tags</label>
-        <div className="sessionTags">
-          {tags.map((tag) => (
-            <span className="sessionTag" key={tag.toLowerCase()}>
-              {tag}
-              <button
-                type="button"
-                aria-label={`Remove tag ${tag}`}
-                onClick={() => setTags((items) => items.filter((item) => item !== tag))}
+        <details className="breakdownDetails">
+          <summary>Game details</summary>
+          <div className="sessionFormGrid">
+            <div>
+              <label htmlFor={`session-type-${id}`}>Type</label>
+              <select
+                id={`session-type-${id}`}
+                value={type}
+                onChange={(e) => setType(e.target.value as SessionType)}
               >
-                ×
-              </button>
-            </span>
-          ))}
-        </div>
-        <div className="tagEntry">
-          <input
-            id={`session-tags-${id}`}
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={tagKey}
-            list={`tag-suggestions-${id}`}
-            placeholder="Women, Men, U16…"
-          />
-          <button type="button" className="secondary" onClick={addTag}>
-            Add tag
-          </button>
-        </div>
-        <datalist id={`tag-suggestions-${id}`}>
-          {suggestions
-            .filter((tag) => !tags.some((item) => item.toLowerCase() === tag.toLowerCase()))
-            .map((tag) => (
-              <option key={tag.toLowerCase()} value={tag} />
+                {sessionTypes.map((item) => (
+                  <option key={item.value} value={item.value}>
+                    {item.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <label>
+              Season
+              <input name="season" maxLength={120} defaultValue={session?.season || ""} />
+            </label>
+            <div>
+              <label htmlFor={`session-event-${id}`}>Competition / event</label>
+              <input
+                id={`session-event-${id}`}
+                name="event"
+                value={event}
+                onChange={(e) => setEvent(e.target.value)}
+                maxLength={120}
+                placeholder="FLA2026 or Summer Camp"
+              />
+            </div>
+            <div>
+              <label htmlFor={`session-participants-${id}`}>Teams / participants</label>
+              <input
+                id={`session-participants-${id}`}
+                name="participants"
+                value={participants}
+                onChange={(e) => setParticipants(e.target.value)}
+                maxLength={240}
+                placeholder="Vienna vs Graz, or your team"
+              />
+            </div>
+          </div>
+          <label htmlFor={`session-tags-${id}`}>Tags</label>
+          <div className="sessionTags">
+            {tags.map((tag) => (
+              <span className="sessionTag" key={tag.toLowerCase()}>
+                {tag}
+                <button
+                  type="button"
+                  aria-label={`Remove tag ${tag}`}
+                  onClick={() => setTags((items) => items.filter((item) => item !== tag))}
+                >
+                  ×
+                </button>
+              </span>
             ))}
-        </datalist>
-        <small>
-          Choose a suggestion or enter any tag. Press Enter or separate tags with commas.
-        </small>
-        <label htmlFor={`session-notes-${id}`}>
-          Notes <span>(optional)</span>
-        </label>
-        <textarea
-          id={`session-notes-${id}`}
-          name="notes"
-          maxLength={4000}
-          defaultValue={session?.notes || ""}
-          rows={3}
-        />
+          </div>
+          <div className="tagEntry">
+            <input
+              id={`session-tags-${id}`}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={tagKey}
+              list={`tag-suggestions-${id}`}
+              placeholder="Women, Men, U16…"
+            />
+            <button type="button" className="secondary" onClick={addTag}>
+              Add tag
+            </button>
+          </div>
+          <datalist id={`tag-suggestions-${id}`}>
+            {suggestions
+              .filter((tag) => !tags.some((item) => item.toLowerCase() === tag.toLowerCase()))
+              .map((tag) => (
+                <option key={tag.toLowerCase()} value={tag} />
+              ))}
+          </datalist>
+          <small>
+            Choose a suggestion or enter any tag. Press Enter or separate tags with commas.
+          </small>
+          <label htmlFor={`session-notes-${id}`}>
+            Notes <span>(optional)</span>
+          </label>
+          <textarea
+            id={`session-notes-${id}`}
+            name="notes"
+            maxLength={4000}
+            defaultValue={session?.notes || ""}
+            rows={3}
+          />
+        </details>
         {error && (
           <p className="notice error" role="alert">
             {error}
           </p>
         )}
         <button type="submit" className="primary">
-          {saving ? "Saving…" : session ? "Save session" : "Create session"}
+          {saving ? "Saving…" : session ? "Save game" : "Create game"}
         </button>
       </fieldset>
     </form>

@@ -39,10 +39,10 @@ installations should read the storage guidance before recreating containers.
 
 ## Team film room
 
-The first redesign milestone is a simpler game library where a coach can create a
-game, add clips and start watching. The plan also defines how to log a play once,
-calculate game statistics and replay the clips behind each number.
-See the [product plan and usability checks](docs/README.md).
+Create a game from the team library and add its clips. Coaches can log scouting
+fields, rename, move and reorder clips, and save teaching excerpts. In **Stats**,
+select a breakdown or compare two games, then open a count to replay its snaps.
+See the [team film room guide](docs/README.md).
 
 ## Repository structure
 

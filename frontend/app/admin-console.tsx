@@ -1,4 +1,5 @@
 "use client";
+import { scoutLabels } from "./game-stats";
 import { useEffect, useState, type FormEvent } from "react";
 import { apiJson } from "./api-client";
 
@@ -45,6 +46,9 @@ const auditActions: Record<string, string> = {
   "film.metadata.update": "Updated play information",
 };
 const auditFields: Record<string, string> = {
+  title: "Clip name",
+  pass_outcome: "Offensive pass",
+  ...Object.fromEntries(Object.entries(scoutLabels).map(([key, label]) => ["scout." + key, label])),
   down: "Down",
   distance: "Distance",
   formation: "Formation",

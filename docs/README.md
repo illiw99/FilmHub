@@ -22,9 +22,11 @@ Manage clips where they are watched. A coach can rename a clip, change game orde
 
 ## 3. Turn play breakdown into game statistics
 
-Put **Log play** beside the video. Start with down, formation and result. Offer distance, offensive and defensive calls, tags and a coaching note in the expanded editor. Reuse recent calls and formations. **Save and next** lets a coach log a game in one pass. Players see the saved values when they watch.
+**Log play** records the unit (offense or defense), down, formation and result beside the video. Open **More fields** for side, offensive and defensive calls, situation, distance in yards or a category, line to gain, play modifier, receiver and position, alignment, coverage, blitz, and coaching notes. The game and clip supply the date, tape and clip identity. **Save and next** advances through the current selection.
 
-Start **Stats** with a breakdown by down, formation usage and pass completions. Counts use distinct plays in the selected game. Show missing field values as *Unlogged*. For passing, give the coach a structured way to mark an offensive pass as complete, incomplete or intercepted. Calculate completion rate from those recorded attempts. Show the fraction alongside the percentage, and show “No recorded attempts” when the denominator is zero. Selecting a stat opens the clips behind it.
+The scouting workbook’s *Auswertung* sheet counts offensive snaps, formations, sides and calls per tape. In **Stats**, choose a breakdown and a unit, then optionally compare another game. Each number opens its contributing clips in game order. Receivers, positions and defensive looks use the same report. Column values come from the team’s logged plays. A blank field appears as *Unlogged*. Replays and teaching excerpts add zero snaps to the totals.
+
+For offensive snaps, Catch and Catch FD count as complete. Inc, Incomplete and Drop count as incomplete, and Pick counts as intercepted. A coach can set **Offensive pass** explicitly for ambiguous results such as TD. An explicit classification takes precedence. Defensive snaps, non-attempts and unclassified outcomes are excluded from the completion-rate denominator.
 
 **Acceptance check.** Log two completions and one incompletion, then leave a fourth play unlogged. Stats shows **2/3 complete (67%)**. Select *Incomplete* to replay that one snap. Logging the fourth as an incomplete pass changes the figure to **2/4 (50%)**. Saving a teaching excerpt or replaying a clip leaves the counts intact.
 
@@ -36,4 +38,4 @@ Open a clip with the video, play/pause, previous, next and replay immediately av
 
 ## First delivery
 
-Ship the library and the **New game → Add clips → Watch** path together. Test it with a coach on a phone using two games and a handful of sample clips. Then use that same footage to check the logging, statistics and replay steps above. These are delivery criteria for the redesign.
+Ship the library and the **New game → Add clips → Watch** path together. Test it with a coach on a phone using two games and a handful of sample clips. Then use that same footage to check logging, compare two games in Stats, and replay the clips behind a number. These are delivery criteria for the redesign.

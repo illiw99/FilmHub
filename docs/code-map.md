@@ -6,7 +6,8 @@ when moving responsibilities; read only the paths needed for a task.
 | Concern | Start here |
 | --- | --- |
 | Product plan for the game library, clips, replay and game statistics | `docs/README.md` |
-| Tactical game board, field graphics, dedicated viewing screen, clip reel and game assignment | `frontend/app/page.tsx` |
+| Game library, game views, selected clip and filtered playback | `frontend/app/page.tsx` |
+| Workbook-style scout breakdowns, per-game comparisons and clip actions | `frontend/app/game-stats.tsx`, `frontend/app/play-metadata.tsx`, `frontend/app/clip-actions.tsx` |
 | Session/clip URLs, browser Back/Forward and shared links | `frontend/app/film-navigation.ts`, `frontend/app/sessions/[sessionId]/page.tsx`, `frontend/app/page.tsx`, `scripts/check-navigation.cjs` |
 | Film session metadata, tags and bulk organization | `frontend/app/session-form.tsx`, `frontend/app/organize-plays.tsx` |
 | Batch upload queue and pre-upload ordering | `frontend/app/upload-plays.tsx` |

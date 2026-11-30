@@ -5,13 +5,33 @@ export type Game = {
   opponent: string;
   created_at: string;
   session_type: SessionType;
+  season: string;
   event: string;
   participants: string;
   played_on: string | null;
   notes: string;
   tags: string[];
 };
+export type PassOutcome = "complete" | "incomplete" | "intercepted" | "non_attempt";
+export type ScoutData = Partial<
+  Record<
+    | "unit"
+    | "situation"
+    | "distance_band"
+    | "line_to_gain"
+    | "side"
+    | "modifier"
+    | "receiver"
+    | "position"
+    | "alignment"
+    | "coverage"
+    | "blitz"
+    | "defense_note",
+    string
+  >
+>;
 export type Film = {
+  scout: ScoutData;
   id: string;
   game_id: string | null;
   position: number;
@@ -29,6 +49,7 @@ export type Film = {
   offense_call: string;
   defense_call: string;
   result: string;
+  pass_outcome: PassOutcome | null;
   tags: string[];
   comment: string;
 };
@@ -39,4 +60,5 @@ export type Identity = {
   email?: string;
   is_maintainer?: boolean;
   team_id?: string | null;
+  team_name?: string | null;
 };

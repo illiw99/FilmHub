@@ -1,7 +1,8 @@
 "use client";
 import { useState, type FormEvent } from "react";
 import { apiJson } from "./api-client";
-import type { Film } from "./types";
+import { offensivePass, passLabels, scoutLabels } from "./game-stats";
+import type { Film, ScoutData } from "./types";
 
 const callFields = [
   ["formation", "Formation"],
@@ -10,8 +11,9 @@ const callFields = [
   ["result", "Result"],
 ] as const;
 
-export type PlayDraft = Record<
+type LoggedFields = Record<
   | "down"
+  | "pass_outcome"
   | "distance"
   | "formation"
   | "offense_call"
@@ -20,10 +22,14 @@ export type PlayDraft = Record<
   | "tags"
   | "comment",
   string
->;
-export function playDraft(film: Film): PlayDraft {
+> &
+  ScoutData;
+export type PlayDraft = Partial<LoggedFields>;
+function playDraft(film: Film): LoggedFields {
   return {
+    ...film.scout,
     down: String(film.down ?? ""),
+    pass_outcome: film.pass_outcome ?? "",
     distance: String(film.distance ?? ""),
     formation: film.formation,
     offense_call: film.offense_call,
@@ -44,6 +50,7 @@ export default function PlayMetadata({
   onDraftChange,
   onBusyChange,
   onSaved,
+  hasNext,
 }: {
   api: string;
   film: Film;
@@ -53,40 +60,45 @@ export default function PlayMetadata({
   draft?: PlayDraft;
   onDraftChange: (draft: PlayDraft | undefined) => void;
   onBusyChange: (busy: boolean) => void;
-  onSaved: (film: Film) => void;
+  onSaved: (film: Film, advance: boolean) => void;
+  hasNext: boolean;
 }) {
-  const values = draft ?? playDraft(film);
+  const saved = playDraft(film);
+  const values = { ...saved, ...draft };
   const [error, setError] = useState("");
   function changeField(key: keyof PlayDraft, value: string) {
-    const next = { ...values, [key]: value };
-    const saved = playDraft(film);
-    onDraftChange(
-      (Object.keys(saved) as (keyof PlayDraft)[]).every((field) => next[field] === saved[field])
-        ? undefined
-        : next,
-    );
+    const next = { ...draft };
+    if (value === (saved[key] ?? "")) delete next[key];
+    else next[key] = value;
+    onDraftChange(Object.keys(next).length ? next : undefined);
   }
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!canEdit || disabled) return;
-    const data = new FormData(event.currentTarget);
-    const text = (key: string) => String(data.get(key) || "").trim();
-    const payload = {
-      down: text("down") ? Number(text("down")) : null,
-      distance: text("distance") ? Number(text("distance")) : null,
-      formation: text("formation"),
-      offense_call: text("offense_call"),
-      defense_call: text("defense_call"),
-      result: text("result"),
-      tags: [
-        ...text("tags")
-          .split(",")
-          .map((tag) => tag.trim())
-          .filter((tag) => tag && tag.toLowerCase() !== "review"),
-        ...film.tags.filter((tag) => tag.toLowerCase() === "review"),
-      ],
-      comment: text("comment"),
-    };
+    const advance =
+      ((event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null)?.value === "next";
+    if (!draft) {
+      onSaved(film, advance);
+      return;
+    }
+    const fields: Record<string, unknown> = {};
+    const scout: ScoutData = {};
+    for (const [key, raw] of Object.entries(draft)) {
+      const value = raw.trim();
+      if (key in scoutLabels) scout[key as keyof ScoutData] = value;
+      else if (key === "down" || key === "distance") fields[key] = value ? Number(value) : null;
+      else if (key === "pass_outcome") fields[key] = value || null;
+      else if (key === "tags")
+        fields.tags = [
+          ...value
+            .split(",")
+            .map((tag) => tag.trim())
+            .filter((tag) => tag && tag.toLowerCase() !== "review"),
+          ...film.tags.filter((tag) => tag.toLowerCase() === "review"),
+        ];
+      else fields[key] = value;
+    }
+    if (Object.keys(scout).length) fields.scout = scout;
     onBusyChange(true);
     setError("");
     try {
@@ -94,8 +106,9 @@ export default function PlayMetadata({
         await apiJson<Film>(`${api}/api/films/${film.id}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
+          body: JSON.stringify(fields),
         }),
+        advance,
       );
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not save play information.");
@@ -103,6 +116,74 @@ export default function PlayMetadata({
       onBusyChange(false);
     }
   }
+  function callInput([key, label]: (typeof callFields)[number]) {
+    return (
+      <label key={key}>
+        {label}
+        <input
+          name={key}
+          maxLength={120}
+          onChange={(event) => changeField(key, event.target.value)}
+          value={values[key]}
+          list={`play-${key}-suggestions`}
+        />
+        <datalist id={`play-${key}-suggestions`}>
+          {[...new Set(films.map((item) => item[key]).filter(Boolean))].sort().map((value) => (
+            <option key={value} value={value} />
+          ))}
+        </datalist>
+      </label>
+    );
+  }
+  function scoutInput(key: keyof ScoutData) {
+    const options =
+      key === "unit"
+        ? [
+            ["O", "Offense"],
+            ["D", "Defense"],
+          ]
+        : key === "side"
+          ? [
+              ["Left", "Left"],
+              ["Right", "Right"],
+            ]
+          : undefined;
+    const props = {
+      name: key,
+      value: values[key] ?? "",
+      onChange: (
+        e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>,
+      ) => changeField(key, e.target.value),
+    };
+    const suggestions = [...new Set(films.map((item) => item.scout?.[key]).filter(Boolean))].sort();
+    return (
+      <label key={key}>
+        {scoutLabels[key]}
+        {options ? (
+          <select {...props}>
+            <option value="">Unlogged</option>
+            {options.map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        ) : key === "defense_note" ? (
+          <textarea {...props} maxLength={4000} rows={1} />
+        ) : (
+          <>
+            <input {...props} maxLength={120} list={`scout-${key}-suggestions`} />
+            <datalist id={`scout-${key}-suggestions`}>
+              {suggestions.map((value) => (
+                <option key={value} value={value} />
+              ))}
+            </datalist>
+          </>
+        )}
+      </label>
+    );
+  }
+  const effectivePass = offensivePass(film);
   if (!canEdit)
     return (
       <section className="playMetadata" aria-label={`Play information for ${film.title}`}>
@@ -114,6 +195,24 @@ export default function PlayMetadata({
               {film.down === 0 ? "PAT" : (film.down ?? "—")} &amp; {film.distance ?? "—"}
             </dd>
           </div>
+          <div>
+            <dt>Offensive pass</dt>
+            <dd>{effectivePass ? passLabels[effectivePass] : "Unlogged"}</dd>
+          </div>
+          {(Object.keys(scoutLabels) as (keyof ScoutData)[])
+            .filter((key) => film.scout?.[key])
+            .map((key) => (
+              <div key={key}>
+                <dt>{scoutLabels[key]}</dt>
+                <dd>
+                  {key === "unit"
+                    ? film.scout[key] === "O"
+                      ? "Offense"
+                      : "Defense"
+                    : film.scout[key]}
+                </dd>
+              </div>
+            ))}
           {callFields.map(([key, label]) => (
             <div key={key}>
               <dt>{label}</dt>
@@ -143,7 +242,7 @@ export default function PlayMetadata({
       aria-label={`Play information for ${film.title}`}
     >
       <h3>
-        Play information · {film.title}
+        Log play
         {draft && <span className="draftLabel">Unsaved</span>}
       </h3>
       {error && (
@@ -153,6 +252,7 @@ export default function PlayMetadata({
       )}
       <fieldset disabled={disabled}>
         <div className="playMetadataFields">
+          {scoutInput("unit")}
           <label>
             Down
             <select
@@ -169,61 +269,84 @@ export default function PlayMetadata({
               <option value={0}>PAT</option>
             </select>
           </label>
-          <label>
-            Distance (yards)
-            <input
-              name="distance"
-              type="number"
-              min="0"
-              max="2147483647"
-              step="1"
-              onChange={(event) => changeField("distance", event.target.value)}
-              value={values.distance}
-            />
-          </label>
-          {callFields.map(([key, label]) => (
-            <label key={key}>
-              {label}
-              <input
-                name={key}
-                maxLength={120}
-                onChange={(event) => changeField(key, event.target.value)}
-                value={values[key]}
-                list={`play-${key}-suggestions`}
-              />
-              <datalist id={`play-${key}-suggestions`}>
-                {[...new Set(films.map((item) => item[key]).filter(Boolean))]
-                  .sort()
-                  .map((value) => (
-                    <option key={value} value={value} />
-                  ))}
-              </datalist>
-            </label>
-          ))}
-          <label>
-            Tags
-            <input
-              name="tags"
-              title="Comma-separated; up to 20 tags, 40 characters each. Use the star to manage the Review tag."
-              placeholder="Comma-separated"
-              onChange={(event) => changeField("tags", event.target.value)}
-              value={values.tags}
-            />
-          </label>
-          <label className="playCommentField">
-            Comment
-            <textarea
-              name="comment"
-              rows={1}
-              maxLength={4000}
-              onChange={(event) => changeField("comment", event.target.value)}
-              value={values.comment}
-            />
-          </label>
+          {callFields.filter(([key]) => key === "formation" || key === "result").map(callInput)}
         </div>
+        <details className="breakdownDetails">
+          <summary>More fields</summary>
+          <div className="playMetadataFields">
+            <label>
+              Distance (yards)
+              <input
+                name="distance"
+                type="number"
+                min="0"
+                max="2147483647"
+                step="1"
+                onChange={(event) => changeField("distance", event.target.value)}
+                value={values.distance}
+              />
+            </label>
+            {callFields
+              .filter(([key]) => key === "offense_call" || key === "defense_call")
+              .map(callInput)}
+            <label>
+              Offensive pass
+              <select
+                name="pass_outcome"
+                value={values.pass_outcome}
+                onChange={(e) => changeField("pass_outcome", e.target.value)}
+              >
+                <option value="">Use logged result</option>
+                {Object.entries(passLabels).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {(
+              [
+                "situation",
+                "distance_band",
+                "line_to_gain",
+                "side",
+                "modifier",
+                "receiver",
+                "position",
+                "alignment",
+                "coverage",
+                "blitz",
+                "defense_note",
+              ] as const
+            ).map(scoutInput)}
+            <label>
+              Tags
+              <input
+                name="tags"
+                title="Comma-separated; up to 20 tags, 40 characters each. Use the star to manage the Review tag."
+                placeholder="Comma-separated"
+                onChange={(event) => changeField("tags", event.target.value)}
+                value={values.tags}
+              />
+            </label>
+            <label className="playCommentField">
+              Comment
+              <textarea
+                name="comment"
+                rows={1}
+                maxLength={4000}
+                onChange={(event) => changeField("comment", event.target.value)}
+                value={values.comment}
+              />
+            </label>
+          </div>
+        </details>
         <div className="playMetadataActions">
-          <button className="primary" type="submit">
-            Save play information
+          <button className="primary" type="submit" value="next" disabled={!hasNext}>
+            Save and next
+          </button>
+          <button className="secondary" type="submit" aria-label="Save play information">
+            Save
           </button>
           <button className="secondary" type="reset">
             Reset changes

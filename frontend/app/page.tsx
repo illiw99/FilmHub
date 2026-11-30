@@ -3,7 +3,9 @@ import AccountAccess from "./account-access";
 import AdminConsole from "./admin-console";
 import { apiFetch, apiJson } from "./api-client";
 import { useEffect, useRef, useState } from "react";
-import SessionForm, { SessionTitleForm, sessionDate, sessionTypes } from "./session-form";
+import SessionForm, { sessionDate, sessionTypes } from "./session-form";
+import GameStats, { statLabel, matchesStat, type StatSelection } from "./game-stats";
+import ClipActions from "./clip-actions";
 import OrganizePlays from "./organize-plays";
 import { useDrawingAutosave } from "./use-drawing-autosave";
 import type { DrawingDraft, DrawingDrafts } from "./video-drawings";
@@ -14,65 +16,6 @@ import PlayMetadata, { type PlayDraft } from "./play-metadata";
 import UploadPlays from "./upload-plays";
 import { readFilmLocation, writeFilmLocation, type FilmLocation } from "./film-navigation";
 import type { Film, Game, Identity } from "./types";
-
-function FieldGraphic({ variant = 0 }: { variant?: number }) {
-  return (
-    <svg
-      className="fieldGraphic"
-      viewBox="0 0 400 210"
-      fill="none"
-      aria-hidden="true"
-      focusable="false"
-    >
-      <path
-        d="M18 15H382V195H18Z M18 45H382 M18 75H382 M18 105H382 M18 135H382 M18 165H382 M200 15V195"
-        stroke="currentColor"
-        strokeOpacity=".2"
-      />
-      {[65, 110, 155, 245, 290, 335].map((x) => (
-        <path
-          key={x}
-          d={`M${x} 98v14 M${x} 38v14 M${x} 158v14`}
-          stroke="currentColor"
-          strokeOpacity=".3"
-        />
-      ))}
-      <path
-        d={variant % 2 ? "M80 165V110L160 65H290" : "M85 165V95H220L300 45"}
-        stroke="var(--tactical-accent)"
-        strokeWidth="4"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <path
-        d={variant % 2 ? "M277 55L291 65L277 75" : "M283 45H301V63"}
-        stroke="var(--tactical-accent)"
-        strokeWidth="4"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M150 165V128L238 165 M270 165V114"
-        stroke="currentColor"
-        strokeOpacity=".6"
-        strokeWidth="2"
-        strokeDasharray="6 5"
-      />
-      {[85, 150, 210, 270, 325].map((x) => (
-        <circle
-          key={x}
-          cx={x}
-          cy="172"
-          r="6"
-          fill="var(--field-base)"
-          stroke="currentColor"
-          strokeWidth="2"
-        />
-      ))}
-      <circle cx="85" cy="172" r="3" fill="var(--tactical-accent)" />
-    </svg>
-  );
-}
 
 export default function Home() {
   const [api, setApi] = useState("");
@@ -91,7 +34,14 @@ export default function Home() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [screen, setScreen] = useState<"library" | "watch">("library");
   const [navigationReady, setNavigationReady] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [editingGame, setEditingGame] = useState(false);
+  const [libraryFiltersOpen, setLibraryFiltersOpen] = useState(false);
+  const [gameView, setGameView] = useState<"clips" | "stats">("clips");
+  const [statFilter, setStatFilter] = useState<StatSelection | null>(null);
+  const [actionFilmId, setActionFilmId] = useState<string | null>(null);
   const [libraryQuery, setLibraryQuery] = useState("");
+  const [seasonFilter, setSeasonFilter] = useState("");
   const [typeFilter, setTypeFilter] = useState("");
   const [tagFilters, setTagFilters] = useState<string[]>([]);
   const [librarySort, setLibrarySort] = useState("recent");
@@ -112,7 +62,12 @@ export default function Home() {
     films,
     drawingSessions,
   );
-  const [hiddenColumns, setHiddenColumns] = useState<string[]>([]);
+  const [hiddenColumns, setHiddenColumns] = useState<string[]>([
+    "O# Call",
+    "D# Call",
+    "Tags",
+    "Comment",
+  ]);
   const optionalColumns = [
     "Down & Distance",
     "Formation",
@@ -162,6 +117,7 @@ export default function Home() {
   const sessionSummary = game
     ? [
         sessionTypes.find((item) => item.value === game.session_type)?.label,
+        game.season,
         game.event,
         game.participants,
         game.played_on ? sessionDate(game.played_on) : "",
@@ -175,12 +131,53 @@ export default function Home() {
     .filter((film) => (film.game_id || "") === gameId)
     .sort(
       (a, b) =>
-        a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: "base" }) ||
+        a.position - b.position ||
+        a.created_at.localeCompare(b.created_at) ||
         a.id.localeCompare(b.id),
     );
-  const selectedIndex = plays.findIndex((film) => film.id === selectedId);
-  const currentIndex = selectedIndex < 0 && plays.length ? 0 : selectedIndex;
-  const currentFilm = plays[currentIndex];
+  const visiblePlays = plays
+    .map((film, index) => ({ film, index }))
+    .filter(({ film }) =>
+      [
+        film.title,
+        film.down === 0 ? "PAT" : film.down,
+        film.distance,
+        film.formation,
+        film.offense_call,
+        film.defense_call,
+        film.result,
+        ...Object.values(film.scout || {}),
+        ...film.tags,
+        film.comment,
+      ]
+        .join(" ")
+        .toLowerCase()
+        .includes(clipQuery.toLowerCase()),
+    )
+    .filter(
+      ({ film }) =>
+        film.status !== "deleting" &&
+        (!statFilter || matchesStat(film, statFilter)) &&
+        (!clipDown || (film.down !== null && String(film.down) === clipDown)) &&
+        (!clipFormation || film.formation === clipFormation) &&
+        (!clipResult || film.result === clipResult) &&
+        (!clipTag || film.tags.includes(clipTag)) &&
+        (!reviewOnly || markedForReview(film)),
+    );
+  const selectedIndex = visiblePlays.findIndex(({ film }) => film.id === selectedId);
+  const currentIndex = selectedIndex >= 0 ? selectedIndex : 0;
+  const currentFilm = visiblePlays[currentIndex]?.film;
+  const canPrevious = currentIndex > 0;
+  const canNext = currentIndex + 1 < visiblePlays.length;
+  const activeClipFilters = [
+    clipDown,
+    clipFormation,
+    clipResult,
+    clipTag,
+    reviewOnly,
+    statFilter,
+  ].filter(Boolean).length;
+  const actionFilm = plays.find((film) => film.id === actionFilmId && film.status !== "deleting");
   const missingSession = !!gameId && !game;
   const hasPending = films.some(
     (film) =>
@@ -188,6 +185,10 @@ export default function Home() {
   );
 
   function applyLocation(location: FilmLocation) {
+    setCreating(false);
+    setEditingGame(false);
+    setGameView("clips");
+    setActionFilmId(null);
     setScreen(location.screen);
     setGameId(location.gameId);
     setSelectedId(location.selectedId);
@@ -200,6 +201,8 @@ export default function Home() {
   }
 
   function clearClipFilters() {
+    setStatFilter(null);
+    setClipQuery("");
     setClipDown("");
     setClipFormation("");
     setClipResult("");
@@ -268,8 +271,20 @@ export default function Home() {
       location.selectedId !== selectedId
     )
       return;
+    if (
+      !currentFilm &&
+      (activeClipFilters || clipQuery) &&
+      plays.some((film) => film.id === selectedId)
+    )
+      return;
     const nextId = currentFilm?.id || null;
-    if (selectedId && selectedId !== nextId) {
+    if (
+      selectedId &&
+      selectedId !== nextId &&
+      !activeClipFilters &&
+      !clipQuery &&
+      !plays.some((item) => item.id === selectedId)
+    ) {
       setMessage(
         currentFilm
           ? "That play is unavailable. Showing the first available play."
@@ -352,18 +367,15 @@ export default function Home() {
     applyLocation(location);
   }
   function nextPlay() {
-    const next = plays.slice(currentIndex + 1).find((film) => film.status !== "deleting");
+    const next = visiblePlays[currentIndex + 1]?.film;
     if (next) selectPlay(next.id);
     else {
       setPlayIntent(false);
-      setMessage("End of session. You have watched the last play.");
+      setMessage("End of clips.");
     }
   }
   function previousPlay() {
-    const previous = plays
-      .slice(0, currentIndex)
-      .reverse()
-      .find((film) => film.status !== "deleting");
+    const previous = visiblePlays[currentIndex - 1]?.film;
     if (previous) selectPlay(previous.id);
   }
 
@@ -531,7 +543,10 @@ export default function Home() {
       revision.current += 1;
       setFilms((items) => items.map((item) => (item.id === updated.id ? updated : item)));
       if (currentFilm?.id === film.id) {
-        const nextId = plays[currentIndex + 1]?.id || plays[currentIndex - 1]?.id || null;
+        const nextId =
+          visiblePlays[currentIndex + 1]?.film.id ||
+          visiblePlays[currentIndex - 1]?.film.id ||
+          null;
         writeFilmLocation(
           { screen: "watch", gameId, selectedId: nextId },
           "replace",
@@ -597,6 +612,7 @@ export default function Home() {
       opponent: "",
       created_at: "",
       group: "Ungrouped",
+      season: "",
       count: films.filter((film) => !film.game_id).length,
       session_type: "other",
       event: "",
@@ -606,11 +622,13 @@ export default function Home() {
       tags: [] as string[],
     },
   ]
+    .filter((item) => item.id || item.count)
     .filter((item) =>
-      `${item.title} ${item.opponent} ${item.event} ${item.participants} ${item.tags.join(" ")} ${item.notes}`
+      `${item.title} ${item.opponent} ${item.season || ""} ${item.event} ${item.participants} ${item.tags.join(" ")} ${item.notes}`
         .toLowerCase()
         .includes(libraryQuery.toLowerCase()),
     )
+    .filter((item) => !seasonFilter || item.season === seasonFilter)
     .filter((item) => !typeFilter || (!!item.id && item.session_type === typeFilter))
     .filter((item) =>
       tagFilters.every((tag) =>
@@ -624,9 +642,6 @@ export default function Home() {
           ? (a.played_on || a.created_at).localeCompare(b.played_on || b.created_at)
           : (b.played_on || b.created_at).localeCompare(a.played_on || a.created_at),
     );
-  const activeClipFilters = [clipDown, clipFormation, clipResult, clipTag, reviewOnly].filter(
-    Boolean,
-  ).length;
   const clipFilterOptions = (field: "formation" | "result") =>
     [...new Set(plays.map((film) => film[field]).filter(Boolean))].sort((a, b) =>
       a.localeCompare(b),
@@ -634,34 +649,6 @@ export default function Home() {
   const clipTags = [...new Set(plays.flatMap((film) => film.tags))].sort((a, b) =>
     a.localeCompare(b),
   );
-  const visiblePlays = plays
-    .map((film, index) => ({ film, index }))
-    .filter(({ film }) =>
-      [
-        film.title,
-        film.down === 0 ? "PAT" : film.down,
-        film.distance,
-        film.formation,
-        film.offense_call,
-        film.defense_call,
-        film.result,
-        ...film.tags,
-        film.comment,
-      ]
-        .join(" ")
-        .toLowerCase()
-        .includes(clipQuery.toLowerCase()),
-    )
-    .filter(
-      ({ film }) =>
-        (!clipDown || (film.down !== null && String(film.down) === clipDown)) &&
-        (!clipFormation || film.formation === clipFormation) &&
-        (!clipResult || film.result === clipResult) &&
-        (!clipTag || film.tags.includes(clipTag)) &&
-        (!reviewOnly || markedForReview(film)),
-    );
-  const canPrevious = plays.slice(0, currentIndex).some((film) => film.status !== "deleting");
-  const canNext = plays.slice(currentIndex + 1).some((film) => film.status !== "deleting");
   const transport = (
     <div className="replayBar" aria-label="Step through plays">
       <button
@@ -716,37 +703,42 @@ export default function Home() {
       }
     >
       <div className="appTopbar">
-        <span>Film Hub</span>
+        <div className="teamBrand">
+          <span className="brandMark" aria-hidden="true">
+            ▶
+          </span>
+          <strong>Film Hub</strong>
+          {identity && <span>{identity.team_name || "Team library"}</span>}
+        </div>
         <div className="accountActions">
-          {identity && <span className="signedInAccount">{identity.username}</span>}
           <ThemeToggle />
-          {identity?.is_maintainer && (
-            <button className="secondary" onClick={() => setAdminOpen((value) => !value)}>
-              {adminOpen ? "Film Hub" : "Admin console"}
-            </button>
-          )}
-          {(identity?.mode === "accounts" || (!identity && !!api)) && (
-            <button
-              type="button"
-              className="secondary logoutButton"
-              disabled={busy}
-              onClick={signOut}
-            >
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M9 4H4v16h5m6-12 4 4-4 4M9 12h10" />
-              </svg>
-              Log out
-            </button>
+          {identity && (
+            <details className="teamMenu">
+              <summary aria-label="Team menu" title="Team menu">
+                ⋯
+              </summary>
+              <div>
+                <span>
+                  {identity.username} · {identity.role}
+                </span>
+                {identity.is_maintainer && (
+                  <button
+                    className="secondary"
+                    onClick={(e) => {
+                      e.currentTarget.closest("details")?.removeAttribute("open");
+                      setAdminOpen(!adminOpen);
+                    }}
+                  >
+                    {adminOpen ? "Back to film" : "Admin console"}
+                  </button>
+                )}
+                {identity.mode === "accounts" && (
+                  <button className="secondary" disabled={busy} onClick={signOut}>
+                    Log out
+                  </button>
+                )}
+              </div>
+            </details>
           )}
         </div>
       </div>
@@ -767,37 +759,16 @@ export default function Home() {
         </section>
       ) : screen === "library" ? (
         <>
-          <header className="filmLibraryHeader tacticalHero">
-            <div>
-              <span className="roomEyebrow">FILMROOM / TEAM OPERATIONS</span>
-              <h1>
-                See the play.
-                <br />
-                <span>Own the next one.</span>
-              </h1>
-              <p>Your sessions, your footage, your next coaching session.</p>
-              <div className="roomMetrics">
-                <span>
-                  <strong>{games.length}</strong> {games.length === 1 ? "session" : "sessions"}
-                </span>
-                <span>
-                  <strong>{films.length}</strong> plays
-                </span>
-                <span>
-                  <i className="liveDot" />
-                  Private team library
-                </span>
-              </div>
-            </div>
-            <div className="heroField">
-              <FieldGraphic />
-              <span>THE NEXT PLAY STARTS HERE</span>
-            </div>
-            {identity && (
-              <span className="accountLabel">
-                {identity.username} · {identity.role}
-                {identity.mode === "development" ? " · Development" : ""}
-              </span>
+          <header className="libraryHeading">
+            <h1>Games</h1>
+            {coach && (
+              <button
+                className="primary"
+                aria-expanded={creating}
+                onClick={() => setCreating(!creating)}
+              >
+                <span aria-hidden="true">+</span> New game
+              </button>
             )}
           </header>
           {error && (
@@ -822,189 +793,177 @@ export default function Home() {
           )}
           {coach && (
             <>
-              <details className="createGame">
-                <summary>Create film session</summary>
-                <SessionForm
+              {creating && (
+                <section className="newGamePanel">
+                  <h2>New game</h2>
+                  <SessionForm
+                    api={api}
+                    suggestions={tagSuggestions}
+                    disabled={busy || loading}
+                    onBusyChange={setBusy}
+                    onSaved={(session) => {
+                      saveSession(session);
+                      selectGame(session.id);
+                      setShowUpload(true);
+                      setMessage("");
+                    }}
+                  />
+                </section>
+              )}
+              {films.some((film) => !film.game_id) && (
+                <OrganizePlays
                   api={api}
+                  films={films}
+                  sessions={games}
                   suggestions={tagSuggestions}
                   disabled={busy || loading}
                   onBusyChange={setBusy}
-                  onSaved={(session) => {
-                    saveSession(session);
-                    selectGame(session.id);
-                    setShowUpload(true);
-                    setMessage("Session created. Add your play files here.");
-                  }}
+                  onSessionSaved={saveSession}
+                  onAssigned={assignedPlays}
                 />
-              </details>
-              <OrganizePlays
-                api={api}
-                films={films}
-                sessions={games}
-                suggestions={tagSuggestions}
-                disabled={busy || loading}
-                onBusyChange={setBusy}
-                onSessionSaved={saveSession}
-                onAssigned={assignedPlays}
-              />
+              )}
             </>
           )}
           <div className="libraryFilters">
-            <label className="srOnly" htmlFor="library-sort">
-              Sort library
-            </label>
-            <select
-              id="library-sort"
-              value={librarySort}
-              onChange={(event) => setLibrarySort(event.target.value)}
-            >
-              <option value="recent">Recent</option>
-              <option value="oldest">Oldest first</option>
-              <option value="title">Title A–Z</option>
-            </select>
             <label className="srOnly" htmlFor="library-search">
               Search library
             </label>
             <input
               id="library-search"
               type="search"
-              placeholder="Search sessions, events, participants or tags"
+              placeholder="Search games"
               value={libraryQuery}
               onChange={(event) => setLibraryQuery(event.target.value)}
             />
-          </div>
-          <div className="sessionFilters">
-            <label htmlFor="session-type-filter">Session type</label>
-            <select
-              id="session-type-filter"
-              value={typeFilter}
-              onChange={(e) => setTypeFilter(e.target.value)}
+            <button
+              className="secondary"
+              aria-expanded={libraryFiltersOpen}
+              onClick={() => setLibraryFiltersOpen(!libraryFiltersOpen)}
             >
-              <option value="">All types</option>
-              {sessionTypes.map((item) => (
-                <option key={item.value} value={item.value}>
-                  {item.label}
-                </option>
-              ))}
-            </select>
-            <span>Tags</span>
-            <div className="sessionTags">
-              {tagSuggestions.map((tag) => (
+              Filters{typeFilter || seasonFilter || tagFilters.length ? " •" : ""}
+            </button>
+          </div>
+          {libraryFiltersOpen && (
+            <div className="sessionFilters">
+              {" "}
+              <label className="srOnly" htmlFor="library-sort">
+                Sort library
+              </label>
+              <select
+                id="library-sort"
+                value={librarySort}
+                onChange={(event) => setLibrarySort(event.target.value)}
+              >
+                <option value="recent">Recent</option>
+                <option value="oldest">Oldest first</option>
+                <option value="title">Title A–Z</option>
+              </select>
+              <label>
+                Season
+                <select value={seasonFilter} onChange={(e) => setSeasonFilter(e.target.value)}>
+                  <option value="">All seasons</option>
+                  {[...new Set(games.map((game) => game.season).filter(Boolean))]
+                    .sort()
+                    .map((season) => (
+                      <option key={season}>{season}</option>
+                    ))}
+                </select>
+              </label>
+              <label htmlFor="session-type-filter">Session type</label>
+              <select
+                id="session-type-filter"
+                value={typeFilter}
+                onChange={(e) => setTypeFilter(e.target.value)}
+              >
+                <option value="">All types</option>
+                {sessionTypes.map((item) => (
+                  <option key={item.value} value={item.value}>
+                    {item.label}
+                  </option>
+                ))}
+              </select>
+              <span>Tags</span>
+              <div className="sessionTags">
+                {tagSuggestions.map((tag) => (
+                  <button
+                    type="button"
+                    key={tag.toLowerCase()}
+                    className="sessionTag"
+                    aria-pressed={tagFilters.includes(tag)}
+                    onClick={() =>
+                      setTagFilters((current) =>
+                        current.includes(tag)
+                          ? current.filter((item) => item !== tag)
+                          : [...current, tag],
+                      )
+                    }
+                  >
+                    {tag}
+                  </button>
+                ))}
+                {!tagSuggestions.length && <small>No tags yet</small>}
+              </div>
+              {(typeFilter || seasonFilter || tagFilters.length > 0) && (
                 <button
                   type="button"
-                  key={tag.toLowerCase()}
-                  className="sessionTag"
-                  aria-pressed={tagFilters.includes(tag)}
-                  onClick={() =>
-                    setTagFilters((current) =>
-                      current.includes(tag)
-                        ? current.filter((item) => item !== tag)
-                        : [...current, tag],
-                    )
-                  }
+                  className="secondary"
+                  onClick={() => {
+                    setSeasonFilter("");
+                    setTypeFilter("");
+                    setTagFilters([]);
+                  }}
                 >
-                  {tag}
+                  Clear filters
                 </button>
-              ))}
-              {!tagSuggestions.length && <small>No tags yet</small>}
+              )}
             </div>
-            {(typeFilter || tagFilters.length > 0) && (
-              <button
-                type="button"
-                className="secondary"
-                onClick={() => {
-                  setTypeFilter("");
-                  setTagFilters([]);
-                }}
-              >
-                Clear filters
-              </button>
-            )}
-          </div>
-          <div className="gameSectionHeading">
-            <div>
-              <span className="roomEyebrow">FILM SESSIONS</span>
-              <h2>Your session board</h2>
-            </div>
-            <span>
-              {entries.length} {entries.length === 1 ? "collection" : "collections"}
-            </span>
-          </div>
+          )}
           {loading ? (
             <p role="status">Loading library…</p>
           ) : (
-            <nav className="gameCardGrid" aria-label="Select a film session">
-              {entries.map((item, index) => {
-                const gameFilms = films.filter((film) => (film.game_id || "") === item.id);
-                const ready = gameFilms.filter(
-                  (film) => film.status === "ready" || film.status === "original",
-                ).length;
-                const pending = gameFilms.filter(
-                  (film) =>
-                    film.status === "queued" ||
-                    film.status === "processing" ||
-                    film.status === "deleting",
+            <nav className="gameList" aria-label="Games">
+              {entries.map((item) => {
+                const clips = films.filter((film) => (film.game_id || "") === item.id);
+                const failed = clips.filter((film) => film.status === "failed").length;
+                const pending = clips.filter((film) =>
+                  ["queued", "processing"].includes(film.status),
                 ).length;
                 return (
                   <button
                     key={item.id || "ungrouped"}
-                    className={`gameCard ${!item.id ? "ungroupedCard" : ""}`}
+                    className="gameRow"
                     disabled={busy}
                     onClick={() => selectGame(item.id)}
                   >
-                    <div className="gameCardField">
-                      <FieldGraphic variant={index} />
-                      <span className="gameCardType">
-                        {item.id ? item.session_type.toUpperCase() : "UNASSIGNED"}
-                      </span>
-                      <span className="gameCardIndex">{String(index + 1).padStart(2, "0")}</span>
-                    </div>
-                    <div className="gameCardBody">
-                      <div className="gameCardDate">
-                        {item.played_on ? (
-                          <time dateTime={item.played_on}>{sessionDate(item.played_on)}</time>
-                        ) : item.created_at ? (
-                          "Date not set"
-                        ) : (
-                          "Organize your footage"
-                        )}
-                      </div>
-                      <h3>{item.title}</h3>
-                      <p>
-                        {item.participants ||
-                          (item.opponent
-                            ? `vs. ${item.opponent}`
-                            : item.id
-                              ? "Team film session"
-                              : "Organize these plays into a session")}
-                        {item.event ? ` · ${item.event}` : ""}
-                      </p>
-                      <div className="sessionTags">
-                        {item.tags.map((tag) => (
-                          <span className="sessionTag" key={tag.toLowerCase()}>
-                            {tag}
-                          </span>
-                        ))}
-                      </div>
-                      <div className="gameCardFooter">
-                        <span>
-                          <strong>{item.count}</strong> plays
-                          {pending ? (
-                            <small> · {pending} pending</small>
-                          ) : ready > 0 ? (
-                            <small> · {ready} ready</small>
-                          ) : null}
-                        </span>
-                        <span className="openGameArrow" aria-hidden="true">
-                          ↗
-                        </span>
-                      </div>
-                    </div>
+                    <span className="gameGlyph" aria-hidden="true">
+                      ▷
+                    </span>
+                    <span className="gameRowTitle">
+                      <strong>{item.title}</strong>
+                      <small>
+                        {item.played_on
+                          ? sessionDate(item.played_on)
+                          : item.id
+                            ? "Date not set"
+                            : "Assign to a game"}
+                        {item.opponent && item.opponent !== item.title ? ` · ${item.opponent}` : ""}
+                      </small>
+                    </span>
+                    <span className="gameRowCount">
+                      {item.count} {item.count === 1 ? "clip" : "clips"}
+                      {failed > 0 && <small>{failed} failed</small>}
+                      {pending > 0 && <small>{pending} processing</small>}
+                    </span>
+                    <span aria-hidden="true">›</span>
                   </button>
                 );
               })}
               {entries.length === 0 && (
-                <p className="noGameResults">No sessions match your search or filters.</p>
+                <p className="empty">
+                  {games.length || films.length
+                    ? "No games match your search or filters."
+                    : "No games yet."}
+                </p>
               )}
             </nav>
           )}
@@ -1013,7 +972,6 @@ export default function Home() {
         <>
           <header className="watchHeader">
             <div className="watchHeaderTitle">
-              <span className="roomEyebrow">FILMROOM / REVIEW</span>
               <div className="watchTitleLine">
                 <h1>{game?.title || (gameId ? "Session unavailable" : "Ungrouped uploads")}</h1>
                 {sessionSummary && (
@@ -1028,8 +986,8 @@ export default function Home() {
                 <button
                   className="secondary uploadIconButton"
                   disabled={!api || loading || busy || missingSession}
-                  aria-label="Upload plays"
-                  title="Upload plays"
+                  aria-label="Add clips"
+                  title="Add clips"
                   aria-controls="add-plays-panel"
                   onClick={() => uploadInputRef.current?.click()}
                 >
@@ -1045,7 +1003,8 @@ export default function Home() {
                     aria-hidden="true"
                   >
                     <path d="M12 16V3m-5 5 5-5 5 5M4 16v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4" />
-                  </svg>
+                  </svg>{" "}
+                  Add clips
                 </button>
               )}
               <button className="secondary" disabled={busy} onClick={showLibrary}>
@@ -1053,6 +1012,48 @@ export default function Home() {
               </button>
             </div>
           </header>
+          {!missingSession && (
+            <div className="gameViews">
+              <button aria-pressed={gameView === "clips"} onClick={() => setGameView("clips")}>
+                Clips
+              </button>
+              {game && (
+                <button
+                  aria-pressed={gameView === "stats"}
+                  onClick={() => {
+                    setGameView("stats");
+                    setPlayIntent(false);
+                  }}
+                >
+                  Stats
+                </button>
+              )}
+              {coach && game && (
+                <button
+                  className="gameOptions"
+                  aria-expanded={editingGame}
+                  onClick={() => setEditingGame(!editingGame)}
+                  aria-label="Edit game details"
+                >
+                  ⋯
+                </button>
+              )}
+            </div>
+          )}
+          {coach && editingGame && game && (
+            <SessionForm
+              key={game.id}
+              api={api}
+              session={game}
+              suggestions={tagSuggestions}
+              disabled={busy}
+              onBusyChange={setBusy}
+              onSaved={(updated) => {
+                saveSession(updated);
+                setEditingGame(false);
+              }}
+            />
+          )}
           {coach && (
             <section
               id="add-plays-panel"
@@ -1060,25 +1061,16 @@ export default function Home() {
               hidden={!showUpload}
               aria-labelledby="add-plays-heading"
             >
-              <h2 id="add-plays-heading">Add plays</h2>
-              {game && (
-                <SessionTitleForm
-                  key={`${game.id}:${game.title}`}
-                  api={api}
-                  session={game}
-                  disabled={!api || loading || busy}
-                  onBusyChange={setBusy}
-                  onSaved={(session) => {
-                    saveSession(session);
-                    setMessage("Game title saved.");
-                  }}
-                />
-              )}
-              <p className="muted">
-                {game
-                  ? `New clips will be added to ${game.title}.`
-                  : "New clips will be saved without a session. You can assign them to a session from the library."}
-              </p>
+              <div className="dialogHeading">
+                <h2 id="add-plays-heading">Add clips to {game?.title || "ungrouped uploads"}</h2>
+                <button
+                  className="secondary"
+                  aria-label="Close upload panel"
+                  onClick={() => setShowUpload(false)}
+                >
+                  ×
+                </button>
+              </div>
               <UploadPlays
                 key={gameId}
                 api={api}
@@ -1104,6 +1096,18 @@ export default function Home() {
               {message}
             </p>
           )}
+          {coach && actionFilm && (
+            <ClipActions
+              key={actionFilm.id}
+              api={api}
+              film={actionFilm}
+              games={games}
+              plays={plays}
+              onSave={assignedPlays}
+              onClose={() => setActionFilmId(null)}
+              onDelete={() => void deletePlay(actionFilm)}
+            />
+          )}
           {loading ? (
             <p role="status">Loading clips…</p>
           ) : missingSession ? (
@@ -1114,106 +1118,142 @@ export default function Home() {
                 Return to library
               </button>
             </div>
-          ) : !currentFilm ? (
-            <div className="empty">
-              <strong>No plays uploaded yet.</strong>
-              <p>
-                {coach
-                  ? "Use the upload icon at the top to add clips."
-                  : "Your coach hasn’t uploaded plays for this session yet."}
-              </p>
-            </div>
+          ) : gameView === "stats" && game ? (
+            <GameStats
+              key={game.id}
+              films={films}
+              game={game}
+              games={games}
+              onSelect={(target, selection) => {
+                if (target !== gameId) selectGame(target);
+                clearClipFilters();
+                setStatFilter(selection);
+                setGameView("clips");
+                setPlayIntent(false);
+                const first = films
+                  .filter((film) => film.game_id === target && matchesStat(film, selection))
+                  .sort(
+                    (a, b) =>
+                      a.position - b.position ||
+                      a.created_at.localeCompare(b.created_at) ||
+                      a.id.localeCompare(b.id),
+                  )[0];
+                if (first) {
+                  writeFilmLocation(
+                    { screen: "watch", gameId: target, selectedId: first.id },
+                    "replace",
+                    !!window.history.state?.filmhubFromLibrary,
+                  );
+                  setSelectedId(first.id);
+                }
+              }}
+            />
+          ) : !plays.length ? (
+            <p className="empty">
+              {coach ? "No clips yet. Add clips to start watching." : "No clips in this game yet."}
+            </p>
           ) : (
             <>
-              <div className={`reviewWorkspace${wideView ? " wideVideoView" : ""}`}>
-                <section className="cinemaPlayer" aria-label="Selected play">
-                  {currentFilm.status === "ready" || currentFilm.status === "original" ? (
-                    <FilmReview
+              {currentFilm && (
+                <div className={`reviewWorkspace${wideView ? " wideVideoView" : ""}`}>
+                  <section className="cinemaPlayer" aria-label="Selected play">
+                    {currentFilm.status === "ready" || currentFilm.status === "original" ? (
+                      <FilmReview
+                        api={api}
+                        film={currentFilm}
+                        muted={muted}
+                        onMutedChange={setMuted}
+                        focusMode={true}
+                        drawingDrafts={drawingDrafts}
+                        onDrawingSession={(id, key) =>
+                          setDrawingSessions((items) => ({ ...items, [id]: key }))
+                        }
+                        drawingUpdates={drawingAutosave.updates}
+                        drawingErrors={drawingAutosave.errors}
+                        onRetryDrawing={drawingAutosave.retry}
+                        onDrawingDraft={updateDrawingDraft}
+                        wideView={wideView}
+                        onToggleWideView={() => setWideView((value) => !value)}
+                        canNext={canNext}
+                        canPrevious={canPrevious}
+                        canEdit={coach}
+                        autoPlay={playIntent}
+                        playRequest={playRequest}
+                        onFinished={nextPlay}
+                        playNumber={currentIndex + 1}
+                        totalPlays={visiblePlays.length}
+                        forReview={markedForReview(currentFilm)}
+                        reviewDisabled={busy}
+                        onToggleReview={coach ? () => toggleReview(currentFilm) : undefined}
+                        onNext={nextPlay}
+                        onPrevious={previousPlay}
+                      />
+                    ) : (
+                      <>
+                        <div className="processingPlayer" role="status">
+                          <h2>{currentFilm.title}</h2>
+                          <p>
+                            {currentFilm.status === "failed"
+                              ? currentFilm.processing_error
+                              : currentFilm.status === "deleting"
+                                ? "Permanently deleting this play and its video files…"
+                                : currentFilm.status === "processing"
+                                  ? "Preparing this play for playback…"
+                                  : "Waiting for video processing…"}
+                          </p>
+                          <ConversionProgress film={currentFilm} />
+                          {playIntent &&
+                            currentFilm.status !== "failed" &&
+                            currentFilm.status !== "deleting" && (
+                              <p>The sequence will continue when this play is ready.</p>
+                            )}
+                          {currentFilm.status === "failed" && coach && (
+                            <button
+                              className="secondary"
+                              disabled={busy}
+                              onClick={() => retry(currentFilm)}
+                            >
+                              Retry processing
+                            </button>
+                          )}
+                          {currentFilm.status === "failed" && !coach && (
+                            <p>Ask your coach to retry processing, or select the next play.</p>
+                          )}
+                        </div>
+                        {transport}
+                      </>
+                    )}
+                  </section>
+                  {currentFilm.status !== "deleting" && (
+                    <PlayMetadata
+                      key={currentFilm.id}
                       api={api}
                       film={currentFilm}
-                      muted={muted}
-                      onMutedChange={setMuted}
-                      focusMode={true}
-                      drawingDrafts={drawingDrafts}
-                      onDrawingSession={(id, key) =>
-                        setDrawingSessions((items) => ({ ...items, [id]: key }))
-                      }
-                      drawingUpdates={drawingAutosave.updates}
-                      drawingErrors={drawingAutosave.errors}
-                      onRetryDrawing={drawingAutosave.retry}
-                      onDrawingDraft={updateDrawingDraft}
-                      wideView={wideView}
-                      onToggleWideView={() => setWideView((value) => !value)}
-                      canNext={canNext}
-                      canPrevious={canPrevious}
+                      films={films}
                       canEdit={coach}
-                      autoPlay={playIntent}
-                      playRequest={playRequest}
-                      onFinished={nextPlay}
-                      playNumber={currentIndex + 1}
-                      totalPlays={plays.length}
-                      forReview={markedForReview(currentFilm)}
-                      reviewDisabled={busy}
-                      onToggleReview={coach ? () => toggleReview(currentFilm) : undefined}
-                      onNext={nextPlay}
-                      onPrevious={previousPlay}
+                      disabled={busy}
+                      draft={drafts[currentFilm.id]}
+                      onDraftChange={(draft) => updateDraft(currentFilm.id, draft)}
+                      onBusyChange={setBusy}
+                      hasNext={canNext}
+                      onSaved={(film, advance) => {
+                        updateDraft(film.id);
+                        revision.current += 1;
+                        setFilms((items) =>
+                          items.map((item) => (item.id === film.id ? film : item)),
+                        );
+                        if (
+                          advance &&
+                          canNext &&
+                          readFilmLocation(new URL(window.location.href)).selectedId === film.id
+                        )
+                          selectPlay(visiblePlays[currentIndex + 1].film.id, false);
+                        setMessage("Play information saved.");
+                      }}
                     />
-                  ) : (
-                    <>
-                      <div className="processingPlayer" role="status">
-                        <h2>{currentFilm.title}</h2>
-                        <p>
-                          {currentFilm.status === "failed"
-                            ? currentFilm.processing_error
-                            : currentFilm.status === "deleting"
-                              ? "Permanently deleting this play and its video files…"
-                              : currentFilm.status === "processing"
-                                ? "Preparing this play for playback…"
-                                : "Waiting for video processing…"}
-                        </p>
-                        <ConversionProgress film={currentFilm} />
-                        {playIntent &&
-                          currentFilm.status !== "failed" &&
-                          currentFilm.status !== "deleting" && (
-                            <p>The sequence will continue when this play is ready.</p>
-                          )}
-                        {currentFilm.status === "failed" && coach && (
-                          <button
-                            className="secondary"
-                            disabled={busy}
-                            onClick={() => retry(currentFilm)}
-                          >
-                            Retry processing
-                          </button>
-                        )}
-                        {currentFilm.status === "failed" && !coach && (
-                          <p>Ask your coach to retry processing, or select the next play.</p>
-                        )}
-                      </div>
-                      {transport}
-                    </>
                   )}
-                </section>
-                {currentFilm.status !== "deleting" && (
-                  <PlayMetadata
-                    key={currentFilm.id}
-                    api={api}
-                    film={currentFilm}
-                    films={films}
-                    canEdit={coach}
-                    disabled={busy}
-                    draft={drafts[currentFilm.id]}
-                    onDraftChange={(draft) => updateDraft(currentFilm.id, draft)}
-                    onBusyChange={setBusy}
-                    onSaved={(film) => {
-                      updateDraft(film.id);
-                      revision.current += 1;
-                      setFilms((items) => items.map((item) => (item.id === film.id ? film : item)));
-                      setMessage("Play information saved.");
-                    }}
-                  />
-                )}
-              </div>
+                </div>
+              )}
               <section className="clipBrowser" aria-label="Session clips">
                 <div className="clipBrowserHeading">
                   <h2>Clips</h2>
@@ -1257,78 +1297,73 @@ export default function Home() {
                   value={clipQuery}
                   onChange={(event) => setClipQuery(event.target.value)}
                 />
-                <div className="clipQuickFilters">
-                  <label>
-                    Down
-                    <select
-                      aria-label="Filter by down"
-                      value={clipDown}
-                      onChange={(event) => setClipDown(event.target.value)}
-                    >
-                      <option value="">All downs</option>
-                      {[1, 2, 3, 4].map((down) => (
-                        <option key={down} value={down}>
-                          {down}
-                        </option>
-                      ))}
-                      <option value="0">PAT</option>
-                    </select>
-                  </label>
-                  <label>
-                    Formation
-                    <select
-                      aria-label="Filter by formation"
-                      value={clipFormation}
-                      onChange={(event) => setClipFormation(event.target.value)}
-                    >
-                      <option value="">All formations</option>
-                      {clipFilterOptions("formation").map((value) => (
-                        <option key={value}>{value}</option>
-                      ))}
-                    </select>
-                  </label>
-                  <label>
-                    Result
-                    <select
-                      aria-label="Filter by result"
-                      value={clipResult}
-                      onChange={(event) => setClipResult(event.target.value)}
-                    >
-                      <option value="">All results</option>
-                      {clipFilterOptions("result").map((value) => (
-                        <option key={value}>{value}</option>
-                      ))}
-                    </select>
-                  </label>
-                  <label>
-                    Tag
-                    <select
-                      aria-label="Filter by tag"
-                      value={clipTag}
-                      onChange={(event) => setClipTag(event.target.value)}
-                    >
-                      <option value="">All tags</option>
-                      {clipTags.map((value) => (
-                        <option key={value}>{value}</option>
-                      ))}
-                    </select>
-                  </label>
-                  {(activeClipFilters > 0 || clipQuery) && (
-                    <button
-                      className="secondary"
-                      onClick={() => {
-                        clearClipFilters();
-                        setClipQuery("");
-                      }}
-                    >
-                      Clear filters
-                    </button>
-                  )}
-                </div>
+                <details className="clipFilterDrawer">
+                  <summary>Filter clips</summary>
+                  <div className="clipQuickFilters">
+                    <label>
+                      Down
+                      <select
+                        aria-label="Filter by down"
+                        value={clipDown}
+                        onChange={(event) => setClipDown(event.target.value)}
+                      >
+                        <option value="">All downs</option>
+                        {[1, 2, 3, 4].map((down) => (
+                          <option key={down} value={down}>
+                            {down}
+                          </option>
+                        ))}
+                        <option value="0">PAT</option>
+                      </select>
+                    </label>
+                    <label>
+                      Formation
+                      <select
+                        aria-label="Filter by formation"
+                        value={clipFormation}
+                        onChange={(event) => setClipFormation(event.target.value)}
+                      >
+                        <option value="">All formations</option>
+                        {clipFilterOptions("formation").map((value) => (
+                          <option key={value}>{value}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      Result
+                      <select
+                        aria-label="Filter by result"
+                        value={clipResult}
+                        onChange={(event) => setClipResult(event.target.value)}
+                      >
+                        <option value="">All results</option>
+                        {clipFilterOptions("result").map((value) => (
+                          <option key={value}>{value}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      Tag
+                      <select
+                        aria-label="Filter by tag"
+                        value={clipTag}
+                        onChange={(event) => setClipTag(event.target.value)}
+                      >
+                        <option value="">All tags</option>
+                        {clipTags.map((value) => (
+                          <option key={value}>{value}</option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                </details>
                 {(clipQuery || activeClipFilters > 0) && (
                   <p className="muted">
-                    Showing {visiblePlays.length} of {plays.length} clips. Playback follows the full
-                    list in name order.
+                    {statFilter ? statLabel(statFilter) + " · " : ""}Showing {visiblePlays.length}{" "}
+                    of {plays.length} clips.
+                    <button className="secondary" onClick={clearClipFilters}>
+                      Clear filters
+                    </button>
                   </p>
                 )}
                 <div
@@ -1364,8 +1399,8 @@ export default function Home() {
                       {visiblePlays.map(({ film, index }) => (
                         <tr
                           key={film.id}
-                          ref={currentFilm.id === film.id ? activeReelRef : undefined}
-                          className={`${currentFilm.id === film.id ? "activePlayRow" : ""} ${film.status !== "deleting" ? "selectablePlayRow" : ""}`}
+                          ref={currentFilm?.id === film.id ? activeReelRef : undefined}
+                          className={`${currentFilm?.id === film.id ? "activePlayRow" : ""} ${film.status !== "deleting" ? "selectablePlayRow" : ""}`}
                           onClick={(event) => {
                             if (
                               film.status !== "deleting" &&
@@ -1398,13 +1433,13 @@ export default function Home() {
                               )}
                               <button
                                 className="playListSelect"
-                                aria-current={currentFilm.id === film.id ? "true" : undefined}
+                                aria-current={currentFilm?.id === film.id ? "true" : undefined}
                                 aria-label={`Play ${index + 1}: ${film.title}`}
                                 disabled={film.status === "deleting"}
                                 onClick={() => selectPlay(film.id)}
                               >
                                 <span className="playListNumber">
-                                  {currentFilm.id === film.id ? "▶ " : ""}
+                                  {currentFilm?.id === film.id ? "▶ " : ""}
                                   {index + 1}
                                 </span>
                                 <strong>{film.title}</strong>
@@ -1450,25 +1485,14 @@ export default function Home() {
                           )}
                           {coach && (
                             <td>
-                              <div className="playListActions">
-                                <button
-                                  className="secondary deletePlayButton"
-                                  aria-label={`Permanently delete ${film.title}`}
-                                  title={
-                                    film.status === "processing"
-                                      ? "Wait for processing to finish"
-                                      : "Permanently delete play and video files"
-                                  }
-                                  disabled={
-                                    busy ||
-                                    film.status === "processing" ||
-                                    film.status === "deleting"
-                                  }
-                                  onClick={() => deletePlay(film)}
-                                >
-                                  {film.status === "deleting" ? "Deleting…" : "Delete"}
-                                </button>
-                              </div>
+                              <button
+                                className="secondary clipOptions"
+                                disabled={busy || film.status === "deleting"}
+                                aria-label={`Manage ${film.title}`}
+                                onClick={() => setActionFilmId(film.id)}
+                              >
+                                ⋯
+                              </button>
                             </td>
                           )}
                         </tr>

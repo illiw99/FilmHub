@@ -158,6 +158,7 @@ export default function FilmReview({
   const resumeAfterScrub = useRef(false);
   const pendingSeek = useRef<number | null>(null);
   const playbackEnd = useRef<number | null>(null);
+  const displayedFilm = useRef(film.id);
   const [clips, setClips] = useState<Clip[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -296,6 +297,7 @@ export default function FilmReview({
   }
 
   useEffect(() => {
+    displayedFilm.current = film.id;
     const controller = new AbortController();
     setLoading(true);
     setLoadFailed(false);
@@ -304,7 +306,9 @@ export default function FilmReview({
         if (!response.ok) throw new Error("Could not load this film’s clips.");
         return response.json() as Promise<Clip[]>;
       })
-      .then(setClips)
+      .then((items) => {
+        if (!controller.signal.aborted) setClips(items);
+      })
       .catch((e) => {
         if (!controller.signal.aborted) {
           setError(e.message);
@@ -545,13 +549,15 @@ export default function FilmReview({
       });
       if (!response.ok) throw new Error("Could not save the clip. Check the range and try again.");
       const clip: Clip = await response.json();
+      if (displayedFilm.current !== film.id) return;
       setClips((current) => [...current, clip].sort((a, b) => a.start_seconds - b.start_seconds));
       form.reset();
       setStart("0");
       setEnd("");
       setMessage("Clip saved. Select it below to replay the play.");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not save the clip.");
+      if (displayedFilm.current === film.id)
+        setError(e instanceof Error ? e.message : "Could not save the clip.");
     } finally {
       setSaving(false);
     }
@@ -987,9 +993,9 @@ export default function FilmReview({
           {message}
         </p>
       )}
-      {!focusMode && canEdit && (
+      {canEdit && (
         <details className="clipEditor libraryDetails">
-          <summary>Mark a new clip</summary>
+          <summary>Save teaching excerpt</summary>
           <section aria-labelledby="clip-heading">
             <h3 id="clip-heading">Break down a play</h3>
             <p className="muted">
@@ -1072,9 +1078,9 @@ export default function FilmReview({
           </section>
         </details>
       )}
-      {!focusMode && (
+      {(clips.length > 0 || loadFailed || !focusMode) && (
         <details className="clipLibrary libraryDetails">
-          <summary>Saved segments (optional)</summary>
+          <summary>Saved excerpts ({clips.length})</summary>
           <section aria-labelledby="saved-clips-heading">
             <div className="sectionTitle">
               <h3 id="saved-clips-heading">Saved plays</h3>

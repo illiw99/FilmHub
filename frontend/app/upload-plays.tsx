@@ -42,15 +42,33 @@ export default function UploadPlays({
       return next;
     });
   }
-  async function upload() {
+  function addFiles(files: File[]) {
+    if (!files.length || busy || disabled) return;
+    setItems((current) => [
+      ...current,
+      ...files.map((file) => ({
+        id: crypto.randomUUID(),
+        file,
+        status: "pending" as const,
+        progress: 0,
+        error: "",
+      })),
+    ]);
+    setMessage("");
+    onFilesSelected?.();
+  }
+  async function upload(onlyId?: string) {
     if (busy) return;
     stop.current = false;
     setBusy(true);
     onBusyChange(true);
     setMessage("");
     let uploaded = 0;
+    let failed = 0;
     try {
-      for (const item of items.filter((entry) => entry.status !== "uploaded")) {
+      for (const item of items.filter(
+        (entry) => entry.status !== "uploaded" && (!onlyId || entry.id === onlyId),
+      )) {
         if (stop.current) break;
         change(item.id, { status: "uploading", progress: 0, error: "" });
         const data = new FormData();
@@ -99,16 +117,13 @@ export default function UploadPlays({
             status: "failed",
             error: error instanceof Error ? error.message : "Upload failed.",
           });
-          setMessage(
-            "Upload stopped at the failed file. Completed uploads are saved. Retry to continue with the remaining files.",
-          );
-          return;
+          failed += 1;
         }
       }
       setMessage(
         stop.current
           ? "Stopped after the current file. Completed uploads are saved."
-          : `${uploaded} plays uploaded. Video processing continues in the background.`,
+          : `${uploaded} uploaded${failed ? `, ${failed} failed` : ""}.`,
       );
     } finally {
       setBusy(false);
@@ -118,35 +133,30 @@ export default function UploadPlays({
   const remaining = items.filter((item) => item.status !== "uploaded").length;
   return (
     <section aria-label="Upload plays" className="uploadQueue">
-      <p className="muted">
-        Select the play files for this game. Review their order before uploading; files upload one
-        at a time in this order.
-      </p>
-      <label htmlFor="play-files">Video files</label>
-      <input
-        ref={inputRef}
-        id="play-files"
-        type="file"
-        multiple
-        accept="video/mp4,video/webm,.mp4,.webm"
-        disabled={busy || disabled}
-        onChange={(event) => {
-          const files = Array.from(event.target.files || []);
-          if (!files.length) return;
-          setItems(
-            files.map((file) => ({
-              id: crypto.randomUUID(),
-              file,
-              status: "pending",
-              progress: 0,
-              error: "",
-            })),
-          );
-          setMessage("");
-          event.target.value = "";
-          onFilesSelected?.();
+      <div
+        className="dropClips"
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={(e) => {
+          e.preventDefault();
+          addFiles(Array.from(e.dataTransfer.files));
         }}
-      />
+      >
+        <label htmlFor="play-files">Drop videos here or choose files</label>
+        <input
+          ref={inputRef}
+          id="play-files"
+          type="file"
+          multiple
+          accept="video/mp4,video/webm,.mp4,.webm"
+          disabled={busy || disabled}
+          onChange={(event) => {
+            const files = Array.from(event.target.files || []);
+            if (!files.length) return;
+            addFiles(files);
+            event.target.value = "";
+          }}
+        />
+      </div>
       {items.length > 0 && (
         <ol className="uploadItems">
           {items.map((item, index) => (
@@ -162,6 +172,15 @@ export default function UploadPlays({
                     max="100"
                     value={item.progress}
                   />
+                )}
+                {item.status === "failed" && (
+                  <button
+                    className="secondary"
+                    disabled={busy || disabled}
+                    onClick={() => upload(item.id)}
+                  >
+                    Retry {item.file.name}
+                  </button>
                 )}
                 {item.error && (
                   <span role="alert" className="inlineError">
@@ -199,8 +218,12 @@ export default function UploadPlays({
         </p>
       )}
       <div className="queueActions">
-        <button className="secondary" disabled={busy || disabled || !remaining} onClick={upload}>
-          {busy ? "Uploading…" : `Upload ${remaining || ""} remaining plays`}
+        <button
+          className="secondary"
+          disabled={busy || disabled || !remaining}
+          onClick={() => upload()}
+        >
+          {busy ? "Uploading…" : `Upload ${remaining} ${remaining === 1 ? "clip" : "clips"}`}
         </button>
         {busy && (
           <button

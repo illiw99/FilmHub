@@ -1,52 +1,39 @@
-# Film Hub team film room
+# Film Hub product plan
 
-Film Hub is a private, Hudl-inspired film room for a flag football team. A coach preparing for practice should be able to open Saturday’s game, find every third down from Trips, and show the players those snaps in sequence. The same play the coach breaks down at a desk should open on a player’s phone with the video, call and coaching note together.
+A coach coming off the field should be able to create Saturday’s game, drop in the clips and start watching. At the next team meeting, the coach should be able to answer “Which passes did we miss?” and replay those snaps directly from the game statistics.
 
-## From the library to the field
+The organizing rule is **team → game → clips**. Opening a game gives the coach two views, **Clips** and **Stats**. A clip in the game list represents one play. A coach can save a shorter teaching excerpt inside that clip. The excerpt shares the play’s breakdown and contributes no additional play to the statistics.
 
-| Where | What the team should be able to do |
-| --- | --- |
-| Team library | Recognize a game by opponent, date and competition. See how many plays are ready. Find practices alongside games, narrow by season or session type, and put loose uploads into the right game. |
-| Game | Open one game to watch film or manage its plays. A coach can batch-upload, correct game details, move a misplaced play and set game order. Moving a play carries its breakdown and clip references with it. |
-| Play viewer | Select a row to see its video and fields together. Step, slow down, replay or draw on a frame. Keep the selected row visible as the video advances. On a phone, put the video first and the selected play’s information directly below. |
-| Clips | Mark the start and end of a teaching moment, name it, and return to the source play in one action. Let a coach adjust or remove the excerpt independently of the recording. |
-| Teams and people | Give each team its own film, roster and vocabulary. A maintainer invites people and manages membership. A coach manages the team's film. A player watches, filters and reads coaching notes. A person who belongs to two teams should see which team is active before uploading or inviting anyone. |
+## 1. Make the game library easy to scan
 
-A **game** groups plays from one event. Practices and camps use the same structure. A **play** is the unit the team logs and filters, usually one uploaded recording of a snap. A **clip** is a named time range within a recording. Two clips from the same play can illustrate different points while sharing that play’s down, calls and result.
+Show the active team, a compact list of recent games and one primary action, **＋ New game**. Each row shows the opponent or game title, date and clip count. Show an upload status only while a clip needs attention. Put search at the top, filters behind a filter button, and team and user administration in the team menu.
 
-## Log a play once
+Use familiar symbols where the action is recognizable. **▶ / ⏸** controls playback, **↺** replays the current clip, **☆ / ★** marks it for review, and **⋯** opens a menu with named actions such as *Rename game* and *Move clip*. Keep visible words on **New game**, **Add clips**, **Clips** and **Stats** so a first-time user can find them. Give each icon button an accessible name, visible keyboard focus and a generous touch target. Use shape as well as color to show selection.
 
-Give each fact its own field so the team can ask a precise question later. A coach can record the down on a first pass through the game, leave unknowns blank and fill in the calls after practice. A blank distance means “unrecorded.” Zero is a recorded distance.
+**Acceptance check.** On a phone and with a keyboard, a first-time coach can identify the active team, open the correct one of two games against the same opponent, and find New game without instructions. A player opening the library sees actions available to their role.
 
-| Play field | Example | How the team uses it |
-| --- | --- | --- |
-| Down | 3rd or PAT | Pick a down. Track extra-point attempts separately. |
-| Distance to gain | 7 yards | Find long-yardage situations using a numeric range. |
-| Formation | Trips Right | Reuse the same formation name across games. |
-| Offensive call | Flood | Find every time the offense ran a particular call. |
-| Defensive call | Cover 2 | Compare the responses to a coverage or pressure. |
-| Result | Incomplete | Compare outcomes for the same formation or call. |
-| Tags and review star | Red zone, ★ | Add context and mark a play for the next team meeting. |
-| Coaching note | “Check the flat defender before throwing deep.” | Explain what to look for when the player rewatches the snap. |
+## 2. Create a game and put clips straight into it
 
-**Example review.** Plays 4 and 16 are third down, Trips Right, with 7 and 9 yards to gain. Play 9 has the same formation on second down. Filtering by third down, Trips Right and at least 5 yards should return plays 4 and 16 in game order. Next from play 4 should go to play 16. Clearing the filters should restore the full game with play 16 still selected. A coach can use “distance unrecorded” to find rows that still need breakdown.
+Ask for the opponent or game name and show an editable date defaulted to today. Save directly into the new game with **Add clips** ready. Season, competition, tags and notes can be filled in later. Let a coach choose several files at once, see which ones are ready, and retry an individual failed upload. Keep the destination game visible during upload.
 
-Start with the shared fields above. If the team needs its own field, such as a yes/no **Blitz** flag, give it a name, type and team owner. A coach should be able to add it to the table and filter on it. Older plays should have a blank value until someone logs it.
+Manage clips where they are watched. A coach can rename a clip, change game order or move a misplaced clip to another game on the same team. The clip carries its notes, breakdown and saved excerpts. Existing unassigned uploads get an **Assign to game** action.
 
-## What works today
+**Acceptance check.** Create a game, add three clips and play the first ready one while the others process. Move one to a second game, reorder the remaining two and refresh. Both games show the correct clips, counts and order.
 
-- **Library and games.** Coaches can create Match, Training, Camp and Other sessions, upload plays in batches, and assign ungrouped plays to a session. Game cards show dates, participants, play counts and processing information. The library supports search, session-type and tag filters.
-- **Film review.** The game viewer supports keyboard navigation, slow playback, looping, automatic advance and frame drawings. A session/play link opens the selected play for a teammate with access. The current game table uses natural title order.
-- **Play breakdown.** Coaches can save every field in the table above. Players get a read-only breakdown. Down, formation, result, tag and the shared review star have dedicated filters. Search also covers distance, calls and notes. Numeric range filters, team-defined fields and playback limited to filter matches are planned.
-- **Clips and accounts.** The API stores named timestamp ranges. The game viewer currently hides the segment editor and list. Invitation-only accounts support coach and player memberships. Maintainers can issue invitations, change roles, disable accounts and revoke sessions. Team creation and switching still need a user interface.
+## 3. Turn play breakdown into game statistics
 
-## Build order and acceptance checks
+Put **Log play** beside the video. Start with down, formation and result. Offer distance, offensive and defensive calls, tags and a coaching note in the expanded editor. Reuse recent calls and formations. **Save and next** lets a coach log a game in one pass. Players see the saved values when they watch.
 
-| Priority | Deliverable | How the team can tell it works |
-| --- | --- | --- |
-| 1 | Review a filtered game end to end | Run the three-play example above. The table, count, Previous, Next and automatic advance agree. At the last match, playback stops. Zero matches gives the coach a way to clear the filters. |
-| 2 | Keep the game library organized | Find two games against the same opponent by season and date. Move a misplaced play and verify its breakdown and clips still open. Reorder plays, refresh, and see the saved game order. |
-| 3 | Bring teaching clips into the viewer | Save two excerpts from one play, reopen them on a phone, adjust one range and delete the other. The original play and its breakdown still open. |
-| 4 | Manage teams, users and team-specific fields | Create a second team, invite a player, and give a coach membership in both teams. Switching teams changes the library and available fields. The player can watch their own team’s play. A direct video link from the other team denies access. |
+Start **Stats** with a breakdown by down, formation usage and pass completions. Counts use distinct plays in the selected game. Show missing field values as *Unlogged*. For passing, give the coach a structured way to mark an offensive pass as complete, incomplete or intercepted. Calculate completion rate from those recorded attempts. Show the fraction alongside the percentage, and show “No recorded attempts” when the denominator is zero. Selecting a stat opens the clips behind it.
 
-Use these checks with a coach’s desktop and a player’s phone. The library should open directly into film. Keep upload and breakdown actions close to the game, and account administration in its own view.
+**Acceptance check.** Log two completions and one incompletion, then leave a fourth play unlogged. Stats shows **2/3 complete (67%)**. Select *Incomplete* to replay that one snap. Logging the fourth as an incomplete pass changes the figure to **2/4 (50%)**. Saving a teaching excerpt or replaying a clip leaves the counts intact.
+
+## 4. Make repeat viewing effortless
+
+Open a clip with the video, play/pause, previous, next and replay immediately available. Keep speed, loop and drawing tools within reach. On a phone, put the selected play’s details below the video. Preserve the current game, filter and clip when moving between Clips and Stats.
+
+**Acceptance check.** If Clips 4 and 9 are the only incompletions, replay stays on 4, Next takes the coach to 9, and automatic advance stops there. Clearing the filter leaves 9 selected in the full game. A player can follow the same sequence on a phone without opening an editor.
+
+## First delivery
+
+Ship the library and the **New game → Add clips → Watch** path together. Test it with a coach on a phone using two games and a handful of sample clips. Then use that same footage to check the logging, statistics and replay steps above. These are delivery criteria for the redesign.

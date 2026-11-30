@@ -39,10 +39,10 @@ installations should read the storage guidance before recreating containers.
 
 ## Team film room
 
-Read the [team product guide](docs/README.md) for the game library, video review,
-per-play breakdown fields, team and user roles, and the next development priorities.
-It includes a three-play example that a coach can use to check whether filtering
-and playback agree.
+The first redesign milestone is a simpler game library where a coach can create a
+game, add clips and start watching. The plan also defines how to log a play once,
+calculate game statistics and replay the clips behind each number.
+See the [product plan and usability checks](docs/README.md).
 
 ## Repository structure
 

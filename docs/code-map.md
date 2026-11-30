@@ -5,7 +5,7 @@ when moving responsibilities; read only the paths needed for a task.
 
 | Concern | Start here |
 | --- | --- |
-| Team product direction, play fields and acceptance checks | `docs/README.md` |
+| Product plan for the game library, clips, replay and game statistics | `docs/README.md` |
 | Tactical game board, field graphics, dedicated viewing screen, clip reel and game assignment | `frontend/app/page.tsx` |
 | Session/clip URLs, browser Back/Forward and shared links | `frontend/app/film-navigation.ts`, `frontend/app/sessions/[sessionId]/page.tsx`, `frontend/app/page.tsx`, `scripts/check-navigation.cjs` |
 | Film session metadata, tags and bulk organization | `frontend/app/session-form.tsx`, `frontend/app/organize-plays.tsx` |

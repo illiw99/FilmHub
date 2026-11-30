@@ -123,6 +123,20 @@ def test_auth_csrf_cookie_logout(accounts):
     assert c.get("/api/me").status_code == 401
 
 
+def test_excerpt_management_is_limited_to_own_team_coaches(accounts):
+    client, _ = accounts
+    login(client, "other")
+    url = "/api/films/other-film/clips"
+    payload = {"title": "Look", "start_seconds": 0, "end_seconds": 2}
+    clip = client.post(url, json=payload, headers=ORIGIN).json()
+    item = f"{url}/{clip['id']}"
+    for user, status in [("admin", 404), ("player", 403)]:
+        client.post("/auth/logout", headers=ORIGIN)
+        login(client, user)
+        assert client.put(item, json=payload, headers=ORIGIN).status_code == status
+        assert client.delete(item, headers=ORIGIN).status_code == status
+
+
 def test_team_isolation_every_route_and_new_ownership(accounts):
     c, s = accounts
     login(c)

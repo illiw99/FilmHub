@@ -162,6 +162,23 @@ def test_clips_persist_in_timeline_order_and_stay_with_film(client):
     assert client.get(f"/api/films/{other['id']}/clips").json() == []
 
 
+def test_edit_and_remove_excerpt(client):
+    film, other = (upload(client).json() for _ in range(2))
+    url = f"/api/films/{film['id']}/clips"
+    data = {"title": "Short", "start_seconds": 0, "end_seconds": 2}
+    clip_id = client.post(url, json=data).json()["id"]
+    item = f"{url}/{clip_id}"
+    wrong = f"/api/films/{other['id']}/clips/{clip_id}"
+    assert client.put(wrong, json=data).status_code == 404
+    assert client.delete(wrong).status_code == 404
+    assert client.put(item, json={**data, "end_seconds": 0}).status_code == 422
+    assert client.put(item, json={**data, "title": "Edited", "end_seconds": 1}).status_code == 200
+    assert client.get(url).json()[0]["end_seconds"] == 1
+    assert client.delete(item).status_code == 204
+    assert client.delete(item).status_code == 404
+    assert client.get(url).json() == []
+
+
 @pytest.mark.parametrize(
     "changes",
     [

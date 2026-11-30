@@ -170,6 +170,8 @@ export default function FilmReview({
   const [repeat, setRepeat] = useState(false);
   const [start, setStart] = useState("0");
   const [end, setEnd] = useState("");
+  const [editing, setEditing] = useState<Clip | null>(null);
+  const excerptEditor = useRef<HTMLDetailsElement>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -329,6 +331,7 @@ export default function FilmReview({
     setCurrentTime(0);
     setPaused(true);
     setClips([]);
+    setEditing(null);
     setActiveClip(null);
     setStart("0");
     setEnd("");
@@ -536,21 +539,34 @@ export default function FilmReview({
     }
     setSaving(true);
     try {
-      const response = await apiFetch(`${api}/api/films/${film.id}/clips`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title,
-          start_seconds: from,
-          end_seconds: to,
-          tag: data.get("tag"),
-          notes: data.get("notes"),
-        }),
-      });
+      const response = await apiFetch(
+        `${api}/api/films/${film.id}/clips${editing ? "/" + editing.id : ""}`,
+        {
+          method: editing ? "PUT" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            title,
+            start_seconds: from,
+            end_seconds: to,
+            tag: data.get("tag"),
+            notes: data.get("notes"),
+          }),
+        },
+      );
       if (!response.ok) throw new Error("Could not save the clip. Check the range and try again.");
       const clip: Clip = await response.json();
       if (displayedFilm.current !== film.id) return;
-      setClips((current) => [...current, clip].sort((a, b) => a.start_seconds - b.start_seconds));
+      setClips((current) =>
+        [...current.filter((item) => item.id !== clip.id), clip].sort(
+          (a, b) => a.start_seconds - b.start_seconds,
+        ),
+      );
+      if (editing?.id === activeClip) {
+        playbackEnd.current = null;
+        setActiveClip(null);
+        player.current?.pause();
+      }
+      setEditing(null);
       form.reset();
       setStart("0");
       setEnd("");
@@ -558,6 +574,36 @@ export default function FilmReview({
     } catch (e) {
       if (displayedFilm.current === film.id)
         setError(e instanceof Error ? e.message : "Could not save the clip.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function removeExcerpt(clip: Clip) {
+    if (saving || !canEdit || !window.confirm(`Delete excerpt “${clip.title}”?`)) return;
+    setSaving(true);
+    setError("");
+    try {
+      const response = await apiFetch(`${api}/api/films/${film.id}/clips/${clip.id}`, {
+        method: "DELETE",
+      });
+      if (!response.ok) throw new Error("Could not delete the excerpt.");
+      if (displayedFilm.current !== film.id) return;
+      setClips((items) => items.filter((item) => item.id !== clip.id));
+      if (editing?.id === clip.id) {
+        setEditing(null);
+        setStart("0");
+        setEnd("");
+      }
+      if (activeClip === clip.id) {
+        playbackEnd.current = null;
+        setActiveClip(null);
+        player.current?.pause();
+      }
+      setMessage("Excerpt deleted.");
+    } catch (e) {
+      if (displayedFilm.current === film.id)
+        setError(e instanceof Error ? e.message : "Could not delete the excerpt.");
     } finally {
       setSaving(false);
     }
@@ -994,14 +1040,14 @@ export default function FilmReview({
         </p>
       )}
       {canEdit && (
-        <details className="clipEditor libraryDetails">
-          <summary>Save teaching excerpt</summary>
+        <details className="clipEditor libraryDetails" ref={excerptEditor}>
+          <summary>{editing ? "Edit teaching excerpt" : "Save teaching excerpt"}</summary>
           <section aria-labelledby="clip-heading">
             <h3 id="clip-heading">Break down a play</h3>
             <p className="muted">
               Pause at the start and end of a play to mark a clip. Your original video stays intact.
             </p>
-            <form onSubmit={saveClip}>
+            <form key={film.id + (editing?.id ?? "")} onSubmit={saveClip}>
               <fieldset disabled={saving || loading || loadFailed || !duration}>
                 <div className="clipRange">
                   <div>
@@ -1041,6 +1087,7 @@ export default function FilmReview({
                 <input
                   id="clip-title"
                   name="title"
+                  defaultValue={editing?.title ?? ""}
                   maxLength={120}
                   placeholder="Third down · crossing route"
                   required
@@ -1049,6 +1096,7 @@ export default function FilmReview({
                 <input
                   id="clip-tag"
                   name="tag"
+                  defaultValue={editing?.tag ?? ""}
                   maxLength={40}
                   placeholder="Offense, defense, touchdown…"
                   list="clip-tags"
@@ -1063,13 +1111,27 @@ export default function FilmReview({
                 <textarea
                   id="clip-notes"
                   name="notes"
+                  defaultValue={editing?.notes ?? ""}
                   maxLength={4000}
                   rows={2}
                   placeholder="What worked? What should we improve?"
                 />
                 <button type="submit" className="primary">
-                  {saving ? "Saving…" : "Save clip"}
+                  {saving ? "Saving…" : editing ? "Save changes" : "Save clip"}
                 </button>
+                {editing && (
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={() => {
+                      setEditing(null);
+                      setStart("0");
+                      setEnd("");
+                    }}
+                  >
+                    Cancel edit
+                  </button>
+                )}
               </fieldset>
             </form>
             {!duration && (
@@ -1148,6 +1210,33 @@ export default function FilmReview({
                         </small>
                       </span>
                     </button>
+                    {canEdit && (
+                      <details className="excerptActions">
+                        <summary aria-label={`Manage excerpt ${clip.title}`}>⋯</summary>
+                        <button
+                          type="button"
+                          className="secondary"
+                          disabled={saving || !duration}
+                          onClick={() => {
+                            setEditing(clip);
+                            setStart(String(clip.start_seconds));
+                            setEnd(String(clip.end_seconds));
+                            if (excerptEditor.current) excerptEditor.current.open = true;
+                            document.getElementById("clip-start")?.focus();
+                          }}
+                        >
+                          Edit excerpt
+                        </button>
+                        <button
+                          type="button"
+                          className="secondary"
+                          disabled={saving}
+                          onClick={() => void removeExcerpt(clip)}
+                        >
+                          Delete excerpt
+                        </button>
+                      </details>
+                    )}
                     {clip.notes && <p className="notes clipNotes">{clip.notes}</p>}
                   </div>
                 ))}

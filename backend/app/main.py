@@ -528,6 +528,36 @@ def create_clip(film_id: str, payload: ClipInput, db: Session = Depends(get_db))
     return clip
 
 
+def editable_clip(db: Session, film_id: str, clip_id: str) -> Clip:
+    clip = db.scalar(
+        select(Clip)
+        .join(Film, Clip.film_id == Film.id)
+        .where(Film.id == film_id, Clip.id == clip_id, Film.status != "deleting")
+        .with_for_update()
+    )
+    if clip is None:
+        raise HTTPException(404, "Excerpt not found.")
+    return clip
+
+
+@api.put(
+    "/api/films/{film_id}/clips/{clip_id}", response_model=ClipOut, dependencies=[Depends(coach)]
+)
+def edit_clip(film_id: str, clip_id: str, payload: ClipInput, db: Session = Depends(get_db)):
+    clip = editable_clip(db, film_id, clip_id)
+    for field, value in payload.model_dump().items():
+        setattr(clip, field, value)
+    db.commit()
+    db.refresh(clip)
+    return clip
+
+
+@api.delete("/api/films/{film_id}/clips/{clip_id}", status_code=204, dependencies=[Depends(coach)])
+def remove_clip(film_id: str, clip_id: str, db: Session = Depends(get_db)):
+    db.delete(editable_clip(db, film_id, clip_id))
+    db.commit()
+
+
 @api.post("/api/films/{film_id}/retry", response_model=FilmOut, dependencies=[Depends(coach)])
 def retry_processing(film_id: str, db: Session = Depends(get_db)):
     if db.get(Film, film_id) is None:

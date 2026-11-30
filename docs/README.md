@@ -10,7 +10,7 @@
 | [Product roadmap](product-roadmap.md) | Product direction and historical release stages |
 | [Video drawing design](video-drawing-design.md) | Frame-anchored drawings, API, extension points and Hudl reference |
 | [Workflow reference](hudl-workflow-reference.md) | Product design reference; not implemented-feature documentation |
-| [Agent workflow](multi-agent-workflow.md) | Optional Codex roles, handoffs and validation |
+| [Agent workflow](multi-agent-workflow.md) | Generator and verifier roles, feedback loop and validation |
 
 For contribution instructions, see [CONTRIBUTING.md](../CONTRIBUTING.md).
 For security reports, see [SECURITY.md](../SECURITY.md).

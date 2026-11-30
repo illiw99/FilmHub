@@ -10,17 +10,28 @@ def main():
     config = tomllib.loads((root / ".codex/config.toml").read_text())
     assert config["agents"]["enabled"] is True, "Subagents must be enabled"
     assert config["agents"]["max_concurrent_threads_per_session"] == 2
-    expected = {"researcher", "backend", "frontend", "infrastructure", "verifier", "reviewer"}
+    implementation_roles = {"generator", "backend", "frontend", "infrastructure"}
+    evaluator_roles = {"verifier", "reviewer"}
+    pins = {name: ("gpt-6-luna", "low") for name in implementation_roles}
+    pins.update({name: ("gpt-6.2-astra", "high") for name in evaluator_roles})
     names = set()
     for path in sorted((root / ".codex/agents").glob("*.toml")):
         role = tomllib.loads(path.read_text())
         for key in ("name", "description", "developer_instructions"):
             assert isinstance(role.get(key), str) and role[key].strip(), f"{path}: missing {key}"
         assert role["name"] == path.stem, f"{path}: filename/name mismatch"
-        assert role["name"] not in names, f"{path}: duplicate role"
-        names.add(role["name"])
+        name = role["name"]
+        assert name not in names, f"{path}: duplicate role"
+        names.add(name)
+        if name in pins:
+            model, effort = pins[name]
+            assert role.get("model") == model, f"{path}: set model = {model!r}"
+            assert role.get("model_reasoning_effort") == effort, (
+                f"{path}: set model_reasoning_effort = {effort!r}"
+            )
         # Permission settings here would give a false impression of isolation.
         assert not {"sandbox_mode", "approval_policy", "mcp_servers"} & role.keys(), path
+    expected = set(pins) | {"researcher"}
     assert names == expected, f"Unexpected roles: {names ^ expected}"
     for artifact in ("AGENTS.md", "docs/multi-agent-workflow.md"):
         assert (root / artifact).is_file(), f"Missing {artifact}"

@@ -1,4 +1,6 @@
 name = "infrastructure"
+model = "gpt-6-luna"
+model_reasoning_effort = "low"
 description = "Implement assigned Docker, Dev Container, setup, or check changes."
 developer_instructions = """
 You are the infrastructure specialist for Film Hub.

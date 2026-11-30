@@ -1,48 +1,51 @@
-# Efficient automatic development agents
+# Generator–verifier development workflow
 
-Start a new local Codex CLI or IDE session in this project and describe your task.
-`AGENTS.md` selects the least expensive useful workflow. The main agent normally
-investigates, implements, runs checks, and self-reviews. No background service is
-started. Existing sign-in, model, reasoning, and permissions are inherited.
-Project configuration may need to be trusted before the client loads it.
+Give Codex a coding task with an observable outcome. For example, “Preserve the
+selected clip after refresh, and check that opening its URL in a new tab restores
+the same clip.” The coordinator gives those outcomes to both a lightweight
+generator and a separate evaluator. Questions and prose-only edits stay with
+the coordinator. See the [project instructions](../AGENTS.md).
 
-| Task | Default delegation |
-| --- | --- |
-| Questions, docs, small fixes, straightforward features | None |
-| Difficult investigation | One focused researcher if needed |
-| Substantial independent implementation across layers | One worker, main agent owns the other layer |
-| Upload/media, schema integrity, security, broad API changes | One independent reviewer |
+```mermaid
+flowchart TD
+    A[Coordinator defines acceptance criteria] --> G[Generator implements change]
+    G --> V[Evaluator inspects candidate and runs checks]
+    V -->|PASS| P[Coordinator commits and pushes]
+    V -->|REVISE| O[Same generator fixes reported defect]
+    O --> V
+    V -->|BLOCKED| B[Coordinator investigates missing prerequisite]
+    B -->|Resolved| V
+```
 
-Six optional roles remain in `.codex/agents/`: researcher, backend, frontend,
-infrastructure, verifier, reviewer. They are tools to select from, not six stages
-to execute. The default is at most one child, with two concurrent children allowed
-only when useful. The config caps concurrency at two; instructions limit total
-child threads to two per user task unless the user requests more. One delegated
-correction round reuses the existing thread. There is no hard token/cost ceiling.
+| Work | Role | Model and reasoning effort |
+| --- | --- | --- |
+| Implement and revise assigned files | `backend`, `frontend`, `infrastructure`, or cross-layer `generator` | `gpt-6-luna`, low |
+| Design and run checks, evaluate corrections | `verifier` | `gpt-6.2-astra`, high |
+| Evaluate changes involving uploads, media access, data integrity, security or broad API contracts | `reviewer` | `gpt-6.2-astra`, high |
 
-Read the short [code map](code-map.md), then inspect only relevant source. Avoid
-full-history handoffs, whole-repo scans, generated files, repeated passing checks,
-and raw log dumps. Keep specialist returns around 200 words unless findings need
-more detail. The coordinator runs known checks directly and owns integration.
+For a visual change, give both roles the reference image when available, along
+with the viewport and UI state to compare. The evaluator checks a render against
+those criteria alongside relevant interaction tests. Record any visual check the
+environment could not run.
 
-Assignments include objective, acceptance criteria, relevant paths, allowed
-operations, dependency inputs, and exclusive file ownership. Returns include
-status, changed/inspected files, actionable findings, actual check results, and
-remaining risks. Shared files have one writer. Review/checks use a stable result.
-Workers never spawn children. Read-only roles are instruction-constrained and
-inherit the parent's permissions; no separate OS sandbox or file lock is created.
+The evaluator checks a stable candidate and supplies evidence for its verdict.
+A revision request names the failed criterion, how to reproduce the failure,
+and the observed and expected outcomes. The same two threads handle the correction
+and recheck. The coordinator investigates a failure that persists after the first
+correction. A missing prerequisite for required verification keeps the task open.
 
-Keep dependencies, ownership, state, and correction count in the coordinator plan.
-Long tasks may use ignored `.codex/runs/<task>.md` ledgers without secrets.
-Missing services/tools are unverified checks. If delegation is unavailable,
-continue sequentially and disclose that limit.
+## Configuration and validation
 
-## Validation
+Start a new Codex session in the trusted project to load the configuration.
+Each coding and evaluation role specifies its model and reasoning effort
+directly in its [role file](../.codex/agents/). The project caps concurrency at
+two children in [config.toml](../.codex/config.toml). All roles inherit the parent
+session's permissions and follow the file ownership assigned by the coordinator.
 
-Run `python scripts/check-agents.py` for offline configuration validation.
-In supported CLI sessions, `/subagents` shows delegated work. To smoke-test roles
-explicitly, ask: “Use one researcher to trace upload validation without editing.”
-Normal small tasks should create no child threads.
+Run `python scripts/check-agents.py` to check the role inventory and model
+routing offline. To exercise the handoff, give Codex a scoped coding change and
+inspect the two child threads in a supported session. The evaluator's report
+should identify the checks run and the verdict on the final candidate.
 
 ## Graphify
 

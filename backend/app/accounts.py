@@ -211,10 +211,12 @@ class Accept(Password):
 
 
 class Invite(Email):
+    team_id: str = INITIAL_TEAM
     role: Literal["coach", "player"] = "player"
 
 
 class UserChange(BaseModel):
+    team_id: str | None = None
     disabled: bool | None = None
     is_maintainer: bool | None = None
     role: Literal["coach", "player"] | None = None
@@ -240,13 +242,12 @@ def start_session(db, response, user):
     )
 
 
-def token_link(db, email, kind, role="player"):
+def token_link(db, email, kind, role="player", team_id=INITIAL_TEAM):
     db.execute(
         update(AccountToken)
         .where(
             AccountToken.email == email,
             AccountToken.kind == kind,
-            AccountToken.team_id == INITIAL_TEAM,
         )
         .values(used=True)
     )
@@ -256,7 +257,7 @@ def token_link(db, email, kind, role="player"):
         digest=digest(raw),
         kind=kind,
         email=email,
-        team_id=INITIAL_TEAM,
+        team_id=team_id,
         role=role,
         expires_at=now() + timedelta(hours=48 if kind == "invite" else 1),
     )
@@ -383,9 +384,53 @@ def reset(payload: Password, db: Session = Depends(get_db)):
     return {"ok": True}
 
 
+class TeamName(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def trim(cls, name):
+        return name.strip() if isinstance(name, str) else name
+
+
+@router.get("/admin/teams")
+def list_teams(actor: Identity = Depends(maintainer), db: Session = Depends(get_db)):
+    return [
+        dict(id=t.id, name=t.name) for t in db.scalars(select(Team).order_by(Team.name, Team.id))
+    ]
+
+
+@router.post("/admin/teams", status_code=201)
+def create_team(
+    payload: TeamName, actor: Identity = Depends(maintainer), db: Session = Depends(get_db)
+):
+    team = Team(id=str(uuid4()), name=payload.name)
+    db.add(team)
+    db.flush()
+    audit(db, actor.user_id, "team.create", team.id, team.id)
+    db.commit()
+    return dict(id=team.id, name=team.name)
+
+
+@router.patch("/admin/teams/{team_id}")
+def rename_team(
+    team_id: str,
+    payload: TeamName,
+    actor: Identity = Depends(maintainer),
+    db: Session = Depends(get_db),
+):
+    team = db.get(Team, team_id)
+    if not team:
+        raise HTTPException(404, "Team not found.")
+    team.name = payload.name
+    audit(db, actor.user_id, "team.rename", team.id, team.id)
+    db.commit()
+    return dict(id=team.id, name=team.name)
+
+
 def user_out(db, user):
     membership = db.scalar(
-        select(Membership).where(Membership.user_id == user.id, Membership.team_id == INITIAL_TEAM)
+        select(Membership).where(Membership.user_id == user.id).order_by(Membership.team_id)
     )
     return dict(
         id=user.id,
@@ -434,29 +479,40 @@ def change_user(
         )
     user.disabled = disabled
     user.is_maintainer = maintaining
-    if payload.role:
-        membership = db.scalar(
-            select(Membership).where(
-                Membership.user_id == user.id, Membership.team_id == INITIAL_TEAM
+    if payload.role or payload.team_id is not None:
+        memberships = db.scalars(
+            select(Membership)
+            .where(Membership.user_id == user.id)
+            .order_by(Membership.team_id)
+            .with_for_update()
+        ).all()
+        membership = memberships[0] if memberships else None
+        old_team = membership.team_id if membership else None
+        team_id = payload.team_id if payload.team_id is not None else old_team or INITIAL_TEAM
+        if not db.get(Team, team_id):
+            raise HTTPException(404, "Team not found.")
+        if len(memberships) > 1 and team_id != old_team:
+            raise HTTPException(
+                409, "This account has multiple memberships and cannot be transferred here."
             )
-        )
         previous = membership.role if membership else "none"
-        if previous != payload.role:
+        role = payload.role or (membership.role if membership else "player")
+        if previous != role:
+            audit(db, actor.user_id, "role.change." + previous + "." + role, user.id, team_id)
+        if old_team != team_id:
             audit(
                 db,
                 actor.user_id,
-                "role.change." + previous + "." + payload.role,
+                "membership.assign",
                 user.id,
-                INITIAL_TEAM,
+                team_id,
+                details={"previous_team": old_team},
             )
         if membership:
-            membership.role = payload.role
+            membership.role = role
+            membership.team_id = team_id
         else:
-            db.add(
-                Membership(
-                    id=str(uuid4()), user_id=user.id, team_id=INITIAL_TEAM, role=payload.role
-                )
-            )
+            db.add(Membership(id=str(uuid4()), user_id=user.id, team_id=team_id, role=role))
     db.execute(delete(LoginSession).where(LoginSession.user_id == user.id))
     db.commit()
     return user_out(db, user)
@@ -506,8 +562,10 @@ def invitations(actor: Identity = Depends(maintainer), db: Session = Depends(get
 def invite(payload: Invite, actor: Identity = Depends(maintainer), db: Session = Depends(get_db)):
     if db.scalar(select(User).where(User.email == payload.email)):
         raise HTTPException(409, "Account already exists; edit its membership instead.")
-    token, link = token_link(db, payload.email, "invite", payload.role)
-    audit(db, actor.user_id, "invitation.issue", token.id, INITIAL_TEAM)
+    if not db.get(Team, payload.team_id):
+        raise HTTPException(404, "Team not found.")
+    token, link = token_link(db, payload.email, "invite", payload.role, payload.team_id)
+    audit(db, actor.user_id, "invitation.issue", token.id, payload.team_id)
     db.commit()
     return {
         **invite_out(token),

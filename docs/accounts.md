@@ -12,8 +12,7 @@ with coach/player roles. Games and films carry team ownership; clips and comment
 inherit it through their film. Every team API operation, including playback,
 checks that ownership. A global maintainer manages accounts and invitations but
 needs a team membership to view its library. The first maintainer receives a
-coach membership during bootstrap. The interface has no team creation or switcher
-yet; those can be added on top of these boundaries.
+coach membership during bootstrap. In the maintainer console, **Teams** creates and renames a team. **Users** shows the assigned team and role. Transferring an account ends its active sessions. On its next login the account opens the new team’s library. The old team keeps its games and footage.
 
 Maintainers can open **Admin console** to invite people, change team roles,
 grant/revoke maintainer access, disable accounts, revoke sessions and issue reset
@@ -22,7 +21,7 @@ can invite users in this first version. Coaches manage film, not accounts.
 
 ## Invitations without email
 
-In the console, select Invitations, enter the recipient's email and role, and
+In the console, select Invitations, choose a team and enter the recipient's email and role, and
 create an invitation. Copy the link and send it privately yourself. The recipient
 enters their own name and password; there is no public account registration or
 need to distribute passwords. Links are single-use and expire after 48 hours.

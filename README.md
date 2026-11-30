@@ -40,8 +40,7 @@ installations should read the storage guidance before recreating containers.
 ## Team film room
 
 Create a game from the team library and add its clips. Coaches can log scouting
-fields, rename, move and reorder clips, and save teaching excerpts. In **Stats**,
-select a breakdown or compare two games, then open a count to replay its snaps.
+fields across clips in **Breakdown**, rename, move and reorder clips, and trim teaching excerpts. In **Stats**, compare game counts and percentages, replay the snaps behind a count, or export the table as CSV. Maintainers manage teams, users and invitations in the admin console.
 See the [team film room guide](docs/README.md).
 
 ## Repository structure

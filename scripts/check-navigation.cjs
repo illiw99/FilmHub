@@ -967,3 +967,44 @@ test('a saving workbook row stays locked across views while other rows remain ed
   assert.equal(await second.inputValue(),'Empty');
   await page.getByText('1 unsaved field',{exact:true}).waitFor();
 });
+
+test('maintainer can create and rename a team, choose it for an invite and assign a member', async t => {
+  const {page} = await fixture(t);
+  const teams=[{id:'home',name:'Home team'}];
+  const users=[{id:'p',email:'player@example.test',name:'Player',role:'player',team_id:'home'}];
+  let invitation;
+  await page.route('**/mock-api/api/me', r => r.fulfill({json:{username:'Admin',role:'coach',mode:'accounts',is_maintainer:true,team_id:'home',team_name:'Home team'}}));
+  await page.route('**/mock-api/admin/**',async route=>{
+    const action=new URL(route.request().url()).pathname.split('/admin/')[1];
+    const method=route.request().method();
+    if(method==='GET') return route.fulfill({json:({teams,users,invitations:[],audit:[],diagnostics:{processing_failures:[]}})[action]});
+    const body=route.request().postDataJSON();
+    if(action==='teams') teams.push({id:'away',name:body.name});
+    if(action==='teams/away') teams[1].name=body.name;
+    if(action==='users/p') Object.assign(users[0],body);
+    if(action==='invitations') invitation=body;
+    return route.fulfill({json:{}});
+  });
+  const button = name=>page.getByRole('button',{name,exact:true});
+  await page.goto(base);
+  await page.getByLabel('Team menu',{exact:true}).click();
+  await button('Admin console').click();
+  await button('Teams').click();
+  await page.getByLabel('New team name').fill('Varsity');
+  await button('Create team').click();
+  const rename=page.locator('form').filter({has:page.locator('input[value="Varsity"]')});
+  await rename.getByLabel('Team name').fill('U18');
+  await rename.getByRole('button',{name:'Rename team'}).click();
+  await page.locator('input[value="U18"]').waitFor();
+  await button('Invitations').click();
+  await page.getByLabel('Team',{exact:true}).selectOption('away');
+  await page.getByLabel('Email',{exact:true}).fill('new@example.test');
+  await button('Create invitation').click();
+  await page.getByRole('status').filter({hasText:'Changes saved.'}).waitFor();
+  assert.equal(invitation.team_id,'away');
+  await button('Users').click();
+  page.once('dialog',d=>d.accept());
+  await page.getByLabel('Team for player@example.test').selectOption('away');
+  await page.waitForFunction(()=>document.querySelector('[aria-label="Team for player@example.test"]')?.value==='away');
+  assert.equal(users[0].team_id,'away');
+});

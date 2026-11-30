@@ -7,7 +7,7 @@ when moving responsibilities; read only the paths needed for a task.
 | --- | --- |
 | Product plan for the game library, clips, replay and game statistics | `docs/README.md` |
 | Game library, game views, selected clip and filtered playback | `frontend/app/page.tsx` |
-| Workbook-style scout breakdowns, per-game comparisons and clip actions | `frontend/app/game-stats.tsx`, `frontend/app/play-metadata.tsx`, `frontend/app/clip-actions.tsx` |
+| Workbook rows, cross-game reports, CSV export and clip actions | `frontend/app/scout-sheet.tsx`, `frontend/app/game-stats.tsx`, `frontend/app/play-metadata.tsx`, `frontend/app/clip-actions.tsx` |
 | Session/clip URLs, browser Back/Forward and shared links | `frontend/app/film-navigation.ts`, `frontend/app/sessions/[sessionId]/page.tsx`, `frontend/app/page.tsx`, `scripts/check-navigation.cjs` |
 | Film session metadata, tags and bulk organization | `frontend/app/session-form.tsx`, `frontend/app/organize-plays.tsx` |
 | Batch upload queue and pre-upload ordering | `frontend/app/upload-plays.tsx` |
@@ -20,7 +20,7 @@ when moving responsibilities; read only the paths needed for a task.
 | Runtime browser API address | `frontend/app/config/route.ts` |
 | Frontend liveness | `frontend/app/health/route.ts` |
 | Login, invitation acceptance, password reset | `frontend/app/account-access.tsx`, `frontend/app/api-client.ts` |
-| Maintainer console | `frontend/app/admin-console.tsx` |
+| Maintainer team, user and invitation console | `frontend/app/admin-console.tsx` |
 | Accounts, sessions, invitations, audit and bootstrap | `backend/app/accounts.py`, `backend/app/account_models.py` |
 | Upload/deletion-request/play-information audit history and display | `backend/app/main.py`, `backend/app/accounts.py`, `frontend/app/admin-console.tsx`, `docs/accounts.md` |
 | Request-scoped team isolation | `backend/app/team_access.py` |

@@ -647,3 +647,32 @@ def test_play_metadata_coach_and_team_access(accounts):
         assert db.get(Film, film["id"]).scout == {"unit": "O"}
         assert db.get(Film, film["id"]).down == 2
         assert db.get(Film, "other-film").down is None
+
+
+def test_maintainer_manages_teams_memberships_and_invitations(accounts):
+    client, _ = accounts
+    login(client)
+    teams = "/admin/teams"
+    assert client.post(teams, json={"name": "  "}, headers=ORIGIN).status_code == 422
+    team = client.post(teams, json={"name": "U18"}, headers=ORIGIN).json()
+    assert (
+        client.patch(teams + "/" + team["id"], json={"name": "Youth"}, headers=ORIGIN).status_code
+        == 200
+    )
+    assert {"id": team["id"], "name": "Youth"} in client.get(teams).json()
+    invite = client.post(
+        "/admin/invitations",
+        json={"email": "new@example.com", "team_id": team["id"]},
+        headers=ORIGIN,
+    ).json()
+    assert invite["team_id"] == team["id"]
+    change = client.patch(
+        "/admin/users/player", json={"team_id": team["id"]}, headers=ORIGIN
+    ).json()
+    assert change["role"] == "player" and change["team_id"] == team["id"]
+    client.post("/auth/logout", headers=ORIGIN)
+    login(client, "player")
+    assert client.get("/api/me").json()["team_name"] == "Youth"
+    assert client.get(teams).status_code == 403
+    assert client.post(teams, json={"name": "No"}, headers=ORIGIN).status_code == 403
+    assert client.get("/api/films/other-film/clips").status_code == 404

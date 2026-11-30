@@ -12,7 +12,9 @@ type User = {
   role: string | null;
   team_id: string | null;
 };
+type Team = { id: string; name: string };
 type Invitation = {
+  team_id: string;
   id: string;
   email: string;
   role: string;
@@ -79,6 +81,7 @@ export default function AdminConsole({
   onChanged: () => void;
 }) {
   const [tab, setTab] = useState("users");
+  const [teams, setTeams] = useState<Team[]>([]);
   const [users, setUsers] = useState<User[]>([]);
   const [invitations, setInvitations] = useState<Invitation[]>([]);
   const [audit, setAudit] = useState<Audit[]>([]);
@@ -90,12 +93,14 @@ export default function AdminConsole({
   const [auditQuery, setAuditQuery] = useState("");
   const [link, setLink] = useState<LinkResult | null>(null);
   async function refresh() {
-    const [nextUsers, nextInvites, nextAudit, nextDiagnostics] = await Promise.all([
+    const [nextUsers, nextInvites, nextAudit, nextDiagnostics, nextTeams] = await Promise.all([
       apiJson<User[]>(`${api}/admin/users`),
       apiJson<Invitation[]>(`${api}/admin/invitations`),
       apiJson<Audit[]>(`${api}/admin/audit`),
       apiJson<Diagnostics>(`${api}/admin/diagnostics`),
+      apiJson<Team[]>(`${api}/admin/teams`),
     ]);
+    setTeams(nextTeams);
     setUsers(nextUsers);
     setInvitations(nextInvites);
     setAudit(nextAudit);
@@ -133,7 +138,11 @@ export default function AdminConsole({
     event.preventDefault();
     const form = event.currentTarget,
       data = new FormData(form);
-    await mutate("invitations", "POST", { email: data.get("email"), role: data.get("role") });
+    await mutate("invitations", "POST", {
+      email: data.get("email"),
+      role: data.get("role"),
+      team_id: data.get("team"),
+    });
   }
   return (
     <section className="adminConsole" aria-labelledby="admin-title">
@@ -148,7 +157,7 @@ export default function AdminConsole({
         </button>
       </header>
       <nav className="adminTabs" aria-label="Administration sections">
-        {["users", "invitations", "audit", "diagnostics"].map((item) => (
+        {["users", "teams", "invitations", "audit", "diagnostics"].map((item) => (
           <button
             className="secondary"
             key={item}
@@ -208,6 +217,41 @@ export default function AdminConsole({
         <p role="status">Loading administration…</p>
       ) : (
         <>
+          {tab === "teams" && (
+            <section>
+              <h2>Teams</h2>
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  const data = new FormData(event.currentTarget);
+                  void mutate("teams", "POST", { name: data.get("name") });
+                }}
+              >
+                <label>
+                  New team name
+                  <input name="name" required maxLength={120} />
+                </label>
+                <button disabled={busy}>Create team</button>
+              </form>
+              {teams.map((team) => (
+                <form
+                  key={team.id + team.name}
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    void mutate(`teams/${team.id}`, "PATCH", {
+                      name: new FormData(event.currentTarget).get("name"),
+                    });
+                  }}
+                >
+                  <label>
+                    Team name
+                    <input name="name" required maxLength={120} defaultValue={team.name} />
+                  </label>
+                  <button disabled={busy}>Rename team</button>
+                </form>
+              ))}
+            </section>
+          )}
           {tab === "users" && (
             <>
               <h2>Accounts</h2>
@@ -216,6 +260,7 @@ export default function AdminConsole({
                   <thead>
                     <tr>
                       <th scope="col">Person</th>
+                      <th scope="col">Team</th>
                       <th scope="col">Team role</th>
                       <th scope="col">Maintainer</th>
                       <th scope="col">Status</th>
@@ -228,6 +273,32 @@ export default function AdminConsole({
                         <td>
                           <strong>{user.name}</strong>
                           <small>{user.email}</small>
+                        </td>
+                        <td>
+                          <select
+                            aria-label={`Team for ${user.email}`}
+                            value={user.team_id || ""}
+                            disabled={busy}
+                            onChange={(event) => {
+                              const team = teams.find((t) => t.id === event.target.value);
+                              if (
+                                team &&
+                                window.confirm(
+                                  `Assign ${user.email} to ${team.name} and end their current sessions?`,
+                                )
+                              )
+                                void mutate(`users/${user.id}`, "PATCH", { team_id: team.id });
+                            }}
+                          >
+                            <option value="" disabled>
+                              No membership
+                            </option>
+                            {teams.map((team) => (
+                              <option key={team.id} value={team.id}>
+                                {team.name}
+                              </option>
+                            ))}
+                          </select>
                         </td>
                         <td>
                           <select
@@ -320,6 +391,17 @@ export default function AdminConsole({
                 <fieldset disabled={busy}>
                   <label htmlFor="invite-email">Email</label>
                   <input id="invite-email" name="email" type="email" maxLength={254} required />
+                  <label htmlFor="invite-team">Team</label>
+                  <select required name="team" id="invite-team" defaultValue="">
+                    <option value="" disabled>
+                      Choose team
+                    </option>
+                    {teams.map((team) => (
+                      <option key={team.id} value={team.id}>
+                        {team.name}
+                      </option>
+                    ))}
+                  </select>
                   <label htmlFor="invite-role">Team role</label>
                   <select id="invite-role" name="role">
                     <option value="player">Player</option>
@@ -338,7 +420,8 @@ export default function AdminConsole({
                       <div>
                         <strong>{item.email}</strong>
                         <small>
-                          {item.role} · Expires {new Date(item.expires_at).toLocaleString()}
+                          {teams.find((team) => team.id === item.team_id)?.name} · {item.role} ·
+                          Expires {new Date(item.expires_at).toLocaleString()}
                           {item.used || item.used_at
                             ? " · No longer active"
                             : item.cancelled_at

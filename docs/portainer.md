@@ -59,6 +59,12 @@ pasted into the Web editor, merge the service network entries and external
 network declaration from `compose.nginx-network.yaml` into the stack before
 deploying.
 
+If the HTTPS proxy runs on a separate host, set `FILMHUB_BIND_IP` to the
+FilmHub host's LAN address. Restrict the published web and API ports to the
+proxy host's IP in the firewall before redeploying. Point the proxy at that
+LAN address and the configured `WEB_PORT` and `API_PORT`. The default bind
+address is `127.0.0.1`.
+
 Once the backend is healthy, open its console in Portainer and run the command
 below. The command prompts for a password. Skip this step if there is already an
 active maintainer.

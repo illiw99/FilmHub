@@ -386,9 +386,26 @@ def test_uploaded_play_order_and_moves(client):
     assert move(b["id"], game).json()["position"] == 2
     assert order([b["id"], a["id"]], game).status_code == 200
     assert move(b["id"], game).json()["position"] == 1
+    excerpt = client.post(
+        f"/api/films/{a['id']}/clips",
+        json={"title": "Excerpt", "start_seconds": 1, "end_seconds": 3},
+    ).json()
     c = upload(client).json()
     assert move(c["id"], game).json()["position"] == 3
     assert order([a["id"], b["id"]], game).status_code == 409
+    assert move(a["id"], None).json()["position"] == 1
+    remaining = client.get("/api/films").json()
+    remaining_order = sorted(
+        (f for f in remaining if f["game_id"] == game), key=lambda f: f["position"]
+    )
+    assert [f["id"] for f in remaining_order] == [b["id"], c["id"]]
+    assert [f["position"] for f in remaining_order] == [1, 3]
+    assert client.get(f"/api/films/{a['id']}/clips").json()[0]["id"] == excerpt["id"]
+    for db in app.dependency_overrides[get_db]():
+        db.get(Film, b["id"]).status = "deleting"
+        db.commit()
+    assert move(b["id"], None).status_code == 409
+    assert order([b["id"], c["id"]], game).status_code == 409
 
 
 def test_cross_site_mutations_rejected_before_writes(client):
@@ -437,11 +454,12 @@ def test_permanent_deletion_is_coach_only_and_durable(client, monkeypatch):
 
 def test_session_fields_defaults_update_and_validation(client):
     default = client.post("/api/games", json={}).json()
-    assert default["title"] == "Match" and default["tags"] == []
+    assert default["title"] == "Match" and default["tags"] == [] and default["season"] == ""
     payload = {
         "session_type": "training",
         "event": " Practice ",
         "participants": " U12 ",
+        "season": "  2026–27  ",
         "played_on": "2026-10-21",
         "notes": " Focus ",
         "tags": [" Defense ", "defense", "", "Speed"],
@@ -451,17 +469,22 @@ def test_session_fields_defaults_update_and_validation(client):
     session = response.json()
     assert session["title"] == "Practice · U12 · 2026-10-21"
     assert session["tags"] == ["Defense", "Speed"] and session["notes"] == "Focus"
+    assert session["season"] == "2026–27"
     result = client.put(
         "/api/games/" + session["id"], json={"title": "Camp", "session_type": "camp"}
     )
     assert result.status_code == 200
     assert result.json()["event"] == "" and result.json()["tags"] == []
+    assert result.json()["season"] == "2026–27"
+    cleared = client.put("/api/games/" + session["id"], json={"title": "Camp", "season": "  "})
+    assert cleared.status_code == 200 and cleared.json()["season"] == ""
     assert client.put("/api/games/missing", json={}).status_code == 404
     for invalid in [
         {"tags": ["x" * 41]},
         {"tags": [str(n) for n in range(21)]},
         {"event": "x" * 121},
         {"participants": "x" * 241},
+        {"season": "x" * 121},
         {"notes": "x" * 4001},
         {"session_type": "bad"},
         {"played_on": "bad"},
@@ -505,6 +528,7 @@ def test_play_metadata_partial_update_persists_and_preserves_notes_comments(clie
     film = upload(client).json()
     url = "/api/films/" + film["id"]
     assert film["down"] is None and film["tags"] == [] and film["comment"] == ""
+    assert film["pass_outcome"] is None
     client.post(url + "/comments", json={"body": "Team discussion"})
     payload = {
         "down": 3,
@@ -518,9 +542,20 @@ def test_play_metadata_partial_update_persists_and_preserves_notes_comments(clie
     }
     response = client.patch(url, json=payload)
     assert response.status_code == 200
+    assert response.json()["pass_outcome"] is None
+    updated_title = client.patch(
+        url, json={"title": "  Updated title  ", "pass_outcome": "complete"}
+    )
+    assert updated_title.status_code == 200
+    assert updated_title.json()["title"] == "Updated title"
+    assert updated_title.json()["pass_outcome"] == "complete"
+    assert client.patch(url, json={"comment": "kept"}).json()["pass_outcome"] == "complete"
+    assert client.patch(url, json={"pass_outcome": None}).json()["pass_outcome"] is None
+    for invalid in [{"title": "  "}, {"title": None}, {"pass_outcome": "unknown"}]:
+        assert client.patch(url, json=invalid).status_code == 422
     saved = client.get("/api/films").json()[0]
     assert saved["formation"] == "Trips" and saved["tags"] == ["Pass", "Third"]
-    assert saved["comment"] == "Coach observation" and saved["notes"] == film["notes"]
+    assert saved["comment"] == "kept" and saved["notes"] == film["notes"]
     assert client.get(url + "/comments").json()[0]["body"] == "Team discussion"
     updated = client.patch(url, json={"down": None, "distance": 0}).json()
     assert updated["down"] is None and updated["distance"] == 0
@@ -576,3 +611,29 @@ def test_play_metadata_validation_is_atomic(client, payload):
         == 422
     )
     assert client.get("/api/films").json()[0]["formation"] == ""
+
+
+def test_scout_partial_updates_and_validation(client):
+    film = upload(client).json()
+    assert film["scout"] == {}
+    url = "/api/films/" + film["id"]
+    fields = {"unit": "O", "side": "Right", "receiver": "  Split end  "}
+    assert client.patch(url, json={"scout": fields}).json()["scout"]["receiver"] == "Split end"
+    updated = client.patch(
+        url, json={"result": "Drop", "scout": {"side": "  ", "line_to_gain": "FD"}}
+    ).json()
+    expected = {"unit": "O", "receiver": "Split end", "line_to_gain": "FD"}
+    assert updated["scout"] == expected
+    assert client.patch(url, json={"comment": "Review"}).json()["scout"] == expected
+    for invalid in [
+        None,
+        [],
+        {"unit": "other"},
+        {"side": "Both"},
+        {"unexpected": "x"},
+        {"blitz": 1},
+        {"situation": "x" * 121},
+        {"defense_note": "x" * 4001},
+    ]:
+        assert client.patch(url, json={"scout": invalid}).status_code == 422
+    assert client.get("/api/films").json()[0]["scout"] == expected

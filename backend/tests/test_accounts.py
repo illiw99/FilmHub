@@ -126,6 +126,7 @@ def test_auth_csrf_cookie_logout(accounts):
 def test_team_isolation_every_route_and_new_ownership(accounts):
     c, s = accounts
     login(c)
+    assert c.get("/api/me").json()["team_name"] == "Initial"
     assert c.get("/api/films").json() == []
     assert c.get("/api/games").json() == []
     for path in ["video", "clips", "comments"]:
@@ -180,8 +181,13 @@ def test_team_isolation_every_route_and_new_ownership(accounts):
         assert db.get(Game, game["id"]).team_id == INITIAL_TEAM
         assert db.get(Film, film["id"]).team_id == INITIAL_TEAM
     login(c, "other")
+    assert c.get("/api/me").json()["team_name"] == "Other"
     assert [f["id"] for f in c.get("/api/films").json()] == ["other-film"]
     login(c, "ops")
+    identity = c.get("/api/me")
+    assert identity.status_code == 200
+    assert identity.json()["is_maintainer"] and identity.json()["team_name"] is None
+    assert c.get("/admin/users").status_code == 200
     assert c.get("/api/films").status_code == 403
 
 
@@ -617,12 +623,13 @@ def test_play_metadata_coach_and_team_access(accounts):
         headers=ORIGIN,
     ).json()
     url = "/api/films/" + film["id"]
-    assert c.patch(url, json={"down": 2}, headers=ORIGIN).status_code == 200
+    assert c.patch(url, json={"down": 2, "scout": {"unit": "O"}}, headers=ORIGIN).status_code == 200
     login(c, "player")
-    assert c.patch(url, json={"down": 3}, headers=ORIGIN).status_code == 403
+    assert c.patch(url, json={"scout": {"unit": "D"}}, headers=ORIGIN).status_code == 403
     assert c.get("/api/films").json()[0]["down"] == 2
     login(c, "other")
-    assert c.patch(url, json={"down": 4}, headers=ORIGIN).status_code == 404
+    assert c.patch(url, json={"scout": {"receiver": "Other"}}, headers=ORIGIN).status_code == 404
     with sessions() as db:
+        assert db.get(Film, film["id"]).scout == {"unit": "O"}
         assert db.get(Film, film["id"]).down == 2
         assert db.get(Film, "other-film").down is None

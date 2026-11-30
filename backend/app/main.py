@@ -12,6 +12,7 @@ from sqlalchemy import func, select, text, update
 from sqlalchemy.orm import Session
 
 from . import config
+from .account_models import Team
 from .db import engine, get_db as health_db
 from .models import Clip, Comment, Film, Game
 
@@ -47,8 +48,9 @@ api = APIRouter(dependencies=[Depends(identity)])
 
 
 @api.get("/api/me", response_model=Identity)
-def me(user: Identity = Depends(identity)):
-    return user
+def me(user: Identity = Depends(identity), db: Session = Depends(health_db)):
+    team = db.get(Team, user.team_id) if user.team_id else None
+    return user.model_copy(update={"team_name": team.name if team else None})
 
 
 def lock_order(db: Session):
@@ -75,6 +77,8 @@ class FilmOut(BaseModel):
     offense_call: str
     defense_call: str
     result: str
+    pass_outcome: Literal["complete", "incomplete", "intercepted", "non_attempt"] | None
+    scout: dict[str, str]
     tags: list[str]
     comment: str
     size_bytes: int
@@ -110,11 +114,12 @@ class GameInput(BaseModel):
     session_type: Literal["match", "training", "camp", "other"] = "match"
     event: str = Field(default="", max_length=120)
     participants: str = Field(default="", max_length=240)
+    season: str = Field(default="", max_length=120)
     played_on: date | None = None
     notes: str = Field(default="", max_length=4000)
     tags: list[str] = Field(default_factory=list)
 
-    @field_validator("title", "opponent", "event", "participants", "notes", mode="before")
+    @field_validator("title", "opponent", "event", "participants", "season", "notes", mode="before")
     @classmethod
     def strip_text(cls, value):
         return value.strip() if isinstance(value, str) else value
@@ -174,6 +179,8 @@ def update_game(game_id: str, payload: GameInput, db: Session = Depends(get_db))
     if game is None:
         raise HTTPException(404, "Game not found.")
     for key, value in payload.model_dump().items():
+        if key == "season" and "season" not in payload.model_fields_set:
+            continue
         setattr(game, key, value)
     db.commit()
     db.refresh(game)
@@ -228,6 +235,8 @@ def assign_film_game(film_id: str, payload: FilmGameInput, db: Session = Depends
     film = db.get(Film, film_id)
     if film is None:
         raise HTTPException(404, "Film not found.")
+    if film.status == "deleting":
+        raise HTTPException(409, "Film is being deleted.")
     if payload.game_id is not None and db.get(Game, payload.game_id) is None:
         raise HTTPException(404, "Game not found.")
     if film.game_id != payload.game_id:
@@ -240,6 +249,8 @@ def assign_film_game(film_id: str, payload: FilmGameInput, db: Session = Depends
 
 class FilmMetadataInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    title: str | None = Field(default=None, min_length=1, max_length=120)
+    pass_outcome: Literal["complete", "incomplete", "intercepted", "non_attempt"] | None = None
     down: int | None = Field(
         default=None, ge=0, le=4, strict=True, description="0 = PAT; 1–4 = down"
     )
@@ -248,15 +259,59 @@ class FilmMetadataInput(BaseModel):
     offense_call: str = Field(default="", max_length=120)
     defense_call: str = Field(default="", max_length=120)
     result: str = Field(default="", max_length=120)
+    scout: dict[str, str] = Field(default_factory=dict)
     tags: list[str] = Field(default_factory=list)
     comment: str = Field(default="", max_length=4000)
 
     @field_validator(
-        "formation", "offense_call", "defense_call", "result", "comment", mode="before"
+        "title", "formation", "offense_call", "defense_call", "result", "comment", mode="before"
     )
     @classmethod
     def strip_text(cls, value):
         return value.strip() if isinstance(value, str) else value
+
+    @field_validator("title")
+    @classmethod
+    def nonblank_title(cls, value):
+        if value is None or not value.strip():
+            raise ValueError("Title must not be blank.")
+        return value
+
+    @field_validator("scout", mode="before")
+    @classmethod
+    def validate_scout(cls, value):
+        if not isinstance(value, dict):
+            raise ValueError("Scout metadata must be an object.")
+        limits = {
+            "unit": 120,
+            "situation": 120,
+            "distance_band": 120,
+            "line_to_gain": 120,
+            "side": 120,
+            "modifier": 120,
+            "receiver": 120,
+            "position": 120,
+            "alignment": 120,
+            "coverage": 120,
+            "blitz": 120,
+            "defense_note": 4000,
+        }
+        unknown = value.keys() - limits.keys()
+        if unknown:
+            raise ValueError(f"Unknown scout fields: {', '.join(sorted(unknown))}.")
+        result = {}
+        for key, text_value in value.items():
+            if not isinstance(text_value, str):
+                raise ValueError("Scout values must be strings.")
+            text_value = text_value.strip()
+            if len(text_value) > limits[key]:
+                raise ValueError(f"Scout field {key} is too long.")
+            if key == "unit" and text_value not in {"", "O", "D"}:
+                raise ValueError("Unit must be O, D, or empty.")
+            if key == "side" and text_value not in {"", "Left", "Right"}:
+                raise ValueError("Side must be Left, Right, or empty.")
+            result[key] = text_value
+        return result
 
     @field_validator("tags")
     @classmethod
@@ -283,6 +338,19 @@ def update_film_metadata(
         raise HTTPException(409, "Film is being deleted.")
     changes = {}
     for key, value in payload.model_dump(exclude_unset=True).items():
+        if key == "scout":
+            updated = dict(film.scout)
+            for field, new_value in value.items():
+                old_value = updated.get(field, "")
+                if new_value == old_value:
+                    continue
+                changes[f"scout.{field}"] = {"before": old_value, "after": new_value}
+                if new_value:
+                    updated[field] = new_value
+                else:
+                    updated.pop(field, None)
+            film.scout = updated
+            continue
         before = getattr(film, key)
         if before != value:
             changes[key] = {"before": before, "after": value}
@@ -492,6 +560,8 @@ def order_plays(payload: PlayOrderInput, db: Session = Depends(get_db)):
         raise HTTPException(
             409, "Play list changed. Refresh and submit the complete current order."
         )
+    if any(film.status == "deleting" for film in films):
+        raise HTTPException(409, "A selected film is being deleted.")
     ordered = [by_id[film_id] for film_id in payload.film_ids]
     for position, film in enumerate(ordered, 1):
         film.position = position

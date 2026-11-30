@@ -113,6 +113,7 @@ class Identity(BaseModel):
     email: str = ""
     is_maintainer: bool = False
     team_id: str | None = INITIAL_TEAM
+    team_name: str | None = None
     user_id: str | None = None
 
 

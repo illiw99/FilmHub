@@ -174,8 +174,18 @@ def test_play_order_migration_preserves_games_clips_and_legacy_order(tmp_path):
             ("c", 3),
             ("u", 1),
         ]
+        assert (
+            connection.execute(
+                text("SELECT COUNT(*) FROM films WHERE pass_outcome IS NULL")
+            ).scalar()
+            == 4
+        )
         assert connection.execute(text("SELECT film_id FROM clips")).scalar() == "b"
         assert connection.execute(text("SELECT title FROM games")).scalar() == "Game"
+        assert connection.execute(text("SELECT DISTINCT scout FROM films")).scalars().all() == [
+            "{}"
+        ]
+        assert connection.execute(text("SELECT season FROM games WHERE id='g'")).scalar() == ""
         connection.execute(
             text(
                 "INSERT INTO comments (id,film_id,author,body,created_at) VALUES ('comment','b','player','Nice','2026-01-03')"
@@ -184,6 +194,7 @@ def test_play_order_migration_preserves_games_clips_and_legacy_order(tmp_path):
     migrate("downgrade", "0004")
     assert "comments" not in inspect(engine).get_table_names()
     assert "position" not in {column["name"] for column in inspect(engine).get_columns("films")}
+    assert "pass_outcome" not in {column["name"] for column in inspect(engine).get_columns("films")}
     with engine.connect() as connection:
         assert connection.execute(text("SELECT COUNT(*) FROM films")).scalar() == 4
         assert connection.execute(text("SELECT film_id FROM clips")).scalar() == "b"

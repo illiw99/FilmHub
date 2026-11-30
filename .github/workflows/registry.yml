@@ -1,0 +1,44 @@
+name: Publish production images
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  checks:
+    uses: ./.github/workflows/checks.yml
+  publish:
+    needs: checks
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: production-images
+      - name: Push the exact images that passed smoke
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          prefix="ghcr.io/${GITHUB_REPOSITORY,,}"
+          tag="sha-$GITHUB_SHA"
+          if [[ "$GITHUB_REF" == refs/tags/* && ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo 'Release tags must be vX.Y.Z' >&2; exit 1
+          fi
+          gzip -dc filmhub-images.tar.gz | docker load
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io >/dev/null 2>&1' EXIT
+          for service in backend frontend; do
+            image="$prefix/$service"
+            docker push "$image:$tag"
+            if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+              docker tag "$image:$tag" "$image:$GITHUB_REF_NAME"
+              docker push "$image:$GITHUB_REF_NAME"
+            fi
+          done

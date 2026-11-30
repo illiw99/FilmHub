@@ -126,3 +126,24 @@ job, and verify queue recovery. Also test one invalid video becomes failed.
 Reference: [Nginx proxying and buffering](https://nginx.org/en/docs/http/ngx_http_proxy_module.html),
 [Nginx access protection](https://nginx.org/en/docs/http/ngx_http_auth_basic_module.html),
 [FFmpeg MP4 fast-start](https://ffmpeg.org/ffmpeg-formats.html#mov_002c-mp4_002c-ismv).
+
+## Deploy registry images over SSH
+
+For Portainer, use the [Portainer guide](portainer.md). For a host managed
+directly with Docker Compose, place `compose.registry.yaml` and an `.env`
+based on `deploy/registry.env.example` in the deployment directory. Leave
+`FILMHUB_IMAGE_TAG` empty in `.env` when using the SSH workflow. Authenticate
+the deployment user to GHCR if the packages are private.
+
+Configure the GitHub `production` environment with `DEPLOY_HOST`, `DEPLOY_USER`,
+`DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`, and `DEPLOY_DIR`. Run **Deploy production
+manually** from the Actions tab with a tag from a successful publish run.
+After the stack is healthy, the deployment script records the selected tag
+in `.env.deployed`. Use both files for subsequent Compose commands.
+
+```bash
+docker compose --env-file .env --env-file .env.deployed -f compose.registry.yaml ps
+```
+
+Use the same arguments for manual updates or restarts and keep
+`FILMHUB_IMAGE_TAG` unset in your shell so Compose reads the saved tag.

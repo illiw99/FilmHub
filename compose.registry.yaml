@@ -1,0 +1,97 @@
+# Production images only: this file and .env can run without a source checkout.
+name: film-hub-home
+
+x-backend-image: &backend-image ${FILMHUB_IMAGE_PREFIX:?Set the GHCR repository image prefix}/backend:${FILMHUB_IMAGE_TAG:?Set a tested image tag}
+x-backend-env: &backend-env
+  AUTH_MODE: accounts
+  AUTH_PUBLIC_URL: ${FILMHUB_ORIGIN:?Set the exact HTTPS website origin}
+  AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-true}
+  AUTH_SESSION_DAYS: ${AUTH_SESSION_DAYS:-14}
+  SMTP_HOST: ${SMTP_HOST:-}
+  SMTP_PORT: ${SMTP_PORT:-587}
+  SMTP_USERNAME: ${SMTP_USERNAME:-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  SMTP_FROM: ${SMTP_FROM:-}
+  SMTP_STARTTLS: ${SMTP_STARTTLS:-true}
+  POSTGRES_HOST: db
+  POSTGRES_PORT: 5432
+  POSTGRES_DB: ${POSTGRES_DB:-filmhub}
+  POSTGRES_USER: ${POSTGRES_USER:-filmhub}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a unique database password}
+  MEDIA_ROOT: /data/films
+  MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-8192}
+  CORS_ORIGINS: ${FILMHUB_ORIGIN:?Set the exact HTTPS website origin}
+  TRANSCODE_TIMEOUT_SECONDS: ${TRANSCODE_TIMEOUT_SECONDS:-21600}
+
+services:
+  db:
+    image: postgres:17-bookworm
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-filmhub}
+      POSTGRES_USER: ${POSTGRES_USER:-filmhub}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a unique database password}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  backend:
+    image: *backend-image
+    environment: *backend-env
+    volumes:
+      - film_data:/data
+    ports:
+      - "127.0.0.1:${API_PORT:-8000}:8000"
+    command: [sh, -c, 'alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000']
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      retries: 20
+    restart: unless-stopped
+
+  worker:
+    image: *backend-image
+    environment: *backend-env
+    volumes:
+      - film_data:/data
+    depends_on:
+      backend:
+        condition: service_healthy
+    command: [python, -m, app.worker]
+    init: true
+    cpus: 2
+    mem_limit: 2g
+    restart: unless-stopped
+
+  frontend:
+    image: ${FILMHUB_IMAGE_PREFIX:?Set the GHCR repository image prefix}/frontend:${FILMHUB_IMAGE_TAG:?Set a tested image tag}
+    environment:
+      API_PUBLIC_URL: ${API_PUBLIC_URL:-/backend}
+      NEXT_TELEMETRY_DISABLED: "1"
+    ports:
+      - "127.0.0.1:${WEB_PORT:-3000}:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3000/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+volumes:
+  # Same defaults as compose.home.yaml; local development volumes are separate.
+  postgres_data:
+    name: ${POSTGRES_VOLUME_NAME:-flag-football-film-hub-home_postgres_data}
+  film_data:
+    name: ${FILM_VOLUME_NAME:-flag-football-film-hub-home_film_data}

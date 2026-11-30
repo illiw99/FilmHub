@@ -6,9 +6,10 @@ Next.js, FastAPI, PostgreSQL, and a video processing worker.
 ## Pull prebuilt images from GitHub Container Registry
 
 Use this option after both images are available under the same tag on GHCR.
-The registry workflow is designed to publish `latest` from successful main
-builds, `sha-<commit>` for each published build, and `vX.Y.Z` from matching Git
-tags. Container tags and [GitHub Releases](https://github.com/illiw99/FilmHub/releases)
+The registry workflow publishes `sha-<commit>` for successful main builds and
+also publishes `vX.Y.Z` when a matching Git tag is pushed. Use a tag from a
+successful publish run so both packages are available. Container tags and
+[GitHub Releases](https://github.com/illiw99/FilmHub/releases)
 are separate.
 
 1. If the packages are private, add `ghcr.io` as a registry in Portainer using a

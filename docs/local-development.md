@@ -210,6 +210,29 @@ Compose project names are `film-hub` (local) and `film-hub-home` (home server).
 Database and video volumes retain their original storage names so the rename
 preserves existing data.
 
+### Browser navigation checks
+
+Browser regression checks are in `scripts/check-navigation.cjs`. Build the
+frontend, then run it on loopback port 3100 with no competing `.next` writer:
+
+```bash
+cd frontend
+npm run build
+npm run start -- --hostname 127.0.0.1 --port 3100
+```
+
+In another terminal at the repository root, install the optional browser test
+runner outside the project (no application dependencies change):
+
+```bash
+npm install --prefix /tmp/filmhub-browser-check --no-package-lock playwright
+/tmp/filmhub-browser-check/node_modules/.bin/playwright install chromium
+NODE_PATH=/tmp/filmhub-browser-check/node_modules node --test scripts/check-navigation.cjs
+```
+
+Chromium requires its usual system libraries. The checks mock API/video responses
+using synthetic fixtures and do not upload files or change a live library.
+
 ### Database migrations
 
 The backend runs `alembic upgrade head` before starting. Initial schema is

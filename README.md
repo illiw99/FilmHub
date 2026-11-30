@@ -37,21 +37,12 @@ See [local development](docs/local-development.md) for prerequisites, environmen
 settings, storage, checks, troubleshooting and editor recovery. Existing
 installations should read the storage guidance before recreating containers.
 
-## Features
+## Team film room
 
-- Searchable film sessions with dates, participants, notes and tags.
-- Batch uploads, background conversion, processing progress and retry.
-- Dedicated video viewer with keyboard controls, looping and automatic advance.
-- Shareable session/play links with browser Back and Forward support.
-- Play information, combined filters and team review stars.
-- Saved timestamped segments referencing the original video.
-- Coach/player roles, optional invitation-only accounts and maintainer console.
-- Permanent play deletion with durable worker cleanup.
-- Light and dark themes.
-
-Plays currently appear in natural filename/title order. Filters narrow the clip
-table while playback follows the full session list. The team discussion API and
-component remain in the codebase, but the viewer does not display that component.
+Read the [team product guide](docs/README.md) for the game library, video review,
+per-play breakdown fields, team and user roles, and the next development priorities.
+It includes a three-play example that a coach can use to check whether filtering
+and playback agree.
 
 ## Repository structure
 
@@ -74,9 +65,8 @@ FastAPI. PostgreSQL stores metadata; a separate volume stores footage.
 
 ## Documentation
 
-- [Documentation index](docs/README.md)
 - [Contributing and validation](CONTRIBUTING.md)
-- [Film sessions and viewer](docs/film-sessions.md)
+- [Agent workflow](docs/multi-agent-workflow.md)
 - [Accounts and invitations](docs/accounts.md)
 - [Home-server hosting](docs/home-server.md)
 - [Portainer deployment](docs/portainer.md)
@@ -95,7 +85,7 @@ python scripts/check-agents.py
 
 Backend tests use disposable databases and temporary media. Browser regression
 checks require an optional Playwright installation and a running frontend; see
-[the browser check instructions](docs/film-sessions.md#session-links-and-browser-navigation).
+[the browser check instructions](docs/local-development.md#browser-navigation-checks).
 
 ## Deployment and limits
 
@@ -106,8 +96,7 @@ exposing an installation. For Portainer, use the
 [stack setup guide](docs/portainer.md) to pull GHCR images or build from Git.
 Back up both database and footage volumes.
 
-The application does not provide adaptive HLS, video export, drawing tools,
-automated backups or quotas. Saved segments do not create separate video files.
+The application does not provide adaptive HLS, video export, automated backups or quotas. Saved segments do not create separate video files.
 The API validates timestamps but does not probe source duration; segment stopping
 uses browser playback events rather than frame-accurate editing.
 

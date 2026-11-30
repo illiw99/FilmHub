@@ -5,14 +5,15 @@ when moving responsibilities; read only the paths needed for a task.
 
 | Concern | Start here |
 | --- | --- |
+| Team product direction, play fields and acceptance checks | `docs/README.md` |
 | Tactical game board, field graphics, dedicated viewing screen, clip reel and game assignment | `frontend/app/page.tsx` |
 | Session/clip URLs, browser Back/Forward and shared links | `frontend/app/film-navigation.ts`, `frontend/app/sessions/[sessionId]/page.tsx`, `frontend/app/page.tsx`, `scripts/check-navigation.cjs` |
-| Film session metadata, tags and bulk organization | `frontend/app/session-form.tsx`, `frontend/app/organize-plays.tsx`, `docs/film-sessions.md` |
+| Film session metadata, tags and bulk organization | `frontend/app/session-form.tsx`, `frontend/app/organize-plays.tsx` |
 | Batch upload queue and pre-upload ordering | `frontend/app/upload-plays.tsx` |
 | Stored per-play team discussion (component not shown in viewer) | `frontend/app/play-comments.tsx`, `backend/app/main.py` |
 | Compact clip list, column visibility and selected-play information with in-memory drafts (coach editing, player read-only) | `frontend/app/page.tsx`, `frontend/app/play-metadata.tsx`, `backend/app/main.py` |
 | Clip quick filters and shared review stars (Review tag) | `frontend/app/page.tsx`, `frontend/app/play-metadata.tsx` |
-| Frame-anchored video drawing scenes, editor, API and design | `frontend/app/video-drawings.tsx`, `frontend/app/use-drawing-autosave.ts`, `backend/app/drawings.py`, `docs/video-drawing-design.md` |
+| Frame-anchored video drawing scenes, editor and API | `frontend/app/video-drawings.tsx`, `frontend/app/use-drawing-autosave.ts`, `backend/app/drawings.py` |
 | Player, keyboard controls, saved segments and end-of-play callback | `frontend/app/film-review.tsx` |
 | Styling and page shell | `frontend/app/globals.css`, `frontend/app/layout.tsx` |
 | Runtime browser API address | `frontend/app/config/route.ts` |

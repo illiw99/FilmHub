@@ -36,7 +36,7 @@ checks Python for undefined names and unused imports/variables; Prettier formats
 the frontend. TypeScript checks also reject unused local declarations and parameters.
 Do not run a frontend build alongside a dev server writing to the same `.next`
 directory. Browser regression setup is documented in
-[film sessions](docs/film-sessions.md#session-links-and-browser-navigation).
+[local development](docs/local-development.md#browser-navigation-checks).
 
 GitHub Actions runs formatting, application checks and agent configuration checks
 on pushes and pull requests. Browser and live Compose checks remain separate.

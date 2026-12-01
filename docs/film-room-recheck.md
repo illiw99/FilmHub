@@ -1,0 +1,43 @@
+# Film room acceptance checks
+
+Use a disposable game, two short moving clips and a coach account. Keep team footage, passwords, session cookies and pCloud share codes out of test reports.
+
+## Enter a play while watching film
+
+- [ ] Open a game and type a formation on the first clip. Immediately select the second clip. Reopen the first after the save finishes and check the value after a reload.
+- [ ] Clear the formation, wait for the save, and reload. The field should be empty. Type another value and discard it before it saves. Verify the stored value stays empty.
+- [ ] Interrupt a save. The editor should keep the typed value and show a recoverable error. Restore connectivity, retry and confirm the database and Stats agree.
+- [ ] Repeat in Breakdown with two different rows. Check that editing one row leaves the other row’s inputs available.
+- [ ] Open the optional stats window on a second monitor. Select clips in the player and enter their fields in the window. Verify each value belongs to the correct clip. Close the window and continue in the original tab. Open a separate game in another tab to check that it stays independent.
+- [ ] At phone width, check the video, editor and feedback for horizontal overflow. Check field labels and keyboard focus at desktop width.
+
+## iPhone Air fullscreen seeking
+
+The reported symptom affects every uploaded video tried on an iPhone Air. Dragging the native fullscreen timeline lets the picture advance briefly and then freeze while the playback bar continues. Record the browser and iOS version when reproducing it.
+
+- [ ] With a converted clip showing continuous motion, enter native fullscreen. Seek forward and backward several times, release the scrubber and watch for at least ten seconds each time.
+- [ ] Repeat with a drawing marker and a saved excerpt. Exit fullscreen and confirm that inline playback, drawings and replay still work.
+- [ ] Record whether the picture, audio and clock each advance, and whether the same clip plays inline. A moving clock alone cannot demonstrate successful video decoding.
+
+## Compression and originals
+
+The worker creates a playback MP4 with H.264 video at CRF 23, a frame no larger than 1920 × 1080, and AAC audio at 128 kb/s when audio is present. It places MP4 playback metadata at the front for streaming. File size depends on the source. Normal playback serves the converted copy when processing finishes.
+
+Keep the original in the media volume so the team can recover from conversion failures and re-encode later. Back up the media volume and database together. Permanent play deletion removes the original and derived video.
+
+## Download a video from pCloud
+
+- [ ] In Add clips, resolve a public share link for a disposable video, download it to the device and add it to the intended game. Check both US and EU links where available.
+- [ ] Try an expired link and a folder link. Check that the feedback explains why the file cannot be downloaded.
+- [ ] Verify playback after upload and conversion. Account-wide browsing and sync are separate from a single-file share-link workflow.
+
+pCloud documents resolving a public file at download time and returning a temporary host and path. [pCloud download API](https://docs.pcloud.com/methods/public_links/getpublinkdownload.html)
+
+## Account inactivity
+
+The selected behavior keeps a session across a browser restart within its idle window and requires sign-in after inactivity. The intended default idle window is 30 minutes. The absolute account-session lifetime still applies.
+
+- [ ] Sign in, close the browser, and reopen it inside the idle window. The same account should open.
+- [ ] Leave the application idle past the deadline and try a protected request. The server should require sign-in, even if a background tab kept polling.
+- [ ] Use a second tab before the deadline. Check that activity and expiry are consistent across both tabs.
+- [ ] Confirm that logging out immediately ends the session and that development and proxy authentication retain their own behavior.

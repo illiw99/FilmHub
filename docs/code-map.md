@@ -6,6 +6,7 @@ when moving responsibilities; read only the paths needed for a task.
 | Concern | Start here |
 | --- | --- |
 | Product plan for the game library, clips, replay and game statistics | `docs/README.md` |
+| Repeatable coach, device, cloud and session acceptance checks | `docs/film-room-recheck.md` |
 | Game library, game views, selected clip and filtered playback | `frontend/app/page.tsx` |
 | Workbook rows, cross-game reports, CSV export and clip actions | `frontend/app/scout-sheet.tsx`, `frontend/app/game-stats.tsx`, `frontend/app/play-metadata.tsx`, `frontend/app/clip-actions.tsx` |
 | Session/clip URLs, browser Back/Forward and shared links | `frontend/app/film-navigation.ts`, `frontend/app/sessions/[sessionId]/page.tsx`, `frontend/app/page.tsx`, `scripts/check-navigation.cjs` |

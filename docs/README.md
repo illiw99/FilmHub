@@ -2,7 +2,7 @@
 
 A coach coming off the field should be able to create Saturday’s game, drop in the clips and start watching. At the next team meeting, the coach should be able to answer “Which passes did we miss?” and replay those snaps directly from the game statistics.
 
-The organizing rule is **team → game → clips**. Opening a game gives the coach three views, **Clips**, **Breakdown** and **Stats**. A clip in the game list represents one play. A coach can save a shorter teaching excerpt inside that clip. The excerpt shares the play’s breakdown and contributes no additional play to the statistics.
+The organizing rule is **team → game → clips**. Opening a game gives the coach three views, **Clips**, **Breakdown** and **Stats**. A clip in the game list represents one play.
 
 ## 1. Make the game library easy to scan
 
@@ -16,7 +16,7 @@ Use familiar symbols where the action is recognizable. **▶ / ⏸** controls pl
 
 Ask for the opponent or game name and show an editable date defaulted to today. Save directly into the new game with **Add clips** ready. Season, competition, tags and notes can be filled in later. Let a coach choose several files at once, see which ones are ready, and retry an individual failed upload. Keep the destination game visible during upload.
 
-Manage clips where they are watched. A coach can rename a clip, change game order or move a misplaced clip to another game on the same team. The clip carries its notes, breakdown and saved excerpts. Existing unassigned uploads get an **Assign to game** action.
+Manage clips where they are watched. A coach can rename a clip, change game order or move a misplaced clip to another game on the same team. The clip carries its notes and breakdown. Existing unassigned uploads get an **Assign to game** action.
 
 In **Add clips**, coaches can resolve a public pCloud link to a direct download. Download that file to the device, then select it through the existing upload control to add it to the current game. Folder links are not supported.
 
@@ -30,11 +30,11 @@ Film Hub keeps the uploaded source alongside its playback copy. The playback cop
 
 In **Breakdown**, each row is one clip. Use **Overview** for the most common fields, or switch to Situation, Offense, Defense or Outcome. Tab across a row or use Alt + Up/Down to keep the same column on the next clip. Select a suggestion or enter your own terminology. Rows save automatically. **Discard** cancels a pending row edit, and **Retry** resubmits after a failed save. Wait for save confirmation before closing the browser.
 
-The scouting workbook’s *Auswertung* sheet counts offensive snaps, formations, sides and calls per tape. In **Stats**, choose a breakdown and a unit, then choose a second game or **All games**. The Total column combines selected games. **Count and % of column** shows how often a value occurred among eligible clips, including unlogged clips. Select a positive game count to replay its contributing clips in game order. **Export CSV** downloads the current breakdown, game columns and totals. Receivers, positions and defensive looks use the same report. Column values come from the team’s logged plays. A blank field appears as *Unlogged*. Replays and teaching excerpts add zero snaps to the totals.
+The scouting workbook’s *Auswertung* sheet counts offensive snaps, formations, sides and calls per tape. In **Stats**, choose a breakdown and a unit, then choose a second game or **All games**. The Total column combines selected games. **Count and % of column** shows how often a value occurred among eligible clips, including unlogged clips. Select a positive game count to replay its contributing clips in game order. **Export CSV** downloads the current breakdown, game columns and totals. Receivers, positions and defensive looks use the same report. Column values come from the team’s logged plays. A blank field appears as *Unlogged*. Each play counts once, regardless of how often it is replayed.
 
 For offensive snaps, Catch and Catch FD count as complete. Inc, Incomplete and Drop count as incomplete, and Pick counts as intercepted. A coach can set **Offensive pass** explicitly for ambiguous results such as TD. An explicit classification takes precedence. Defensive snaps, non-attempts and unclassified outcomes are excluded from the completion-rate denominator.
 
-**Acceptance check.** Log two completions and one incompletion, then leave a fourth play unlogged. Stats shows **2/3 complete (67%)**. Select *Incomplete* to replay that one snap. Logging the fourth as an incomplete pass changes the figure to **2/4 (50%)**. Saving a teaching excerpt or replaying a clip leaves the counts intact.
+**Acceptance check.** Log two completions and one incompletion, then leave a fourth play unlogged. Stats shows **2/3 complete (67%)**. Select *Incomplete* to replay that one snap. Logging the fourth as an incomplete pass changes the figure to **2/4 (50%)**. Replaying a clip leaves the counts intact.
 
 ## 4. Make repeat viewing effortless
 
@@ -44,6 +44,6 @@ Open a clip with the video, play/pause, previous, next and replay immediately av
 
 ## Coaching review
 
-A coach can trim, rename or delete a teaching excerpt from its **⋯** menu under **Saved excerpts**. Keep the team’s terms consistent by reusing values offered in each breakdown column. For a season review, select **All games** in Stats and filter to offense or defense.
+Keep the team’s terms consistent by reusing values offered in each breakdown column. For a season review, select **All games** in Stats and filter to offense or defense.
 
 The separate watch, breakdown and report views follow Hudl’s football workflow. Its breakdown table also supports suggested values, keyboard entry and saving edits. [Hudl breakdown data](https://support.hudl.com/s/article/edit-breakdown-data-hudl-classic?language=en_US) · [Hudl football workflow guide](https://static.hudl.com/craft/New-Hudl-Football-23-PreSeason-4-Tips-Sheet.pdf)

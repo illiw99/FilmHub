@@ -1,18 +1,8 @@
 "use client";
 import type { DrawingUpdate } from "./use-drawing-autosave";
 import VideoDrawings, { type DrawingDrafts, type DrawingDraft } from "./video-drawings";
-import { apiFetch } from "./api-client";
 
-import { useEffect, useRef, useState, type FormEvent, type CSSProperties } from "react";
-
-type Clip = {
-  id: string;
-  title: string;
-  start_seconds: number;
-  end_seconds: number;
-  tag: string;
-  notes: string;
-};
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 type Props = {
   playNumber?: number;
   totalPlays?: number;
@@ -157,7 +147,6 @@ export default function FilmReview({
   const scrubbing = useRef(false);
   const resumeAfterScrub = useRef(false);
   const pendingSeek = useRef<number | null>(null);
-  const playbackEnd = useRef<number | null>(null);
   const nativeFullscreen = useRef(false);
   useEffect(() => {
     const video = player.current as
@@ -169,7 +158,6 @@ export default function FilmReview({
       pendingSeek.current = null;
       scrubbing.current = false;
       resumeAfterScrub.current = false;
-      playbackEnd.current = null;
       drawingStopTime.current = null;
       setDrawingStopped(false);
     };
@@ -185,25 +173,12 @@ export default function FilmReview({
       video.removeEventListener("webkitendfullscreen", exited);
     };
   }, [film.id]);
-  const displayedFilm = useRef(film.id);
-  const [clips, setClips] = useState<Clip[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadFailed, setLoadFailed] = useState(false);
-  const [reload, setReload] = useState(0);
   const [duration, setDuration] = useState(0);
   const [currentTime, setCurrentTime] = useState(0);
   const [paused, setPaused] = useState(true);
   const [speed, setSpeed] = useState(1);
   const [repeat, setRepeat] = useState(false);
-  const [start, setStart] = useState("0");
-  const [end, setEnd] = useState("");
-  const [editing, setEditing] = useState<Clip | null>(null);
-  const excerptEditor = useRef<HTMLDetailsElement>(null);
-  const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const [message, setMessage] = useState("");
-  const [activeClip, setActiveClip] = useState<string | null>(null);
-  const activeIndex = clips.findIndex((clip) => clip.id === activeClip);
 
   useEffect(() => {
     const container = fullscreenPlayer.current;
@@ -325,31 +300,6 @@ export default function FilmReview({
     }
   }
 
-  useEffect(() => {
-    displayedFilm.current = film.id;
-    const controller = new AbortController();
-    setLoading(true);
-    setLoadFailed(false);
-    apiFetch(`${api}/api/films/${film.id}/clips`, { signal: controller.signal, cache: "no-store" })
-      .then(async (response) => {
-        if (!response.ok) throw new Error("Could not load this film’s clips.");
-        return response.json() as Promise<Clip[]>;
-      })
-      .then((items) => {
-        if (!controller.signal.aborted) setClips(items);
-      })
-      .catch((e) => {
-        if (!controller.signal.aborted) {
-          setError(e.message);
-          setLoadFailed(true);
-        }
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
-      });
-    return () => controller.abort();
-  }, [api, film.id, reload]);
-
   // Preserve the video element across play changes, including native iOS fullscreen.
   useEffect(() => {
     drawingStopTime.current = null;
@@ -357,46 +307,11 @@ export default function FilmReview({
     setDuration(0);
     setCurrentTime(0);
     setPaused(true);
-    setClips([]);
-    setEditing(null);
-    setActiveClip(null);
-    setStart("0");
-    setEnd("");
     setError("");
-    setMessage("");
-    playbackEnd.current = null;
     pendingSeek.current = null;
     scrubbing.current = false;
     resumeAfterScrub.current = false;
   }, [film.id]);
-
-  function mark(which: "start" | "end") {
-    const time = player.current?.currentTime;
-    if (time === undefined) return;
-    (which === "start" ? setStart : setEnd)((Math.floor(time * 100) / 100).toFixed(2));
-  }
-
-  async function playClip(clip: Clip) {
-    const video = player.current;
-    if (!video || !duration) return;
-    if (clip.end_seconds > duration) {
-      setError("This clip extends beyond the playable video. Check the source footage.");
-      return;
-    }
-    setError("");
-    setActiveClip(clip.id);
-    playbackEnd.current = clip.end_seconds;
-    video.currentTime = clip.start_seconds;
-    try {
-      await video.play();
-    } catch {
-      setError("Playback could not start. Use the video’s play button to retry.");
-    }
-  }
-
-  const selectedClip = clips.find((clip) => clip.id === activeClip);
-  const rangeStart = selectedClip?.start_seconds ?? 0;
-  const rangeEnd = selectedClip?.end_seconds ?? duration;
 
   useEffect(() => {
     if (paused) return;
@@ -423,7 +338,7 @@ export default function FilmReview({
     if (drawingEditing) exitDrawing();
     const video = player.current;
     if (!video || !duration) return;
-    const target = Math.max(rangeStart, Math.min(rangeEnd, seconds));
+    const target = Math.max(0, Math.min(duration, seconds));
     setCurrentTime(target);
     // Let each decoded frame finish before requesting the latest drag position.
     // Replacing an in-flight seek continuously can prevent frames being displayed.
@@ -432,7 +347,6 @@ export default function FilmReview({
       pendingSeek.current = null;
       video.currentTime = target;
     }
-    playbackEnd.current = selectedClip?.end_seconds ?? null;
   }
 
   function beginScrub() {
@@ -462,27 +376,15 @@ export default function FilmReview({
     const video = player.current;
     if (!video || !duration) return;
     if (video.paused) {
-      if (video.currentTime >= rangeEnd) seek(rangeStart);
+      if (video.currentTime >= duration) seek(0);
       video.play().catch(() => setError("Press Play to start playback."));
     } else video.pause();
   }
 
   function replay() {
     if (drawingEditing) exitDrawing();
-    seek(rangeStart);
+    seek(0);
     player.current?.play().catch(() => setError("Press Play to start playback."));
-  }
-
-  function fullPlay() {
-    drawingStopTime.current = null;
-    setDrawingStopped(false);
-    if (drawingEditing) exitDrawing();
-    const video = player.current;
-    if (!video) return;
-    playbackEnd.current = null;
-    setActiveClip(null);
-    video.currentTime = 0;
-    video.play().catch(() => setError("Press Play to start playback."));
   }
 
   useEffect(() => {
@@ -490,8 +392,6 @@ export default function FilmReview({
     const video = player.current;
     if (!video) return;
     let disposed = false;
-    playbackEnd.current = null;
-    setActiveClip(null);
     video.currentTime = 0;
     video.play().catch(() => {
       if (!disposed) setError("Your browser paused automatic playback. Press Play to continue.");
@@ -536,105 +436,7 @@ export default function FilmReview({
     }
     window.addEventListener("keydown", keyboard);
     return () => window.removeEventListener("keydown", keyboard);
-  }, [onNext, onPrevious, onMutedChange, soundOff, duration, activeClip, clips, drawingEditing]);
-
-  async function saveClip(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (saving || !canEdit) return;
-    const form = event.currentTarget;
-    const data = new FormData(form);
-    const from = Number(start),
-      to = Number(end);
-    setError("");
-    setMessage("");
-    if (
-      !start.trim() ||
-      !end.trim() ||
-      !Number.isFinite(from) ||
-      !Number.isFinite(to) ||
-      from < 0 ||
-      to <= from ||
-      to > duration
-    ) {
-      setError("Choose a start and end within the video, with end after start.");
-      return;
-    }
-    const title = String(data.get("title") || "").trim();
-    if (!title) {
-      setError("Enter a clip title.");
-      return;
-    }
-    setSaving(true);
-    try {
-      const response = await apiFetch(
-        `${api}/api/films/${film.id}/clips${editing ? "/" + editing.id : ""}`,
-        {
-          method: editing ? "PUT" : "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            title,
-            start_seconds: from,
-            end_seconds: to,
-            tag: data.get("tag"),
-            notes: data.get("notes"),
-          }),
-        },
-      );
-      if (!response.ok) throw new Error("Could not save the clip. Check the range and try again.");
-      const clip: Clip = await response.json();
-      if (displayedFilm.current !== film.id) return;
-      setClips((current) =>
-        [...current.filter((item) => item.id !== clip.id), clip].sort(
-          (a, b) => a.start_seconds - b.start_seconds,
-        ),
-      );
-      if (editing?.id === activeClip) {
-        playbackEnd.current = null;
-        setActiveClip(null);
-        player.current?.pause();
-      }
-      setEditing(null);
-      form.reset();
-      setStart("0");
-      setEnd("");
-      setMessage("Clip saved. Select it below to replay the play.");
-    } catch (e) {
-      if (displayedFilm.current === film.id)
-        setError(e instanceof Error ? e.message : "Could not save the clip.");
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function removeExcerpt(clip: Clip) {
-    if (saving || !canEdit || !window.confirm(`Delete excerpt “${clip.title}”?`)) return;
-    setSaving(true);
-    setError("");
-    try {
-      const response = await apiFetch(`${api}/api/films/${film.id}/clips/${clip.id}`, {
-        method: "DELETE",
-      });
-      if (!response.ok) throw new Error("Could not delete the excerpt.");
-      if (displayedFilm.current !== film.id) return;
-      setClips((items) => items.filter((item) => item.id !== clip.id));
-      if (editing?.id === clip.id) {
-        setEditing(null);
-        setStart("0");
-        setEnd("");
-      }
-      if (activeClip === clip.id) {
-        playbackEnd.current = null;
-        setActiveClip(null);
-        player.current?.pause();
-      }
-      setMessage("Excerpt deleted.");
-    } catch (e) {
-      if (displayedFilm.current === film.id)
-        setError(e instanceof Error ? e.message : "Could not delete the excerpt.");
-    } finally {
-      setSaving(false);
-    }
-  }
+  }, [onNext, onPrevious, onMutedChange, soundOff, duration, drawingEditing]);
 
   return (
     <div className={`viewer ${focusMode ? "focusPlayer" : ""}`}>
@@ -747,21 +549,7 @@ export default function FilmReview({
                 ? drawingStopTime.current
                 : video.currentTime,
             );
-            if (
-              !nativeFullscreen.current &&
-              playbackEnd.current !== null &&
-              video.currentTime >= playbackEnd.current
-            ) {
-              if (repeat) {
-                video.currentTime = rangeStart;
-                setCurrentTime(rangeStart);
-              } else {
-                video.pause();
-                video.currentTime = playbackEnd.current;
-                setCurrentTime(playbackEnd.current);
-                playbackEnd.current = null;
-              }
-            }
+
           }}
           onEnded={() => {
             if (scrubbing.current || resumeAfterScrub.current) return;
@@ -769,8 +557,7 @@ export default function FilmReview({
               replay();
               return;
             }
-            playbackEnd.current = null;
-            if (!activeClip) onFinished?.();
+            onFinished?.();
           }}
           onError={() => {
             setDuration(0);
@@ -779,7 +566,7 @@ export default function FilmReview({
         />
         <section className="replayBar" aria-label="Replay controls">
           <div className="replayTimeline">
-            <output>{timelineTime(Math.max(0, currentTime - rangeStart))}</output>
+            <output>{timelineTime(currentTime)}</output>
             <div
               className={`replaySeekTrack${drawingStopped ? " drawingPaused" : ""}`}
               ref={drawingTimeline}
@@ -787,16 +574,16 @@ export default function FilmReview({
               <input
                 type="range"
                 aria-label="Playback position"
-                aria-valuetext={`${timestamp(currentTime)} of ${timestamp(rangeEnd)}`}
+                aria-valuetext={`${timestamp(currentTime)} of ${timestamp(duration)}`}
                 style={
                   {
-                    "--play-progress": `${rangeEnd > rangeStart ? Math.max(0, Math.min(100, ((currentTime - rangeStart) / (rangeEnd - rangeStart)) * 100)) : 0}%`,
+                    "--play-progress": `${duration > 0 ? Math.max(0, Math.min(100, (currentTime / duration) * 100)) : 0}%`,
                   } as CSSProperties
                 }
-                min={rangeStart}
-                max={rangeEnd || 1}
+                min={0}
+                max={duration || 1}
                 step="any"
-                value={Math.max(rangeStart, Math.min(rangeEnd, currentTime))}
+                value={Math.max(0, Math.min(duration, currentTime))}
                 disabled={!duration}
                 onPointerDown={(event) => {
                   event.currentTarget.setPointerCapture(event.pointerId);
@@ -832,7 +619,7 @@ export default function FilmReview({
                 onChange={(event) => seek(Number(event.target.value))}
               />
             </div>
-            <span>{timelineTime(Math.max(0, rangeEnd - rangeStart))}</span>
+            <span>{timelineTime(duration)}</span>
             {onDrawingDraft && (
               <VideoDrawings
                 api={api}
@@ -840,8 +627,8 @@ export default function FilmReview({
                 canEdit={canEdit}
                 videoRef={player}
                 timelineRef={drawingTimeline}
-                rangeStart={rangeStart}
-                rangeEnd={rangeEnd}
+                rangeStart={0}
+                rangeEnd={duration}
                 drafts={drawingDrafts}
                 onPausedScene={drawingPause}
                 onSession={(id, key) => onDrawingSession?.(id, key)}
@@ -1000,7 +787,7 @@ export default function FilmReview({
                 aria-pressed={repeat}
                 onClick={() => setRepeat((value) => !value)}
                 aria-label="Repeat"
-                title={repeat ? "Repeat current play on (L)" : "Repeat current play off (L)"}
+                title={repeat ? "Repeat current video on (L)" : "Repeat current video off (L)"}
               >
                 <ControlIcon name="repeat" />
               </button>
@@ -1052,229 +839,11 @@ export default function FilmReview({
           </small>
         </section>
       </div>
-      {selectedClip && (
-        <div className="playerToolbar">
-          <button className="secondary" type="button" onClick={fullPlay} disabled={!duration}>
-            Full video
-          </button>
-        </div>
-      )}
       {!focusMode && film.notes && <p className="notes">{film.notes}</p>}
       {error && (
         <p className="notice error" role="alert">
           {error}
         </p>
-      )}
-      {message && (
-        <p className="notice" role="status">
-          {message}
-        </p>
-      )}
-      {canEdit && (
-        <details className="clipEditor libraryDetails" ref={excerptEditor}>
-          <summary>{editing ? "Edit teaching excerpt" : "Save teaching excerpt"}</summary>
-          <section aria-labelledby="clip-heading">
-            <h3 id="clip-heading">Break down a play</h3>
-            <p className="muted">
-              Pause at the start and end of a play to mark a clip. Your original video stays intact.
-            </p>
-            <form key={film.id + (editing?.id ?? "")} onSubmit={saveClip}>
-              <fieldset disabled={saving || loading || loadFailed || !duration}>
-                <div className="clipRange">
-                  <div>
-                    <label htmlFor="clip-start">Start (seconds)</label>
-                    <input
-                      id="clip-start"
-                      type="number"
-                      min="0"
-                      max={duration || undefined}
-                      step="any"
-                      value={start}
-                      onChange={(e) => setStart(e.target.value)}
-                      required
-                    />
-                    <button type="button" className="secondary" onClick={() => mark("start")}>
-                      Mark current time
-                    </button>
-                  </div>
-                  <div>
-                    <label htmlFor="clip-end">End (seconds)</label>
-                    <input
-                      id="clip-end"
-                      type="number"
-                      min="0"
-                      max={duration || undefined}
-                      step="any"
-                      value={end}
-                      onChange={(e) => setEnd(e.target.value)}
-                      required
-                    />
-                    <button type="button" className="secondary" onClick={() => mark("end")}>
-                      Mark current time
-                    </button>
-                  </div>
-                </div>
-                <label htmlFor="clip-title">Play title</label>
-                <input
-                  id="clip-title"
-                  name="title"
-                  defaultValue={editing?.title ?? ""}
-                  maxLength={120}
-                  placeholder="Third down · crossing route"
-                  required
-                />
-                <label htmlFor="clip-tag">Tag (optional)</label>
-                <input
-                  id="clip-tag"
-                  name="tag"
-                  defaultValue={editing?.tag ?? ""}
-                  maxLength={40}
-                  placeholder="Offense, defense, touchdown…"
-                  list="clip-tags"
-                />
-                <datalist id="clip-tags">
-                  <option value="Offense" />
-                  <option value="Defense" />
-                  <option value="Touchdown" />
-                  <option value="Practice" />
-                </datalist>
-                <label htmlFor="clip-notes">Coaching notes (optional)</label>
-                <textarea
-                  id="clip-notes"
-                  name="notes"
-                  defaultValue={editing?.notes ?? ""}
-                  maxLength={4000}
-                  rows={2}
-                  placeholder="What worked? What should we improve?"
-                />
-                <button type="submit" className="primary">
-                  {saving ? "Saving…" : editing ? "Save changes" : "Save clip"}
-                </button>
-                {editing && (
-                  <button
-                    type="button"
-                    className="secondary"
-                    onClick={() => {
-                      setEditing(null);
-                      setStart("0");
-                      setEnd("");
-                    }}
-                  >
-                    Cancel edit
-                  </button>
-                )}
-              </fieldset>
-            </form>
-            {!duration && (
-              <p className="muted">Clip controls unlock when the video metadata loads.</p>
-            )}
-          </section>
-        </details>
-      )}
-      {(clips.length > 0 || loadFailed || !focusMode) && (
-        <details className="clipLibrary libraryDetails">
-          <summary>Saved excerpts ({clips.length})</summary>
-          <section aria-labelledby="saved-clips-heading">
-            <div className="sectionTitle">
-              <h3 id="saved-clips-heading">Saved plays</h3>
-              <span>{clips.length} clips</span>
-            </div>
-            {clips.length > 0 && !loading && !loadFailed && (
-              <div className="playNavigation" aria-label="Step through saved clips">
-                <button
-                  type="button"
-                  className="secondary"
-                  disabled={!duration || activeIndex <= 0}
-                  onClick={() => playClip(clips[activeIndex - 1])}
-                >
-                  ← Previous clip
-                </button>
-                <span role="status">
-                  {activeIndex < 0 ? "Choose a clip" : `Clip ${activeIndex + 1} of ${clips.length}`}
-                </span>
-                <button
-                  type="button"
-                  className="secondary"
-                  disabled={!duration || activeIndex >= clips.length - 1}
-                  onClick={() => playClip(clips[activeIndex + 1])}
-                >
-                  Next clip →
-                </button>
-              </div>
-            )}
-            {loading ? (
-              <p role="status">Loading clips…</p>
-            ) : loadFailed ? (
-              <button
-                className="secondary"
-                onClick={() => {
-                  setError("");
-                  setReload((value) => value + 1);
-                }}
-              >
-                Retry loading clips
-              </button>
-            ) : clips.length === 0 ? (
-              <p className="muted">
-                No timestamped clips yet. Open “Mark a new clip” to break this footage into plays.
-              </p>
-            ) : (
-              <div className="filmList">
-                {clips.map((clip) => (
-                  <div className="clipCard" key={clip.id}>
-                    <button
-                      type="button"
-                      className={`film ${activeClip === clip.id ? "active" : ""}`}
-                      disabled={!duration}
-                      aria-pressed={activeClip === clip.id}
-                      aria-label={`Play ${clip.title}, ${timestamp(clip.start_seconds)} to ${timestamp(clip.end_seconds)}`}
-                      onClick={() => playClip(clip)}
-                    >
-                      <span className="play" aria-hidden="true">
-                        ▶
-                      </span>
-                      <span>
-                        <strong>{clip.title}</strong>
-                        <small>
-                          {timestamp(clip.start_seconds)} – {timestamp(clip.end_seconds)}
-                          {clip.tag ? ` · ${clip.tag}` : ""}
-                        </small>
-                      </span>
-                    </button>
-                    {canEdit && (
-                      <details className="excerptActions">
-                        <summary aria-label={`Manage excerpt ${clip.title}`}>⋯</summary>
-                        <button
-                          type="button"
-                          className="secondary"
-                          disabled={saving || !duration}
-                          onClick={() => {
-                            setEditing(clip);
-                            setStart(String(clip.start_seconds));
-                            setEnd(String(clip.end_seconds));
-                            if (excerptEditor.current) excerptEditor.current.open = true;
-                            document.getElementById("clip-start")?.focus();
-                          }}
-                        >
-                          Edit excerpt
-                        </button>
-                        <button
-                          type="button"
-                          className="secondary"
-                          disabled={saving}
-                          onClick={() => void removeExcerpt(clip)}
-                        >
-                          Delete excerpt
-                        </button>
-                      </details>
-                    )}
-                    {clip.notes && <p className="notes clipNotes">{clip.notes}</p>}
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-        </details>
       )}
     </div>
   );

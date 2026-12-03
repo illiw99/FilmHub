@@ -40,7 +40,7 @@ installations should read the storage guidance before recreating containers.
 ## Team film room
 
 Create a game from the team library and add its clips. Coaches can log scouting
-fields across clips in **Breakdown**, rename, move and reorder clips, and trim teaching excerpts. In **Stats**, compare game counts and percentages, replay the snaps behind a count, or export the table as CSV. Maintainers manage teams, users and invitations in the admin console.
+fields across clips in **Breakdown**, and rename, move or reorder clips. In **Stats**, compare game counts and percentages, replay the snaps behind a count, or export the table as CSV. Maintainers manage teams, users and invitations in the admin console.
 See the [team film room guide](docs/README.md).
 
 ## Repository structure
@@ -95,9 +95,7 @@ exposing an installation. For Portainer, use the
 [stack setup guide](docs/portainer.md) to pull GHCR images or build from Git.
 Back up both database and footage volumes.
 
-The application does not provide adaptive HLS, video export, automated backups or quotas. Saved segments do not create separate video files.
-The API validates timestamps but does not probe source duration; segment stopping
-uses browser playback events rather than frame-accurate editing.
+The application does not provide adaptive HLS, video export, automated backups or quotas.
 
 ## License
 

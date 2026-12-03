@@ -16,7 +16,7 @@ Use a disposable game, two short moving clips and a coach account. Keep team foo
 The reported symptom affects every uploaded video tried on an iPhone Air. Dragging the native fullscreen timeline lets the picture advance briefly and then freeze while the playback bar continues. Record the browser and iOS version when reproducing it.
 
 - [ ] With a converted clip showing continuous motion, enter native fullscreen. Seek forward and backward several times, release the scrubber and watch for at least ten seconds each time.
-- [ ] Repeat with a drawing marker and a saved excerpt. Exit fullscreen and confirm that inline playback, drawings and replay still work.
+- [ ] Repeat with a drawing marker. Exit fullscreen and confirm that inline playback, drawings and replay still work.
 - [ ] Record whether the picture, audio and clock each advance, and whether the same clip plays inline. A moving clock alone cannot demonstrate successful video decoding.
 
 ## Compression and originals

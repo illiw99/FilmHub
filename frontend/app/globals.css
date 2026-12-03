@@ -220,21 +220,9 @@ button:focus-visible {
   }
 }
 
-/* Film review tools */
-.clipEditor,
-.clipLibrary {
-  border-top: 1px solid #2a3e38;
-  margin-top: 24px;
-  padding-top: 12px;
-}
-.clipRange {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 14px;
-  margin-bottom: 18px;
-}
-.clipRange input {
-  margin-bottom: 8px;
+/* Game selection and sequential play review */
+.gameLibrary {
+  max-width: 1540px;
 }
 .secondary {
   background: #1a2d27;
@@ -249,39 +237,6 @@ fieldset {
 }
 fieldset:disabled {
   opacity: 0.65;
-}
-.clipNotes {
-  margin: 0;
-  padding: 12px 16px;
-  font-size: 14px;
-}
-.clipCard {
-  border: 1px solid #355044;
-  border-radius: 10px;
-  overflow: hidden;
-}
-.clipCard .film {
-  border-radius: 0;
-  border-width: 0;
-}
-.clipCard .film.active {
-  box-shadow: inset 3px 0 #b8ee84;
-}
-.clipEditor .primary {
-  margin-top: 8px;
-}
-.clipLibrary .sectionTitle {
-  gap: 12px;
-}
-@media (max-width: 420px) {
-  .clipRange {
-    grid-template-columns: 1fr;
-  }
-}
-
-/* Game selection and sequential play review */
-.gameLibrary {
-  max-width: 1540px;
 }
 .libraryHeader h1 {
   font-size: 44px;
@@ -4030,11 +3985,6 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
   .gameRow {
     gap: 10px;
   }
-}
-
-/* The fullscreen player owns the viewport; excerpts stay in the game view. */
-.cinemaPlayer:fullscreen .viewer > details {
-  display: none;
 }
 
 .themeToggle > .themeLabel {

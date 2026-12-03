@@ -70,6 +70,19 @@ class Film(Base):
     )
 
 
+class PlayPreset(Base):
+    __tablename__ = "play_presets"
+    team_id: Mapped[str] = mapped_column(ForeignKey("teams.id"), index=True)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    unit: Mapped[str] = mapped_column(String(1))
+    name: Mapped[str] = mapped_column(String(120))
+    fields: Mapped[dict[str, str]] = mapped_column(JSON, default=dict, server_default="{}")
+    position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+
+
 class Clip(Base):
     __tablename__ = "clips"
     __table_args__ = (

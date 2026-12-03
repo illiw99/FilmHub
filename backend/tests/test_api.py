@@ -46,6 +46,41 @@ def test_health_and_empty_library(client):
     assert client.get("/api/films").json() == []
 
 
+def test_team_playbook_presets_can_be_created_selected_and_removed(client):
+    created = client.post("/api/playbook", json={
+        "unit": "O", "name": "Trips Right", "position": 0,
+        "fields": {"formation": "Trips", "offense_call": "Right 24", "receiver": "Alex"},
+    })
+    assert created.status_code == 201
+    preset = created.json()
+    assert preset["fields"]["offense_call"] == "Right 24"
+    assert client.get("/api/playbook").json() == [preset]
+
+    defense = client.post("/api/playbook", json={
+        "unit": "D", "name": "2-4 Zone", "fields": {"defense_call": "Zone", "coverage": "2-4"},
+    })
+    assert defense.status_code == 201
+    assert [row["unit"] for row in client.get("/api/playbook").json()] == ["D", "O"]
+    assert client.put(f"/api/playbook/{preset['id']}", json={
+        "unit": "O", "name": "Trips Updated", "fields": {"formation": "Trips"},
+    }).json()["name"] == "Trips Updated"
+    assert client.delete(f"/api/playbook/{preset['id']}").status_code == 204
+    assert [row["name"] for row in client.get("/api/playbook").json()] == ["2-4 Zone"]
+
+
+def test_playbook_rejects_invalid_preset_fields(client):
+    response = client.post("/api/playbook", json={
+        "unit": "X", "name": "Invalid", "fields": {"untrusted": "x"},
+    })
+    assert response.status_code == 422
+    blank_name = client.post("/api/playbook", json={"unit": "O", "name": "  "})
+    assert blank_name.status_code == 422
+    invalid_side = client.post("/api/playbook", json={
+        "unit": "O", "name": "Bad side", "fields": {"side": "Middle"},
+    })
+    assert invalid_side.status_code == 422
+
+
 def test_pcloud_resolver_rejects_non_pcloud_and_folder_links(client):
     response = client.post("/api/pcloud/resolve", json={"link": "https://attacker.example/file?code=x"})
     assert response.status_code == 400

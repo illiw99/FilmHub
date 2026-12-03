@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from . import config
 from .account_models import Team
 from .db import engine, get_db as health_db
-from .models import Clip, Comment, Film, Game
+from .models import Clip, Comment, Film, Game, PlayPreset
 
 
 @asynccontextmanager
@@ -216,6 +216,79 @@ class GameOut(GameInput):
 @api.get("/api/games", response_model=list[GameOut])
 def list_games(db: Session = Depends(get_db)):
     return db.scalars(select(Game).order_by(Game.created_at.desc(), Game.id)).all()
+
+
+class PlayPresetInput(BaseModel):
+    unit: Literal["O", "D"]
+    name: str = Field(min_length=1, max_length=120)
+    fields: dict[str, str] = Field(default_factory=dict)
+    position: int = Field(default=0, ge=0)
+
+    @field_validator("name")
+    @classmethod
+    def strip_name(cls, value):
+        value = value.strip()
+        if not value:
+            raise ValueError("Preset name must not be blank.")
+        return value
+
+    @field_validator("fields")
+    @classmethod
+    def valid_fields(cls, fields):
+        limits = {"formation": 120, "offense_call": 120, "defense_call": 120, "alignment": 120, "coverage": 120, "blitz": 120, "modifier": 120, "side": 120, "receiver": 120}
+        if any(key not in limits or len(value) > limits.get(key, 0) for key, value in fields.items()):
+            raise ValueError("Preset fields are invalid.")
+        return {key: value.strip() for key, value in fields.items()}
+
+    @model_validator(mode="after")
+    def valid_side(self):
+        if self.fields.get("side", "") not in {"", "Left", "Right"}:
+            raise ValueError("Side must be Left, Right, or empty.")
+        return self
+
+
+class PlayPresetOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    unit: str
+    name: str
+    fields: dict[str, str]
+    position: int
+
+
+@api.get("/api/playbook", response_model=list[PlayPresetOut])
+def list_playbook(db: Session = Depends(get_db)):
+    return db.scalars(select(PlayPreset).order_by(PlayPreset.unit, PlayPreset.position, PlayPreset.name)).all()
+
+
+@api.post("/api/playbook", response_model=PlayPresetOut, status_code=201, dependencies=[Depends(coach)])
+def create_play_preset(payload: PlayPresetInput, db: Session = Depends(get_db)):
+    preset = PlayPreset(id=str(uuid4()), **payload.model_dump())
+    db.add(preset)
+    db.commit()
+    db.refresh(preset)
+    return preset
+
+
+@api.put("/api/playbook/{preset_id}", response_model=PlayPresetOut, dependencies=[Depends(coach)])
+def update_play_preset(preset_id: str, payload: PlayPresetInput, db: Session = Depends(get_db)):
+    preset = db.get(PlayPreset, preset_id)
+    if preset is None:
+        raise HTTPException(404, "Play preset not found.")
+    for key, value in payload.model_dump().items():
+        setattr(preset, key, value)
+    db.commit()
+    db.refresh(preset)
+    return preset
+
+
+@api.delete("/api/playbook/{preset_id}", status_code=204, dependencies=[Depends(coach)])
+def delete_play_preset(preset_id: str, db: Session = Depends(get_db)):
+    preset = db.get(PlayPreset, preset_id)
+    if preset is None:
+        raise HTTPException(404, "Play preset not found.")
+    db.delete(preset)
+    db.commit()
 
 
 @api.post("/api/games", response_model=GameOut, status_code=201, dependencies=[Depends(coach)])

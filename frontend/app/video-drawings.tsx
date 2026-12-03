@@ -190,6 +190,21 @@ export default function VideoDrawings({
       presentedTime.current = null;
     };
     video.addEventListener("seeking", invalidateFrame);
+    let nativeFullscreen = Boolean(
+      (video as HTMLVideoElement & { webkitDisplayingFullscreen?: boolean })
+        .webkitDisplayingFullscreen,
+    );
+    const nativeFullscreenStart = () => {
+      nativeFullscreen = true;
+      requestedScene.current = null;
+    };
+    const nativeFullscreenEnd = () => {
+      nativeFullscreen = false;
+      previous = video.currentTime - 0.00001;
+      consumed.current.clear();
+    };
+    video.addEventListener("webkitbeginfullscreen", nativeFullscreenStart);
+    video.addEventListener("webkitendfullscreen", nativeFullscreenEnd);
     window.addEventListener("resize", resize);
     document.addEventListener("fullscreenchange", resize);
     resize();
@@ -202,6 +217,12 @@ export default function VideoDrawings({
     if (video.requestVideoFrameCallback) frame = video.requestVideoFrameCallback(observeFrame);
     let previous = video.currentTime - 0.00001;
     function tick(now = video!.currentTime, exactFrame = false) {
+      // iOS native fullscreen controls move the same video element outside the page.
+      // Drawing markers must not pause or seek it while the user is seeking there.
+      if (nativeFullscreen) {
+        previous = now;
+        return;
+      }
       const items = sceneRef.current;
       if (now < previous - 0.05 && !requestedScene.current) consumed.current.clear();
       if (!video!.paused && !video!.seeking && !editingRef.current && shownRef.current) {
@@ -230,6 +251,10 @@ export default function VideoDrawings({
     }
     function sought() {
       const now = video!.currentTime;
+      if (nativeFullscreen) {
+        previous = now - 0.00001;
+        return;
+      }
       const requested = requestedScene.current;
       requestedScene.current = null;
       if (requested && Math.abs(requested.time_us / 1000000 - now) < 0.0005) {
@@ -256,6 +281,8 @@ export default function VideoDrawings({
       observer.disconnect();
       video.removeEventListener("loadedmetadata", resize);
       video.removeEventListener("seeking", invalidateFrame);
+      video.removeEventListener("webkitbeginfullscreen", nativeFullscreenStart);
+      video.removeEventListener("webkitendfullscreen", nativeFullscreenEnd);
       window.removeEventListener("resize", resize);
       document.removeEventListener("fullscreenchange", resize);
       video.removeEventListener("seeked", sought);

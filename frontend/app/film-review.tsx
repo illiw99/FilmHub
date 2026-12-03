@@ -158,6 +158,33 @@ export default function FilmReview({
   const resumeAfterScrub = useRef(false);
   const pendingSeek = useRef<number | null>(null);
   const playbackEnd = useRef<number | null>(null);
+  const nativeFullscreen = useRef(false);
+  useEffect(() => {
+    const video = player.current as
+      | (HTMLVideoElement & { webkitDisplayingFullscreen?: boolean })
+      | null;
+    if (!video) return;
+    const entered = () => {
+      nativeFullscreen.current = true;
+      pendingSeek.current = null;
+      scrubbing.current = false;
+      resumeAfterScrub.current = false;
+      playbackEnd.current = null;
+      drawingStopTime.current = null;
+      setDrawingStopped(false);
+    };
+    const exited = () => {
+      nativeFullscreen.current = false;
+      setCurrentTime(video.currentTime);
+    };
+    video.addEventListener("webkitbeginfullscreen", entered);
+    video.addEventListener("webkitendfullscreen", exited);
+    if (video.webkitDisplayingFullscreen) entered();
+    return () => {
+      video.removeEventListener("webkitbeginfullscreen", entered);
+      video.removeEventListener("webkitendfullscreen", exited);
+    };
+  }, [film.id]);
   const displayedFilm = useRef(film.id);
   const [clips, setClips] = useState<Clip[]>([]);
   const [loading, setLoading] = useState(true);
@@ -720,7 +747,11 @@ export default function FilmReview({
                 ? drawingStopTime.current
                 : video.currentTime,
             );
-            if (playbackEnd.current !== null && video.currentTime >= playbackEnd.current) {
+            if (
+              !nativeFullscreen.current &&
+              playbackEnd.current !== null &&
+              video.currentTime >= playbackEnd.current
+            ) {
               if (repeat) {
                 video.currentTime = rangeStart;
                 setCurrentTime(rangeStart);

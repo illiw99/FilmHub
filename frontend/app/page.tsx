@@ -332,6 +332,11 @@ export default function Home() {
   }, [entryPairId, identity, films.length]);
 
   useEffect(() => {
+    if (!entryPairId || focusedEntry || !navigationReady) return;
+    entryChannel.current?.postMessage({ type: "selection", gameId, filmId: selectedId });
+  }, [entryPairId, focusedEntry, navigationReady, gameId, selectedId]);
+
+  useEffect(() => {
     if (
       !navigationReady ||
       loading ||
@@ -774,6 +779,12 @@ export default function Home() {
         (event.target as Element).closest<HTMLButtonElement>("button")?.blur()
       }
     >
+      {focusedEntry && (
+        <p className="entryCurrentClip" role="status">
+          Current clip: <strong>{currentFilm?.title || "No clip selected"}</strong>
+          {game?.title ? ` · ${game.title}` : ""}
+        </p>
+      )}
       <div className="appTopbar">
         <div className="teamBrand">
           <span className="brandMark" aria-hidden="true">

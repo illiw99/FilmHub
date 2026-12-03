@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { apiJson } from "./api-client";
 import { offensivePass, passLabels, scoutLabels } from "./game-stats";
+import Playbook from "./playbook";
 import type { Film, ScoutData } from "./types";
 
 const callFields = [
@@ -89,6 +90,17 @@ export default function PlayMetadata({
     const next = { ...draft };
     if (value === (saved[key] ?? "") && !saving.current) delete next[key];
     else next[key] = value;
+    latestDraft.current = Object.keys(next).length ? next : undefined;
+    onDraftChange(latestDraft.current);
+    setSaveState(latestDraft.current || saving.current ? "saving" : "saved");
+  }
+  function changeFields(fields: Record<string, string>) {
+    const next = { ...draft };
+    for (const [rawKey, value] of Object.entries(fields)) {
+      const key = rawKey as keyof PlayDraft;
+      if (value === (saved[key] ?? "") && !saving.current) delete next[key];
+      else next[key] = value;
+    }
     latestDraft.current = Object.keys(next).length ? next : undefined;
     onDraftChange(latestDraft.current);
     setSaveState(latestDraft.current || saving.current ? "saving" : "saved");
@@ -378,8 +390,8 @@ export default function PlayMetadata({
         </p>
       )}
       <fieldset disabled={disabled}>
+        <Playbook api={api} film={film} canEdit={canEdit} values={values} onApply={changeFields} />
         <div className="playMetadataFields">
-          {scoutInput("unit")}
           <label>
             Down
             <select
@@ -396,7 +408,7 @@ export default function PlayMetadata({
               <option value={0}>PAT</option>
             </select>
           </label>
-          {callFields.filter(([key]) => key === "formation" || key === "result").map(callInput)}
+          {callFields.filter(([key]) => key === "result").map(callInput)}
         </div>
         <details className="breakdownDetails">
           <summary>More fields</summary>
@@ -413,9 +425,6 @@ export default function PlayMetadata({
                 value={values.distance}
               />
             </label>
-            {callFields
-              .filter(([key]) => key === "offense_call" || key === "defense_call")
-              .map(callInput)}
             <label>
               Offensive pass
               <select
@@ -440,8 +449,6 @@ export default function PlayMetadata({
                 "modifier",
                 "receiver",
                 "position",
-                "alignment",
-                "coverage",
                 "blitz",
                 "defense_note",
               ] as const

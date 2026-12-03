@@ -62,3 +62,10 @@ export type Identity = {
   team_id?: string | null;
   team_name?: string | null;
 };
+export type PlayPreset = {
+  id: string;
+  unit: "O" | "D";
+  name: string;
+  fields: Record<string, string>;
+  position: number;
+};

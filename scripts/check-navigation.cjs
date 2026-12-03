@@ -30,6 +30,7 @@ async function fixture(t, signedIn = true, role = 'coach', hasTouch = false) {
     id: `fixture-play-${index + 1}`, game_id: index === 3 ? null : 'fixture-session', position: index + 1,
     title, opponent: '', notes: '', size_bytes: 100, created_at: '2026-01-01', status: 'original',
     processing_error: '', processing_progress: null, down: [1, 0, 3, null][index], distance: null,
+    scout: { unit: 'O' },
     formation: ['Trips', 'Bunch', 'Trips', ''][index], offense_call: '', defense_call: '',
     pass_outcome: ['complete', null, 'incomplete', 'intercepted'][index],
     result: ['Completion', 'Touchdown', 'Incomplete', ''][index], tags: index === 1 ? ['Review'] : index < 3 ? ['Pass'] : [], comment: '',
@@ -46,6 +47,7 @@ async function fixture(t, signedIn = true, role = 'coach', hasTouch = false) {
     if (path === '/auth/reset-password') return route.fulfill({ json: { ok: true } });
     if (path === '/auth/logout') { signedIn = false; return route.fulfill({ json: { ok: true } }); }
     if (path === '/api/films') { counts.films++; return route.fulfill({ json: films }); }
+    if (path === '/api/playbook' && route.request().method()==='GET') return route.fulfill({json:[]});
     if (path === '/api/games') { counts.games++; return route.fulfill({ json: games }); }
     if (route.request().method() === 'PATCH' && path.startsWith('/api/films/')) {
       if (role !== 'coach') return route.fulfill({ status: 403, json: { detail: 'Coach access required.' } });
@@ -140,6 +142,7 @@ test('paired entry window follows clip selection and shares autosaved edits', as
   assert.equal(new URL(page.url()).searchParams.get('entry'), null);
   await page.getByRole('button', { name: 'Play 2: Second play', exact: true }).click();
   await popup.locator('.playMetadata[aria-label="Play information for Second play"]').waitFor();
+  await popup.locator('.entryCurrentClip').filter({ hasText: 'Second play' }).waitFor();
   await popup.reload();
   await popup.locator('.focusedPlayEntry').waitFor();
   await popup.locator('.playMetadata[aria-label="Play information for Second play"]').waitFor();
@@ -155,6 +158,32 @@ test('paired entry window follows clip selection and shares autosaved edits', as
   await page.evaluate(() => { window.open = () => null; });
   await page.getByRole('button', { name: 'Open entry window', exact: true }).click();
   await page.getByRole('status').filter({ hasText: 'entry window was blocked' }).waitFor();
+});
+
+test('playbook sparse presets clear stale children and defense choices follow the full parent chain', async t => {
+  const { page } = await fixture(t);
+  const presets = [
+    { id: 'off-trips-mesh', unit: 'O', name: 'Trips Mesh', position: 0, fields: { formation: 'Trips', offense_call: 'Mesh' } },
+    { id: 'off-trips', unit: 'O', name: 'Trips only', position: 1, fields: { formation: 'Trips' } },
+    { id: 'def-zone-box', unit: 'D', name: 'Zone Box', position: 2, fields: { defense_call: 'Zone', alignment: 'Box', coverage: 'Cover A' } },
+    { id: 'def-man-box', unit: 'D', name: 'Man Box', position: 3, fields: { defense_call: 'Man', alignment: 'Box', coverage: 'Cover B' } },
+  ];
+  await page.route('**/mock-api/api/playbook', route => route.fulfill({ json: presets }));
+  await page.goto(`${base}/sessions/fixture-session?play=fixture-play-1`);
+  const preset = page.locator('.playbook select');
+  await preset.selectOption('off-trips-mesh');
+  assert.equal(await page.locator('[name=offense_call]').inputValue(), 'Mesh');
+  await preset.selectOption('off-trips');
+  assert.equal(await page.locator('[name=offense_call]').inputValue(), '');
+
+  await page.getByRole('tab', { name: 'Defense', exact: true }).click();
+  await page.locator('.playbook select').selectOption('def-zone-box');
+  const choices = page.locator('#playbook-D-coverage option');
+  await page.waitForFunction(() => {
+    const values = [...document.querySelectorAll('#playbook-D-coverage option')].map(option => option.value);
+    return values.length === 1 && values[0] === 'Cover A';
+  });
+  assert.deepEqual(await choices.evaluateAll(options => options.map(option => option.value)), ['Cover A']);
 });
 
 test('a shared clip link survives sign-in', async t => {
@@ -451,13 +480,24 @@ test('play edits autosave on navigation; reset and retry manage outstanding draf
   await selected(page, 1);
   await page.getByText('More fields', { exact: true }).click();
   const comment = page.locator('textarea[name="comment"]');
-  for (const name of ['formation', 'offense_call', 'defense_call', 'result']) {
+  for (const name of ['formation', 'offense_call']) {
     const input = page.locator('input[name="' + name + '"]');
     const original = await input.inputValue();
     await input.fill('Draft ' + name);
     assert.equal(await input.inputValue(), 'Draft ' + name);
     await input.fill(original);
   }
+  await page.getByRole('tab', { name: 'Defense', exact: true }).click();
+  const defenseCall = page.locator('input[name="defense_call"]');
+  const originalDefenseCall = await defenseCall.inputValue();
+  await defenseCall.fill('Draft defense_call');
+  await defenseCall.fill(originalDefenseCall);
+  await page.getByRole('tab', { name: 'Offense', exact: true }).click();
+  const result = page.locator('input[name="result"]');
+  const originalResult = await result.inputValue();
+  await result.fill('Draft result');
+  await result.fill(originalResult);
+  await page.getByRole('button',{name:'Reset changes',exact:true}).click();
   assert.equal(await page.locator('.draftDot').count(), 0);
   await comment.fill('Keep this draft');
   const navigationSave = page.waitForRequest(request => request.method() === 'PATCH' && request.url().endsWith('/fixture-play-1'));
@@ -865,13 +905,13 @@ test('scout logging, game comparisons and stat drill-down use the matching clips
   const { page } = await fixture(t);
   await page.goto(base + '/sessions/fixture-session?play=fixture-play-1');
   await selected(page, 1);
-  await page.getByRole("combobox",{name:"Unit",exact:true}).selectOption('O');
+  await page.getByRole("tab",{name:"Offense",exact:true}).click();
   await page.getByText('More fields', {exact:true}).click();
   await page.getByRole("combobox",{name:"Side",exact:true}).selectOption('Right');
   await page.getByRole('combobox',{name:'Receiver',exact:true}).fill('Slot A');
   await page.getByRole('button', {name:'Save and next'}).click();
   await selected(page,2);
-  await page.getByRole("combobox",{name:"Unit",exact:true}).selectOption('O');
+  await page.getByRole("tab",{name:"Offense",exact:true}).click();
   await page.getByRole("combobox",{name:"Result",exact:true}).fill('Catch FD');
   await page.getByText('Saving…', { exact: true }).waitFor();
   await page.getByText('Saved', { exact: true }).waitFor();
@@ -931,7 +971,7 @@ test('a formation draft preserves scouting fields changed by another coach durin
   await page.goto(base + '/sessions/fixture-session?play=shared');
   const save = page.waitForRequest(r=>r.method()==='PATCH' && r.url().endsWith('/shared'));
   await page.getByRole('combobox',{name:'Formation',exact:true}).fill('Bunch');
-  assert.deepEqual((await save).postDataJSON(),{formation:'Bunch'});
+  assert.deepEqual((await save).postDataJSON(),{formation:'Bunch',scout:{unit:'O'}});
   refresh = true;
   await page.reload();
   await page.getByText('More fields',{exact:true}).click();
@@ -940,7 +980,7 @@ test('a formation draft preserves scouting fields changed by another coach durin
 });
 
 test('workbook rows retain drafts on replay and failure and merge scouting fields on save', async t => {
-  const {page} = await fixture(t);
+  const {page,films} = await fixture(t);
   await page.setViewportSize({width:390,height:844});
   const button = name => page.getByRole('button',{name,exact:true});
   await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');
@@ -963,8 +1003,9 @@ test('workbook rows retain drafts on replay and failure and merge scouting field
   await page.getByRole('alert').filter({hasText:'Try again'}).waitFor();
   const patch = page.waitForRequest(r => r.method()==='PATCH');
   await page.getByRole('button',{name:'Retry',exact:true}).click();
-  assert.deepEqual((await patch).postDataJSON(), {scout:{unit:'O',side:'Right',receiver:'Slot A'}});
+  assert.equal((await patch).postDataJSON().scout.receiver,'Slot A');
   await page.getByText('All changes saved').waitFor();
+  assert.deepEqual(films[0].scout,{unit:'O',side:'Right',receiver:'Slot A'});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
   await button('Stats').click();
   await page.getByLabel('Compare game').selectOption('*');

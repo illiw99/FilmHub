@@ -3,10 +3,13 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Literal
 from uuid import uuid4
+from urllib.parse import urlparse, parse_qs
+import re
 
 from fastapi import APIRouter, Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
+import httpx
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import func, select, text, update
 from sqlalchemy.orm import Session
@@ -45,6 +48,57 @@ def coach(user: Identity = Depends(identity)):
 
 
 api = APIRouter(dependencies=[Depends(identity)])
+
+
+class PCloudLinkInput(BaseModel):
+    link: str = Field(min_length=8, max_length=2048)
+
+
+@api.post("/api/pcloud/resolve", dependencies=[Depends(coach)])
+def resolve_pcloud_link(payload: PCloudLinkInput):
+    """Resolve one explicit public pCloud file link for direct browser download."""
+    parsed = urlparse(payload.link.strip())
+    if parsed.scheme != "https" or parsed.hostname not in {
+        "u.pcloud.link", "e.pcloud.link", "my.pcloud.com", "my.pcloud.eu",
+    }:
+        raise HTTPException(400, "Enter a public pCloud file link.")
+    query = parse_qs(parsed.query)
+    fragment = parsed.fragment.removeprefix("#")
+    fragment_params = parse_qs(fragment)
+    code = (query.get("code") or fragment_params.get("code") or [None])[0]
+    if not code and parsed.path.strip("/") and parsed.path.strip("/") not in {"publink/show", ""}:
+        code = parsed.path.strip("/").split("/")[-1]
+    if not code or len(code) > 256 or not all(c.isalnum() or c in "-_" for c in code):
+        raise HTTPException(400, "The pCloud link does not contain a valid share code.")
+    api_host = "eapi.pcloud.com" if parsed.hostname in {"e.pcloud.link", "my.pcloud.eu"} else "api.pcloud.com"
+    try:
+        with httpx.Client(timeout=6, follow_redirects=False) as client:
+            info_response = client.get(f"https://{api_host}/showpublink", params={"code": code})
+            info_response.raise_for_status()
+            info = info_response.json()
+            if not isinstance(info, dict) or info.get("result") != 0:
+                raise HTTPException(400, "pCloud could not open this public link.")
+            metadata = info.get("metadata") or {}
+            if metadata.get("isfolder") or metadata.get("folderid") or metadata.get("contents"):
+                raise HTTPException(400, "Use a public link to one video file, not a folder.")
+            download_response = client.get(
+                f"https://{api_host}/getpublinkdownload",
+                params={"code": code, "forcedownload": 1},
+            )
+            download_response.raise_for_status()
+            download = download_response.json()
+    except (httpx.HTTPError, ValueError) as error:
+        raise HTTPException(502, "Could not reach pCloud. Try again.") from error
+    if not isinstance(download, dict) or download.get("result") != 0:
+        raise HTTPException(400, "pCloud could not provide a download for this link.")
+    urls = download.get("hosts", [])
+    path = download.get("path")
+    if not isinstance(path, str) or not path.startswith("/"):
+        raise HTTPException(502, "pCloud returned an invalid download link.")
+    host = next((h for h in urls if isinstance(h, str) and re.fullmatch(r"[a-z0-9-]+\.pcloud\.com", h)), None)
+    if not host:
+        raise HTTPException(502, "pCloud returned an unsupported download host.")
+    return {"url": f"https://{host}{path}", "filename": metadata.get("name") or "pcloud-video"}
 
 
 @api.get("/api/me", response_model=Identity)

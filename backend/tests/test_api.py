@@ -6,6 +6,7 @@ from sqlalchemy.pool import StaticPool
 from app import config
 from app.db import Base, get_db
 from app.main import app
+from app import main
 from app.models import Film
 
 
@@ -43,6 +44,36 @@ def test_health_and_empty_library(client):
     assert client.get("/health/live").json() == {"status": "ok"}
     assert client.get("/health/ready").status_code == 200
     assert client.get("/api/films").json() == []
+
+
+def test_pcloud_resolver_rejects_non_pcloud_and_folder_links(client):
+    response = client.post("/api/pcloud/resolve", json={"link": "https://attacker.example/file?code=x"})
+    assert response.status_code == 400
+    response = client.post("/api/pcloud/resolve", json={"link": "https://u.pcloud.link/publink/show"})
+    assert response.status_code == 400
+
+
+def test_pcloud_resolver_uses_documented_download_host(client, monkeypatch):
+    class Response:
+        def __init__(self, value): self.value = value
+        def raise_for_status(self): pass
+        def json(self): return self.value
+
+    class Client:
+        def __init__(self, **kwargs): pass
+        def __enter__(self): return self
+        def __exit__(self, *args): pass
+        def get(self, url, params):
+            if url.endswith("showpublink"):
+                return Response({"result": 0, "metadata": {"name": "clip.mp4", "isfolder": False}})
+            assert params["forcedownload"] == 1
+            return Response({"result": 0, "hosts": ["c63.pcloud.com"], "path": "/publink/file.mp4"})
+
+    monkeypatch.setattr(main.httpx, "Client", Client)
+    response = client.post("/api/pcloud/resolve", json={"link": "https://my.pcloud.com/#page=publink&code=shareCode"})
+    assert response.status_code == 200
+    assert response.json()["url"] == "https://c63.pcloud.com/publink/file.mp4"
+    assert response.json()["filename"] == "clip.mp4"
 
 
 def test_upload_list_stream_and_seek(client):

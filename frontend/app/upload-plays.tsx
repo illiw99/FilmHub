@@ -1,6 +1,7 @@
 "use client";
 import { useRef, useState, type RefObject } from "react";
 import type { Film } from "./types";
+import { apiJson } from "./api-client";
 
 type Item = {
   id: string;
@@ -32,6 +33,30 @@ export default function UploadPlays({
   const [busy, setBusy] = useState(false);
   const stop = useRef(false);
   const [message, setMessage] = useState("");
+  const [pcloudLink, setPcloudLink] = useState("");
+  const [pcloudDownload, setPcloudDownload] = useState<{ url: string; filename: string } | null>(
+    null,
+  );
+  const [pcloudBusy, setPcloudBusy] = useState(false);
+  const [pcloudError, setPcloudError] = useState("");
+  async function resolvePcloud() {
+    setPcloudBusy(true);
+    setPcloudError("");
+    setPcloudDownload(null);
+    try {
+      setPcloudDownload(
+        await apiJson(`${api}/api/pcloud/resolve`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ link: pcloudLink }),
+        }),
+      );
+    } catch (error) {
+      setPcloudError(error instanceof Error ? error.message : "Could not open this pCloud link.");
+    } finally {
+      setPcloudBusy(false);
+    }
+  }
   function change(id: string, patch: Partial<Item>) {
     setItems((current) => current.map((item) => (item.id === id ? { ...item, ...patch } : item)));
   }
@@ -133,6 +158,35 @@ export default function UploadPlays({
   const remaining = items.filter((item) => item.status !== "uploaded").length;
   return (
     <section aria-label="Upload plays" className="uploadQueue">
+      <details className="pcloudImport">
+        <summary>Import from pCloud</summary>
+        <label>
+          Public pCloud video link
+          <input
+            type="url"
+            value={pcloudLink}
+            onChange={(event) => setPcloudLink(event.target.value)}
+            placeholder="https://u.pcloud.link/publink/show?code=…"
+          />
+        </label>
+        <button
+          type="button"
+          className="secondary"
+          disabled={pcloudBusy || !pcloudLink.trim()}
+          onClick={resolvePcloud}
+        >
+          {pcloudBusy ? "Checking link…" : "Get video download"}
+        </button>
+        {pcloudError && <p role="alert">{pcloudError}</p>}
+        {pcloudDownload && (
+          <p>
+            Download the video, then choose it above to add it to this game.{" "}
+            <a href={pcloudDownload.url} download={pcloudDownload.filename}>
+              Download {pcloudDownload.filename}
+            </a>
+          </p>
+        )}
+      </details>
       <div
         className="dropClips"
         onDragOver={(e) => e.preventDefault()}

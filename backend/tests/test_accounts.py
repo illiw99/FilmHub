@@ -308,6 +308,51 @@ def test_throttle_and_expired_sessions(accounts):
     assert login(c).status_code == 429
 
 
+def test_idle_deadline_is_persisted_sliding_and_boundary_enforced(accounts, monkeypatch):
+    from app import accounts as account_routes
+
+    c, sessions = accounts
+    baseline = now()
+    monkeypatch.setattr(account_routes, "now", lambda: baseline)
+    assert login(c).status_code == 200
+    cookie = c.cookies.get("filmhub_session")
+    with sessions() as db:
+        session = db.scalar(select(LoginSession))
+        absolute_deadline = session.expires_at
+        initial_idle_deadline = session.idle_expires_at
+    assert initial_idle_deadline.replace(tzinfo=baseline.tzinfo) == baseline + timedelta(minutes=30)
+
+    # Background reads authenticate but never extend the idle deadline.
+    monkeypatch.setattr(account_routes, "now", lambda: baseline + timedelta(minutes=5))
+    assert c.get("/api/me").status_code == 200
+    assert c.get("/auth/session").json() == {"mode": "accounts", "authenticated": True}
+    with sessions() as db:
+        stored_idle = db.scalar(select(LoginSession)).idle_expires_at
+        assert stored_idle == initial_idle_deadline
+
+    assert c.post("/auth/activity").status_code == 403  # CSRF is still required.
+    refreshed = c.post("/auth/activity", headers=ORIGIN)
+    assert refreshed.status_code == 200
+    assert refreshed.json()["idle_expires_at"].startswith(
+        (baseline + timedelta(minutes=35)).isoformat()[:19]
+    )
+    with sessions() as db:
+        session = db.scalar(select(LoginSession))
+        assert session.expires_at == absolute_deadline
+        assert session.idle_expires_at.replace(tzinfo=baseline.tzinfo) == baseline + timedelta(minutes=35)
+
+    # A new browser client with the persisted cookie gets the same server deadline.
+    with TestClient(app) as restarted_browser:
+        restarted_browser.cookies.set("filmhub_session", cookie)
+        assert restarted_browser.get("/api/me").status_code == 200
+        assert restarted_browser.post("/auth/activity", headers=ORIGIN).status_code == 200
+
+    # The deadline is strict: at the boundary, neither activity nor APIs revive it.
+    monkeypatch.setattr(account_routes, "now", lambda: baseline + timedelta(minutes=65))
+    assert c.post("/auth/activity", headers=ORIGIN).status_code == 401
+    assert c.get("/api/me").status_code == 401
+
+
 def test_secure_cookie_default(accounts, monkeypatch):
     c, s = accounts
     monkeypatch.setattr(config, "AUTH_COOKIE_SECURE", True)

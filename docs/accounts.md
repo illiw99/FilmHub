@@ -157,5 +157,13 @@ client-IP headers are not trusted. For wider use, configure per-client edge limi
 at the trusted proxy; multiple backend workers require a shared limiter.
 
 Maintainer two-factor authentication, account recovery beyond a maintainer-issued
-reset, a team switcher, and team creation are not implemented in this version.
+reset, and a team switcher are not implemented in this version.
 Do not treat application audit records as tamper-proof against database operators.
+# Session lifetime
+
+Account sessions expire after 30 minutes without foreground user activity and
+no later than 14 days after sign-in. The idle deadline is stored in the database,
+so it applies across browser restarts and tabs. Normal API reads and background
+polling do not extend it. Visible-tab interaction, including watching a video,
+renews the idle deadline. Sessions that existed before idle tracking was added
+are expired by the migration and require a new sign-in.

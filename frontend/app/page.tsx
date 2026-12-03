@@ -2,6 +2,7 @@
 import AccountAccess from "./account-access";
 import AdminConsole from "./admin-console";
 import { apiFetch, apiJson } from "./api-client";
+import { normalizeApiUrl } from "./api-url";
 import { useEffect, useRef, useState } from "react";
 import SessionForm, { sessionDate, sessionTypes } from "./session-form";
 import ScoutSheet, { useScoutDraftStore } from "./scout-sheet";
@@ -429,15 +430,7 @@ export default function Home() {
       const response = await apiFetch("/config");
       if (!response.ok) throw new Error("Could not load API configuration.");
       const configuration = await response.json();
-      let apiUrl: string = configuration.apiUrl;
-      // Local cookie sessions require the website and API to use the same host.
-      if (["localhost", "127.0.0.1"].includes(location.hostname)) {
-        const address = new URL(apiUrl, location.origin);
-        if (["localhost", "127.0.0.1"].includes(address.hostname)) {
-          address.hostname = location.hostname;
-          apiUrl = address.href.replace(/\/$/, "");
-        }
-      }
+      const apiUrl = normalizeApiUrl(configuration.apiUrl, location.hostname, location.origin);
       setApi(apiUrl);
       const fragment = new URLSearchParams(location.hash.slice(1));
       const token = fragment.get("invite") || fragment.get("reset");

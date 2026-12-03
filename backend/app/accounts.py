@@ -131,7 +131,13 @@ def csrf(request: Request):
 
 def account_identity(request, db):
     session = db.get(LoginSession, digest(request.cookies.get(COOKIE, "")))
-    user = db.get(User, session.user_id) if session and unexpired(session.expires_at) else None
+    user = (
+        db.get(User, session.user_id)
+        if session
+        and unexpired(session.expires_at)
+        and unexpired(session.idle_expires_at)
+        else None
+    )
     if not user or user.disabled:
         raise HTTPException(401, "Please sign in.")
     membership = db.scalar(
@@ -224,11 +230,13 @@ class UserChange(BaseModel):
 
 def start_session(db, response, user):
     token = secrets.token_urlsafe(32)
+    current = now()
     db.add(
         LoginSession(
             digest=digest(token),
             user_id=user.id,
-            expires_at=now() + timedelta(days=config.AUTH_SESSION_DAYS),
+            expires_at=current + timedelta(days=config.AUTH_SESSION_DAYS),
+            idle_expires_at=current + timedelta(minutes=config.AUTH_SESSION_IDLE_MINUTES),
         )
     )
     response.set_cookie(
@@ -240,6 +248,42 @@ def start_session(db, response, user):
         samesite="lax",
         path="/",
     )
+
+
+@router.post("/auth/activity", dependencies=[Depends(account_mode)])
+def session_activity(request: Request, db: Session = Depends(get_db)):
+    """Extend the idle deadline only after an explicit foreground user action."""
+    session = db.get(LoginSession, digest(request.cookies.get(COOKIE, "")))
+    current = now()
+    if (
+        not session
+        or not unexpired(session.expires_at)
+        or not unexpired(session.idle_expires_at)
+    ):
+        raise HTTPException(401, "Please sign in.")
+    user = db.get(User, session.user_id)
+    if not user or user.disabled:
+        raise HTTPException(401, "Please sign in.")
+    session.idle_expires_at = current + timedelta(minutes=config.AUTH_SESSION_IDLE_MINUTES)
+    db.commit()
+    return {"idle_expires_at": session.idle_expires_at}
+
+
+@router.get("/auth/session")
+def session_status(request: Request, db: Session = Depends(get_db)):
+    """Report account-session validity without renewing it."""
+    if config.AUTH_MODE != "accounts":
+        return {"mode": config.AUTH_MODE, "authenticated": False}
+    session = db.get(LoginSession, digest(request.cookies.get(COOKIE, "")))
+    valid = bool(
+        session
+        and unexpired(session.expires_at)
+        and unexpired(session.idle_expires_at)
+    )
+    if valid:
+        user = db.get(User, session.user_id)
+        valid = bool(user and not user.disabled)
+    return {"mode": "accounts", "authenticated": valid}
 
 
 def token_link(db, email, kind, role="player", team_id=INITIAL_TEAM):
@@ -316,7 +360,11 @@ def login(payload: Login, response: Response, request: Request, db: Session = De
 def logout(request: Request, response: Response, db: Session = Depends(get_db)):
     session_digest = digest(request.cookies.get(COOKIE, ""))
     session = db.get(LoginSession, session_digest)
-    user = db.get(User, session.user_id) if session and unexpired(session.expires_at) else None
+    user = (
+        db.get(User, session.user_id)
+        if session and unexpired(session.expires_at) and unexpired(session.idle_expires_at)
+        else None
+    )
     if user and not user.disabled:
         audit(db, user.id, "logout", user.id)
     db.execute(delete(LoginSession).where(LoginSession.digest == session_digest))

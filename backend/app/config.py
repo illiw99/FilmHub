@@ -28,6 +28,7 @@ FFPROBE_PATH = os.getenv("FFPROBE_PATH", "ffprobe")
 
 AUTH_COOKIE_SECURE = os.getenv("AUTH_COOKIE_SECURE", "true").lower() == "true"
 AUTH_SESSION_DAYS = int(os.getenv("AUTH_SESSION_DAYS", "14"))
+AUTH_SESSION_IDLE_MINUTES = int(os.getenv("AUTH_SESSION_IDLE_MINUTES", "30"))
 AUTH_PUBLIC_URL = os.getenv("AUTH_PUBLIC_URL", "http://localhost:3000").rstrip("/")
 SMTP_HOST = os.getenv("SMTP_HOST", "")
 SMTP_PORT = int(os.getenv("SMTP_PORT", "587"))

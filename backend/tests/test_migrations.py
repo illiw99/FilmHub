@@ -382,3 +382,34 @@ def test_drawing_migration_preserves_films_and_cascades(tmp_path):
     migrate("upgrade", "head")
     assert "video_drawings" in inspect(engine).get_table_names()
     engine.dispose()
+
+
+def test_idle_expiry_migration_expires_legacy_sessions(tmp_path):
+    url = f"sqlite:///{tmp_path / 'idle-expiry.db'}"
+    env = {**os.environ, "DATABASE_URL": url}
+    backend = Path(__file__).resolve().parents[1]
+
+    def migrate(*args):
+        subprocess.run([sys.executable, "-m", "alembic", *args], cwd=backend, env=env, check=True)
+
+    migrate("upgrade", "0007")
+    engine = create_engine(url)
+    with engine.begin() as db:
+        db.execute(
+            text(
+                "INSERT INTO users (id,email,name,password_hash,disabled,is_maintainer) VALUES ('u','u@example.com','User','hash',0,0)"
+            )
+        )
+        db.execute(
+            text(
+                "INSERT INTO login_sessions (digest,user_id,expires_at) VALUES ('d','u','2099-01-01 00:00:00')"
+            )
+        )
+    migrate("upgrade", "head")
+    with engine.connect() as db:
+        assert db.execute(text("SELECT idle_expires_at FROM login_sessions WHERE digest='d'")).scalar() == "1970-01-01 00:00:00+00:00"
+    migrate("downgrade", "0014")
+    assert "idle_expires_at" not in {
+        column["name"] for column in inspect(engine).get_columns("login_sessions")
+    }
+    engine.dispose()

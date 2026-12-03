@@ -41,3 +41,11 @@ The selected behavior keeps a session across a browser restart within its idle w
 - [ ] Leave the application idle past the deadline and try a protected request. The server should require sign-in, even if a background tab kept polling.
 - [ ] Use a second tab before the deadline. Check that activity and expiry are consistent across both tabs.
 - [ ] Confirm that logging out immediately ends the session and that development and proxy authentication retain their own behavior.
+
+## Verification record
+
+The December 3 candidate passed 127 backend tests, frontend typechecking, the production build and 42 Chromium tests. Browser regressions covered popup refresh, autosave after navigation, clearing a field, failed-save retry and a late response from an earlier edit to the same clip. The independent reviewer found that last race. The coordinator ran its regression on the corrected build after the reviewer reached its usage limit.
+
+With disposable footage, the player returned HTTP 206 for a byte-range request. Decoded pixels changed and the clock advanced after seeks to 14, 3 and 17 seconds. The real API also persisted a formation when the coach immediately selected another play. The physical iPhone Air fullscreen test and a live pCloud download remain open. Provider-response tests used fixtures for the US and EU regions.
+
+Session tests covered a persisted cookie across restart, foreground renewal, strict idle expiry and migration of legacy sessions. Migration 0015 requires existing account users to sign in again when applied. Deployment and live migration are pending.

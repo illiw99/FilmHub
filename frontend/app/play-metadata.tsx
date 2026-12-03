@@ -1,5 +1,5 @@
 "use client";
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { apiJson } from "./api-client";
 import { offensivePass, passLabels, scoutLabels } from "./game-stats";
 import type { Film, ScoutData } from "./types";
@@ -50,7 +50,11 @@ export default function PlayMetadata({
   onDraftChange,
   onBusyChange,
   onSaved,
+  onOpenEntry,
+  beginSave,
+  currentDraft,
   hasNext,
+  autosaveEnabled = true,
 }: {
   api: string;
   film: Film;
@@ -61,29 +65,38 @@ export default function PlayMetadata({
   onDraftChange: (draft: PlayDraft | undefined) => void;
   onBusyChange: (busy: boolean) => void;
   onSaved: (film: Film, advance: boolean) => void;
+  beginSave: () => () => boolean;
+  currentDraft: () => PlayDraft | undefined;
+  onOpenEntry?: () => void;
   hasNext: boolean;
+  autosaveEnabled?: boolean;
 }) {
   const saved = playDraft(film);
   const values = { ...saved, ...draft };
   const [error, setError] = useState("");
+  const [saveState, setSaveState] = useState<"saved" | "saving" | "error">("saved");
+  const [retryCount, setRetryCount] = useState(0);
+  const [undoDraft, setUndoDraft] = useState<PlayDraft | null>(null);
+  const latestDraft = useRef(draft);
+  const saving = useRef(false);
+  const pendingAdvance = useRef(false);
+  const abortPending = useRef<AbortController | null>(null);
+  const persistRef = useRef<((snapshot: PlayDraft) => void) | null>(null);
+  const autosaveEnabledRef = useRef(autosaveEnabled);
+  autosaveEnabledRef.current = autosaveEnabled;
+  latestDraft.current = draft;
   function changeField(key: keyof PlayDraft, value: string) {
     const next = { ...draft };
-    if (value === (saved[key] ?? "")) delete next[key];
+    if (value === (saved[key] ?? "") && !saving.current) delete next[key];
     else next[key] = value;
-    onDraftChange(Object.keys(next).length ? next : undefined);
+    latestDraft.current = Object.keys(next).length ? next : undefined;
+    onDraftChange(latestDraft.current);
+    setSaveState(latestDraft.current || saving.current ? "saving" : "saved");
   }
-  async function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!canEdit || disabled) return;
-    const advance =
-      ((event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null)?.value === "next";
-    if (!draft) {
-      onSaved(film, advance);
-      return;
-    }
+  function toFields(snapshot: PlayDraft) {
     const fields: Record<string, unknown> = {};
     const scout: ScoutData = {};
-    for (const [key, raw] of Object.entries(draft)) {
+    for (const [key, raw] of Object.entries(snapshot)) {
       const value = raw.trim();
       if (key in scoutLabels) scout[key as keyof ScoutData] = value;
       else if (key === "down" || key === "distance") fields[key] = value ? Number(value) : null;
@@ -99,22 +112,107 @@ export default function PlayMetadata({
       else fields[key] = value;
     }
     if (Object.keys(scout).length) fields.scout = scout;
-    onBusyChange(true);
+    return fields;
+  }
+  function previousTouched(snapshot: PlayDraft): PlayDraft {
+    const previous: PlayDraft = {};
+    for (const key of Object.keys(snapshot) as (keyof PlayDraft)[]) {
+      const value = saved[key];
+      if (value !== undefined) previous[key] = value as never;
+    }
+    return previous;
+  }
+  async function persist(snapshot: PlayDraft, advance: boolean, explicit = false) {
+    if (saving.current) {
+      pendingAdvance.current = pendingAdvance.current || advance;
+      return;
+    }
+    const isCurrentWrite = beginSave();
+    saving.current = true;
+    setSaveState("saving");
+    const controller = new AbortController();
+    abortPending.current = controller;
+    const previous = previousTouched(snapshot);
+    let succeeded = false;
+    if (explicit) onBusyChange(true);
     setError("");
     try {
-      onSaved(
-        await apiJson<Film>(`${api}/api/films/${film.id}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(fields),
-        }),
-        advance,
-      );
+      const updated = await apiJson<Film>(`${api}/api/films/${film.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(toFields(snapshot)),
+        signal: controller.signal,
+      });
+      if (!isCurrentWrite()) return;
+      succeeded = true;
+      const stillCurrent = JSON.stringify(currentDraft()) === JSON.stringify(snapshot);
+      onSaved(updated, stillCurrent && advance);
+      if (stillCurrent) setUndoDraft(previous);
+      if (stillCurrent) {
+        latestDraft.current = undefined;
+        onDraftChange(undefined);
+      }
+      setSaveState("saved");
     } catch (e) {
+      if (controller.signal.aborted || !isCurrentWrite()) return;
+      setSaveState("error");
       setError(e instanceof Error ? e.message : "Could not save play information.");
     } finally {
-      onBusyChange(false);
+      saving.current = false;
+      if (abortPending.current === controller) abortPending.current = null;
+      if (explicit) onBusyChange(false);
+      if (!succeeded) pendingAdvance.current = false;
+      if (
+        pendingAdvance.current &&
+        succeeded &&
+        JSON.stringify(latestDraft.current) === JSON.stringify(snapshot)
+      ) {
+        pendingAdvance.current = false;
+        onSaved(film, true);
+      }
+      if (
+        isCurrentWrite() &&
+        !controller.signal.aborted &&
+        JSON.stringify(latestDraft.current) !== JSON.stringify(snapshot) &&
+        latestDraft.current
+      )
+        persistRef.current?.({ ...latestDraft.current });
     }
+  }
+  persistRef.current = (snapshot) => {
+    void persist(snapshot, false);
+  };
+  useEffect(
+    () => () => {
+      const snapshot = latestDraft.current;
+      if (autosaveEnabledRef.current && snapshot && Object.keys(snapshot).length)
+        persistRef.current?.({ ...snapshot });
+    },
+    [],
+  );
+  useEffect(() => {
+    if (!canEdit || !autosaveEnabled || !draft || !Object.keys(draft).length) return;
+    const snapshot = { ...draft };
+    const timer = window.setTimeout(() => {
+      persistRef.current?.(snapshot);
+    }, 700);
+    return () => window.clearTimeout(timer);
+  }, [api, autosaveEnabled, canEdit, draft, film.id, retryCount]);
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!canEdit || disabled) return;
+    const advance =
+      ((event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null)?.value === "next";
+    if (saving.current) {
+      pendingAdvance.current = pendingAdvance.current || advance;
+      return;
+    }
+    if (!draft) {
+      onSaved(film, advance);
+      return;
+    }
+    await persist({ ...draft }, advance, true);
   }
   function callInput([key, label]: (typeof callFields)[number]) {
     return (
@@ -236,18 +334,47 @@ export default function PlayMetadata({
       onSubmit={save}
       onReset={(event) => {
         event.preventDefault();
+        abortPending.current?.abort();
         setError("");
+        latestDraft.current = undefined;
         onDraftChange(undefined);
       }}
       aria-label={`Play information for ${film.title}`}
     >
       <h3>
         Log play
-        {draft && <span className="draftLabel">Unsaved</span>}
+        <span className="draftLabel" role="status">
+          {saveState === "saving" ? "Saving…" : saveState === "error" ? "Not saved" : "Saved"}
+        </span>
+        {onOpenEntry && (
+          <button type="button" className="secondary playEntryButton" onClick={onOpenEntry}>
+            Open entry window
+          </button>
+        )}
+        {undoDraft && saveState === "saved" && (
+          <button
+            type="button"
+            className="secondary playEntryButton"
+            onClick={() => {
+              const snapshot = undoDraft;
+              setUndoDraft(null);
+              void persist(snapshot, false, true);
+            }}
+          >
+            Undo
+          </button>
+        )}
       </h3>
       {error && (
         <p className="notice error" role="alert">
           {error}
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => setRetryCount((count) => count + 1)}
+          >
+            Retry
+          </button>
         </p>
       )}
       <fieldset disabled={disabled}>
@@ -344,9 +471,6 @@ export default function PlayMetadata({
         <div className="playMetadataActions">
           <button className="primary" type="submit" value="next" disabled={!hasNext}>
             Save and next
-          </button>
-          <button className="secondary" type="submit" aria-label="Save play information">
-            Save
           </button>
           <button className="secondary" type="reset">
             Reset changes

@@ -22,6 +22,15 @@ import type { Film, Game, Identity } from "./types";
 export default function Home() {
   const [api, setApi] = useState("");
   const revision = useRef(0);
+  const entryChannel = useRef<BroadcastChannel | null>(null);
+  const receivingEntrySync = useRef(false);
+  const [focusedEntry, setFocusedEntry] = useState(false);
+  const [entryPairId, setEntryPairId] = useState("");
+  const latestDrafts = useRef<Record<string, PlayDraft>>({});
+  const latestGameId = useRef("");
+  const latestSelectedId = useRef<string | null>(null);
+  const playSaveTokens = useRef(new Map<string, symbol>());
+  const locallyEditedFilms = useRef(new Set<string>());
   const reelRef = useRef<HTMLDivElement>(null);
   const activeReelRef = useRef<HTMLTableRowElement>(null);
   const uploadInputRef = useRef<HTMLInputElement>(null);
@@ -39,6 +48,8 @@ export default function Home() {
   const [films, setFilms] = useState<Film[]>([]);
   const [gameId, setGameId] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  latestGameId.current = gameId;
+  latestSelectedId.current = selectedId;
   const [screen, setScreen] = useState<"library" | "watch">("library");
   const [navigationReady, setNavigationReady] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -61,6 +72,7 @@ export default function Home() {
   const [drawingSessions, setDrawingSessions] = useState<Record<string, string>>({});
   const [drawingDrafts, setDrawingDrafts] = useState<DrawingDrafts>({});
   const [drafts, setDrafts] = useState<Record<string, PlayDraft>>({});
+  latestDrafts.current = drafts;
   const drawingAutosave = useDrawingAutosave(
     api,
     identity?.role === "coach" ? identity.username + ":" + (identity.team_id ?? "") : "",
@@ -261,6 +273,65 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
+    setFocusedEntry(new URL(window.location.href).searchParams.get("entry") === "play");
+    setEntryPairId(new URL(window.location.href).searchParams.get("entryPair") || "");
+  }, []);
+
+  useEffect(() => {
+    if (!entryPairId || typeof BroadcastChannel === "undefined") return;
+    const channel = new BroadcastChannel(`filmhub-play-entry:${entryPairId}`);
+    entryChannel.current = channel;
+    channel.onmessage = ({ data }) => {
+      if (!data || typeof data !== "object") return;
+      if (data.type === "ready") {
+        channel.postMessage({
+          type: "selection",
+          gameId: latestGameId.current,
+          filmId: latestSelectedId.current,
+        });
+        if (latestSelectedId.current)
+          channel.postMessage({
+            type: "draft",
+            filmId: latestSelectedId.current,
+            draft: latestDrafts.current[latestSelectedId.current],
+          });
+        return;
+      }
+      receivingEntrySync.current = true;
+      if (data.type === "selection" && typeof data.gameId === "string") {
+        const location: FilmLocation = {
+          screen: "watch",
+          gameId: data.gameId,
+          selectedId: data.filmId || null,
+        };
+        writeFilmLocation(location, "replace");
+        applyLocation(location);
+        setGameView("clips");
+      } else if (data.type === "draft" && typeof data.filmId === "string") {
+        setDrafts((items) => {
+          const next = { ...items };
+          if (data.draft) next[data.filmId] = data.draft;
+          else delete next[data.filmId];
+          return next;
+        });
+      } else if (data.type === "film" && data.film?.id) {
+        setFilms((items) => items.map((item) => (item.id === data.film.id ? data.film : item)));
+      }
+      queueMicrotask(() => {
+        receivingEntrySync.current = false;
+      });
+    };
+    return () => {
+      channel.close();
+      entryChannel.current = null;
+    };
+  }, [entryPairId]);
+
+  useEffect(() => {
+    if (entryPairId) entryChannel.current?.postMessage({ type: "ready" });
+  }, [entryPairId, identity, films.length]);
+
+  useEffect(() => {
     if (
       !navigationReady ||
       loading ||
@@ -360,6 +431,8 @@ export default function Home() {
       !!window.history.state?.filmhubFromLibrary,
     );
     setSelectedId(id);
+    if (!receivingEntrySync.current)
+      entryChannel.current?.postMessage({ type: "selection", gameId, filmId: id });
     setPlayIntent(start);
     setPlayRequest((value) => value + 1);
     setMessage("");
@@ -696,7 +769,7 @@ export default function Home() {
 
   return (
     <main
-      className={`filmApp ${screen === "watch" ? "watchScreen" : "libraryScreen"}`}
+      className={`filmApp ${screen === "watch" ? "watchScreen" : "libraryScreen"}${focusedEntry ? " focusedPlayEntry" : ""}`}
       onPointerUpCapture={(event) =>
         (event.target as Element).closest<HTMLButtonElement>("button")?.blur()
       }
@@ -1257,22 +1330,82 @@ export default function Home() {
                       canEdit={coach}
                       disabled={busy}
                       draft={drafts[currentFilm.id]}
-                      onDraftChange={(draft) => updateDraft(currentFilm.id, draft)}
+                      autosaveEnabled={
+                        !entryPairId || locallyEditedFilms.current.has(currentFilm.id)
+                      }
+                      beginSave={() => {
+                        const id = currentFilm.id;
+                        const token = Symbol();
+                        playSaveTokens.current.set(id, token);
+                        return () => playSaveTokens.current.get(id) === token;
+                      }}
+                      currentDraft={() => latestDrafts.current[currentFilm.id]}
+                      onDraftChange={(draft) => {
+                        locallyEditedFilms.current.add(currentFilm.id);
+                        updateDraft(currentFilm.id, draft);
+                        if (!receivingEntrySync.current)
+                          entryChannel.current?.postMessage({
+                            type: "draft",
+                            filmId: currentFilm.id,
+                            draft,
+                          });
+                      }}
+                      onOpenEntry={() => {
+                        if (!coach) return;
+                        const pair = entryPairId || crypto.randomUUID();
+                        const url = new URL(window.location.href);
+                        url.searchParams.set("play", currentFilm.id);
+                        url.searchParams.set("entry", "play");
+                        url.searchParams.set("entryPair", pair);
+                        const popup = window.open(
+                          url.toString(),
+                          "filmhub-play-entry",
+                          "popup,width=520,height=820",
+                        );
+                        if (!popup)
+                          setMessage(
+                            "The entry window was blocked. Allow popups for Film Hub and try again.",
+                          );
+                        else {
+                          setEntryPairId(pair);
+                          window.history.replaceState(
+                            window.history.state,
+                            "",
+                            (() => {
+                              const parentUrl = new URL(window.location.href);
+                              parentUrl.searchParams.delete("entry");
+                              parentUrl.searchParams.set("entryPair", pair);
+                              return `${parentUrl.pathname}${parentUrl.search}`;
+                            })(),
+                          );
+                          const monitor = window.setInterval(() => {
+                            if (!popup.closed) return;
+                            window.clearInterval(monitor);
+                            setEntryPairId("");
+                            const current = new URL(window.location.href);
+                            current.searchParams.delete("entryPair");
+                            window.history.replaceState(
+                              window.history.state,
+                              "",
+                              `${current.pathname}${current.search}`,
+                            );
+                          }, 1000);
+                        }
+                      }}
                       onBusyChange={setBusy}
                       hasNext={canNext}
                       onSaved={(film, advance) => {
-                        updateDraft(film.id);
                         revision.current += 1;
                         setFilms((items) =>
                           items.map((item) => (item.id === film.id ? film : item)),
                         );
+                        entryChannel.current?.postMessage({ type: "film", film });
                         if (
                           advance &&
                           canNext &&
                           readFilmLocation(new URL(window.location.href)).selectedId === film.id
                         )
                           selectPlay(visiblePlays[currentIndex + 1].film.id, false);
-                        setMessage("Play information saved.");
                       }}
                     />
                   )}

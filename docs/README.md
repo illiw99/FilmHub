@@ -18,13 +18,17 @@ Ask for the opponent or game name and show an editable date defaulted to today. 
 
 Manage clips where they are watched. A coach can rename a clip, change game order or move a misplaced clip to another game on the same team. The clip carries its notes, breakdown and saved excerpts. Existing unassigned uploads get an **Assign to game** action.
 
+In **Add clips**, coaches can resolve a public pCloud link to a direct download. Download that file to the device, then select it through the existing upload control to add it to the current game. Folder links are not supported.
+
+Film Hub keeps the uploaded source alongside its playback copy. The playback copy is H.264 video capped at 1080p with AAC audio and fast-start metadata; retaining the source supports recovery and future re-encoding. Deleting a play removes both copies.
+
 **Acceptance check.** Create a game, add three clips and play the first ready one while the others process. Move one to a second game, reorder the remaining two and refresh. Both games show the correct clips, counts and order.
 
 ## 3. Turn play breakdown into game statistics
 
-**Log play** records the unit (offense or defense), down, formation and result beside the video. Open **More fields** for side, offensive and defensive calls, situation, distance in yards or a category, line to gain, play modifier, receiver and position, alignment, coverage, blitz, and coaching notes. The game and clip supply the date, tape and clip identity. **Save and next** advances through the current selection.
+**Log play** records the unit (offense or defense), down, formation and result beside the video. Open **More fields** for side, offensive and defensive calls, situation, distance in yards or a category, line to gain, play modifier, receiver and position, alignment, coverage, blitz, and coaching notes. The game and clip supply the date, tape and clip identity. Edits save automatically after a short pause. Clear a field to remove its value. Use the next-play control to advance through the current selection. For a second monitor, choose **Open entry window** and leave the video in the original window.
 
-In **Breakdown**, each row is one clip. Use **Overview** for the most common fields, or switch to Situation, Offense, Defense or Outcome. Tab across a row or use Alt + Up/Down to keep the same column on the next clip. Select a suggestion or enter your own terminology. Press Enter in a text cell or select **Save** for that row. Drafts stay in memory while you watch another clip or visit another game in the same tab. Save before closing the tab.
+In **Breakdown**, each row is one clip. Use **Overview** for the most common fields, or switch to Situation, Offense, Defense or Outcome. Tab across a row or use Alt + Up/Down to keep the same column on the next clip. Select a suggestion or enter your own terminology. Rows save automatically. **Discard** cancels a pending row edit, and **Retry** resubmits after a failed save. Wait for save confirmation before closing the browser.
 
 The scouting workbook’s *Auswertung* sheet counts offensive snaps, formations, sides and calls per tape. In **Stats**, choose a breakdown and a unit, then choose a second game or **All games**. The Total column combines selected games. **Count and % of column** shows how often a value occurred among eligible clips, including unlogged clips. Select a positive game count to replay its contributing clips in game order. **Export CSV** downloads the current breakdown, game columns and totals. Receivers, positions and defensive looks use the same report. Column values come from the team’s logged plays. A blank field appears as *Unlogged*. Replays and teaching excerpts add zero snaps to the totals.
 

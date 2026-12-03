@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { apiJson } from "./api-client";
 import { scoutLabels } from "./game-stats";
 import type { Film, PassOutcome, ScoutData } from "./types";
@@ -142,7 +142,13 @@ function patchValue(field: EditableField, raw: string): Record<string, unknown> 
 }
 export default function ScoutSheet({ films, api, onUpdated, onSelect, gameId, draftStore }: Props) {
   const drafts = draftStore.drafts[gameId] ?? {};
+  const latestGridDrafts = useRef(drafts);
+  latestGridDrafts.current = drafts;
+  const saveRef = useRef<(film: Film) => void>(() => {});
+  const blockedRows = useRef(new Set<string>());
+  const requests = useRef(new Map<string, AbortController>());
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [saveRevision, setSaveRevision] = useState(0);
   const saving = draftStore.pending;
   const [group, setGroup] = useState(columns[0]);
   const suggestions = useMemo(() => {
@@ -163,6 +169,7 @@ export default function ScoutSheet({ films, api, onUpdated, onSelect, gameId, dr
     return drafts[film.id]?.[field] ?? read(film, field);
   }
   function change(film: Film, field: EditableField, raw: string) {
+    blockedRows.current.delete(film.id);
     draftStore.update(gameId, (rows) => {
       const row = { ...rows[film.id] };
       if (raw === read(film, field)) delete row[field];
@@ -175,7 +182,7 @@ export default function ScoutSheet({ films, api, onUpdated, onSelect, gameId, dr
   }
   async function save(film: Film) {
     const draft = drafts[film.id];
-    if (!draft || saving.has(film.id)) return;
+    if (!draft || saving.has(film.id) || blockedRows.current.has(film.id)) return;
     const patch: Record<string, unknown> = {};
     for (const [field, raw] of Object.entries(draft) as [EditableField, string][]) {
       if (
@@ -187,6 +194,7 @@ export default function ScoutSheet({ films, api, onUpdated, onSelect, gameId, dr
           ...all,
           [film.id]: `${labels[field]} must be a whole number${field === "down" ? " from 0 to 4" : " from 0 to 2,147,483,647"}.`,
         }));
+        blockedRows.current.add(film.id);
         return;
       }
       const limit =
@@ -203,6 +211,7 @@ export default function ScoutSheet({ films, api, onUpdated, onSelect, gameId, dr
               : undefined;
       if (field === "tags" && raw.split(",").filter((tag) => tag.trim()).length > 20) {
         setErrors((all) => ({ ...all, [film.id]: "At most 20 tags are allowed." }));
+        blockedRows.current.add(film.id);
         return;
       }
       if (limit !== undefined && raw.split(",").some((tag) => tag.trim().length > limit)) {
@@ -210,6 +219,7 @@ export default function ScoutSheet({ films, api, onUpdated, onSelect, gameId, dr
           ...all,
           [film.id]: `${labels[field]} must be ${limit} characters or fewer.`,
         }));
+        blockedRows.current.add(film.id);
         return;
       }
       if (field in scoutLabels) {
@@ -218,12 +228,16 @@ export default function ScoutSheet({ films, api, onUpdated, onSelect, gameId, dr
       } else Object.assign(patch, patchValue(field, raw));
     }
     if (!draftStore.start(film.id)) return;
+    blockedRows.current.delete(film.id);
     setErrors((all) => ({ ...all, [film.id]: "" }));
+    const controller = new AbortController();
+    requests.current.set(film.id, controller);
     try {
       const updated = await apiJson<Film>(`${api}/api/films/${film.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(patch),
+        signal: controller.signal,
       });
       onUpdated([updated]);
       draftStore.update(gameId, (rows) => {
@@ -236,14 +250,45 @@ export default function ScoutSheet({ films, api, onUpdated, onSelect, gameId, dr
         return next;
       });
     } catch (error) {
+      if (controller.signal.aborted) return;
+      blockedRows.current.add(film.id);
       setErrors((all) => ({
         ...all,
         [film.id]: error instanceof Error ? error.message : "Could not save this clip.",
       }));
     } finally {
+      if (requests.current.get(film.id) === controller) requests.current.delete(film.id);
       draftStore.finish(film.id);
+      const currentDraft = latestGridDrafts.current[film.id];
+      if (currentDraft && JSON.stringify(currentDraft) !== JSON.stringify(draft))
+        blockedRows.current.delete(film.id);
+      setSaveRevision((revision) => revision + 1);
     }
   }
+  saveRef.current = (film) => {
+    void save(film);
+  };
+  useEffect(() => {
+    const timers = Object.keys(drafts).map((id) => {
+      const film = films.find((item) => item.id === id);
+      if (blockedRows.current.has(id)) return 0;
+      return film
+        ? window.setTimeout(() => {
+            void save(film);
+          }, 700)
+        : 0;
+    });
+    return () => timers.forEach((timer) => window.clearTimeout(timer));
+  }, [drafts, films, saveRevision]);
+  useEffect(
+    () => () => {
+      for (const id of Object.keys(latestGridDrafts.current)) {
+        const film = films.find((item) => item.id === id);
+        if (film) saveRef.current(film);
+      }
+    },
+    [],
+  );
   function cell(film: Film, field: EditableField) {
     const id = `scout-${film.id}-${field}`;
     const listId = `scout-${gameId}-${field}-suggestions`;
@@ -381,17 +426,33 @@ export default function ScoutSheet({ films, api, onUpdated, onSelect, gameId, dr
                     <td key={field}>{cell(film, field)}</td>
                   ))}
                   <td className="scoutSaveCell">
+                    <span role="status">
+                      {saving.has(film.id)
+                        ? "Saving…"
+                        : errors[film.id]
+                          ? "Not saved"
+                          : drafts[film.id]
+                            ? "Saving…"
+                            : "Saved"}
+                    </span>
+                    {errors[film.id] && (
+                      <button
+                        type="button"
+                        disabled={saving.has(film.id)}
+                        onClick={() => {
+                          blockedRows.current.delete(film.id);
+                          void save(film);
+                        }}
+                      >
+                        Retry
+                      </button>
+                    )}
                     <button
                       type="button"
-                      disabled={!drafts[film.id] || saving.has(film.id)}
-                      onClick={() => void save(film)}
-                    >
-                      {saving.has(film.id) ? "Saving…" : "Save"}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={!drafts[film.id] || saving.has(film.id)}
+                      disabled={!drafts[film.id]}
                       onClick={() => {
+                        requests.current.get(film.id)?.abort();
+                        blockedRows.current.delete(film.id);
                         const next = { ...drafts };
                         delete next[film.id];
                         draftStore.update(gameId, () => next);

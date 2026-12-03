@@ -3167,9 +3167,46 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
   background: var(--theme-surface, #202428);
 }
 .playMetadata h3 {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
   margin: 0 0 8px;
   font-size: 13px;
   overflow-wrap: anywhere;
+}
+
+.playEntryButton {
+  min-height: 2rem;
+  padding: 0.3rem 0.55rem;
+  font-size: 0.82rem;
+}
+
+.focusedPlayEntry .appTopbar,
+.focusedPlayEntry .watchHeader,
+.focusedPlayEntry .gameViews,
+.focusedPlayEntry .cinemaPlayer,
+.focusedPlayEntry .clipBrowserHeading,
+.focusedPlayEntry .clipQuickFilters,
+.focusedPlayEntry .playListScroll,
+.focusedPlayEntry .replayBar,
+.focusedPlayEntry .watchTransport {
+  display: none !important;
+}
+
+.filmApp.focusedPlayEntry {
+  width: min(100%, 42rem);
+}
+
+.focusedPlayEntry .reviewWorkspace {
+  display: block;
+  padding: 0.75rem;
+}
+
+@media (max-width: 600px) {
+  .playEntryButton {
+    min-height: 2.25rem;
+  }
 }
 .playMetadata fieldset {
   border: 0;

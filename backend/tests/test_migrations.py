@@ -407,7 +407,10 @@ def test_idle_expiry_migration_expires_legacy_sessions(tmp_path):
         )
     migrate("upgrade", "head")
     with engine.connect() as db:
-        assert db.execute(text("SELECT idle_expires_at FROM login_sessions WHERE digest='d'")).scalar() == "1970-01-01 00:00:00+00:00"
+        assert (
+            db.execute(text("SELECT idle_expires_at FROM login_sessions WHERE digest='d'")).scalar()
+            == "1970-01-01 00:00:00+00:00"
+        )
     migrate("downgrade", "0014")
     assert "idle_expires_at" not in {
         column["name"] for column in inspect(engine).get_columns("login_sessions")

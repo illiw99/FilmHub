@@ -549,7 +549,6 @@ export default function FilmReview({
                 ? drawingStopTime.current
                 : video.currentTime,
             );
-
           }}
           onEnded={() => {
             if (scrubbing.current || resumeAfterScrub.current) return;

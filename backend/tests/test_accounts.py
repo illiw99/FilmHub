@@ -339,7 +339,9 @@ def test_idle_deadline_is_persisted_sliding_and_boundary_enforced(accounts, monk
     with sessions() as db:
         session = db.scalar(select(LoginSession))
         assert session.expires_at == absolute_deadline
-        assert session.idle_expires_at.replace(tzinfo=baseline.tzinfo) == baseline + timedelta(minutes=35)
+        assert session.idle_expires_at.replace(tzinfo=baseline.tzinfo) == baseline + timedelta(
+            minutes=35
+        )
 
     # A new browser client with the persisted cookie gets the same server deadline.
     with TestClient(app) as restarted_browser:

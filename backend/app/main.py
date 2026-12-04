@@ -59,7 +59,10 @@ def resolve_pcloud_link(payload: PCloudLinkInput):
     """Resolve one explicit public pCloud file link for direct browser download."""
     parsed = urlparse(payload.link.strip())
     if parsed.scheme != "https" or parsed.hostname not in {
-        "u.pcloud.link", "e.pcloud.link", "my.pcloud.com", "my.pcloud.eu",
+        "u.pcloud.link",
+        "e.pcloud.link",
+        "my.pcloud.com",
+        "my.pcloud.eu",
     }:
         raise HTTPException(400, "Enter a public pCloud file link.")
     query = parse_qs(parsed.query)
@@ -70,7 +73,11 @@ def resolve_pcloud_link(payload: PCloudLinkInput):
         code = parsed.path.strip("/").split("/")[-1]
     if not code or len(code) > 256 or not all(c.isalnum() or c in "-_" for c in code):
         raise HTTPException(400, "The pCloud link does not contain a valid share code.")
-    api_host = "eapi.pcloud.com" if parsed.hostname in {"e.pcloud.link", "my.pcloud.eu"} else "api.pcloud.com"
+    api_host = (
+        "eapi.pcloud.com"
+        if parsed.hostname in {"e.pcloud.link", "my.pcloud.eu"}
+        else "api.pcloud.com"
+    )
     try:
         with httpx.Client(timeout=6, follow_redirects=False) as client:
             info_response = client.get(f"https://{api_host}/showpublink", params={"code": code})
@@ -95,7 +102,10 @@ def resolve_pcloud_link(payload: PCloudLinkInput):
     path = download.get("path")
     if not isinstance(path, str) or not path.startswith("/"):
         raise HTTPException(502, "pCloud returned an invalid download link.")
-    host = next((h for h in urls if isinstance(h, str) and re.fullmatch(r"[a-z0-9-]+\.pcloud\.com", h)), None)
+    host = next(
+        (h for h in urls if isinstance(h, str) and re.fullmatch(r"[a-z0-9-]+\.pcloud\.com", h)),
+        None,
+    )
     if not host:
         raise HTTPException(502, "pCloud returned an unsupported download host.")
     return {"url": f"https://{host}{path}", "filename": metadata.get("name") or "pcloud-video"}
@@ -235,8 +245,20 @@ class PlayPresetInput(BaseModel):
     @field_validator("fields")
     @classmethod
     def valid_fields(cls, fields):
-        limits = {"formation": 120, "offense_call": 120, "defense_call": 120, "alignment": 120, "coverage": 120, "blitz": 120, "modifier": 120, "side": 120, "receiver": 120}
-        if any(key not in limits or len(value) > limits.get(key, 0) for key, value in fields.items()):
+        limits = {
+            "formation": 120,
+            "offense_call": 120,
+            "defense_call": 120,
+            "alignment": 120,
+            "coverage": 120,
+            "blitz": 120,
+            "modifier": 120,
+            "side": 120,
+            "receiver": 120,
+        }
+        if any(
+            key not in limits or len(value) > limits.get(key, 0) for key, value in fields.items()
+        ):
             raise ValueError("Preset fields are invalid.")
         return {key: value.strip() for key, value in fields.items()}
 
@@ -258,10 +280,14 @@ class PlayPresetOut(BaseModel):
 
 @api.get("/api/playbook", response_model=list[PlayPresetOut])
 def list_playbook(db: Session = Depends(get_db)):
-    return db.scalars(select(PlayPreset).order_by(PlayPreset.unit, PlayPreset.position, PlayPreset.name)).all()
+    return db.scalars(
+        select(PlayPreset).order_by(PlayPreset.unit, PlayPreset.position, PlayPreset.name)
+    ).all()
 
 
-@api.post("/api/playbook", response_model=PlayPresetOut, status_code=201, dependencies=[Depends(coach)])
+@api.post(
+    "/api/playbook", response_model=PlayPresetOut, status_code=201, dependencies=[Depends(coach)]
+)
 def create_play_preset(payload: PlayPresetInput, db: Session = Depends(get_db)):
     preset = PlayPreset(id=str(uuid4()), **payload.model_dump())
     db.add(preset)

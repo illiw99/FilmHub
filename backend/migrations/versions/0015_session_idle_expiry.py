@@ -17,7 +17,9 @@ def upgrade():
     # Sessions created before idle tracking must not remain valid indefinitely.
     op.execute("UPDATE login_sessions SET idle_expires_at = '1970-01-01 00:00:00+00:00'")
     with op.batch_alter_table("login_sessions") as batch:
-        batch.alter_column("idle_expires_at", existing_type=sa.DateTime(timezone=True), nullable=False)
+        batch.alter_column(
+            "idle_expires_at", existing_type=sa.DateTime(timezone=True), nullable=False
+        )
 
 
 def downgrade():

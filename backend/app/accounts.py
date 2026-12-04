@@ -133,9 +133,7 @@ def account_identity(request, db):
     session = db.get(LoginSession, digest(request.cookies.get(COOKIE, "")))
     user = (
         db.get(User, session.user_id)
-        if session
-        and unexpired(session.expires_at)
-        and unexpired(session.idle_expires_at)
+        if session and unexpired(session.expires_at) and unexpired(session.idle_expires_at)
         else None
     )
     if not user or user.disabled:
@@ -255,11 +253,7 @@ def session_activity(request: Request, db: Session = Depends(get_db)):
     """Extend the idle deadline only after an explicit foreground user action."""
     session = db.get(LoginSession, digest(request.cookies.get(COOKIE, "")))
     current = now()
-    if (
-        not session
-        or not unexpired(session.expires_at)
-        or not unexpired(session.idle_expires_at)
-    ):
+    if not session or not unexpired(session.expires_at) or not unexpired(session.idle_expires_at):
         raise HTTPException(401, "Please sign in.")
     user = db.get(User, session.user_id)
     if not user or user.disabled:
@@ -275,11 +269,7 @@ def session_status(request: Request, db: Session = Depends(get_db)):
     if config.AUTH_MODE != "accounts":
         return {"mode": config.AUTH_MODE, "authenticated": False}
     session = db.get(LoginSession, digest(request.cookies.get(COOKIE, "")))
-    valid = bool(
-        session
-        and unexpired(session.expires_at)
-        and unexpired(session.idle_expires_at)
-    )
+    valid = bool(session and unexpired(session.expires_at) and unexpired(session.idle_expires_at))
     if valid:
         user = db.get(User, session.user_id)
         valid = bool(user and not user.disabled)

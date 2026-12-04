@@ -1,5 +1,5 @@
 name = "infrastructure"
-model = "gpt-6-luna"
+model = "gpt-6.1-terra"
 model_reasoning_effort = "low"
 description = "Implement assigned Docker, Dev Container, setup, or check changes."
 developer_instructions = """

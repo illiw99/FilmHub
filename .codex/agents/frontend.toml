@@ -1,5 +1,5 @@
 name = "frontend"
-model = "gpt-6-luna"
+model = "gpt-6.1-terra"
 model_reasoning_effort = "low"
 description = "Implement assigned Next.js and TypeScript UI and browser integration changes."
 developer_instructions = """

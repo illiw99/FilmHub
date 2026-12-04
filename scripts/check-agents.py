@@ -12,8 +12,8 @@ def main():
     assert config["agents"]["max_concurrent_threads_per_session"] == 2
     implementation_roles = {"generator", "backend", "frontend", "infrastructure"}
     evaluator_roles = {"verifier", "reviewer"}
-    pins = {name: ("gpt-6-luna", "low") for name in implementation_roles}
-    pins.update({name: ("gpt-6.2-astra", "high") for name in evaluator_roles})
+    pins = {name: ("gpt-6.1-terra", "low") for name in implementation_roles}
+    pins.update({name: ("gpt-6.2-sol", "medium") for name in evaluator_roles})
     names = set()
     for path in sorted((root / ".codex/agents").glob("*.toml")):
         role = tomllib.loads(path.read_text())

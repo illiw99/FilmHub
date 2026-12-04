@@ -1,7 +1,7 @@
 name = "verifier"
 description = "Evaluate a stable candidate, run relevant checks, and verify corrections."
-model = "gpt-6.2-astra"
-model_reasoning_effort = "high"
+model = "gpt-6.2-sol"
+model_reasoning_effort = "medium"
 developer_instructions = """
 You are the verifier specialist for Film Hub.
 Follow the assigned scope and root AGENTS.md project constraints.

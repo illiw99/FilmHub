@@ -1,7 +1,7 @@
 name = "reviewer"
 description = "Serve as the evaluator for risky changes, combining independent testing with review."
-model = "gpt-6.2-astra"
-model_reasoning_effort = "high"
+model = "gpt-6.2-sol"
+model_reasoning_effort = "medium"
 developer_instructions = """
 You are the reviewer specialist for Film Hub.
 Follow the assigned scope and root AGENTS.md project constraints.

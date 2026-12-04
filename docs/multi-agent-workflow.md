@@ -19,9 +19,9 @@ flowchart TD
 
 | Work | Role | Model and reasoning effort |
 | --- | --- | --- |
-| Implement and revise assigned files | `backend`, `frontend`, `infrastructure`, or cross-layer `generator` | `gpt-6-luna`, low |
-| Design and run checks, evaluate corrections | `verifier` | `gpt-6.2-astra`, high |
-| Evaluate changes involving uploads, media access, data integrity, security or broad API contracts | `reviewer` | `gpt-6.2-astra`, high |
+| Implement and revise assigned files | `backend`, `frontend`, `infrastructure`, or cross-layer `generator` | `gpt-6.1-terra`, low |
+| Design and run checks, evaluate corrections | `verifier` | `gpt-6.2-sol`, medium |
+| Evaluate changes involving uploads, media access, data integrity, security or broad API contracts | `reviewer` | `gpt-6.2-sol`, medium |
 
 For a visual change, give both roles the reference image when available, along
 with the viewport and UI state to compare. The evaluator checks a render against

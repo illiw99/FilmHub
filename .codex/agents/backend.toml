@@ -1,5 +1,5 @@
 name = "backend"
-model = "gpt-6-luna"
+model = "gpt-6.1-terra"
 model_reasoning_effort = "low"
 description = "Implement assigned FastAPI, SQLAlchemy, Alembic, and backend test changes."
 developer_instructions = """

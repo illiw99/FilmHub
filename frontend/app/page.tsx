@@ -14,6 +14,7 @@ import type { DrawingDraft, DrawingDrafts } from "./video-drawings";
 import FilmReview, { ControlIcon } from "./film-review";
 import ConversionProgress from "./conversion-progress";
 import ThemeToggle from "./theme-toggle";
+import PlaybookManager from "./playbook-manager";
 import PlayMetadata, { type PlayDraft } from "./play-metadata";
 import UploadPlays from "./upload-plays";
 import { readFilmLocation, writeFilmLocation, type FilmLocation } from "./film-navigation";
@@ -50,6 +51,8 @@ export default function Home() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   latestGameId.current = gameId;
   latestSelectedId.current = selectedId;
+  const [playbookBusy, setPlaybookBusy] = useState(false);
+  const [libraryTab, setLibraryTab] = useState<"games" | "playbook">("games");
   const [screen, setScreen] = useState<"library" | "watch">("library");
   const [navigationReady, setNavigationReady] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -842,213 +845,239 @@ export default function Home() {
         </section>
       ) : screen === "library" ? (
         <>
-          <header className="libraryHeading">
-            <h1>Games</h1>
-            {coach && (
-              <button
-                className="primary"
-                aria-expanded={creating}
-                onClick={() => setCreating(!creating)}
-              >
-                <span aria-hidden="true">+</span> New game
-              </button>
-            )}
-          </header>
-          {error && (
-            <div className="notice error" role="alert">
-              {error}{" "}
-              <button
-                className="secondary"
-                disabled={busy}
-                onClick={() => {
-                  setError("");
-                  initialize().catch((e) => setError(e.message));
-                }}
-              >
-                Refresh library
-              </button>
-            </div>
-          )}
-          {message && (
-            <p className="notice" role="status">
-              {message}
-            </p>
-          )}
-          {coach && (
-            <>
-              {creating && (
-                <section className="newGamePanel">
-                  <h2>New game</h2>
-                  <SessionForm
-                    api={api}
-                    suggestions={tagSuggestions}
-                    disabled={busy || loading}
-                    onBusyChange={setBusy}
-                    onSaved={(session) => {
-                      saveSession(session);
-                      selectGame(session.id);
-                      setShowUpload(true);
-                      setMessage("");
-                    }}
-                  />
-                </section>
-              )}
-              {films.some((film) => !film.game_id) && (
-                <OrganizePlays
-                  api={api}
-                  films={films}
-                  sessions={games}
-                  suggestions={tagSuggestions}
-                  disabled={busy || loading}
-                  onBusyChange={setBusy}
-                  onSessionSaved={saveSession}
-                  onAssigned={assignedPlays}
-                />
-              )}
-            </>
-          )}
-          <div className="libraryFilters">
-            <label className="srOnly" htmlFor="library-search">
-              Search library
-            </label>
-            <input
-              id="library-search"
-              type="search"
-              placeholder="Search games"
-              value={libraryQuery}
-              onChange={(event) => setLibraryQuery(event.target.value)}
-            />
+          <nav aria-label="Library sections" className="libraryTabs">
             <button
-              className="secondary"
-              aria-expanded={libraryFiltersOpen}
-              onClick={() => setLibraryFiltersOpen(!libraryFiltersOpen)}
+              type="button"
+              disabled={playbookBusy}
+              aria-current={libraryTab === "games" ? "page" : undefined}
+              onClick={() => setLibraryTab("games")}
             >
-              Filters{typeFilter || seasonFilter || tagFilters.length ? " •" : ""}
+              Games
             </button>
-          </div>
-          {libraryFiltersOpen && (
-            <div className="sessionFilters">
-              {" "}
-              <label className="srOnly" htmlFor="library-sort">
-                Sort library
-              </label>
-              <select
-                id="library-sort"
-                value={librarySort}
-                onChange={(event) => setLibrarySort(event.target.value)}
-              >
-                <option value="recent">Recent</option>
-                <option value="oldest">Oldest first</option>
-                <option value="title">Title A–Z</option>
-              </select>
-              <label>
-                Season
-                <select value={seasonFilter} onChange={(e) => setSeasonFilter(e.target.value)}>
-                  <option value="">All seasons</option>
-                  {[...new Set(games.map((game) => game.season).filter(Boolean))]
-                    .sort()
-                    .map((season) => (
-                      <option key={season}>{season}</option>
-                    ))}
-                </select>
-              </label>
-              <label htmlFor="session-type-filter">Session type</label>
-              <select
-                id="session-type-filter"
-                value={typeFilter}
-                onChange={(e) => setTypeFilter(e.target.value)}
-              >
-                <option value="">All types</option>
-                {sessionTypes.map((item) => (
-                  <option key={item.value} value={item.value}>
-                    {item.label}
-                  </option>
-                ))}
-              </select>
-              <span>Tags</span>
-              <div className="sessionTags">
-                {tagSuggestions.map((tag) => (
-                  <button
-                    type="button"
-                    key={tag.toLowerCase()}
-                    className="sessionTag"
-                    aria-pressed={tagFilters.includes(tag)}
-                    onClick={() =>
-                      setTagFilters((current) =>
-                        current.includes(tag)
-                          ? current.filter((item) => item !== tag)
-                          : [...current, tag],
-                      )
-                    }
-                  >
-                    {tag}
-                  </button>
-                ))}
-                {!tagSuggestions.length && <small>No tags yet</small>}
-              </div>
-              {(typeFilter || seasonFilter || tagFilters.length > 0) && (
-                <button
-                  type="button"
-                  className="secondary"
-                  onClick={() => {
-                    setSeasonFilter("");
-                    setTypeFilter("");
-                    setTagFilters([]);
-                  }}
-                >
-                  Clear filters
-                </button>
-              )}
-            </div>
-          )}
-          {loading ? (
-            <p role="status">Loading library…</p>
+            <button
+              type="button"
+              disabled={playbookBusy}
+              aria-current={libraryTab === "playbook" ? "page" : undefined}
+              onClick={() => setLibraryTab("playbook")}
+            >
+              Playbook
+            </button>
+          </nav>
+          {libraryTab === "playbook" ? (
+            <PlaybookManager api={api} canEdit={coach} onBusyChange={setPlaybookBusy} />
           ) : (
-            <nav className="gameList" aria-label="Games">
-              {entries.map((item) => {
-                const clips = films.filter((film) => (film.game_id || "") === item.id);
-                const failed = clips.filter((film) => film.status === "failed").length;
-                const pending = clips.filter((film) =>
-                  ["queued", "processing"].includes(film.status),
-                ).length;
-                return (
+            <>
+              <header className="libraryHeading">
+                <h1>Games</h1>
+                {coach && (
                   <button
-                    key={item.id || "ungrouped"}
-                    className="gameRow"
-                    disabled={busy}
-                    onClick={() => selectGame(item.id)}
+                    className="primary"
+                    aria-expanded={creating}
+                    onClick={() => setCreating(!creating)}
                   >
-                    <span className="gameGlyph" aria-hidden="true">
-                      ▷
-                    </span>
-                    <span className="gameRowTitle">
-                      <strong>{item.title}</strong>
-                      <small>
-                        {item.played_on
-                          ? sessionDate(item.played_on)
-                          : item.id
-                            ? "Date not set"
-                            : "Assign to a game"}
-                        {item.opponent && item.opponent !== item.title ? ` · ${item.opponent}` : ""}
-                      </small>
-                    </span>
-                    <span className="gameRowCount">
-                      {item.count} {item.count === 1 ? "clip" : "clips"}
-                      {failed > 0 && <small>{failed} failed</small>}
-                      {pending > 0 && <small>{pending} processing</small>}
-                    </span>
-                    <span aria-hidden="true">›</span>
+                    <span aria-hidden="true">+</span> New game
                   </button>
-                );
-              })}
-              {entries.length === 0 && (
-                <p className="empty">
-                  {games.length || films.length
-                    ? "No games match your search or filters."
-                    : "No games yet."}
+                )}
+              </header>
+              {error && (
+                <div className="notice error" role="alert">
+                  {error}{" "}
+                  <button
+                    className="secondary"
+                    disabled={busy}
+                    onClick={() => {
+                      setError("");
+                      initialize().catch((e) => setError(e.message));
+                    }}
+                  >
+                    Refresh library
+                  </button>
+                </div>
+              )}
+              {message && (
+                <p className="notice" role="status">
+                  {message}
                 </p>
               )}
-            </nav>
+              {coach && (
+                <>
+                  {creating && (
+                    <section className="newGamePanel">
+                      <h2>New game</h2>
+                      <SessionForm
+                        api={api}
+                        suggestions={tagSuggestions}
+                        disabled={busy || loading}
+                        onBusyChange={setBusy}
+                        onSaved={(session) => {
+                          saveSession(session);
+                          selectGame(session.id);
+                          setShowUpload(true);
+                          setMessage("");
+                        }}
+                      />
+                    </section>
+                  )}
+                  {films.some((film) => !film.game_id) && (
+                    <OrganizePlays
+                      api={api}
+                      films={films}
+                      sessions={games}
+                      suggestions={tagSuggestions}
+                      disabled={busy || loading}
+                      onBusyChange={setBusy}
+                      onSessionSaved={saveSession}
+                      onAssigned={assignedPlays}
+                    />
+                  )}
+                </>
+              )}
+              <div className="libraryFilters">
+                <label className="srOnly" htmlFor="library-search">
+                  Search library
+                </label>
+                <input
+                  id="library-search"
+                  type="search"
+                  placeholder="Search games"
+                  value={libraryQuery}
+                  onChange={(event) => setLibraryQuery(event.target.value)}
+                />
+                <button
+                  className="secondary"
+                  aria-expanded={libraryFiltersOpen}
+                  onClick={() => setLibraryFiltersOpen(!libraryFiltersOpen)}
+                >
+                  Filters{typeFilter || seasonFilter || tagFilters.length ? " •" : ""}
+                </button>
+              </div>
+              {libraryFiltersOpen && (
+                <div className="sessionFilters">
+                  {" "}
+                  <label className="srOnly" htmlFor="library-sort">
+                    Sort library
+                  </label>
+                  <select
+                    id="library-sort"
+                    value={librarySort}
+                    onChange={(event) => setLibrarySort(event.target.value)}
+                  >
+                    <option value="recent">Recent</option>
+                    <option value="oldest">Oldest first</option>
+                    <option value="title">Title A–Z</option>
+                  </select>
+                  <label>
+                    Season
+                    <select value={seasonFilter} onChange={(e) => setSeasonFilter(e.target.value)}>
+                      <option value="">All seasons</option>
+                      {[...new Set(games.map((game) => game.season).filter(Boolean))]
+                        .sort()
+                        .map((season) => (
+                          <option key={season}>{season}</option>
+                        ))}
+                    </select>
+                  </label>
+                  <label htmlFor="session-type-filter">Session type</label>
+                  <select
+                    id="session-type-filter"
+                    value={typeFilter}
+                    onChange={(e) => setTypeFilter(e.target.value)}
+                  >
+                    <option value="">All types</option>
+                    {sessionTypes.map((item) => (
+                      <option key={item.value} value={item.value}>
+                        {item.label}
+                      </option>
+                    ))}
+                  </select>
+                  <span>Tags</span>
+                  <div className="sessionTags">
+                    {tagSuggestions.map((tag) => (
+                      <button
+                        type="button"
+                        key={tag.toLowerCase()}
+                        className="sessionTag"
+                        aria-pressed={tagFilters.includes(tag)}
+                        onClick={() =>
+                          setTagFilters((current) =>
+                            current.includes(tag)
+                              ? current.filter((item) => item !== tag)
+                              : [...current, tag],
+                          )
+                        }
+                      >
+                        {tag}
+                      </button>
+                    ))}
+                    {!tagSuggestions.length && <small>No tags yet</small>}
+                  </div>
+                  {(typeFilter || seasonFilter || tagFilters.length > 0) && (
+                    <button
+                      type="button"
+                      className="secondary"
+                      onClick={() => {
+                        setSeasonFilter("");
+                        setTypeFilter("");
+                        setTagFilters([]);
+                      }}
+                    >
+                      Clear filters
+                    </button>
+                  )}
+                </div>
+              )}
+              {loading ? (
+                <p role="status">Loading library…</p>
+              ) : (
+                <nav className="gameList" aria-label="Games">
+                  {entries.map((item) => {
+                    const clips = films.filter((film) => (film.game_id || "") === item.id);
+                    const failed = clips.filter((film) => film.status === "failed").length;
+                    const pending = clips.filter((film) =>
+                      ["queued", "processing"].includes(film.status),
+                    ).length;
+                    return (
+                      <button
+                        key={item.id || "ungrouped"}
+                        className="gameRow"
+                        disabled={busy}
+                        onClick={() => selectGame(item.id)}
+                      >
+                        <span className="gameGlyph" aria-hidden="true">
+                          ▷
+                        </span>
+                        <span className="gameRowTitle">
+                          <strong>{item.title}</strong>
+                          <small>
+                            {item.played_on
+                              ? sessionDate(item.played_on)
+                              : item.id
+                                ? "Date not set"
+                                : "Assign to a game"}
+                            {item.opponent && item.opponent !== item.title
+                              ? ` · ${item.opponent}`
+                              : ""}
+                          </small>
+                        </span>
+                        <span className="gameRowCount">
+                          {item.count} {item.count === 1 ? "clip" : "clips"}
+                          {failed > 0 && <small>{failed} failed</small>}
+                          {pending > 0 && <small>{pending} processing</small>}
+                        </span>
+                        <span aria-hidden="true">›</span>
+                      </button>
+                    );
+                  })}
+                  {entries.length === 0 && (
+                    <p className="empty">
+                      {games.length || films.length
+                        ? "No games match your search or filters."
+                        : "No games yet."}
+                    </p>
+                  )}
+                </nav>
+              )}
+            </>
           )}
         </>
       ) : (

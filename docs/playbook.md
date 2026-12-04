@@ -4,7 +4,7 @@ Open a game in **Clips**. Select the first play and choose **Open entry window**
 
 ## Build the team’s call list
 
-Choose **Offense** and enter a formation and an offensive call. For example, enter *Trips* and *Mesh*, name the preset *Trips Mesh*, then choose **Save preset**. Add another call under *Trips* to build the list for that formation. On **Defense**, enter the defensive call, alignment and coverage. Presets belong to the team and are available across its games.
+From the library, open **Playbook** to prepare presets before creating a game. Coaches can add, edit and delete presets. Players can browse them. Choose **Offense** and enter a formation and an offensive call. For example, enter _Trips_ and _Mesh_, name the preset _Trips Mesh_, then choose **Save preset**. Add another call under _Trips_ to build the list for that formation. On **Defense**, enter the defensive call, alignment and coverage. Presets belong to the team and are available across its games.
 
 ## Log the next snap
 
@@ -19,4 +19,4 @@ Advance the player and check the clip title on the board. Open **Stats** afterwa
 3. With the second window open, change clips manually, allow automatic advance, and select a filtered group from Stats. Verify the board title and the destination of the next edit each time.
 4. Sign in with a different team and check that its playbook contains only that team’s definitions.
 
-The workbook remains a reference. Film Hub stores presets in its database starting with migration 0016.
+In the workbook, the *Auswertung* sheet uses `INDIRECT` to count values from the selected game sheet. In the Playbook tab, selecting a formation narrows offensive call suggestions. On defense, the call narrows alignments, and the call and alignment together narrow coverages. You can also enter a new value when adding a preset. Film Hub stores presets in its database starting with migration 0016.

@@ -1096,3 +1096,53 @@ test('return to same film with old response held',async t=>{
  await field.fill('Final'); await page.waitForTimeout(1000); assert.equal(films[0].formation,'Final');
  release();await page.waitForTimeout(1000); assert.equal(await field.inputValue(),'Final');
 });
+
+test('team presets can be prepared in the library and reused when logging', async t => {
+  const { page } = await fixture(t);
+  const presets = [];
+  await page.route('**/mock-api/api/playbook', async route => {
+    if (route.request().method() === 'POST') {
+      const preset = { id: 'prepared-preset', position: 0, ...route.request().postDataJSON() };
+      presets.push(preset);
+      return route.fulfill({ status: 201, json: preset });
+    }
+    return route.fulfill({ json: presets });
+  });
+  await page.goto(base);
+  await page.getByRole('button', { name: 'Playbook', exact: true }).click();
+  await page.getByLabel('Formation', { exact: true }).fill('Trips');
+  await page.getByLabel('O# call', { exact: true }).fill('Mesh');
+  await page.getByLabel('Preset name').fill('Trips Mesh');
+  await page.getByRole('button', { name: 'Save preset' }).click();
+  await page.getByText('Trips Mesh', { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Games', exact: true }).click();
+  await page.getByRole('button', { name: /Practice Fixture/ }).click();
+  await selected(page, 1);
+  await page.getByRole('tab', { name: 'Offense', exact: true }).click();
+  await page.locator('.playbook select').selectOption('prepared-preset');
+  await page.waitForFunction(() => document.querySelector('.playbook input[name="formation"]')?.value === 'Trips' && document.querySelector('.playbook input[name="offense_call"]')?.value === 'Mesh');
+});
+
+test('playbook suggestions follow parents and deleting an edited preset clears its editor', async t => {
+  const { page } = await fixture(t);
+  const presets = [
+    { id: 'one', unit: 'O', name: 'Trips Mesh', position: 0, fields: { formation: 'Trips', offense_call: 'Mesh' } },
+    { id: 'two', unit: 'O', name: 'Bunch Flood', position: 1, fields: { formation: 'Bunch', offense_call: 'Flood' } },
+  ];
+  await page.route('**/mock-api/api/playbook**', async route => {
+    if (route.request().method() === 'DELETE') {
+      presets.splice(presets.findIndex(p => route.request().url().endsWith('/' + p.id)), 1);
+      return route.fulfill({ status: 204 });
+    }
+    return route.fulfill({ json: presets });
+  });
+  await page.goto(base);
+  await page.getByRole('button', { name: 'Playbook', exact: true }).click();
+  await page.getByLabel('Formation', { exact: true }).fill('Trips');
+  assert.deepEqual(await page.locator('#manager-O-offense_call option').evaluateAll(options => options.map(o => o.value)), ['Mesh']);
+  await page.getByRole('button', { name: 'Edit Trips Mesh' }).click();
+  await page.getByRole('button', { name: 'Delete Trips Mesh' }).click();
+  await page.getByRole('heading', { name: 'Add preset' }).waitFor();
+  assert.equal(await page.getByLabel('Preset name').inputValue(), '');
+  assert.equal(await page.getByLabel('Formation', { exact: true }).inputValue(), '');
+});

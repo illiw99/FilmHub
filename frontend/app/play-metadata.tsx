@@ -77,7 +77,7 @@ export default function PlayMetadata({
   const [error, setError] = useState("");
   const [saveState, setSaveState] = useState<"saved" | "saving" | "error">("saved");
   const [retryCount, setRetryCount] = useState(0);
-  const [undoDraft, setUndoDraft] = useState<PlayDraft | null>(null);
+  const [tab, setTab] = useState<"General" | "Offense" | "Defense">("General");
   const latestDraft = useRef(draft);
   const saving = useRef(false);
   const pendingAdvance = useRef(false);
@@ -126,14 +126,6 @@ export default function PlayMetadata({
     if (Object.keys(scout).length) fields.scout = scout;
     return fields;
   }
-  function previousTouched(snapshot: PlayDraft): PlayDraft {
-    const previous: PlayDraft = {};
-    for (const key of Object.keys(snapshot) as (keyof PlayDraft)[]) {
-      const value = saved[key];
-      if (value !== undefined) previous[key] = value as never;
-    }
-    return previous;
-  }
   async function persist(snapshot: PlayDraft, advance: boolean, explicit = false) {
     if (saving.current) {
       pendingAdvance.current = pendingAdvance.current || advance;
@@ -144,7 +136,6 @@ export default function PlayMetadata({
     setSaveState("saving");
     const controller = new AbortController();
     abortPending.current = controller;
-    const previous = previousTouched(snapshot);
     let succeeded = false;
     if (explicit) onBusyChange(true);
     setError("");
@@ -159,7 +150,6 @@ export default function PlayMetadata({
       succeeded = true;
       const stillCurrent = JSON.stringify(currentDraft()) === JSON.stringify(snapshot);
       onSaved(updated, stillCurrent && advance);
-      if (stillCurrent) setUndoDraft(previous);
       if (stillCurrent) {
         latestDraft.current = undefined;
         onDraftChange(undefined);
@@ -353,6 +343,19 @@ export default function PlayMetadata({
       }}
       aria-label={`Play information for ${film.title}`}
     >
+      <div className="playLogTabs" role="tablist" aria-label="Play log sections">
+        {(["General", "Offense", "Defense"] as const).map((name) => (
+          <button
+            type="button"
+            role="tab"
+            key={name}
+            aria-selected={tab === name}
+            onClick={() => setTab(name)}
+          >
+            {name}
+          </button>
+        ))}
+      </div>
       <h3>
         Log play
         <span className="draftLabel" role="status">
@@ -361,19 +364,6 @@ export default function PlayMetadata({
         {onOpenEntry && (
           <button type="button" className="secondary playEntryButton" onClick={onOpenEntry}>
             Open entry window
-          </button>
-        )}
-        {undoDraft && saveState === "saved" && (
-          <button
-            type="button"
-            className="secondary playEntryButton"
-            onClick={() => {
-              const snapshot = undoDraft;
-              setUndoDraft(null);
-              void persist(snapshot, false, true);
-            }}
-          >
-            Undo
           </button>
         )}
       </h3>
@@ -390,29 +380,26 @@ export default function PlayMetadata({
         </p>
       )}
       <fieldset disabled={disabled}>
-        <Playbook api={api} film={film} canEdit={canEdit} values={values} onApply={changeFields} />
-        <div className="playMetadataFields">
-          <label>
-            Down
-            <select
-              name="down"
-              onChange={(event) => changeField("down", event.target.value)}
-              value={values.down}
-            >
-              <option value="">—</option>
-              {[1, 2, 3, 4].map((down) => (
-                <option key={down} value={down}>
-                  {down}
-                </option>
-              ))}
-              <option value={0}>PAT</option>
-            </select>
-          </label>
-          {callFields.filter(([key]) => key === "result").map(callInput)}
-        </div>
-        <details className="breakdownDetails">
-          <summary>More fields</summary>
+        {tab === "General" && (
           <div className="playMetadataFields">
+            {scoutInput("unit")}
+            <label>
+              Down
+              <select
+                name="down"
+                onChange={(event) => changeField("down", event.target.value)}
+                value={values.down}
+              >
+                <option value="">—</option>
+                {[1, 2, 3, 4].map((down) => (
+                  <option key={down} value={down}>
+                    {down}
+                  </option>
+                ))}
+                <option value={0}>PAT</option>
+              </select>
+            </label>
+            {callFields.filter(([key]) => key === "result").map(callInput)}
             <label>
               Distance (yards)
               <input
@@ -440,19 +427,7 @@ export default function PlayMetadata({
                 ))}
               </select>
             </label>
-            {(
-              [
-                "situation",
-                "distance_band",
-                "line_to_gain",
-                "side",
-                "modifier",
-                "receiver",
-                "position",
-                "blitz",
-                "defense_note",
-              ] as const
-            ).map(scoutInput)}
+            {(["situation", "distance_band", "line_to_gain", "side"] as const).map(scoutInput)}
             <label>
               Tags
               <input
@@ -474,7 +449,38 @@ export default function PlayMetadata({
               />
             </label>
           </div>
-        </details>
+        )}
+        {tab === "Offense" && (
+          <>
+            <Playbook
+              api={api}
+              film={film}
+              canEdit={canEdit}
+              values={values}
+              onApply={changeFields}
+              unit="O"
+            />
+            <div className="playMetadataFields">
+              {(["modifier", "receiver", "position"] as const).map(scoutInput)}
+            </div>
+          </>
+        )}
+        {tab === "Defense" && (
+          <>
+            <Playbook
+              api={api}
+              film={film}
+              canEdit={canEdit}
+              values={values}
+              onApply={changeFields}
+              unit="D"
+            />
+            <div className="playMetadataFields">
+              {scoutInput("blitz")}
+              {scoutInput("defense_note")}
+            </div>
+          </>
+        )}
         <div className="playMetadataActions">
           <button className="primary" type="submit" value="next" disabled={!hasNext}>
             Save and next

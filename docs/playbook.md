@@ -8,7 +8,7 @@ Choose **Offense** and enter a formation and an offensive call. For example, ent
 
 ## Log the next snap
 
-Choose the unit and a preset to fill its fields together, or enter values directly. On offense, the formation narrows the suggested calls. You can still type a new call. Record the down and result, and open **More fields** for additional scouting details. The play saves automatically. Saving a preset is a separate action that makes those choices reusable.
+Start in **General** to record the unit, down and result. Open **Offense** for formations and offensive calls, or **Defense** for defensive calls, alignments and coverages. Choose a preset to fill several fields or type your own values. Edits save automatically. To correct a saved value, edit or clear its field.
 
 Advance the player and check the clip title on the board. Open **Stats** afterward to count the recorded fields and replay matching clips. Each clip keeps its own values if a preset is subsequently removed.
 

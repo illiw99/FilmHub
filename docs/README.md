@@ -26,7 +26,7 @@ Film Hub keeps the uploaded source alongside its playback copy. The playback cop
 
 ## 3. Turn play breakdown into game statistics
 
-**Log play** records the unit (offense or defense), down, formation and result beside the video. Open **More fields** for side, offensive and defensive calls, situation, distance in yards or a category, line to gain, play modifier, receiver and position, alignment, coverage, blitz, and coaching notes. The game and clip supply the date, tape and clip identity. Edits save automatically after a short pause. Clear a field to remove its value. Use the next-play control to advance through the current selection. For a second monitor, choose **Open entry window** and leave the video in the original window.
+**Log play** has three tabs. Start in **General** for the situation and result. Use **Offense** for formations, calls and receivers, and **Defense** for defensive calls, alignments, coverage and blitzes. The game and clip supply the date, tape and clip identity. Edits save automatically after a short pause. Clear a field to remove its value. Use the next-play control to advance through the current selection. For a second monitor, choose **Open entry window** and leave the video in the original window.
 
 For a two-screen session, use the offense or defense playbook to fill several fields at once. The entry window shows the current game and clip. [Playbook setup and logging checks](playbook.md)
 

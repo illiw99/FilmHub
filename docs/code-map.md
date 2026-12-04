@@ -14,7 +14,7 @@ when moving responsibilities; read only the paths needed for a task.
 | Batch upload queue and pre-upload ordering | `frontend/app/upload-plays.tsx` |
 | Stored per-play team discussion (component not shown in viewer) | `frontend/app/play-comments.tsx`, `backend/app/main.py` |
 | Compact clip list, column visibility and selected-play information with in-memory drafts (coach editing, player read-only) | `frontend/app/page.tsx`, `frontend/app/play-metadata.tsx`, `backend/app/main.py` |
-| Durable team playbook presets, offense/defense logging pages and dependent play choices | `frontend/app/playbook.tsx`, `frontend/app/play-metadata.tsx`, `backend/app/main.py`, `backend/app/models.py`, `backend/app/team_access.py` |
+| Durable team playbook presets, General, Offense and Defense logging tabs and dependent play choices | `frontend/app/playbook.tsx`, `frontend/app/play-metadata.tsx`, `backend/app/main.py`, `backend/app/models.py`, `backend/app/team_access.py` |
 | Clip quick filters and shared review stars (Review tag) | `frontend/app/page.tsx`, `frontend/app/play-metadata.tsx` |
 | Frame-anchored video drawing scenes, editor and API | `frontend/app/video-drawings.tsx`, `frontend/app/use-drawing-autosave.ts`, `backend/app/drawings.py` |
 | Player, keyboard controls and end-of-play callback | `frontend/app/film-review.tsx` |

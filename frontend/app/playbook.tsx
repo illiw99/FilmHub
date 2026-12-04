@@ -11,6 +11,7 @@ type Props = {
   canEdit: boolean;
   values: Record<string, string>;
   onApply: (fields: Record<string, string>) => void;
+  unit: "O" | "D";
 };
 
 const pages = [
@@ -29,9 +30,8 @@ const labels: Record<string, string> = {
   blitz: "Blitz",
 };
 
-export default function Playbook({ api, film, canEdit, values, onApply }: Props) {
+export default function Playbook({ api, film, canEdit, values, onApply, unit }: Props) {
   const [presets, setPresets] = useState<PlayPreset[]>([]);
-  const [unit, setUnit] = useState<"O" | "D">(film.scout?.unit === "D" ? "D" : "O");
   const [selected, setSelected] = useState("");
   const [name, setName] = useState("");
   const [error, setError] = useState("");
@@ -57,10 +57,7 @@ export default function Playbook({ api, film, canEdit, values, onApply }: Props)
       setError(e instanceof Error ? e.message : "Could not load playbook."),
     );
   }, [api]);
-  useEffect(() => {
-    setUnit(film.scout?.unit === "D" ? "D" : "O");
-    setSelected("");
-  }, [film.id, film.scout?.unit]);
+  useEffect(() => setSelected(""), [film.id, unit]);
 
   async function savePreset() {
     setError("");
@@ -101,35 +98,6 @@ export default function Playbook({ api, film, canEdit, values, onApply }: Props)
   return (
     <section className="playbook" aria-label={`Playbook for ${film.title}`}>
       <h3>Playbook · {film.title}</h3>
-      <div role="tablist" aria-label="Playbook unit">
-        {pages.map((page) => (
-          <button
-            key={page.unit}
-            type="button"
-            role="tab"
-            aria-selected={unit === page.unit}
-            onClick={() => {
-              setUnit(page.unit);
-              setSelected("");
-              onApply({ unit: page.unit });
-            }}
-          >
-            {page.title}
-          </button>
-        ))}
-      </div>
-      {canEdit && values.unit && (
-        <button
-          type="button"
-          className="secondary"
-          onClick={() => {
-            setSelected("");
-            onApply({ unit: "" });
-          }}
-        >
-          Clear unit
-        </button>
-      )}
       {canEdit ? (
         <>
           <label>

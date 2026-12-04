@@ -343,30 +343,41 @@ export default function PlayMetadata({
       }}
       aria-label={`Play information for ${film.title}`}
     >
-      <div className="playLogTabs" role="tablist" aria-label="Play log sections">
-        {(["General", "Offense", "Defense"] as const).map((name) => (
+      <div className="playLogHeader">
+        <div className="playLogTabs" role="tablist" aria-label="Play log sections">
+          {(["General", "Offense", "Defense"] as const).map((name) => (
+            <button
+              type="button"
+              role="tab"
+              key={name}
+              aria-selected={tab === name}
+              onClick={() => setTab(name)}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+        {onOpenEntry && (
           <button
             type="button"
-            role="tab"
-            key={name}
-            aria-selected={tab === name}
-            onClick={() => setTab(name)}
+            className="playEntryButton"
+            onClick={onOpenEntry}
+            aria-label="Open entry window"
+            title="Open entry window"
           >
-            {name}
-          </button>
-        ))}
-      </div>
-      <h3>
-        Log play
-        <span className="draftLabel" role="status">
-          {saveState === "saving" ? "Saving…" : saveState === "error" ? "Not saved" : "Saved"}
-        </span>
-        {onOpenEntry && (
-          <button type="button" className="secondary playEntryButton" onClick={onOpenEntry}>
-            Open entry window
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+            >
+              <path d="M13 5h6v6M19 5l-9 9" />
+              <path d="M19 13v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5" />
+            </svg>
           </button>
         )}
-      </h3>
+      </div>
       {error && (
         <p className="notice error" role="alert">
           {error}
@@ -482,6 +493,9 @@ export default function PlayMetadata({
           </>
         )}
         <div className="playMetadataActions">
+          <span className="draftLabel" role="status">
+            {saveState === "saving" ? "Saving…" : saveState === "error" ? "Not saved" : "Saved"}
+          </span>
           <button className="primary" type="submit" value="next" disabled={!hasNext}>
             Save and next
           </button>

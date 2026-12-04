@@ -1,6 +1,6 @@
 # Scout a game with the playbook
 
-Open a game in **Clips**. Select the first play and choose **Open entry window** beside **Log play**. Move that window to the second screen. The video stays in the original window. The board identifies the current game and clip so you can check which snap you are logging.
+Open a game in **Clips**. Select the first play and select the **Open entry window** icon at the right end of the General, Offense and Defense tabs. Move that window to the second screen. The video stays in the original window. The board identifies the current game and clip so you can check which snap you are logging.
 
 ## Build the team’s call list
 

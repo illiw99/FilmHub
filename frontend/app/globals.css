@@ -3132,9 +3132,27 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
 }
 
 .playEntryButton {
-  min-height: 2rem;
-  padding: 0.3rem 0.55rem;
-  font-size: 0.82rem;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 42px;
+  min-height: 42px;
+  padding: 10px;
+  border: 0;
+  background: transparent;
+  color: var(--theme-muted, #aeb6bf);
+  cursor: pointer;
+}
+.playEntryButton:hover {
+  color: var(--theme-text, #f3f4f6);
+}
+.playEntryButton:focus-visible {
+  outline: 2px solid var(--theme-accent, #65a8ff);
+  outline-offset: -3px;
+}
+.playEntryButton svg {
+  width: 20px;
+  height: 20px;
 }
 
 .focusedPlayEntry .appTopbar,
@@ -3158,11 +3176,6 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
   padding: 0.75rem;
 }
 
-@media (max-width: 600px) {
-  .playEntryButton {
-    min-height: 2.25rem;
-  }
-}
 .playMetadata fieldset {
   border: 0;
   padding: 0;

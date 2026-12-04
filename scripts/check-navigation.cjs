@@ -148,7 +148,7 @@ test('paired entry window follows clip selection and shares autosaved edits', as
   await popup.locator('.playMetadata[aria-label="Play information for Second play"]').waitFor();
   await popup.getByRole('tab', { name: 'Offense', exact: true }).click();
   await popup.locator('[name=formation]').fill('Wing');
-  await popup.waitForFunction(() => document.querySelector('.playMetadata h3 .draftLabel')?.textContent === 'Saved');
+  await popup.locator('.playMetadata').getByRole('status').filter({ hasText: /^Saved$/ }).waitFor();
   assert.equal(await page.locator('.playListSelect[aria-current="true"]').getAttribute('aria-label'), 'Play 2: Second play');
   assert.equal(films[1].formation, 'Wing');
   assert.equal(await popup.getByRole('button', { name: 'Undo', exact: true }).count(), 0);

@@ -31,6 +31,9 @@ export default function Home() {
   const latestGameId = useRef("");
   const latestSelectedId = useRef<string | null>(null);
   const playSaveTokens = useRef(new Map<string, symbol>());
+  const [resettingFilmId, setResettingFilmId] = useState<string | null>(null);
+  const [remoteSavingFilmId, setRemoteSavingFilmId] = useState<string | null>(null);
+  const [remoteSaveFailedFilmId, setRemoteSaveFailedFilmId] = useState<string | null>(null);
   const locallyEditedFilms = useRef(new Set<string>());
   const reelRef = useRef<HTMLDivElement>(null);
   const activeReelRef = useRef<HTMLTableRowElement>(null);
@@ -301,7 +304,12 @@ export default function Home() {
         return;
       }
       receivingEntrySync.current = true;
-      if (data.type === "selection" && typeof data.gameId === "string") {
+      if (data.type === "saving" && typeof data.filmId === "string") {
+        setRemoteSavingFilmId(data.active ? data.filmId : null);
+        setRemoteSaveFailedFilmId(data.failed ? data.filmId : null);
+      } else if (data.type === "resetting" && typeof data.filmId === "string") {
+        setResettingFilmId(data.active ? data.filmId : null);
+      } else if (data.type === "selection" && typeof data.gameId === "string") {
         const location: FilmLocation = {
           screen: "watch",
           gameId: data.gameId,
@@ -311,6 +319,8 @@ export default function Home() {
         applyLocation(location);
         setGameView("clips");
       } else if (data.type === "draft" && typeof data.filmId === "string") {
+        locallyEditedFilms.current.delete(data.filmId);
+        setRemoteSaveFailedFilmId(null);
         setDrafts((items) => {
           const next = { ...items };
           if (data.draft) next[data.filmId] = data.draft;
@@ -1367,8 +1377,26 @@ export default function Home() {
                       api={api}
                       film={currentFilm}
                       films={films}
+                      focusedEntry={focusedEntry}
                       canEdit={coach}
-                      disabled={busy}
+                      disabled={busy || resettingFilmId === currentFilm.id}
+                      resetBlocked={remoteSavingFilmId === currentFilm.id}
+                      remoteSaveFailed={remoteSaveFailedFilmId === currentFilm.id}
+                      onSavingChange={(active, failed) => {
+                        entryChannel.current?.postMessage({
+                          type: "saving",
+                          filmId: currentFilm.id,
+                          active,
+                          failed,
+                        });
+                      }}
+                      onResetPendingChange={(active) => {
+                        entryChannel.current?.postMessage({
+                          type: "resetting",
+                          filmId: currentFilm.id,
+                          active,
+                        });
+                      }}
                       draft={drafts[currentFilm.id]}
                       autosaveEnabled={
                         !entryPairId || locallyEditedFilms.current.has(currentFilm.id)
@@ -1422,6 +1450,9 @@ export default function Home() {
                             if (!popup.closed) return;
                             window.clearInterval(monitor);
                             setEntryPairId("");
+                            setRemoteSavingFilmId(null);
+                            setRemoteSaveFailedFilmId(null);
+                            setResettingFilmId(null);
                             const current = new URL(window.location.href);
                             current.searchParams.delete("entryPair");
                             window.history.replaceState(
@@ -1433,7 +1464,6 @@ export default function Home() {
                         }
                       }}
                       onBusyChange={setBusy}
-                      hasNext={canNext}
                       onSaved={(film, advance) => {
                         revision.current += 1;
                         setFilms((items) =>
@@ -1632,6 +1662,7 @@ export default function Home() {
                                 className="playListSelect"
                                 aria-current={currentFilm?.id === film.id ? "true" : undefined}
                                 aria-label={`Play ${index + 1}: ${film.title}`}
+                                aria-describedby={drafts[film.id] ? `draft-${film.id}` : undefined}
                                 disabled={film.status === "deleting"}
                                 onClick={() => selectPlay(film.id)}
                               >
@@ -1640,15 +1671,18 @@ export default function Home() {
                                   {index + 1}
                                 </span>
                                 <strong>{film.title}</strong>
-                                {drafts[film.id] && (
-                                  <span
-                                    className="draftDot"
-                                    aria-label="Unsaved changes"
-                                    title="Unsaved changes"
-                                  >
-                                    ●
-                                  </span>
-                                )}
+                                <span className="draftMarker">
+                                  {drafts[film.id] && (
+                                    <span
+                                      id={`draft-${film.id}`}
+                                      className="draftDot"
+                                      aria-label="Unsaved changes"
+                                      title="Unsaved changes"
+                                    >
+                                      ●
+                                    </span>
+                                  )}
+                                </span>
                               </button>
                             </div>
                             {film.status !== "ready" && film.status !== "original" && (

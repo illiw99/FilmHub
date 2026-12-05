@@ -1,9 +1,9 @@
 "use client";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import { apiJson } from "./api-client";
 import { offensivePass, passLabels, scoutLabels } from "./game-stats";
-import Playbook from "./playbook";
-import type { Film, ScoutData } from "./types";
+import { optionFields, usePlaybookOptions, type OptionField } from "./playbook-options";
+import type { Film, ScoutData, PlayPreset } from "./types";
 
 const callFields = [
   ["formation", "Formation"],
@@ -54,8 +54,12 @@ export default function PlayMetadata({
   onOpenEntry,
   beginSave,
   currentDraft,
-  hasNext,
+  onResetPendingChange,
+  onSavingChange,
+  resetBlocked,
+  remoteSaveFailed,
   autosaveEnabled = true,
+  focusedEntry = false,
 }: {
   api: string;
   film: Film;
@@ -69,14 +73,38 @@ export default function PlayMetadata({
   beginSave: () => () => boolean;
   currentDraft: () => PlayDraft | undefined;
   onOpenEntry?: () => void;
-  hasNext: boolean;
+  onResetPendingChange: (active: boolean) => void;
+  onSavingChange: (active: boolean, failed?: boolean) => void;
+  resetBlocked: boolean;
+  remoteSaveFailed: boolean;
   autosaveEnabled?: boolean;
+  focusedEntry?: boolean;
 }) {
+  const { options, add, error: optionsError } = usePlaybookOptions(api);
+  const [presets, setPresets] = useState<PlayPreset[]>([]);
+  useEffect(() => {
+    let active = true;
+    apiJson<PlayPreset[]>(`${api}/api/playbook`)
+      .then((items) => {
+        if (active) setPresets(items);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [api]);
   const saved = playDraft(film);
   const values = { ...saved, ...draft };
   const [error, setError] = useState("");
   const [saveState, setSaveState] = useState<"saved" | "saving" | "error">("saved");
   const [retryCount, setRetryCount] = useState(0);
+  const [resetFailed, setResetFailed] = useState(false);
+  const displaySaveState =
+    resetBlocked || (!autosaveEnabled && draft && !remoteSaveFailed)
+      ? "saving"
+      : !autosaveEnabled && remoteSaveFailed && draft
+        ? "error"
+        : saveState;
   const [tab, setTab] = useState<"General" | "Offense" | "Defense">("General");
   const latestDraft = useRef(draft);
   const saving = useRef(false);
@@ -90,17 +118,6 @@ export default function PlayMetadata({
     const next = { ...draft };
     if (value === (saved[key] ?? "") && !saving.current) delete next[key];
     else next[key] = value;
-    latestDraft.current = Object.keys(next).length ? next : undefined;
-    onDraftChange(latestDraft.current);
-    setSaveState(latestDraft.current || saving.current ? "saving" : "saved");
-  }
-  function changeFields(fields: Record<string, string>) {
-    const next = { ...draft };
-    for (const [rawKey, value] of Object.entries(fields)) {
-      const key = rawKey as keyof PlayDraft;
-      if (value === (saved[key] ?? "") && !saving.current) delete next[key];
-      else next[key] = value;
-    }
     latestDraft.current = Object.keys(next).length ? next : undefined;
     onDraftChange(latestDraft.current);
     setSaveState(latestDraft.current || saving.current ? "saving" : "saved");
@@ -133,6 +150,7 @@ export default function PlayMetadata({
     }
     const isCurrentWrite = beginSave();
     saving.current = true;
+    onSavingChange(true);
     setSaveState("saving");
     const controller = new AbortController();
     abortPending.current = controller;
@@ -161,6 +179,7 @@ export default function PlayMetadata({
       setError(e instanceof Error ? e.message : "Could not save play information.");
     } finally {
       saving.current = false;
+      onSavingChange(false, !succeeded && !controller.signal.aborted);
       if (abortPending.current === controller) abortPending.current = null;
       if (explicit) onBusyChange(false);
       if (!succeeded) pendingAdvance.current = false;
@@ -201,85 +220,130 @@ export default function PlayMetadata({
     return () => window.clearTimeout(timer);
   }, [api, autosaveEnabled, canEdit, draft, film.id, retryCount]);
 
-  async function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!canEdit || disabled) return;
-    const advance =
-      ((event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null)?.value === "next";
-    if (saving.current) {
-      pendingAdvance.current = pendingAdvance.current || advance;
+  async function resetPlay() {
+    if (
+      disabled ||
+      resetBlocked ||
+      saving.current ||
+      (draft && saveState !== "error" && !remoteSaveFailed)
+    )
       return;
+    if (!window.confirm(`Reset all scouting statistics for "${film.title}"?`)) return;
+    saving.current = true;
+    setSaveState("saving");
+    setError("");
+    setResetFailed(false);
+    onBusyChange(true);
+    onResetPendingChange(true);
+    const isCurrentWrite = beginSave();
+    try {
+      const updated = await apiJson<Film>(`${api}/api/films/${film.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          down: null,
+          distance: null,
+          pass_outcome: null,
+          formation: "",
+          offense_call: "",
+          defense_call: "",
+          result: "",
+          comment: "",
+          scout: Object.fromEntries(Object.keys(scoutLabels).map((field) => [field, ""])),
+        }),
+      });
+      if (!isCurrentWrite()) return;
+      latestDraft.current = undefined;
+      onDraftChange(undefined);
+      onSaved(updated, false);
+      setSaveState("saved");
+    } catch (e) {
+      if (!isCurrentWrite()) return;
+      setSaveState("error");
+      setResetFailed(true);
+      setError(e instanceof Error ? e.message : "Could not reset play statistics.");
+    } finally {
+      saving.current = false;
+      onBusyChange(false);
+      onResetPendingChange(false);
     }
-    if (!draft) {
-      onSaved(film, advance);
-      return;
-    }
-    await persist({ ...draft }, advance, true);
   }
-  function callInput([key, label]: (typeof callFields)[number]) {
+  function choice(key: OptionField) {
+    const label = optionFields.find(([field]) => field === key)![1];
+    const value = values[key] ?? "";
+    const existing = options.filter((option) => option.field === key).map((option) => option.value);
+    const presetValues = presets
+      .filter((preset) => {
+        if (key === "offense_call" && values.formation)
+          return preset.fields.formation === values.formation;
+        if (key === "blitz" && values.alignment)
+          return preset.fields.alignment === values.alignment;
+        if (key === "assignment" && values.alignment)
+          return (
+            preset.fields.alignment === values.alignment &&
+            (!values.blitz || preset.fields.blitz === values.blitz)
+          );
+        return true;
+      })
+      .map((preset) => preset.fields[key])
+      .filter(Boolean);
+    const defaults =
+      key === "result"
+        ? ["Catch", "Catch FD", "TD", "Good", "Run", "Inc", "Drop", "Spike", "Sack", "Foul", "Pick"]
+        : [];
+    const suggestions = [
+      ...new Set([
+        ...defaults,
+        ...existing,
+        ...presetValues,
+        ...films
+          .filter(
+            (item) =>
+              key !== "offense_call" || !values.formation || item.formation === values.formation,
+          )
+          .map((item) =>
+            key === "formation" || key === "offense_call" || key === "result"
+              ? item[key]
+              : item.scout?.[key],
+          )
+          .filter((item): item is string => Boolean(item)),
+      ]),
+    ].sort();
     return (
       <label key={key}>
         {label}
         <input
           name={key}
           maxLength={120}
+          value={value}
+          list={`choice-${key}`}
           onChange={(event) => changeField(key, event.target.value)}
-          value={values[key]}
-          list={`play-${key}-suggestions`}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              void add(key, value);
+            }
+          }}
         />
-        <datalist id={`play-${key}-suggestions`}>
-          {[...new Set(films.map((item) => item[key]).filter(Boolean))].sort().map((value) => (
-            <option key={value} value={value} />
+        <datalist id={`choice-${key}`}>
+          {suggestions.map((item) => (
+            <option key={item} value={item} />
           ))}
         </datalist>
       </label>
     );
   }
-  function scoutInput(key: keyof ScoutData) {
-    const options =
-      key === "unit"
-        ? [
-            ["O", "Offense"],
-            ["D", "Defense"],
-          ]
-        : key === "side"
-          ? [
-              ["Left", "Left"],
-              ["Right", "Right"],
-            ]
-          : undefined;
-    const props = {
-      name: key,
-      value: values[key] ?? "",
-      onChange: (
-        e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>,
-      ) => changeField(key, e.target.value),
-    };
-    const suggestions = [...new Set(films.map((item) => item.scout?.[key]).filter(Boolean))].sort();
+  function comment(key: "comment" | "defense_note") {
     return (
-      <label key={key}>
-        {scoutLabels[key]}
-        {options ? (
-          <select {...props}>
-            <option value="">Unlogged</option>
-            {options.map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-        ) : key === "defense_note" ? (
-          <textarea {...props} maxLength={4000} rows={1} />
-        ) : (
-          <>
-            <input {...props} maxLength={120} list={`scout-${key}-suggestions`} />
-            <datalist id={`scout-${key}-suggestions`}>
-              {suggestions.map((value) => (
-                <option key={value} value={value} />
-              ))}
-            </datalist>
-          </>
-        )}
+      <label className="playCommentField">
+        Comment
+        <textarea
+          name={key}
+          rows={1}
+          maxLength={4000}
+          value={values[key] ?? ""}
+          onChange={(event) => changeField(key, event.target.value)}
+        />
       </label>
     );
   }
@@ -333,14 +397,7 @@ export default function PlayMetadata({
   return (
     <form
       className="playMetadata"
-      onSubmit={save}
-      onReset={(event) => {
-        event.preventDefault();
-        abortPending.current?.abort();
-        setError("");
-        latestDraft.current = undefined;
-        onDraftChange(undefined);
-      }}
+      onSubmit={(event) => event.preventDefault()}
       aria-label={`Play information for ${film.title}`}
     >
       <div className="playLogHeader">
@@ -384,123 +441,216 @@ export default function PlayMetadata({
           <button
             type="button"
             className="secondary"
-            onClick={() => setRetryCount((count) => count + 1)}
+            onClick={() => (resetFailed ? void resetPlay() : setRetryCount((count) => count + 1))}
           >
             Retry
           </button>
         </p>
       )}
+      {optionsError && <p role="alert">{optionsError}</p>}
       <fieldset disabled={disabled}>
-        {tab === "General" && (
-          <div className="playMetadataFields">
-            {scoutInput("unit")}
-            <label>
-              Down
-              <select
-                name="down"
-                onChange={(event) => changeField("down", event.target.value)}
-                value={values.down}
-              >
-                <option value="">—</option>
-                {[1, 2, 3, 4].map((down) => (
-                  <option key={down} value={down}>
-                    {down}
-                  </option>
-                ))}
-                <option value={0}>PAT</option>
-              </select>
-            </label>
-            {callFields.filter(([key]) => key === "result").map(callInput)}
-            <label>
-              Distance (yards)
-              <input
-                name="distance"
-                type="number"
-                min="0"
-                max="2147483647"
-                step="1"
-                onChange={(event) => changeField("distance", event.target.value)}
-                value={values.distance}
-              />
-            </label>
-            <label>
-              Offensive pass
-              <select
-                name="pass_outcome"
-                value={values.pass_outcome}
-                onChange={(e) => changeField("pass_outcome", e.target.value)}
-              >
-                <option value="">Use logged result</option>
-                {Object.entries(passLabels).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {(["situation", "distance_band", "line_to_gain", "side"] as const).map(scoutInput)}
-            <label>
-              Tags
-              <input
-                name="tags"
-                title="Comma-separated; up to 20 tags, 40 characters each. Use the star to manage the Review tag."
-                placeholder="Comma-separated"
-                onChange={(event) => changeField("tags", event.target.value)}
-                value={values.tags}
-              />
-            </label>
-            <label className="playCommentField">
-              Comment
-              <textarea
-                name="comment"
-                rows={1}
-                maxLength={4000}
-                onChange={(event) => changeField("comment", event.target.value)}
-                value={values.comment}
-              />
-            </label>
-          </div>
-        )}
-        {tab === "Offense" && (
-          <>
-            <Playbook
-              api={api}
-              film={film}
-              canEdit={canEdit}
-              values={values}
-              onApply={changeFields}
-              unit="O"
-            />
+        <div className={`playLogSections${focusedEntry ? " detachedLogSections" : ""}`}>
+          <section
+            className={`playLogSection${tab === "General" ? " active" : ""}`}
+            aria-label="General"
+          >
+            <h3>General</h3>
             <div className="playMetadataFields">
-              {(["modifier", "receiver", "position"] as const).map(scoutInput)}
+              <label>
+                Situation
+                <input
+                  name="situation"
+                  maxLength={120}
+                  value={values.situation ?? ""}
+                  onChange={(e) => changeField("situation", e.target.value)}
+                />
+              </label>
+              <div className="playToggleField unitToggle">
+                <span>O/D</span>
+                <div role="group" aria-label="O/D" className="playToggle">
+                  {[
+                    ["O", "Offense"],
+                    ["D", "Defense"],
+                  ].map(([value, label]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      aria-pressed={values.unit === value}
+                      onClick={() => changeField("unit", values.unit === value ? "" : value)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <label>
+                Down
+                <select
+                  name="down"
+                  value={values.down}
+                  onChange={(e) => changeField("down", e.target.value)}
+                >
+                  <option value="">—</option>
+                  {[1, 2, 3, 4].map((down) => (
+                    <option key={down} value={down}>
+                      {down}
+                    </option>
+                  ))}
+                  <option value={0}>PAT</option>
+                </select>
+              </label>
+              <label>
+                Distance
+                <input
+                  name="distance"
+                  type="number"
+                  min="0"
+                  max="2147483647"
+                  step="1"
+                  value={values.distance}
+                  onChange={(e) => changeField("distance", e.target.value)}
+                />
+              </label>
+              <div className="playToggleField distanceToggle">
+                <span>Distance to</span>
+                <div role="group" aria-label="Distance to" className="playToggle">
+                  {[
+                    ["FD", "First down"],
+                    ["GL", "Goal"],
+                  ].map(([value, label]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      aria-pressed={values.line_to_gain === value}
+                      onClick={() =>
+                        changeField("line_to_gain", values.line_to_gain === value ? "" : value)
+                      }
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                {values.line_to_gain && !["GL", "FD"].includes(values.line_to_gain) && (
+                  <span>Current value: {values.line_to_gain}</span>
+                )}
+              </div>
             </div>
-          </>
-        )}
-        {tab === "Defense" && (
-          <>
-            <Playbook
-              api={api}
-              film={film}
-              canEdit={canEdit}
-              values={values}
-              onApply={changeFields}
-              unit="D"
-            />
+          </section>
+          <section
+            className={`playLogSection${tab === "Offense" ? " active" : ""}`}
+            aria-label="Offense"
+          >
+            <h3>Offense</h3>
             <div className="playMetadataFields">
-              {scoutInput("blitz")}
-              {scoutInput("defense_note")}
+              {choice("formation")}
+              {choice("motion")}
+              <div className="playToggleField">
+                <span>Strong side</span>
+                <div role="group" aria-label="Strong side" className="playToggle">
+                  {["Left", "Right"].map((value) => (
+                    <button
+                      key={value}
+                      type="button"
+                      aria-pressed={values.side === value}
+                      onClick={() => changeField("side", values.side === value ? "" : value)}
+                    >
+                      {value}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {choice("offense_call")}
+              {choice("modifier")}
+              {choice("result")}
+              {choice("receiver")}
+              {choice("position")}
+              {comment("comment")}
             </div>
-          </>
-        )}
+            <p className="choiceHint">
+              Type a new choice and press Enter to add it to the playbook.
+            </p>
+          </section>
+          <section
+            className={`playLogSection${tab === "Defense" ? " active" : ""}`}
+            aria-label="Defense"
+          >
+            <h3>Defense</h3>
+            <div className="playMetadataFields">
+              {choice("alignment")}
+              {choice("blitz")}
+              {choice("assignment")}
+              {comment("defense_note")}
+            </div>
+            <p className="choiceHint">
+              Type a new choice and press Enter to add it to the playbook.
+            </p>
+          </section>
+        </div>
         <div className="playMetadataActions">
-          <span className="draftLabel" role="status">
-            {saveState === "saving" ? "Saving…" : saveState === "error" ? "Not saved" : "Saved"}
+          <span
+            className={`draftLabel saveIndicator ${displaySaveState}`}
+            role="status"
+            title={
+              displaySaveState === "saving"
+                ? "Saving…"
+                : displaySaveState === "error"
+                  ? "Not saved"
+                  : "Saved"
+            }
+          >
+            <span className="srOnly">
+              {displaySaveState === "saving"
+                ? "Saving…"
+                : displaySaveState === "error"
+                  ? "Not saved"
+                  : "Saved"}
+            </span>
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              {displaySaveState === "saved" ? (
+                <path d="m5 12 4 4L19 6" />
+              ) : displaySaveState === "error" ? (
+                <>
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M12 7v6m0 4h.01" />
+                </>
+              ) : (
+                <path d="M20 12a8 8 0 1 1-3-6.25" />
+              )}
+            </svg>
           </span>
-          <button className="primary" type="submit" value="next" disabled={!hasNext}>
-            Save and next
-          </button>
-          <button className="secondary" type="reset">
-            Reset changes
+          <button
+            className="resetPlayButton"
+            type="button"
+            aria-label="Reset play statistics"
+            title="Reset play statistics"
+            disabled={
+              disabled ||
+              resetBlocked ||
+              saveState === "saving" ||
+              Boolean(draft && saveState !== "error" && !remoteSaveFailed)
+            }
+            onClick={() => void resetPlay()}
+          >
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M4 4v5h5" />
+              <path d="M5 9a8 8 0 1 1-1 5" />
+            </svg>
           </button>
         </div>
       </fieldset>

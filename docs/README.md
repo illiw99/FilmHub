@@ -26,9 +26,9 @@ Film Hub keeps the uploaded source alongside its playback copy. The playback cop
 
 ## 3. Turn play breakdown into game statistics
 
-The play logger has three tabs. Start in **General** for the situation and result. Use **Offense** for formations, calls and receivers, and **Defense** for defensive calls, alignments, coverage and blitzes. The game and clip supply the date, tape and clip identity. Edits save automatically after a short pause. Clear a field to remove its value. Use the next-play control to advance through the current selection. For a second monitor, select the **Open entry window** icon at the right end of the tab bar and leave the video in the original window.
+The play logger has three tabs. Start in **General** for situation, unit, down and distance. Use **Offense** for formation, motion, side, play, result and receiver. Use **Defense** for alignment, blitz and assignment. The game and clip supply the date, tape and clip identity. Edits save automatically after a short pause. Clear a field to remove its value. Use the next-play control to advance through the current selection. For a second monitor, select the **Open entry window** icon at the right end of the tab bar and leave the video in the original window.
 
-For a two-screen session, use the offense or defense playbook to fill several fields at once. The entry window shows the current game and clip. [Playbook setup and logging checks](playbook.md)
+For a two-screen session, the entry window shows the current game and clip. Type a new field choice and press Enter to save it for your team. [Playbook setup and logging checks](playbook.md)
 
 In **Breakdown**, each row is one clip. Use **Overview** for the most common fields, or switch to Situation, Offense, Defense or Outcome. Tab across a row or use Alt + Up/Down to keep the same column on the next clip. Select a suggestion or enter your own terminology. Rows save automatically. **Discard** cancels a pending row edit, and **Retry** resubmits after a failed save. Wait for save confirmation before closing the browser.
 

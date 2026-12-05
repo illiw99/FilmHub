@@ -1,19 +1,27 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { apiJson } from "./api-client";
 import type { PlayPreset } from "./types";
+import { optionFields, usePlaybookOptions, type OptionField } from "./playbook-options";
 import "./playbook.css";
 
 const fields = {
   O: [
     ["formation", "Formation"],
+    ["motion", "Motion"],
     ["offense_call", "O# call"],
+    ["modifier", "Add"],
+    ["result", "Result"],
+    ["receiver", "Receiver"],
+    ["position", "Position"],
   ],
   D: [
     ["defense_call", "D# call"],
     ["alignment", "Alignment"],
     ["coverage", "Coverage"],
+    ["blitz", "Blitz"],
+    ["assignment", "Assignment"],
   ],
 } as const;
 
@@ -26,6 +34,18 @@ export default function PlaybookManager({
   canEdit: boolean;
   onBusyChange: (busy: boolean) => void;
 }) {
+  const { options, add, remove: removeOption, error: optionsError } = usePlaybookOptions(api);
+  const [optionField, setOptionField] = useState<OptionField>("formation");
+  const [optionValue, setOptionValue] = useState("");
+  const optionFieldRef = useRef(optionField);
+  optionFieldRef.current = optionField;
+  async function addOption() {
+    const field = optionField;
+    const value = optionValue;
+    if ((await add(field, value)) && optionFieldRef.current === field) {
+      setOptionValue((current) => (current === value ? "" : current));
+    }
+  }
   const [presets, setPresets] = useState<PlayPreset[]>([]);
   const [unit, setUnit] = useState<"O" | "D">("O");
   const [values, setValues] = useState<Record<string, string>>({});
@@ -109,6 +129,61 @@ export default function PlaybookManager({
   return (
     <section className="playbook" aria-label="Team playbook">
       <h2>Team playbook</h2>
+      <h3>Field choices</h3>
+      <label>
+        Field
+        <select value={optionField} onChange={(e) => setOptionField(e.target.value as OptionField)}>
+          {optionFields.map(([key, label]) => (
+            <option key={key} value={key}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
+      {optionsError && <p role="alert">{optionsError}</p>}
+      <ul>
+        {options
+          .filter((item) => item.field === optionField)
+          .map((item) => (
+            <li key={item.id}>
+              {item.value}
+              {canEdit && (
+                <button
+                  type="button"
+                  aria-label={`Delete ${item.value}`}
+                  onClick={() => void removeOption(item.id)}
+                >
+                  Delete
+                </button>
+              )}
+            </li>
+          ))}
+      </ul>
+      {canEdit && (
+        <div className="playbookSave">
+          <input
+            aria-label="New field choice"
+            maxLength={120}
+            value={optionValue}
+            onChange={(e) => setOptionValue(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                void addOption();
+              }
+            }}
+          />
+          <button
+            type="button"
+            disabled={!optionValue.trim()}
+            onClick={() => {
+              void addOption();
+            }}
+          >
+            Add choice
+          </button>
+        </div>
+      )}
       <p>Prepare reusable plays for logging across your team’s games.</p>
       <label htmlFor="playbook-manager-unit">Unit</label>
       <select
@@ -178,18 +253,16 @@ export default function PlaybookManager({
         <>
           <h3>{editing ? "Edit preset" : "Add preset"}</h3>
           <div className="playbookFields">
-            {fields[unit].map(([field, label], index) => {
-              const parents = fields[unit]
-                .slice(0, index)
-                .map(([key]) => key)
-                .filter((key) => values[key]);
-              const options = [
-                ...new Set(
-                  available
+            {fields[unit].map(([field, label]) => {
+              const parents = field === "offense_call" && values.formation ? ["formation"] : [];
+              const suggestions = [
+                ...new Set([
+                  ...options.filter((item) => item.field === field).map((item) => item.value),
+                  ...available
                     .filter((item) => parents.every((key) => item.fields[key] === values[key]))
                     .map((item) => item.fields[field])
                     .filter(Boolean),
-                ),
+                ]),
               ].sort();
               return (
                 <label key={field}>
@@ -203,14 +276,11 @@ export default function PlaybookManager({
                       setValues((current) => ({
                         ...current,
                         [field]: e.target.value,
-                        ...Object.fromEntries(
-                          fields[unit].slice(index + 1).map(([key]) => [key, ""]),
-                        ),
                       }))
                     }
                   />
                   <datalist id={`manager-${unit}-${field}`}>
-                    {options.map((option) => (
+                    {suggestions.map((option) => (
                       <option key={option} value={option} />
                     ))}
                   </datalist>

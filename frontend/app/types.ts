@@ -26,7 +26,9 @@ export type ScoutData = Partial<
     | "alignment"
     | "coverage"
     | "blitz"
-    | "defense_note",
+    | "defense_note"
+    | "motion"
+    | "assignment",
     string
   >
 >;

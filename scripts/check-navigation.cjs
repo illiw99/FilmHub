@@ -47,6 +47,7 @@ async function fixture(t, signedIn = true, role = 'coach', hasTouch = false) {
     if (path === '/auth/reset-password') return route.fulfill({ json: { ok: true } });
     if (path === '/auth/logout') { signedIn = false; return route.fulfill({ json: { ok: true } }); }
     if (path === '/api/films') { counts.films++; return route.fulfill({ json: films }); }
+    if (path === '/api/playbook-options' && route.request().method()==='GET') return route.fulfill({json:[]});
     if (path === '/api/playbook' && route.request().method()==='GET') return route.fulfill({json:[]});
     if (path === '/api/games') { counts.games++; return route.fulfill({ json: games }); }
     if (route.request().method() === 'PATCH' && path.startsWith('/api/films/')) {
@@ -158,31 +159,19 @@ test('paired entry window follows clip selection and shares autosaved edits', as
   await page.getByRole('status').filter({ hasText: 'entry window was blocked' }).waitFor();
 });
 
-test('playbook sparse presets clear stale children and defense choices follow the full parent chain', async t => {
+test('named playbook values appear as formation-dependent field suggestions', async t => {
   const { page } = await fixture(t);
   const presets = [
-    { id: 'off-trips-mesh', unit: 'O', name: 'Trips Mesh', position: 0, fields: { formation: 'Trips', offense_call: 'Mesh' } },
-    { id: 'off-trips', unit: 'O', name: 'Trips only', position: 1, fields: { formation: 'Trips' } },
-    { id: 'def-zone-box', unit: 'D', name: 'Zone Box', position: 2, fields: { defense_call: 'Zone', alignment: 'Box', coverage: 'Cover A' } },
-    { id: 'def-man-box', unit: 'D', name: 'Man Box', position: 3, fields: { defense_call: 'Man', alignment: 'Box', coverage: 'Cover B' } },
+    { id: 'one', unit: 'O', name: 'Trips Mesh', position: 0, fields: { formation: 'Trips', offense_call: 'Mesh' } },
+    { id: 'two', unit: 'O', name: 'Bunch Flood', position: 1, fields: { formation: 'Bunch', offense_call: 'Flood' } },
   ];
   await page.route('**/mock-api/api/playbook', route => route.fulfill({ json: presets }));
   await page.goto(`${base}/sessions/fixture-session?play=fixture-play-1`);
   await page.getByRole('tab', { name: 'Offense', exact: true }).click();
-  const preset = page.locator('.playbook select');
-  await preset.selectOption('off-trips-mesh');
-  assert.equal(await page.locator('[name=offense_call]').inputValue(), 'Mesh');
-  await preset.selectOption('off-trips');
-  assert.equal(await page.locator('[name=offense_call]').inputValue(), '');
-
-  await page.getByRole('tab', { name: 'Defense', exact: true }).click();
-  await page.locator('.playbook select').selectOption('def-zone-box');
-  const choices = page.locator('#playbook-D-coverage option');
-  await page.waitForFunction(() => {
-    const values = [...document.querySelectorAll('#playbook-D-coverage option')].map(option => option.value);
-    return values.length === 1 && values[0] === 'Cover A';
-  });
-  assert.deepEqual(await choices.evaluateAll(options => options.map(option => option.value)), ['Cover A']);
+  await page.waitForFunction(() => [...document.querySelectorAll('#choice-offense_call option')].some(option => option.value === 'Mesh'));
+  assert.deepEqual(await page.locator('#choice-offense_call option').evaluateAll(options => options.map(option => option.value)), ['Mesh']);
+  await page.locator('[name=formation]').fill('Bunch');
+  assert.deepEqual(await page.locator('#choice-offense_call option').evaluateAll(options => options.map(option => option.value)), ['Flood']);
 });
 
 test('a shared clip link survives sign-in', async t => {
@@ -281,10 +270,10 @@ test('clip filters set the playback sequence and clearing retains the clip', asy
 });
 
 test('review stars persist, do not switch clips and survive saving play information', async t => {
-  const { page } = await fixture(t);
+  const { page, films } = await fixture(t);
+  films[0].tags = ['Pass', 'Meeting'];
   await page.goto(`${base}/sessions/fixture-session?play=fixture-play-1`);
   await selected(page, 1);
-  await page.getByRole('textbox', { name: 'Tags', exact: true }).fill('Pass, Meeting');
   const autoSave = page.waitForRequest(request => request.method() === 'PATCH' && request.url().endsWith('/fixture-play-1') && request.postDataJSON().tags?.includes('Meeting'));
   await page.getByRole('button', { name: 'Mark for review: First play', exact: true }).click();
   assert.ok((await autoSave).postDataJSON().tags.includes('Meeting'));
@@ -471,60 +460,39 @@ test('fullscreen overlays fade during playback, return on touch and stay visible
   assert.equal(await page.locator('.shortcutHint').isVisible(), true);
 });
 
-test('play edits autosave on navigation; reset and retry manage outstanding drafts', async t => {
-  const { page } = await fixture(t);
-  await page.goto(base);
-  await page.getByRole('button', { name: /Practice Fixture/ }).click();
-  await selected(page, 1);
-  const comment = page.locator('textarea[name="comment"]');
-  await page.getByRole('tab', { name: 'Offense', exact: true }).click();
-  for (const name of ['formation', 'offense_call']) {
-    const input = page.locator('input[name="' + name + '"]');
-    const original = await input.inputValue();
-    await input.fill('Draft ' + name);
-    assert.equal(await input.inputValue(), 'Draft ' + name);
-    await input.fill(original);
-  }
-  await page.getByRole('tab', { name: 'Defense', exact: true }).click();
-  const defenseCall = page.locator('input[name="defense_call"]');
-  const originalDefenseCall = await defenseCall.inputValue();
-  await defenseCall.fill('Draft defense_call');
-  await defenseCall.fill(originalDefenseCall);
-  await page.getByRole('tab', { name: 'General', exact: true }).click();
-  const result = page.locator('input[name="result"]');
-  const originalResult = await result.inputValue();
-  await result.fill('Draft result');
-  await result.fill(originalResult);
-  await page.getByRole('button',{name:'Reset changes',exact:true}).click();
-  assert.equal(await page.locator('.draftDot').count(), 0);
-  await comment.fill('Keep this draft');
-  const navigationSave = page.waitForRequest(request => request.method() === 'PATCH' && request.url().endsWith('/fixture-play-1'));
-  await page.getByRole('button', { name: 'Play 2: Second play', exact: true }).click();
-  assert.equal((await navigationSave).postDataJSON().comment, 'Keep this draft');
-  assert.equal(await comment.inputValue(), '');
-  await page.getByRole('button', { name: 'Play 1: First play', exact: true }).click();
-  assert.equal(await comment.inputValue(), 'Keep this draft');
-  assert.equal(await page.locator('.draftDot').count(), 0);
-  await page.getByRole('button', { name: 'Reset changes', exact: true }).click();
-  assert.equal(await comment.inputValue(), 'Keep this draft');
+test('play edits autosave and confirmed reset clears only selected statistics', async t => {
+  const { page, films } = await fixture(t);
+  films[0].scout = {unit:'O', motion:'Orbit', coverage:'Cover 2', defense_note:'Hold'};
+  films[0].comment = 'Offense note';
+  films[0].tags = ['Pass', 'Review'];
+  await page.goto(`${base}/sessions/fixture-session?play=fixture-play-1`);
+  await page.getByRole('tab',{name:'Offense',exact:true}).click();
+  const comment = page.locator('textarea[name=comment]');
+  await comment.fill('Updated');
+  await page.locator('.playMetadata').getByRole('status').filter({hasText:/^Saved$/}).waitFor();
+  assert.equal(films[0].comment,'Updated');
+  const reset = page.getByRole('button',{name:'Reset play statistics'});
+  page.once('dialog',dialog => dialog.dismiss());
+  await reset.click();
+  assert.equal(films[0].comment,'Updated');
+  page.once('dialog',dialog => dialog.accept());
+  await page.route('**/mock-api/api/films/fixture-play-1',route => route.fulfill({status:500,json:{detail:'Reset unavailable'}}),{times:1});
+  await reset.click();
+  await page.getByRole('alert').filter({hasText:'Reset unavailable'}).waitFor();
+  assert.equal(films[0].comment,'Updated');
+  page.once('dialog',dialog => dialog.accept());
+  await page.getByRole('button',{name:'Retry',exact:true}).click();
+  await page.locator('.playMetadata').getByRole('status').filter({hasText:/^Saved$/}).waitFor();
+  assert.equal(films[0].comment,'');
+  assert.equal(films[0].formation,'');
+  assert.equal(films[0].down,null);
+  assert.equal(films[0].scout.motion,'');
+  assert.equal(films[0].scout.coverage,'');
+  assert.deepEqual(films[0].tags,['Pass','Review']);
+  assert.equal(films[1].formation,'Bunch');
   await page.reload();
-  assert.equal(await comment.inputValue(), 'Keep this draft');
-  let discardedPatchCount = 0;
-  page.on('request', request => { if (request.method() === 'PATCH' && request.url().endsWith('/fixture-play-1')) discardedPatchCount++; });
-  await comment.fill('Cancel before debounce');
-  await page.getByRole('button', { name: 'Reset changes', exact: true }).click();
-  await page.waitForTimeout(800);
-  assert.equal(discardedPatchCount, 0);
-  await comment.fill('Saved comment');
-  await page.route('**/mock-api/api/films/fixture-play-1', route => route.fulfill({ status: 500, json: { detail: 'Save unavailable' } }), { times: 1 });
-  await page.getByRole('alert').filter({ hasText: 'Save unavailable' }).waitFor();
-  assert.equal(await comment.inputValue(), 'Saved comment');
-  assert.equal(await page.locator('.draftDot').count(), 1);
-  await page.getByRole('button', { name: 'Retry', exact: true }).click();
-  await page.getByText('Saved', { exact: true }).waitFor();
-  assert.equal(await page.locator('.draftDot').count(), 0);
-  await page.reload();
-  assert.equal(await comment.inputValue(), 'Saved comment');
+  await page.getByRole('tab',{name:'Offense',exact:true}).click();
+  assert.equal(await comment.inputValue(),'');
 });
 
 test('column controls hide matching headers and cells without hiding play selection', async t => {
@@ -559,6 +527,7 @@ test('wide video button expands within viewport and restores details without los
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(base + '/sessions/fixture-session?play=fixture-play-1');
   await selected(page, 1);
+  await page.getByRole('tab', { name: 'Offense', exact: true }).click();
   const comment = page.locator('textarea[name="comment"]');
   await comment.fill('Keep while watching wide');
   const expand = page.getByRole('button', { name: 'Expand video to browser width', exact: true });
@@ -849,6 +818,7 @@ test('D deletes the viewed drawing point while typing D leaves it intact',async 
   await drawStroke(page);
   const dot=page.getByRole('button',{name:'Drawing at 2.000s',exact:true});await dot.waitFor();
   await page.getByRole('button',{name:'Draw',exact:true}).click();await dot.click();
+  await page.getByRole('tab', { name: 'Offense', exact: true }).click();
   await page.locator('textarea[name="comment"]').fill('D');
   await page.locator('textarea[name="comment"]').press('d');
   assert.equal(await dot.count(),1);
@@ -905,16 +875,16 @@ test('scout logging, game comparisons and stat drill-down use the matching clips
   const { page } = await fixture(t);
   await page.goto(base + '/sessions/fixture-session?play=fixture-play-1');
   await selected(page, 1);
-  await page.getByRole("combobox",{name:"Unit",exact:true}).selectOption("O");
-  await page.getByRole("combobox",{name:"Side",exact:true}).selectOption('Right');
   await page.getByRole("tab",{name:"Offense",exact:true}).click();
+  await page.getByRole("group",{name:"Strong side"}).getByRole("button",{name:"Right"}).click();
   await page.getByRole('combobox',{name:'Receiver',exact:true}).fill('Slot A');
-  await page.getByRole('button', {name:'Save and next'}).click();
+  await page.locator('.playMetadata').getByRole('status').filter({hasText:/^Saved$/}).waitFor();
+  await page.getByRole('button', {name:'Next play',exact:true}).click();
   await selected(page,2);
-  await page.getByRole("combobox",{name:"Unit",exact:true}).selectOption("O");
+  await page.getByRole("tab",{name:"Offense",exact:true}).click();
   await page.getByRole("combobox",{name:"Result",exact:true}).fill('Catch FD');
-  await page.getByText('Saving…', { exact: true }).waitFor();
-  await page.getByText('Saved', { exact: true }).waitFor();
+  await page.waitForFunction(() => document.querySelector('.playMetadata [role=status]')?.textContent === 'Saving…');
+  await page.waitForFunction(() => document.querySelector('.playMetadata [role=status]')?.textContent === 'Saved');
   await page.getByRole('button',{name:'Stats',exact:true}).click();
   await page.getByText('2/3 (67%)',{exact:true}).waitFor();
   await page.getByRole('combobox',{name:'Breakdown',exact:true}).selectOption('side');
@@ -972,7 +942,7 @@ test('a formation draft preserves scouting fields changed by another coach durin
   const save = page.waitForRequest(r=>r.method()==='PATCH' && r.url().endsWith('/shared'));
   await page.getByRole('tab',{name:'Offense',exact:true}).click();
   await page.getByRole('combobox',{name:'Formation',exact:true}).fill('Bunch');
-  assert.deepEqual((await save).postDataJSON(),{formation:'Bunch',scout:{unit:'O'}});
+  assert.deepEqual((await save).postDataJSON(),{formation:'Bunch'});
   refresh = true;
   await page.reload();
   await page.getByRole('tab', {name:'Offense', exact:true}).click();
@@ -1103,7 +1073,7 @@ test('return to same film with old response held',async t=>{
  release();await page.waitForTimeout(1000); assert.equal(await field.inputValue(),'Final');
 });
 
-test('team presets can be prepared in the library and reused when logging', async t => {
+test('team presets prepared in the library supply logger suggestions', async t => {
   const { page } = await fixture(t);
   const presets = [];
   await page.route('**/mock-api/api/playbook', async route => {
@@ -1125,8 +1095,7 @@ test('team presets can be prepared in the library and reused when logging', asyn
   await page.getByRole('button', { name: /Practice Fixture/ }).click();
   await selected(page, 1);
   await page.getByRole('tab', { name: 'Offense', exact: true }).click();
-  await page.locator('.playbook select').selectOption('prepared-preset');
-  await page.waitForFunction(() => document.querySelector('.playbook input[name="formation"]')?.value === 'Trips' && document.querySelector('.playbook input[name="offense_call"]')?.value === 'Mesh');
+  await page.waitForFunction(() => [...document.querySelectorAll('#choice-offense_call option')].some(option => option.value === 'Mesh'));
 });
 
 test('playbook suggestions follow parents and deleting an edited preset clears its editor', async t => {
@@ -1151,4 +1120,176 @@ test('playbook suggestions follow parents and deleting an edited preset clears i
   await page.getByRole('heading', { name: 'Add preset' }).waitFor();
   assert.equal(await page.getByLabel('Preset name').inputValue(), '');
   assert.equal(await page.getByLabel('Formation', { exact: true }).inputValue(), '');
+});
+
+test('scout controls, reusable choices and wide detached entry work together', async t => {
+  const { page, films } = await fixture(t);
+  const options = [];
+  await page.route('**/mock-api/api/playbook-options', route => {
+    if (route.request().method() === 'POST') {
+      const item = { id: String(options.length + 1), ...route.request().postDataJSON() };
+      options.push(item);
+      return route.fulfill({ json: item });
+    }
+    return route.fulfill({ json: options });
+  });
+  await page.goto(`${base}/sessions/fixture-session?play=fixture-play-1`);
+  const general = page.getByRole('region', {name:'General',exact:true});
+  assert.equal(await general.getByRole('button',{name:'Offense',exact:true}).getAttribute('aria-pressed'),'true');
+  assert.equal(await general.getByRole('button',{name:'Goal',exact:true}).getAttribute('aria-pressed'),'false');
+  await general.getByRole('button',{name:'Goal',exact:true}).click();
+  await page.getByRole('tab',{name:'Offense',exact:true}).click();
+  const motion = page.locator('input[name=motion]');
+  await motion.fill('Orbit');
+  await motion.press('Enter');
+  await page.waitForFunction(() => [...document.querySelectorAll('#choice-motion option')].some(option => option.value === 'Orbit'));
+  assert.deepEqual(options.map(({field,value}) => ({field,value})), [{field:'motion',value:'Orbit'}]);
+  const popupPromise = page.waitForEvent('popup');
+  await page.getByRole('button',{name:'Open entry window',exact:true}).click();
+  const popup = await popupPromise;
+  await popup.setViewportSize({width:1200,height:800});
+  await popup.getByRole('region',{name:'Defense',exact:true}).waitFor();
+  const positions = await popup.locator('.playLogSection').evaluateAll(sections => sections.map(section => ({visible:getComputedStyle(section).display !== 'none', x:section.getBoundingClientRect().x})));
+  assert.ok(positions.every(item => item.visible));
+  assert.ok(positions[0].x < positions[1].x && positions[1].x < positions[2].x);
+  await popup.locator('input[name=assignment]').fill('Contain');
+  await popup.locator('textarea[name=defense_note]').fill('Hold edge');
+  await popup.waitForFunction(() => document.querySelector('.playMetadata [role=status]')?.textContent === 'Saved');
+  assert.equal(films[0].scout.assignment,'Contain');
+  assert.equal(films[0].scout.defense_note,'Hold edge');
+  await popup.close();
+});
+
+test('new field choices persist across games without naming or submitting a preset', async t => {
+  const { page, films } = await fixture(t);
+  const options = [];
+  await page.route('**/mock-api/api/playbook-options', route => {
+    if (route.request().method() === 'POST') {
+      const item = {id:String(options.length + 1), ...route.request().postDataJSON()};
+      options.push(item);
+      return route.fulfill({json:item});
+    }
+    return route.fulfill({json:options});
+  });
+  films[0].formation = '';
+  films.find(film => film.id === 'compare-1').formation = '';
+  await page.goto(`${base}/sessions/fixture-session?play=fixture-play-1`);
+  await page.getByRole('tab',{name:'Offense',exact:true}).click();
+  await page.locator('[name=formation]').fill('Spread');
+  await page.locator('[name=formation]').press('Enter');
+  await page.waitForFunction(() => [...document.querySelectorAll('#choice-formation option')].some(item => item.value === 'Spread'));
+  assert.deepEqual(options.map(({field,value}) => ({field,value})), [{field:'formation',value:'Spread'}]);
+  await page.reload();
+  await page.goto(`${base}/sessions/comparison?play=compare-1`);
+  await page.getByRole('tab',{name:'Offense',exact:true}).click();
+  assert.equal(await page.locator('[name=formation]').inputValue(), '');
+  await page.waitForFunction(() => [...document.querySelectorAll('#choice-formation option')].some(item => item.value === 'Spread'));
+  assert.equal(await page.locator('#choice-motion option[value="Spread"]').count(), 0);
+  assert.equal(await page.locator('#choice-offense_call option[value="Spread"]').count(), 0);
+  assert.equal(await page.getByLabel('New preset name').count(), 0);
+});
+
+test('reset locks the paired window and synchronizes the cleared play', async t => {
+  const { page, films } = await fixture(t);
+  films[0].comment = 'Saved comment';
+  films[0].scout = {unit:'O',motion:'Orbit',defense_note:'Edge'};
+  await page.goto(`${base}/sessions/fixture-session?play=fixture-play-1`);
+  const opened = page.waitForEvent('popup');
+  await page.getByRole('button',{name:'Open entry window',exact:true}).click();
+  const popup = await opened;
+  await popup.getByRole('tab',{name:'Offense',exact:true}).click();
+  assert.equal(await popup.locator('[name=motion]').inputValue(),'Orbit');
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  let started;
+  const requestStarted = new Promise(resolve => { started = resolve; });
+  await page.route('**/mock-api/api/films/fixture-play-1', async route => {
+    started();
+    await held;
+    const {scout, ...fields} = route.request().postDataJSON();
+    Object.assign(films[0], fields, {scout:{...films[0].scout,...scout}});
+    await route.fulfill({json:films[0]});
+  }, {times:1});
+  page.once('dialog',dialog => dialog.accept());
+  await page.getByRole('button',{name:'Reset play statistics'}).click();
+  await requestStarted;
+  await popup.waitForFunction(() => document.querySelector('.playMetadata fieldset')?.disabled);
+  release();
+  await popup.waitForFunction(() => !document.querySelector('.playMetadata fieldset')?.disabled);
+  await page.waitForFunction(() => document.querySelector('.playMetadata [role=status]')?.textContent === 'Saved');
+  assert.equal(films[0].scout.motion,'');
+  await popup.waitForFunction(() => document.querySelector('[name=motion]')?.value === '');
+  assert.equal(films[0].comment,'');
+  assert.equal(films[0].scout.defense_note,'');
+  await popup.close();
+});
+
+test('paired drafts have one autosave owner and block reset during an in-flight save', async t => {
+  const { page, films } = await fixture(t);
+  await page.goto(`${base}/sessions/fixture-session?play=fixture-play-1`);
+  const opened = page.waitForEvent('popup');
+  await page.getByRole('button',{name:'Open entry window',exact:true}).click();
+  const popup = await opened;
+  await popup.getByRole('tab',{name:'Offense',exact:true}).click();
+  await popup.locator('[name=motion]').fill('First');
+  await popup.locator('.playMetadata').getByRole('status').filter({hasText:/^Saved$/}).waitFor();
+  let popupWrites = 0;
+  await popup.route('**/mock-api/api/films/fixture-play-1',route => { popupWrites++; return route.fallback(); });
+  let release, started;
+  const held = new Promise(resolve => { release = resolve; });
+  const requestStarted = new Promise(resolve => { started = resolve; });
+  await page.route('**/mock-api/api/films/fixture-play-1', async route => {
+    started(); await held;
+    const {scout, ...fields} = route.request().postDataJSON();
+    Object.assign(films[0], fields, {scout:{...films[0].scout,...scout}});
+    await route.fulfill({json:films[0]});
+  }, {times:1});
+  await page.getByRole('tab',{name:'Offense',exact:true}).click();
+  await page.locator('[name=motion]').fill('Second');
+  await requestStarted;
+  await popup.getByRole('button',{name:'Reset play statistics'}).waitFor();
+  await popup.waitForFunction(() => document.querySelector('.resetPlayButton')?.disabled);
+  await page.waitForTimeout(1000);
+  assert.equal(popupWrites,0);
+  release();
+  await page.locator('.playMetadata').getByRole('status').filter({hasText:/^Saved$/}).waitFor();
+  await popup.waitForFunction(() => !document.querySelector('.resetPlayButton')?.disabled);
+  assert.equal(films[0].scout.motion,'Second');
+  await popup.close();
+});
+
+test('scout toggles keep table columns and form geometry stable while saving', async t => {
+  const { page, films } = await fixture(t);
+  await page.setViewportSize({width:1440,height:900});
+  await page.goto(`${base}/sessions/fixture-session?play=fixture-play-1`);
+  const geometry = () => page.evaluate(() => ({
+    columns:[...document.querySelectorAll('.clipMetadataTable thead th')].map(el => {const r=el.getBoundingClientRect();return [r.x,r.width];}),
+    form:[...document.querySelectorAll('.playMetadataFields input, .playMetadataFields select, .playMetadataFields .playToggle')].filter(el=>el.offsetParent).map(el => {const r=el.getBoundingClientRect();return [r.x,r.width];}),
+    scrollWidth:document.documentElement.scrollWidth,
+  }));
+  await selected(page,1);
+  await page.locator('.playMetadataFields input[name=situation]').waitFor();
+  await page.locator('.clipMetadataTable thead th').first().waitFor();
+  const before = await geometry();
+  assert.ok(before.columns.length > 0);
+  assert.ok(before.form.length > 0);
+  let release, started;
+  const held = new Promise(resolve => { release = resolve; });
+  const requestStarted = new Promise(resolve => { started = resolve; });
+  await page.route('**/mock-api/api/films/fixture-play-1',async route => {
+    started(); await held;
+    const {scout,...fields}=route.request().postDataJSON();
+    Object.assign(films[0],fields,{scout:{...films[0].scout,...scout}});
+    await route.fulfill({json:films[0]});
+  },{times:1});
+  await page.getByRole('group',{name:'O/D'}).getByRole('button',{name:'Defense'}).click();
+  await page.getByRole('group',{name:'Distance to'}).getByRole('button',{name:'Goal'}).click();
+  await requestStarted;
+  assert.deepEqual(await geometry(),before);
+  const selectedPlay = page.getByRole('button',{name:'Play 1: First play'});
+  assert.equal(await selectedPlay.getAttribute('aria-describedby'),'draft-fixture-play-1');
+  release();
+  await page.locator('.playMetadata').getByRole('status').filter({hasText:/^Saved$/}).waitFor();
+  assert.deepEqual(await geometry(),before);
+  assert.equal(await selectedPlay.getAttribute('aria-describedby'),null);
 });

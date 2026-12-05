@@ -1,22 +1,21 @@
 # Scout a game with the playbook
 
-Open a game in **Clips**. Select the first play and select the **Open entry window** icon at the right end of the General, Offense and Defense tabs. Move that window to the second screen. The video stays in the original window. The board identifies the current game and clip so you can check which snap you are logging.
+In **Clips**, select the entry-window icon at the end of the play logger tabs and move the window to a second screen. It follows the current clip. When the entry window is wide enough, General, Offense and Defense appear side by side. A narrower window uses tabs.
 
-## Build the team’s call list
+## Set up field choices
 
-From the library, open **Playbook** to prepare presets before creating a game. Coaches can add, edit and delete presets. Players can browse them. Choose **Offense** and enter a formation and an offensive call. For example, enter _Trips_ and _Mesh_, name the preset _Trips Mesh_, then choose **Save preset**. Add another call under _Trips_ to build the list for that formation. On **Defense**, enter the defensive call, alignment and coverage. Presets belong to the team and are available across its games.
+Open **Playbook** in the library. Under **Field choices**, choose a field and add the terms your team uses. Coaches can remove choices there. Players can view them. Choices are shared across team games.
 
-## Log the next snap
+While logging, type a missing value into a field and press Enter to add it to the team's choices. The play itself saves automatically. A failure to save a choice is shown in the logger, and the typed value remains on the play.
 
-Start in **General** to record the unit, down and result. Open **Offense** for formations and offensive calls, or **Defense** for defensive calls, alignments and coverages. Choose a preset to fill several fields or type your own values. Edits save automatically. To correct a saved value, edit or clear its field.
+Named presets remain available in the library Playbook. Their field values also appear as suggestions while logging. The logger saves each field as you enter it.
 
-Advance the player and check the clip title on the board. Open **Stats** afterward to count the recorded fields and replay matching clips. Each clip keeps its own values if a preset is subsequently removed.
+## Log a snap
 
-## Recheck
+Use **General** for Situation, O/D, Down, Distance and whether the distance is to First down or Goal. An unselected toggle means the choice has not been logged. Click a selected value again to clear it. Existing values outside the two distance choices remain visible until changed.
 
-1. Save two offensive calls under different formations. Change formation and inspect the call suggestions.
-2. Use a preset on a new clip, change its result and reload. Confirm the saved values and the count in Stats.
-3. With the second window open, change clips manually, allow automatic advance, and select a filtered group from Stats. Verify the board title and the destination of the next edit each time.
-4. Sign in with a different team and check that its playbook contains only that team’s definitions.
+Use **Offense** for Formation, Motion, Strong side, Play, Add, Comment, Result, Receiver and Position. Use **Defense** for Alignment, Blitz, Assignment and Comment. Each side has its own comment. Older play comments appear on Offense and older defensive notes appear on Defense. Tags, the explicit passing classification, defensive calls and coverage remain available in the Breakdown view.
 
-In the workbook, the *Auswertung* sheet uses `INDIRECT` to count values from the selected game sheet. In the Playbook tab, selecting a formation narrows offensive call suggestions. On defense, the call narrows alignments, and the call and alignment together narrow coverages. You can also enter a new value when adding a preset. Film Hub stores presets in its database starting with migration 0016.
+Edits save automatically. Clear a field to remove its value. The reset icon clears the selected play’s scouting statistics after confirmation, while preserving the video, game and tags. Advance the player and verify the clip title in the entry window. Open **Stats** to count recorded values and replay matching clips.
+
+The workbook's *Auswertung* sheet uses `INDIRECT` to count values from a selected game sheet. Film Hub stores named presets and field choices per team. Existing databases require migration 0017 for field choices.

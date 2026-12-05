@@ -87,6 +87,7 @@ const columns: { label: string; fields: EditableField[] }[] = [
     fields: [
       "unit",
       "formation",
+      "motion",
       "offense_call",
       "side",
       "modifier",
@@ -95,7 +96,10 @@ const columns: { label: string; fields: EditableField[] }[] = [
       "pass_outcome",
     ],
   },
-  { label: "Defense", fields: ["defense_call", "alignment", "coverage", "blitz", "defense_note"] },
+  {
+    label: "Defense",
+    fields: ["defense_call", "alignment", "coverage", "blitz", "assignment", "defense_note"],
+  },
   { label: "Outcome", fields: ["result", "tags", "comment"] },
 ];
 const labels: Record<EditableField, string> = {

@@ -19,12 +19,16 @@ export const scoutLabels = {
   alignment: "Defensive alignment",
   coverage: "Coverage",
   blitz: "Blitz",
-  defense_note: "Defensive note",
+  defense_note: "Defensive comment",
+  motion: "Motion",
+  assignment: "Assignment",
 } as const satisfies Record<keyof ScoutData, string>;
 
 const reportFields = {
   unit: "Units",
   formation: "Formations / motions",
+  motion: "Motions",
+  assignment: "Assignments",
   side: "Sides",
   offense_call: "Play calls",
   result: "Results",

@@ -341,6 +341,7 @@ export default function VideoDrawings({
     function deletePoint(event: KeyboardEvent) {
       const target = event.target as HTMLElement | null;
       if (
+        typeof event.key !== "string" ||
         event.key.toLowerCase() !== "d" ||
         event.repeat ||
         event.altKey ||

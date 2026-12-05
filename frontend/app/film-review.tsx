@@ -405,6 +405,7 @@ export default function FilmReview({
     function keyboard(event: KeyboardEvent) {
       const target = event.target as HTMLElement | null;
       if (
+        typeof event.key !== "string" ||
         event.altKey ||
         event.ctrlKey ||
         event.metaKey ||

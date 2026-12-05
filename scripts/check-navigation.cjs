@@ -1293,3 +1293,27 @@ test('scout toggles keep table columns and form geometry stable while saving', a
   assert.deepEqual(await geometry(),before);
   assert.equal(await selectedPlay.getAttribute('aria-describedby'),null);
 });
+
+test('keyboard listeners tolerate events without a key while normal shortcuts work', async t => {
+  const {page}=await fixture(t);
+  await page.route('**/mock-api/api/playbook-options', route => {
+    if (route.request().method()==='POST') return route.fulfill({json:{id:'choice',...route.request().postDataJSON()}});
+    return route.fulfill({json:[]});
+  });
+  await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');
+  await selected(page,1); await mockDrawingVideo(page); await drawStroke(page);
+  const dot=page.getByRole('button',{name:'Drawing at 2.000s',exact:true});
+  await dot.waitFor();
+  await page.getByRole('button',{name:'Draw',exact:true}).click();
+  await dot.click();
+  await page.getByRole('tab',{name:'Offense',exact:true}).click();
+  const formation=page.locator('input[name=formation]');
+  await formation.fill('Spread');
+  await formation.evaluate(input=>input.dispatchEvent(new Event('keydown',{bubbles:true})));
+  await page.evaluate(()=>document.body.dispatchEvent(new Event('keydown',{bubbles:true})));
+  await formation.press('Enter');
+  await page.waitForFunction(()=>[...document.querySelectorAll('#choice-formation option')].some(option=>option.value==='Spread'));
+  assert.equal(await dot.count(),1);
+  await dot.click(); await page.keyboard.press('d');
+  await page.waitForFunction(()=>!document.querySelector('.drawingDot'));
+});

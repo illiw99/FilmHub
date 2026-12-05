@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Start OpenCode with the first available Film Hub provider tier."""
+
 import fcntl
 import json
 import os
@@ -15,24 +16,46 @@ REVIEW = ("reviewer", "verifier")
 def select_tier(models, integrations):
     openai = next((i for i in integrations if i.get("id") == "openai"), {})
     connections = openai.get("connections", [])
-    oauth = len(connections) == 1 and connections[0].get("type") == "credential" and connections[0].get("method") == "oauth" and not connections[0].get("status")
+    oauth = (
+        len(connections) == 1
+        and connections[0].get("type") == "credential"
+        and connections[0].get("method") == "oauth"
+        and not connections[0].get("status")
+    )
     if oauth and {"openai/gpt-6.1-terra", "openai/gpt-6.2-sol"} <= models:
         return "openai", "openai/gpt-6.1-terra#low", "openai/gpt-6.2-sol#medium"
     if {"claude-agent/sonnet", "claude-agent/opus"} <= models:
         return "claude-agent", "claude-agent/sonnet", "claude-agent/opus"
     if "aqueduct/deepseek-v4-vision-exp-284b" in models:
-        return "aqueduct", "aqueduct/deepseek-v4-vision-exp-284b#low", "aqueduct/deepseek-v4-vision-exp-284b#high"
-    raise RuntimeError("No complete provider tier available; connect ChatGPT or Claude Agent, or add the Aqueduct key.")
+        return (
+            "aqueduct",
+            "aqueduct/deepseek-v4-vision-exp-284b#low",
+            "aqueduct/deepseek-v4-vision-exp-284b#high",
+        )
+    raise RuntimeError(
+        "No complete provider tier available; connect ChatGPT or Claude Agent, or add the Aqueduct key."
+    )
 
 
 def main():
     os.chdir(ROOT)
-    models = set(subprocess.check_output(["opencode", "--standalone", "models"], text=True, timeout=60).splitlines())
-    auth = json.loads(subprocess.check_output(["opencode", "--standalone", "auth", "list", "--format", "json"], text=True, timeout=60))
+    models = set(
+        subprocess.check_output(
+            ["opencode", "--standalone", "models"], text=True, timeout=60
+        ).splitlines()
+    )
+    auth = json.loads(
+        subprocess.check_output(
+            ["opencode", "--standalone", "auth", "list", "--format", "json"], text=True, timeout=60
+        )
+    )
     tier, coding, review = select_tier(models, auth)
     if tier == "aqueduct" and not (ROOT / ".opencode/secrets/aqueduct-api-key").is_file():
         raise RuntimeError("Aqueduct key file is missing.")
-    settings = {"model": review.split("#")[0], "agents": {name: {"model": coding} for name in CODING}}
+    settings = {
+        "model": review.split("#")[0],
+        "agents": {name: {"model": coding} for name in CODING},
+    }
     settings["agents"].update({name: {"model": review} for name in REVIEW})
     override = ROOT / ".opencode/opencode.json"
     lock_path = ROOT / ".opencode/film-hub-launch.lock"

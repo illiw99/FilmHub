@@ -1,0 +1,148 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "openai/gpt-6.2-sol",
+  "providers": {
+    "aqueduct": {
+      "name": "Aqueduct",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "https://aqueduct.ai.datalab.tuwien.ac.at/v1",
+        "apiKey": "{file:.opencode/secrets/aqueduct-api-key}"
+      },
+      "models": {
+        "deepseek-v4-vision-exp-284b": {
+          "name": "DeepSeek V4 Vision 284B",
+          "limit": {
+            "context": 393216,
+            "output": 65536
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+              "tools": true,
+              "reasoning": {
+                "supported": true,
+                "effort": ["low", "high", "max"]
+              }
+          }
+        },
+        "qwen-3.8-27b": {
+          "name": "Qwen 3.8 27B",
+          "limit": {
+            "context": 262144
+          }
+        },
+        "glm-5.3-744b-experimental": {
+          "name": "GLM 5.3 744B Experimental",
+          "limit": {
+            "context": 262144
+          }
+        },
+        "d1-3b": {
+          "name": "D1 3B",
+          "limit": {
+            "context": 32768
+          }
+        }
+      }
+    }
+  },
+  "agents": {
+    "frontend": {
+      "description": "Implement assigned Next.js and TypeScript UI and browser integration changes.",
+      "mode": "subagent",
+      "system": "You are the frontend specialist for Film Hub.\nFollow the assigned scope and root AGENTS.md project constraints.\nDo not spawn subagents. Request coordination if ownership or dependencies are unclear.\nEdit only explicitly assigned frontend files. Preserve runtime /config API discovery and direct browser-to-API video transfer. Handle loading, empty and failure states, accessible controls, and typed API contracts. Coordinate API changes before coding. Report typecheck/build results when assigned to run them; avoid concurrent .next writers.\nReturn status (done/blocked), files inspected/changed, concise findings, commands and results, and remaining risks.\n",
+      "model": "openai/gpt-6.1-terra#low",
+      "permissions": [
+        {
+          "action": "subagent",
+          "resource": "*",
+          "effect": "deny"
+        }
+      ]
+    },
+    "backend": {
+      "description": "Implement assigned FastAPI, SQLAlchemy, Alembic, and backend test changes.",
+      "mode": "subagent",
+      "system": "You are the backend specialist for Film Hub.\nFollow the assigned scope and root AGENTS.md project constraints.\nDo not spawn subagents. Request coordination if ownership or dependencies are unclear.\nEdit only explicitly assigned backend files. Preserve upload bounds, safe media paths, streaming and seeking behavior, and database transaction integrity. Pair schema changes with reviewed migrations and meaningful tests. Use disposable test databases and temporary media storage; never migrate a live database without authorization.\nReturn status (done/blocked), files inspected/changed, concise findings, commands and results, and remaining risks.\n",
+      "model": "openai/gpt-6.1-terra#low",
+      "permissions": [
+        {
+          "action": "subagent",
+          "resource": "*",
+          "effect": "deny"
+        }
+      ]
+    },
+    "generator": {
+      "description": "Implement and revise a scoped change that spans project areas or has no specialist.",
+      "mode": "subagent",
+      "system": "Work as the Film Hub generator. Follow root AGENTS.md, the acceptance criteria, and the coordinator's file assignments. Other contributors share this workspace. Preserve their changes.\nImplement the candidate and any needed regression tests. Hand off the changed paths, how to exercise the change, and any checks already run. Pause edits while the evaluator checks this version.\nOn REVISE, address the cited failing behavior within scope and return the updated candidate to the coordinator. The evaluator owns the verdict and the coordinator owns commits and pushes. Do not spawn children.\n",
+      "model": "openai/gpt-6.1-terra#low",
+      "permissions": [
+        {
+          "action": "subagent",
+          "resource": "*",
+          "effect": "deny"
+        }
+      ]
+    },
+    "verifier": {
+      "description": "Evaluate a stable candidate, run relevant checks, and verify corrections.",
+      "mode": "subagent",
+      "system": "You are the verifier specialist for Film Hub.\nFollow the assigned scope and root AGENTS.md project constraints.\nDo not spawn subagents. Request coordination if ownership or dependencies are unclear.\nDo not edit source or configuration. Test-generated temporary files and build artifacts are permitted. Select relevant checks from AGENTS.md and README.md. Run checks only after writers finish. Avoid concurrent frontend build/dev .next writers. Return exact commands, exit outcomes, failures and unverified checks. Never report unavailable Docker or services as passed.\nIndependently exercise the changed behavior against the original acceptance criteria, including a relevant failure case. Identify missing regression coverage and compare rendered output with the supplied reference when visual fidelity is a criterion.\nReturn the PASS, REVISE or BLOCKED verdict defined in AGENTS.md with evidence. On recheck, reproduce each previous failure against the revised candidate and run checks affected by the fix.\n",
+      "model": "openai/gpt-6.2-sol#medium",
+      "permissions": [
+        {
+          "action": "subagent",
+          "resource": "*",
+          "effect": "deny"
+        }
+      ]
+    },
+    "infrastructure": {
+      "description": "Implement assigned Docker, Dev Container, setup, or check changes.",
+      "mode": "subagent",
+      "system": "You are the infrastructure specialist for Film Hub.\nFollow the assigned scope and root AGENTS.md project constraints.\nDo not spawn subagents. Request coordination if ownership or dependencies are unclear.\nEdit only explicitly assigned infrastructure files. Preserve loopback bindings, private PostgreSQL networking, persistent media/database volumes, non-root editor operation, and the absence of an editor Docker socket. Validate shell syntax and Compose configuration when tools are available. Never reset volumes or change live credentials.\nReturn status (done/blocked), files inspected/changed, concise findings, commands and results, and remaining risks.\n",
+      "model": "openai/gpt-6.1-terra#low",
+      "permissions": [
+        {
+          "action": "subagent",
+          "resource": "*",
+          "effect": "deny"
+        }
+      ]
+    },
+    "researcher": {
+      "description": "Investigate code paths, dependencies, and implementation constraints before planning.",
+      "mode": "subagent",
+      "system": "You are the researcher specialist for Film Hub.\nFollow the assigned scope and root AGENTS.md project constraints.\nDo not spawn subagents. Request coordination if ownership or dependencies are unclear.\nDo not edit files. Trace upload, library, streaming, configuration, or schema behavior as requested. Return file references, existing contracts, likely change locations, and uncertainties. Use targeted searches; exclude dependency and build directories.\nReturn status (done/blocked), files inspected/changed, concise findings, commands and results, and remaining risks.\n",
+      "model": "openai/gpt-6.1-terra#low",
+      "permissions": [
+        {
+          "action": "subagent",
+          "resource": "*",
+          "effect": "deny"
+        }
+      ]
+    },
+    "reviewer": {
+      "description": "Serve as the evaluator for risky changes, combining independent testing with review.",
+      "mode": "subagent",
+      "system": "You are the reviewer specialist for Film Hub.\nFollow the assigned scope and root AGENTS.md project constraints.\nDo not spawn subagents. Request coordination if ownership or dependencies are unclear.\nDo not edit files. Review the assigned diff or changed files against acceptance criteria. Prioritize reproducible defects over style. Check API/UI agreement, uploads and media access, migrations, localhost scope, and meaningful tests as relevant. Return findings with severity, file location, consequence, and suggested correction; explicitly state when no actionable findings remain. Do not claim checks you did not run.\nRun relevant project checks on the stable candidate and exercise the affected boundary with disposable data. Record commands, results and unavailable checks. When visual fidelity is a criterion, compare the rendered result with the supplied reference.\nReturn the PASS, REVISE or BLOCKED verdict defined in AGENTS.md with evidence. On recheck, verify the finding and rerun checks affected by the fix.\n",
+      "model": "openai/gpt-6.2-sol#medium",
+      "permissions": [
+        {
+          "action": "subagent",
+          "resource": "*",
+          "effect": "deny"
+        }
+      ]
+    }
+  }
+}

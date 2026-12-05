@@ -13,6 +13,11 @@
 # Local agent task ledgers
 .codex/runs/
 
+# OpenCode local credentials
+.opencode/secrets/
+.opencode/opencode.json
+.opencode/film-hub-launch.lock
+
 
 # Private editor recovery backup (may include authentication)
 .devcontainer/editor-state-backup/

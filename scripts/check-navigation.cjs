@@ -167,11 +167,13 @@ test('named playbook values appear as formation-dependent field suggestions', as
   ];
   await page.route('**/mock-api/api/playbook', route => route.fulfill({ json: presets }));
   await page.goto(`${base}/sessions/fixture-session?play=fixture-play-1`);
-  await page.getByRole('tab', { name: 'Offense', exact: true }).click();
-  await page.waitForFunction(() => [...document.querySelectorAll('#choice-offense_call option')].some(option => option.value === 'Mesh'));
-  assert.deepEqual(await page.locator('#choice-offense_call option').evaluateAll(options => options.map(option => option.value)), ['Mesh']);
+  await page.getByRole('tablist', { name: 'Play log sections' }).getByRole('tab', { name: 'Offense', exact: true }).click();
+  await page.locator('[name=offense_call]').click();
+  await page.getByRole('option', {name:'Mesh', exact:true}).waitFor();
+  assert.deepEqual(await page.getByRole('listbox', {name:'Play choices'}).getByRole('option').allTextContents(), ['Mesh']);
   await page.locator('[name=formation]').fill('Bunch');
-  assert.deepEqual(await page.locator('#choice-offense_call option').evaluateAll(options => options.map(option => option.value)), ['Flood']);
+  await page.locator('[name=offense_call]').click();
+  assert.deepEqual(await page.getByRole('listbox', {name:'Play choices'}).getByRole('option').allTextContents(), ['Flood']);
 });
 
 test('a shared clip link survives sign-in', async t => {
@@ -248,24 +250,65 @@ test('the upload icon still opens the chooser directly and clip changes retain i
   await page.getByRole('heading', { name: 'Add clips to Practice Fixture' }).waitFor();
 });
 
-test('clip filters set the playback sequence and clearing retains the clip', async t => {
-  const { page } = await fixture(t);
+test('grouped clip filters intersect and set playback; clearing retains the clip', async t => {
+  const { page, films } = await fixture(t);
+  films[0].scout = { unit: 'O', situation: 'Red zone', alignment: 'Even', defense_note: 'Watch the edge' };
+  films[2].scout = { unit: 'D', situation: 'Red zone', alignment: 'Even', defense_note: 'Watch the edge' };
   await page.goto(`${base}/sessions/fixture-session?play=fixture-play-1`);
   await selected(page, 1);
-  await page.getByText('Filter clips',{exact:true}).click();
-  await page.getByRole('combobox', { name: 'Filter by down', exact: true }).selectOption('0');
-  assert.equal(await page.locator('.clipMetadataTable tbody tr').count(), 1);
-  assert.match(await page.locator('.clipMetadataTable tbody').textContent(), /Second play/);
-  await page.getByRole('button', { name: 'Clear filters', exact: true }).click();
-  await page.getByRole('combobox', { name: 'Filter by formation', exact: true }).selectOption('Trips');
-  await page.getByRole('combobox', { name: 'Filter by result', exact: true }).selectOption('Incomplete');
-  await page.getByRole('combobox', { name: 'Filter by tag', exact: true }).selectOption('Pass');
-  assert.equal(await page.locator('.clipMetadataTable tbody tr').count(), 1);
-  assert.match(await page.locator('.clipMetadataTable tbody').textContent(), /Third play/);
+  await page.getByRole('region', {name:'Clip filters'}).getByRole('combobox', { name: 'Situation' }).fill('Red zone');
+  await page.getByRole('tablist', { name: 'Clip filter sections' }).getByRole('tab', { name: 'Offense', exact: true }).click();
+  await page.getByRole('region', {name:'Clip filters'}).getByRole('combobox', { name: 'Formation' }).fill('Trips');
+  await page.getByRole('tablist', { name: 'Clip filter sections' }).getByRole('tab', { name: 'Defense', exact: true }).click();
+  await page.getByRole('region', {name:'Clip filters'}).getByRole('combobox', { name: 'Alignment' }).fill('Even');
+  await page.getByRole('region', {name:'Clip filters'}).getByRole('searchbox', { name: 'Defense comment' }).fill('EDGE');
+  assert.equal(await page.locator('.clipMetadataTable tbody tr').count(), 2);
+  assert.equal(await page.getByRole('tab', { name: 'General (1)' }).count(), 1);
+  assert.equal(await page.getByRole('tab', { name: 'Offense (1)' }).count(), 1);
+  await page.getByRole('button', { name: 'Next play', exact: true }).click();
   await selected(page, 3);
   assert.equal(await page.getByRole('button', { name: 'Next play', exact: true }).isDisabled(), true);
-  assert.equal(await page.locator('.playPosition').textContent(), '1 / 1');
   await page.getByRole('button', { name: 'Clear filters', exact: true }).click();
+  assert.equal(await page.locator('.clipMetadataTable tbody tr').count(), 3);
+  await selected(page, 3);
+});
+
+test('autosaved prefix does not shadow a playbook suggestion', async t => {
+  const { page } = await fixture(t);
+  await page.route('**/mock-api/api/playbook-options', route => route.fulfill({json:[{id:'choice-1',field:'formation',value:'Spread'}]}));
+  await page.goto(`${base}/sessions/fixture-session?play=fixture-play-1`);
+  await page.getByRole('tablist', {name:'Play log sections'}).getByRole('tab', {name:'Offense', exact:true}).click();
+  const formation = page.locator('input[name=formation]');
+  await formation.fill('spr');
+  await page.waitForRequest(request => request.method() === 'PATCH' && request.postDataJSON().formation === 'spr');
+  await formation.press('Enter');
+  assert.equal(await formation.inputValue(), 'Spread');
+});
+
+test('filter choice keyboard selection and panel order', async t => {
+  const { page, films } = await fixture(t);
+  films[0].formation = 'Trips';
+  films[2].formation = 'Trips Left';
+  await page.goto(`${base}/sessions/fixture-session?play=fixture-play-1`);
+  const panel = page.getByRole('region', {name:'Clip filters'});
+  const order = await panel.evaluate(el => {
+    const tabs = el.querySelector('[role=tablist]');
+    const fields = el.querySelector('.playMetadataFields');
+    const search = el.querySelector('#clip-search');
+    return Boolean(tabs.compareDocumentPosition(fields) & Node.DOCUMENT_POSITION_FOLLOWING) && Boolean(fields.compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+  assert.equal(order, true);
+  await panel.getByRole('tab', {name:'Offense', exact:true}).click();
+  const choice = panel.getByRole('combobox', {name:'Formation'});
+  await choice.fill('Trips');
+  assert.equal(await page.locator('.clipMetadataTable tbody tr').count(), 2);
+  await choice.press('Enter');
+  assert.equal(await page.locator('.clipMetadataTable tbody tr').count(), 1);
+  await choice.click();
+  assert.equal(await panel.getByRole('listbox').getByRole('option').count(), 3);
+  await choice.press('Escape');
+  assert.equal(await choice.getAttribute('aria-expanded'), 'false');
+  await panel.getByRole('button', {name:'Clear filters'}).click();
   assert.equal(await page.locator('.clipMetadataTable tbody tr').count(), 3);
 });
 
@@ -466,7 +509,7 @@ test('play edits autosave and confirmed reset clears only selected statistics', 
   films[0].comment = 'Offense note';
   films[0].tags = ['Pass', 'Review'];
   await page.goto(`${base}/sessions/fixture-session?play=fixture-play-1`);
-  await page.getByRole('tab',{name:'Offense',exact:true}).click();
+  await page.getByRole('tablist', { name: 'Play log sections' }).getByRole('tab', { name: 'Offense', exact: true }).click();
   const comment = page.locator('textarea[name=comment]');
   await comment.fill('Updated');
   await page.locator('.playMetadata').getByRole('status').filter({hasText:/^Saved$/}).waitFor();
@@ -491,7 +534,7 @@ test('play edits autosave and confirmed reset clears only selected statistics', 
   assert.deepEqual(films[0].tags,['Pass','Review']);
   assert.equal(films[1].formation,'Bunch');
   await page.reload();
-  await page.getByRole('tab',{name:'Offense',exact:true}).click();
+  await page.getByRole('tablist', { name: 'Play log sections' }).getByRole('tab', { name: 'Offense', exact: true }).click();
   assert.equal(await comment.inputValue(),'');
 });
 
@@ -527,7 +570,7 @@ test('wide video button expands within viewport and restores details without los
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(base + '/sessions/fixture-session?play=fixture-play-1');
   await selected(page, 1);
-  await page.getByRole('tab', { name: 'Offense', exact: true }).click();
+  await page.getByRole('tablist', { name: 'Play log sections' }).getByRole('tab', { name: 'Offense', exact: true }).click();
   const comment = page.locator('textarea[name="comment"]');
   await comment.fill('Keep while watching wide');
   const expand = page.getByRole('button', { name: 'Expand video to browser width', exact: true });
@@ -818,7 +861,7 @@ test('D deletes the viewed drawing point while typing D leaves it intact',async 
   await drawStroke(page);
   const dot=page.getByRole('button',{name:'Drawing at 2.000s',exact:true});await dot.waitFor();
   await page.getByRole('button',{name:'Draw',exact:true}).click();await dot.click();
-  await page.getByRole('tab', { name: 'Offense', exact: true }).click();
+  await page.getByRole('tablist', { name: 'Play log sections' }).getByRole('tab', { name: 'Offense', exact: true }).click();
   await page.locator('textarea[name="comment"]').fill('D');
   await page.locator('textarea[name="comment"]').press('d');
   assert.equal(await dot.count(),1);
@@ -875,13 +918,13 @@ test('scout logging, game comparisons and stat drill-down use the matching clips
   const { page } = await fixture(t);
   await page.goto(base + '/sessions/fixture-session?play=fixture-play-1');
   await selected(page, 1);
-  await page.getByRole("tab",{name:"Offense",exact:true}).click();
+  await page.getByRole('tablist', { name: 'Play log sections' }).getByRole('tab', { name: 'Offense', exact: true }).click();
   await page.getByRole("group",{name:"Strong side"}).getByRole("button",{name:"Right"}).click();
   await page.getByRole('combobox',{name:'Receiver',exact:true}).fill('Slot A');
   await page.locator('.playMetadata').getByRole('status').filter({hasText:/^Saved$/}).waitFor();
   await page.getByRole('button', {name:'Next play',exact:true}).click();
   await selected(page,2);
-  await page.getByRole("tab",{name:"Offense",exact:true}).click();
+  await page.getByRole('tablist', { name: 'Play log sections' }).getByRole('tab', { name: 'Offense', exact: true }).click();
   await page.getByRole("combobox",{name:"Result",exact:true}).fill('Catch FD');
   await page.waitForFunction(() => document.querySelector('.playMetadata [role=status]')?.textContent === 'Saving…');
   await page.waitForFunction(() => document.querySelector('.playMetadata [role=status]')?.textContent === 'Saved');
@@ -940,12 +983,12 @@ test('a formation draft preserves scouting fields changed by another coach durin
   });
   await page.goto(base + '/sessions/fixture-session?play=shared');
   const save = page.waitForRequest(r=>r.method()==='PATCH' && r.url().endsWith('/shared'));
-  await page.getByRole('tab',{name:'Offense',exact:true}).click();
+  await page.getByRole('tablist', { name: 'Play log sections' }).getByRole('tab', { name: 'Offense', exact: true }).click();
   await page.getByRole('combobox',{name:'Formation',exact:true}).fill('Bunch');
   assert.deepEqual((await save).postDataJSON(),{formation:'Bunch'});
   refresh = true;
   await page.reload();
-  await page.getByRole('tab', {name:'Offense', exact:true}).click();
+  await page.getByRole('tablist', { name: 'Play log sections' }).getByRole('tab', { name: 'Offense', exact: true }).click();
   await page.waitForFunction(()=>document.querySelector('[name="receiver"]')?.value === 'Updated by teammate');
   assert.equal(await page.getByRole('combobox',{name:'Formation',exact:true}).inputValue(),'Bunch');
 });
@@ -1064,11 +1107,11 @@ test('return to same film with old response held',async t=>{
   if(!first)return r.fallback();
   first=false; Object.assign(films[0],r.request().postDataJSON()); const snapshot={...films[0]}; seen(); await gate; await r.fulfill({json:snapshot});
  });
- await page.getByRole('tab',{name:'Offense',exact:true}).click();
+ await page.getByRole('tablist', { name: 'Play log sections' }).getByRole('tab', { name: 'Offense', exact: true }).click();
  const field=page.locator('[name=formation]'); await field.fill('Temporary'); await started;
  await page.getByRole('button',{name:'Play 2: Second play',exact:true}).click();
  await page.getByRole('button',{name:'Play 1: First play',exact:true}).click();
- await page.getByRole('tab',{name:'Offense',exact:true}).click();
+ await page.getByRole('tablist', { name: 'Play log sections' }).getByRole('tab', { name: 'Offense', exact: true }).click();
  await field.fill('Final'); await page.waitForTimeout(1000); assert.equal(films[0].formation,'Final');
  release();await page.waitForTimeout(1000); assert.equal(await field.inputValue(),'Final');
 });
@@ -1094,8 +1137,9 @@ test('team presets prepared in the library supply logger suggestions', async t =
   await page.getByRole('button', { name: 'Games', exact: true }).click();
   await page.getByRole('button', { name: /Practice Fixture/ }).click();
   await selected(page, 1);
-  await page.getByRole('tab', { name: 'Offense', exact: true }).click();
-  await page.waitForFunction(() => [...document.querySelectorAll('#choice-offense_call option')].some(option => option.value === 'Mesh'));
+  await page.getByRole('tablist', { name: 'Play log sections' }).getByRole('tab', { name: 'Offense', exact: true }).click();
+  await page.locator('[name=offense_call]').click();
+  await page.getByRole('option', {name:'Mesh', exact:true}).waitFor();
 });
 
 test('playbook suggestions follow parents and deleting an edited preset clears its editor', async t => {
@@ -1138,11 +1182,11 @@ test('scout controls, reusable choices and wide detached entry work together', a
   assert.equal(await general.getByRole('button',{name:'Offense',exact:true}).getAttribute('aria-pressed'),'true');
   assert.equal(await general.getByRole('button',{name:'Goal',exact:true}).getAttribute('aria-pressed'),'false');
   await general.getByRole('button',{name:'Goal',exact:true}).click();
-  await page.getByRole('tab',{name:'Offense',exact:true}).click();
+  await page.getByRole('tablist', { name: 'Play log sections' }).getByRole('tab', { name: 'Offense', exact: true }).click();
   const motion = page.locator('input[name=motion]');
   await motion.fill('Orbit');
   await motion.press('Enter');
-  await page.waitForFunction(() => [...document.querySelectorAll('#choice-motion option')].some(option => option.value === 'Orbit'));
+  await page.waitForFunction(() => document.querySelector('input[name=motion]')?.value === 'Orbit');
   assert.deepEqual(options.map(({field,value}) => ({field,value})), [{field:'motion',value:'Orbit'}]);
   const popupPromise = page.waitForEvent('popup');
   await page.getByRole('button',{name:'Open entry window',exact:true}).click();
@@ -1174,18 +1218,28 @@ test('new field choices persist across games without naming or submitting a pres
   films[0].formation = '';
   films.find(film => film.id === 'compare-1').formation = '';
   await page.goto(`${base}/sessions/fixture-session?play=fixture-play-1`);
-  await page.getByRole('tab',{name:'Offense',exact:true}).click();
+  await page.getByRole('tablist', { name: 'Play log sections' }).getByRole('tab', { name: 'Offense', exact: true }).click();
   await page.locator('[name=formation]').fill('Spread');
   await page.locator('[name=formation]').press('Enter');
-  await page.waitForFunction(() => [...document.querySelectorAll('#choice-formation option')].some(item => item.value === 'Spread'));
+  await page.locator('[name=formation]').click();
+  await page.getByRole('option', {name:'Spread', exact:true}).waitFor();
   assert.deepEqual(options.map(({field,value}) => ({field,value})), [{field:'formation',value:'Spread'}]);
   await page.reload();
   await page.goto(`${base}/sessions/comparison?play=compare-1`);
-  await page.getByRole('tab',{name:'Offense',exact:true}).click();
+  const panelSurface = await page.getByRole('region', { name: 'Clip filters' }).evaluate(el => {
+    const style = getComputedStyle(el);
+    return { radius: style.borderRadius, shadow: style.boxShadow };
+  });
+  assert.equal(panelSurface.radius, '12px');
+  assert.match(panelSurface.shadow, /rgba\(0, 0, 0, 0\.2\) 0px 10px 40px/);
+  await page.getByRole('tablist', { name: 'Play log sections' }).getByRole('tab', { name: 'Offense', exact: true }).click();
   assert.equal(await page.locator('[name=formation]').inputValue(), '');
-  await page.waitForFunction(() => [...document.querySelectorAll('#choice-formation option')].some(item => item.value === 'Spread'));
-  assert.equal(await page.locator('#choice-motion option[value="Spread"]').count(), 0);
-  assert.equal(await page.locator('#choice-offense_call option[value="Spread"]').count(), 0);
+  await page.locator('[name=formation]').click();
+  await page.getByRole('option', {name:'Spread', exact:true}).waitFor();
+  await page.locator('[name=motion]').click();
+  assert.equal(await page.getByRole('option', {name:'Spread', exact:true}).count(), 0);
+  await page.locator('[name=offense_call]').click();
+  assert.equal(await page.getByRole('option', {name:'Spread', exact:true}).count(), 0);
   assert.equal(await page.getByLabel('New preset name').count(), 0);
 });
 
@@ -1244,7 +1298,7 @@ test('paired drafts have one autosave owner and block reset during an in-flight 
     Object.assign(films[0], fields, {scout:{...films[0].scout,...scout}});
     await route.fulfill({json:films[0]});
   }, {times:1});
-  await page.getByRole('tab',{name:'Offense',exact:true}).click();
+  await page.getByRole('tablist', { name: 'Play log sections' }).getByRole('tab', { name: 'Offense', exact: true }).click();
   await page.locator('[name=motion]').fill('Second');
   await requestStarted;
   await popup.getByRole('button',{name:'Reset play statistics'}).waitFor();
@@ -1306,13 +1360,13 @@ test('keyboard listeners tolerate events without a key while normal shortcuts wo
   await dot.waitFor();
   await page.getByRole('button',{name:'Draw',exact:true}).click();
   await dot.click();
-  await page.getByRole('tab',{name:'Offense',exact:true}).click();
+  await page.getByRole('tablist', { name: 'Play log sections' }).getByRole('tab', { name: 'Offense', exact: true }).click();
   const formation=page.locator('input[name=formation]');
   await formation.fill('Spread');
   await formation.evaluate(input=>input.dispatchEvent(new Event('keydown',{bubbles:true})));
   await page.evaluate(()=>document.body.dispatchEvent(new Event('keydown',{bubbles:true})));
   await formation.press('Enter');
-  await page.waitForFunction(()=>[...document.querySelectorAll('#choice-formation option')].some(option=>option.value==='Spread'));
+  await page.waitForFunction(()=>document.querySelector('input[name=formation]')?.value==='Spread');
   assert.equal(await dot.count(),1);
   await dot.click(); await page.keyboard.press('d');
   await page.waitForFunction(()=>!document.querySelector('.drawingDot'));

@@ -1,5 +1,6 @@
 "use client";
 import AccountAccess from "./account-access";
+import SearchableChoice from "./searchable-choice";
 import AdminConsole from "./admin-console";
 import { apiFetch, apiJson } from "./api-client";
 import { normalizeApiUrl } from "./api-url";
@@ -18,7 +19,54 @@ import PlaybookManager from "./playbook-manager";
 import PlayMetadata, { type PlayDraft } from "./play-metadata";
 import UploadPlays from "./upload-plays";
 import { readFilmLocation, writeFilmLocation, type FilmLocation } from "./film-navigation";
-import type { Film, Game, Identity } from "./types";
+import type { Film, Game, Identity, ScoutData } from "./types";
+
+type FilterField =
+  | "down"
+  | "distance"
+  | "formation"
+  | "offense_call"
+  | "result"
+  | "comment"
+  | keyof ScoutData;
+const filterGroups: Record<"General" | "Offense" | "Defense", [FilterField, string][]> = {
+  General: [
+    ["situation", "Situation"],
+    ["unit", "O/D"],
+    ["down", "Down"],
+    ["distance", "Distance"],
+    ["line_to_gain", "Distance to"],
+  ],
+  Offense: [
+    ["formation", "Formation"],
+    ["motion", "Motion"],
+    ["side", "Strong side"],
+    ["offense_call", "Play"],
+    ["modifier", "Add"],
+    ["result", "Result"],
+    ["receiver", "Receiver"],
+    ["position", "Position"],
+    ["comment", "Offense comment"],
+  ],
+  Defense: [
+    ["alignment", "Alignment"],
+    ["blitz", "Blitz"],
+    ["assignment", "Assignment"],
+    ["defense_note", "Defense comment"],
+  ],
+};
+function filterValue(film: Film, field: FilterField): string {
+  if (field === "down" || field === "distance")
+    return film[field] === null ? "" : String(film[field]);
+  if (
+    field === "formation" ||
+    field === "offense_call" ||
+    field === "result" ||
+    field === "comment"
+  )
+    return film[field];
+  return film.scout?.[field] ?? "";
+}
 
 export default function Home() {
   const [api, setApi] = useState("");
@@ -70,9 +118,9 @@ export default function Home() {
   const [tagFilters, setTagFilters] = useState<string[]>([]);
   const [librarySort, setLibrarySort] = useState("recent");
   const [clipQuery, setClipQuery] = useState("");
-  const [clipDown, setClipDown] = useState("");
-  const [clipFormation, setClipFormation] = useState("");
-  const [clipResult, setClipResult] = useState("");
+  const [clipFields, setClipFields] = useState<Partial<Record<FilterField, string>>>({});
+  const [exactClipFields, setExactClipFields] = useState<FilterField[]>([]);
+  const [filterGroup, setFilterGroup] = useState<keyof typeof filterGroups>("General");
   const [clipTag, setClipTag] = useState("");
   const [reviewOnly, setReviewOnly] = useState(false);
   const [drawingSessions, setDrawingSessions] = useState<Record<string, string>>({});
@@ -183,9 +231,16 @@ export default function Home() {
       ({ film }) =>
         film.status !== "deleting" &&
         (!statFilter || matchesStat(film, statFilter)) &&
-        (!clipDown || (film.down !== null && String(film.down) === clipDown)) &&
-        (!clipFormation || film.formation === clipFormation) &&
-        (!clipResult || film.result === clipResult) &&
+        Object.entries(clipFields).every(([field, value]) => {
+          if (!value) return true;
+          const actual = filterValue(film, field as FilterField);
+          return field === "comment" || field === "defense_note"
+            ? actual.toLowerCase().includes(value.toLowerCase())
+            : exactClipFields.includes(field as FilterField) ||
+                ["down", "unit", "line_to_gain", "side"].includes(field)
+              ? actual === value
+              : actual.toLowerCase().includes(value.toLowerCase());
+        }) &&
         (!clipTag || film.tags.includes(clipTag)) &&
         (!reviewOnly || markedForReview(film)),
     );
@@ -194,14 +249,9 @@ export default function Home() {
   const currentFilm = visiblePlays[currentIndex]?.film;
   const canPrevious = currentIndex > 0;
   const canNext = currentIndex + 1 < visiblePlays.length;
-  const activeClipFilters = [
-    clipDown,
-    clipFormation,
-    clipResult,
-    clipTag,
-    reviewOnly,
-    statFilter,
-  ].filter(Boolean).length;
+  const activeClipFilters = [...Object.values(clipFields), clipTag, reviewOnly, statFilter].filter(
+    Boolean,
+  ).length;
   const actionFilm = plays.find((film) => film.id === actionFilmId && film.status !== "deleting");
   const missingSession = !!gameId && !game;
   const hasPending = films.some(
@@ -228,9 +278,9 @@ export default function Home() {
   function clearClipFilters() {
     setStatFilter(null);
     setClipQuery("");
-    setClipDown("");
-    setClipFormation("");
-    setClipResult("");
+    setClipFields({});
+    setExactClipFields([]);
+    setFilterGroup("General");
     setClipTag("");
     setReviewOnly(false);
   }
@@ -731,10 +781,6 @@ export default function Home() {
         : librarySort === "oldest"
           ? (a.played_on || a.created_at).localeCompare(b.played_on || b.created_at)
           : (b.played_on || b.created_at).localeCompare(a.played_on || a.created_at),
-    );
-  const clipFilterOptions = (field: "formation" | "result") =>
-    [...new Set(plays.map((film) => film[field]).filter(Boolean))].sort((a, b) =>
-      a.localeCompare(b),
     );
   const clipTags = [...new Set(plays.flatMap((film) => film.tags))].sort((a, b) =>
     a.localeCompare(b),
@@ -1514,65 +1560,112 @@ export default function Home() {
                     </div>
                   </details>
                 </div>
-                <label className="srOnly" htmlFor="clip-search">
-                  Search clips
-                </label>
-                <input
-                  id="clip-search"
-                  type="search"
-                  placeholder="Search plays, calls, tags or comments"
-                  value={clipQuery}
-                  onChange={(event) => setClipQuery(event.target.value)}
-                />
-                <details className="clipFilterDrawer">
-                  <summary>Filter clips</summary>
-                  <div className="clipQuickFilters">
-                    <label>
-                      Down
-                      <select
-                        aria-label="Filter by down"
-                        value={clipDown}
-                        onChange={(event) => setClipDown(event.target.value)}
-                      >
-                        <option value="">All downs</option>
-                        {[1, 2, 3, 4].map((down) => (
-                          <option key={down} value={down}>
-                            {down}
-                          </option>
-                        ))}
-                        <option value="0">PAT</option>
-                      </select>
-                    </label>
-                    <label>
-                      Formation
-                      <select
-                        aria-label="Filter by formation"
-                        value={clipFormation}
-                        onChange={(event) => setClipFormation(event.target.value)}
-                      >
-                        <option value="">All formations</option>
-                        {clipFilterOptions("formation").map((value) => (
-                          <option key={value}>{value}</option>
-                        ))}
-                      </select>
-                    </label>
-                    <label>
-                      Result
-                      <select
-                        aria-label="Filter by result"
-                        value={clipResult}
-                        onChange={(event) => setClipResult(event.target.value)}
-                      >
-                        <option value="">All results</option>
-                        {clipFilterOptions("result").map((value) => (
-                          <option key={value}>{value}</option>
-                        ))}
-                      </select>
-                    </label>
+                <section className="clipFilterRegister" aria-label="Clip filters">
+                  <div className="playLogHeader">
+                    <div className="playLogTabs" role="tablist" aria-label="Clip filter sections">
+                      {(Object.keys(filterGroups) as (keyof typeof filterGroups)[]).map((group) => {
+                        const count = filterGroups[group].filter(
+                          ([field]) => clipFields[field],
+                        ).length;
+                        return (
+                          <button
+                            type="button"
+                            key={group}
+                            role="tab"
+                            aria-selected={filterGroup === group}
+                            onClick={() => setFilterGroup(group)}
+                          >
+                            {group}
+                            <span className="filterCount" aria-hidden={!count}>
+                              {count ? ` (${count})` : ""}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  <div className="playMetadataFields">
+                    {filterGroups[filterGroup].map(([field, label]) => {
+                      const value = clipFields[field] ?? "";
+                      const change = (next: string) => {
+                        setExactClipFields((current) => current.filter((item) => item !== field));
+                        setClipFields((current) => ({ ...current, [field]: next }));
+                      };
+                      const options = [
+                        ...new Set(
+                          plays
+                            .filter((film) => film.status !== "deleting")
+                            .map((film) => filterValue(film, field))
+                            .filter(Boolean),
+                        ),
+                      ].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+                      if (
+                        ![
+                          "down",
+                          "unit",
+                          "line_to_gain",
+                          "side",
+                          "comment",
+                          "defense_note",
+                        ].includes(field)
+                      )
+                        return (
+                          <SearchableChoice
+                            key={field}
+                            label={label}
+                            value={value}
+                            options={options}
+                            onChange={change}
+                            onSelect={(next) => {
+                              setClipFields((current) => ({ ...current, [field]: next }));
+                              setExactClipFields((current) => [
+                                ...current.filter((item) => item !== field),
+                                field,
+                              ]);
+                            }}
+                          />
+                        );
+                      return (
+                        <label key={field}>
+                          {label}
+                          {field === "comment" || field === "defense_note" ? (
+                            <input
+                              type="search"
+                              aria-label={label}
+                              value={value}
+                              onChange={(event) => change(event.target.value)}
+                            />
+                          ) : (
+                            <select
+                              aria-label={label}
+                              value={value}
+                              onChange={(event) => change(event.target.value)}
+                            >
+                              <option value="">All</option>
+                              {options.map((option) => (
+                                <option key={option} value={option}>
+                                  {field === "down" && option === "0"
+                                    ? "PAT"
+                                    : field === "unit" && option === "O"
+                                      ? "Offense"
+                                      : field === "unit" && option === "D"
+                                        ? "Defense"
+                                        : field === "line_to_gain" && option === "FD"
+                                          ? "First down"
+                                          : field === "line_to_gain" && option === "GL"
+                                            ? "Goal"
+                                            : option}
+                                </option>
+                              ))}
+                            </select>
+                          )}
+                        </label>
+                      );
+                    })}
                     <label>
                       Tag
                       <select
-                        aria-label="Filter by tag"
+                        aria-label="Tag"
                         value={clipTag}
                         onChange={(event) => setClipTag(event.target.value)}
                       >
@@ -1583,16 +1676,26 @@ export default function Home() {
                       </select>
                     </label>
                   </div>
-                </details>
-                {(clipQuery || activeClipFilters > 0) && (
-                  <p className="muted">
-                    {statFilter ? statLabel(statFilter) + " · " : ""}Showing {visiblePlays.length}{" "}
-                    of {plays.length} clips.
-                    <button className="secondary" onClick={clearClipFilters}>
-                      Clear filters
-                    </button>
-                  </p>
-                )}
+                  <label className="srOnly" htmlFor="clip-search">
+                    Search clips
+                  </label>
+                  <input
+                    id="clip-search"
+                    type="search"
+                    placeholder="Search plays, calls, tags or comments"
+                    value={clipQuery}
+                    onChange={(event) => setClipQuery(event.target.value)}
+                  />
+                  {(clipQuery || activeClipFilters > 0) && (
+                    <p className="muted">
+                      {statFilter ? statLabel(statFilter) + " · " : ""}Showing {visiblePlays.length}{" "}
+                      of {plays.length} clips.
+                      <button className="secondary" onClick={clearClipFilters}>
+                        Clear filters
+                      </button>
+                    </p>
+                  )}
+                </section>
                 <div
                   ref={reelRef}
                   className="playListScroll"

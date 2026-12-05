@@ -1,0 +1,169 @@
+"use client";
+
+import { useEffect, useId, useRef, useState } from "react";
+
+export default function SearchableChoice({
+  label,
+  name,
+  value,
+  options,
+  onChange,
+  onCreate,
+  onSelect,
+}: {
+  label: string;
+  name?: string;
+  value: string;
+  options: string[];
+  onChange: (value: string) => void;
+  onCreate?: (value: string) => void;
+  onSelect?: (value: string, viaEnter: boolean) => void;
+}) {
+  const id = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const controlRef = useRef<HTMLSpanElement>(null);
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState<string | null>(null);
+  const [showAll, setShowAll] = useState(true);
+  const query = value.toLowerCase();
+  const rank = (option: string) =>
+    option.toLowerCase() === query ? 0 : option.toLowerCase().startsWith(query) ? 1 : 2;
+  const matches = options
+    .filter((option) => showAll || option.toLowerCase().includes(query))
+    .map((option, index) => ({ option, index }))
+    .sort((a, b) =>
+      showAll ? a.index - b.index : rank(a.option) - rank(b.option) || a.index - b.index,
+    )
+    .map(({ option }) => option);
+  const highlighted =
+    active !== null && matches.includes(active)
+      ? matches.indexOf(active)
+      : !showAll && query && matches.length
+        ? 0
+        : -1;
+  useEffect(() => {
+    if (open && highlighted >= 0)
+      document.getElementById(`${id}-${highlighted}`)?.scrollIntoView?.({ block: "nearest" });
+  }, [open, highlighted, id]);
+  useEffect(() => {
+    if (!open) return;
+    function closeOnOutsidePointerDown(event: PointerEvent) {
+      if (controlRef.current && !controlRef.current.contains(event.target as Node)) {
+        setOpen(false);
+        setActive(null);
+      }
+    }
+    document.addEventListener("pointerdown", closeOnOutsidePointerDown, true);
+    return () => document.removeEventListener("pointerdown", closeOnOutsidePointerDown, true);
+  }, [open]);
+  function select(option: string, viaEnter = false) {
+    if (onSelect) onSelect(option, viaEnter);
+    else onChange(option);
+    setOpen(false);
+    setActive(null);
+  }
+  return (
+    <div className="searchableChoice">
+      <label htmlFor={`${id}-input`}>{label}</label>
+      <span className="searchableChoiceControl" ref={controlRef}>
+        <input
+          ref={inputRef}
+          id={`${id}-input`}
+          name={name}
+          role="combobox"
+          aria-label={label}
+          aria-expanded={open}
+          aria-controls={`${id}-list`}
+          aria-autocomplete="list"
+          aria-activedescendant={open && highlighted >= 0 ? `${id}-${highlighted}` : undefined}
+          autoComplete="off"
+          maxLength={120}
+          value={value}
+          onFocus={() => {
+            setShowAll(true);
+            setOpen(true);
+          }}
+          onClick={() => {
+            setShowAll(true);
+            setOpen(true);
+          }}
+          onBlur={() => {
+            setOpen(false);
+            setActive(null);
+          }}
+          onChange={(event) => {
+            setShowAll(false);
+            onChange(event.target.value);
+            setOpen(true);
+            setActive(null);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+              event.preventDefault();
+              setOpen(true);
+              const index = matches.length
+                ? event.key === "ArrowDown"
+                  ? (highlighted + 1) % matches.length
+                  : highlighted <= 0
+                    ? matches.length - 1
+                    : highlighted - 1
+                : -1;
+              setActive(index >= 0 ? matches[index] : null);
+            } else if (event.key === "Enter") {
+              event.preventDefault();
+              if (open && highlighted >= 0 && matches[highlighted])
+                select(matches[highlighted], true);
+              else {
+                setOpen(false);
+                if (
+                  value.trim() &&
+                  !options.some((option) => option.toLowerCase() === value.trim().toLowerCase())
+                )
+                  onCreate?.(value);
+              }
+            } else if (event.key === "Escape") {
+              setOpen(false);
+              setActive(null);
+            }
+          }}
+        />
+        <button
+          type="button"
+          aria-label={`Show ${label} choices`}
+          tabIndex={-1}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => {
+            inputRef.current?.focus();
+            setShowAll(true);
+            setOpen(!open);
+            setActive(null);
+          }}
+        >
+          ▾
+        </button>
+        {open && (
+          <span
+            className="searchableChoiceList"
+            role="listbox"
+            id={`${id}-list`}
+            aria-label={`${label} choices`}
+          >
+            {matches.map((option, index) => (
+              <span
+                role="option"
+                id={`${id}-${index}`}
+                aria-selected={index === highlighted}
+                key={option}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => select(option)}
+              >
+                {option}
+              </span>
+            ))}
+            {!matches.length && <span className="searchableChoiceEmpty">No matching choices</span>}
+          </span>
+        )}
+      </span>
+    </div>
+  );
+}

@@ -3160,7 +3160,7 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
 .focusedPlayEntry .gameViews,
 .focusedPlayEntry .cinemaPlayer,
 .focusedPlayEntry .clipBrowserHeading,
-.focusedPlayEntry .clipQuickFilters,
+.focusedPlayEntry .clipFilterRegister,
 .focusedPlayEntry .playListScroll,
 .focusedPlayEntry .replayBar,
 .focusedPlayEntry .watchTransport {
@@ -4206,4 +4206,112 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
 .resetPlayButton svg {
   width: 18px;
   height: 18px;
+}
+
+.clipFilterRegister {
+  min-width: 0;
+  margin: 12px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--theme-border, #434950);
+  border-radius: 12px;
+  background: var(--theme-surface, #202428);
+  box-shadow: 0 10px 40px #0003;
+}
+@media (max-width: 760px) {
+  .clipFilterRegister {
+    border-radius: 8px;
+  }
+}
+.clipFilterRegister > input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 38px;
+  margin: 10px 0 0;
+}
+.clipFilterRegister .playLogHeader {
+  margin: -10px -12px 10px;
+}
+.clipFilterRegister .playMetadataFields {
+  gap: 10px 12px;
+}
+.clipFilterRegister .filterCount {
+  display: inline-block;
+  width: 2em;
+  text-align: left;
+}
+.clipFilterRegister > .muted {
+  margin: 10px 0 0;
+}
+
+.clipFilterRegister .playLogTabs [role="tab"] {
+  white-space: nowrap;
+  font-weight: 650;
+}
+.searchableChoiceControl {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+.playMetadataFields .searchableChoiceControl input {
+  padding-right: 32px;
+}
+.searchableChoiceControl > button {
+  position: absolute;
+  right: 2px;
+  top: 2px;
+  width: 30px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--theme-text, #e9ebed);
+  cursor: pointer;
+}
+.searchableChoiceList {
+  position: absolute;
+  z-index: 20;
+  top: 100%;
+  left: 0;
+  right: 0;
+  max-height: 200px;
+  overflow-y: auto;
+  display: block;
+  pointer-events: none;
+  background: var(--theme-input, #171a1d);
+  border: 1px solid var(--theme-border, #434950);
+  border-radius: 5px;
+  box-shadow: 0 4px 12px #0004;
+}
+.searchableChoiceList > span {
+  display: block;
+  padding: 8px;
+  color: var(--theme-text, #e9ebed);
+  font: inherit;
+  cursor: pointer;
+}
+.searchableChoiceList > span[role="option"] {
+  pointer-events: auto;
+}
+.searchableChoiceList > span[aria-selected="true"],
+.searchableChoiceList > span[role="option"]:hover {
+  background: var(--theme-selected, #2b3040);
+}
+.searchableChoiceList .searchableChoiceEmpty {
+  color: var(--theme-muted, #aeb6bf);
+  cursor: default;
+}
+
+.searchableChoice {
+  min-width: 0;
+}
+.searchableChoice > label {
+  margin-bottom: 3px;
+}
+.clipFilterRegister .playLogTabs [role="tab"] {
+  flex: 1 1 0;
+  min-width: 0;
+  padding-inline: 2px;
+}
+.clipFilterRegister .filterCount {
+  width: 1.8em;
 }

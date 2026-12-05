@@ -42,6 +42,8 @@ For offensive snaps, Catch and Catch FD count as complete. Inc, Incomplete and D
 
 Open a clip with the video, play/pause, previous, next and replay immediately available. Keep speed, loop and drawing tools within reach. On a phone, put the selected play’s details below the video. Preserve the current game, filter and clip when moving between Clips and Stats.
 
+Clip filters are grouped into General, Offense and Defense like the play logger. Selections across groups, search, tags, review marks and statistic selections combine; switching groups does not filter by unit. Group counts show hidden selections, and Clear filters restores the full session. Text typed in a field filter matches that field case-insensitively; choosing a suggestion matches that value exactly. Comment filters match text within the corresponding offense or defense comment. Logger choices remain editable: type to narrow suggestions, the best exact, prefix, or substring match is highlighted automatically; press Enter to choose it or use arrow keys to select another, or press Enter on a new value to add it to the playbook.
+
 **Acceptance check.** If Clips 4 and 9 are the only incompletions, replay stays on 4, Next takes the coach to 9, and automatic advance stops there. Clearing the filter leaves 9 selected in the full game. A player can follow the same sequence on a phone without opening an editor.
 
 ## Coaching review

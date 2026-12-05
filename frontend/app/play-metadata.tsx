@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { apiJson } from "./api-client";
+import SearchableChoice from "./searchable-choice";
 import { offensivePass, passLabels, scoutLabels } from "./game-stats";
 import { optionFields, usePlaybookOptions, type OptionField } from "./playbook-options";
 import type { Film, ScoutData, PlayPreset } from "./types";
@@ -299,7 +300,8 @@ export default function PlayMetadata({
         ...films
           .filter(
             (item) =>
-              key !== "offense_call" || !values.formation || item.formation === values.formation,
+              item.id !== film.id &&
+              (key !== "offense_call" || !values.formation || item.formation === values.formation),
           )
           .map((item) =>
             key === "formation" || key === "offense_call" || key === "result"
@@ -310,27 +312,24 @@ export default function PlayMetadata({
       ]),
     ].sort();
     return (
-      <label key={key}>
-        {label}
-        <input
-          name={key}
-          maxLength={120}
-          value={value}
-          list={`choice-${key}`}
-          onChange={(event) => changeField(key, event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") {
-              event.preventDefault();
-              void add(key, value);
-            }
-          }}
-        />
-        <datalist id={`choice-${key}`}>
-          {suggestions.map((item) => (
-            <option key={item} value={item} />
-          ))}
-        </datalist>
-      </label>
+      <SearchableChoice
+        key={key}
+        label={label}
+        name={key}
+        value={value}
+        options={suggestions}
+        onChange={(next) => changeField(key, next)}
+        onCreate={(next) => void add(key, next)}
+        onSelect={(next, viaEnter) => {
+          changeField(key, next);
+          if (
+            viaEnter &&
+            next.toLowerCase() === value.trim().toLowerCase() &&
+            !existing.some((item) => item.toLowerCase() === next.toLowerCase())
+          )
+            void add(key, next);
+        }}
+      />
     );
   }
   function comment(key: "comment" | "defense_note") {

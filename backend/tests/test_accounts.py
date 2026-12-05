@@ -723,3 +723,26 @@ def test_maintainer_manages_teams_memberships_and_invitations(accounts):
     assert client.get(teams).status_code == 403
     assert client.post(teams, json={"name": "No"}, headers=ORIGIN).status_code == 403
     assert client.get("/api/films/other-film/clips").status_code == 404
+
+
+def test_playbook_options_are_team_scoped_and_coach_managed(accounts):
+    client, _ = accounts
+    assert client.get("/api/playbook-options").status_code == 401
+    assert login(client, "admin").status_code == 200
+    option = client.post(
+        "/api/playbook-options", json={"field": "motion", "value": "Orbit"}, headers=ORIGIN
+    ).json()
+    client.post("/auth/logout", headers=ORIGIN)
+    login(client, "player")
+    assert client.get("/api/playbook-options").json() == [option]
+    assert (
+        client.post(
+            "/api/playbook-options", json={"field": "motion", "value": "Shift"}, headers=ORIGIN
+        ).status_code
+        == 403
+    )
+    assert client.delete("/api/playbook-options/" + option["id"], headers=ORIGIN).status_code == 403
+    client.post("/auth/logout", headers=ORIGIN)
+    login(client, "other")
+    assert client.get("/api/playbook-options").json() == []
+    assert client.delete("/api/playbook-options/" + option["id"], headers=ORIGIN).status_code == 404

@@ -765,3 +765,32 @@ def test_scout_partial_updates_and_validation(client):
     ]:
         assert client.patch(url, json={"scout": invalid}).status_code == 422
     assert client.get("/api/films").json()[0]["scout"] == expected
+
+
+def test_playbook_options_and_new_scout_fields(client):
+    option = client.post("/api/playbook-options", json={"field": "motion", "value": " Orbit "})
+    assert option.status_code == 200
+    assert option.json()["value"] == "Orbit"
+    assert (
+        client.post("/api/playbook-options", json={"field": "motion", "value": "Orbit"}).json()
+        == option.json()
+    )
+    assert (
+        client.post("/api/playbook-options", json={"field": "unknown", "value": "x"}).status_code
+        == 422
+    )
+    assert client.get("/api/playbook-options").json() == [option.json()]
+    film = upload(client).json()
+    updated = client.patch(
+        f"/api/films/{film['id']}",
+        json={
+            "scout": {"motion": "Orbit", "assignment": "Contain", "defense_note": "Hold edge"},
+            "comment": "Good timing",
+        },
+    ).json()
+    assert updated["scout"]["motion"] == "Orbit"
+    assert updated["scout"]["assignment"] == "Contain"
+    assert updated["scout"]["defense_note"] == "Hold edge"
+    assert updated["comment"] == "Good timing"
+    assert client.delete(f"/api/playbook-options/{option.json()['id']}").status_code == 204
+    assert client.get("/api/playbook-options").json() == []

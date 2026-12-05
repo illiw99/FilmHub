@@ -1,3 +1,4 @@
+from sqlalchemy.exc import IntegrityError
 from contextlib import asynccontextmanager
 from datetime import date, datetime
 from pathlib import Path
@@ -17,7 +18,7 @@ from sqlalchemy.orm import Session
 from . import config
 from .account_models import Team
 from .db import engine, get_db as health_db
-from .models import Clip, Comment, Film, Game, PlayPreset
+from .models import Clip, Comment, Film, Game, PlayPreset, PlaybookOption
 
 
 @asynccontextmanager
@@ -255,6 +256,10 @@ class PlayPresetInput(BaseModel):
             "modifier": 120,
             "side": 120,
             "receiver": 120,
+            "result": 120,
+            "position": 120,
+            "motion": 120,
+            "assignment": 120,
         }
         if any(
             key not in limits or len(value) > limits.get(key, 0) for key, value in fields.items()
@@ -314,6 +319,75 @@ def delete_play_preset(preset_id: str, db: Session = Depends(get_db)):
     if preset is None:
         raise HTTPException(404, "Play preset not found.")
     db.delete(preset)
+    db.commit()
+
+
+class PlaybookOptionInput(BaseModel):
+    field: Literal[
+        "formation",
+        "motion",
+        "offense_call",
+        "modifier",
+        "result",
+        "receiver",
+        "position",
+        "alignment",
+        "blitz",
+        "assignment",
+    ]
+    value: str = Field(min_length=1, max_length=120)
+
+    @field_validator("value")
+    @classmethod
+    def strip_value(cls, value):
+        value = value.strip()
+        if not value:
+            raise ValueError("Value must not be blank.")
+        return value
+
+
+class PlaybookOptionOut(PlaybookOptionInput):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+
+
+@api.get("/api/playbook-options", response_model=list[PlaybookOptionOut])
+def list_playbook_options(db: Session = Depends(get_db)):
+    return db.scalars(
+        select(PlaybookOption).order_by(PlaybookOption.field, PlaybookOption.value)
+    ).all()
+
+
+@api.post("/api/playbook-options", response_model=PlaybookOptionOut, dependencies=[Depends(coach)])
+def add_playbook_option(payload: PlaybookOptionInput, db: Session = Depends(get_db)):
+    existing = db.scalar(
+        select(PlaybookOption).where(
+            PlaybookOption.field == payload.field, PlaybookOption.value == payload.value
+        )
+    )
+    if existing:
+        return existing
+    option = PlaybookOption(id=str(uuid4()), **payload.model_dump())
+    db.add(option)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        return db.scalar(
+            select(PlaybookOption).where(
+                PlaybookOption.field == payload.field, PlaybookOption.value == payload.value
+            )
+        )
+    db.refresh(option)
+    return option
+
+
+@api.delete("/api/playbook-options/{option_id}", status_code=204, dependencies=[Depends(coach)])
+def delete_playbook_option(option_id: str, db: Session = Depends(get_db)):
+    option = db.get(PlaybookOption, option_id)
+    if option is None:
+        raise HTTPException(404, "Playbook option not found.")
+    db.delete(option)
     db.commit()
 
 
@@ -448,6 +522,8 @@ class FilmMetadataInput(BaseModel):
             "coverage": 120,
             "blitz": 120,
             "defense_note": 4000,
+            "motion": 120,
+            "assignment": 120,
         }
         unknown = value.keys() - limits.keys()
         if unknown:

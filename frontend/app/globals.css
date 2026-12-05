@@ -2841,7 +2841,60 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
 
 .sessionForm {
   max-width: 780px;
-  padding: 18px 0;
+  padding: 8px 0 0;
+}
+.sessionDialog {
+  width: min(800px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  padding: 24px;
+  border: 1px solid var(--theme-border, #355044);
+  border-radius: 14px;
+  background: var(--theme-bg, #0c1515);
+  color: var(--theme-text, #eef6f1);
+}
+.sessionDialog::backdrop {
+  background: rgb(0 0 0 / 65%);
+}
+.allPlaysFilters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 16px;
+  margin: 16px 0;
+}
+.allPlaysFilters fieldset {
+  min-width: 0;
+  max-height: 180px;
+  overflow: auto;
+  border: 1px solid var(--theme-border, #355044);
+}
+.allPlaysFilters fieldset label {
+  display: block;
+}
+.allPlaysList {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.allPlaysPreview {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  margin: 16px 0;
+}
+.allPlaysPreview video {
+  width: min(100%, 640px);
+  max-height: 50vh;
+  background: #000;
+}
+.allPlaysList button {
+  width: 100%;
+  text-align: left;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
 }
 .sessionForm fieldset,
 .organizePlays > fieldset {
@@ -2854,6 +2907,77 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 0 18px;
+}
+.sessionFormColumns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-areas: "title participants" "date tags" "season notes" "event notes";
+  gap: 10px 18px;
+}
+.sessionFormColumns > * {
+  min-width: 0;
+}
+.sessionTitleField {
+  grid-area: title;
+}
+.sessionParticipantsField {
+  grid-area: participants;
+}
+.sessionDateField {
+  grid-area: date;
+}
+.sessionTagsField {
+  grid-area: tags;
+}
+.sessionSeasonField {
+  grid-area: season;
+}
+.sessionEventField {
+  grid-area: event;
+}
+.sessionNotesField {
+  grid-area: notes;
+  display: flex;
+  flex-direction: column;
+}
+.sessionNotesField textarea {
+  flex: 1;
+  min-height: 100px;
+}
+.sessionFormColumns input {
+  width: 100%;
+}
+.sessionFormColumns label {
+  margin-top: 0;
+}
+.sessionFormColumns input,
+.sessionFormColumns textarea {
+  margin: 7px 0 0;
+}
+.sessionFormColumns .sessionTags:empty {
+  display: none;
+}
+.sessionFormActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  position: sticky;
+  bottom: -24px;
+  padding: 14px 0;
+  background: var(--theme-bg, #0c1515);
+}
+.localeSwitch {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+}
+.localeSwitch select {
+  color: inherit;
+  background: var(--theme-input, #0d1a17);
+  border: 1px solid var(--theme-border, #355044);
+  border-radius: 6px;
+  padding: 5px;
 }
 .sessionForm select,
 .organizePlays select,
@@ -3047,6 +3171,16 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
   margin-bottom: 14px;
 }
 @media (max-width: 600px) {
+  .sessionFormColumns {
+    grid-template-columns: 1fr;
+    grid-template-areas: "title" "participants" "date" "tags" "season" "event" "notes";
+  }
+  .localeSwitch {
+    font-size: 0;
+  }
+  .localeSwitch select {
+    font-size: 14px;
+  }
   .sessionFormGrid {
     grid-template-columns: 1fr;
   }
@@ -3854,7 +3988,8 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
 }
 .gameRow {
   width: 100%;
-  display: flex;
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) 78px 90px 12px;
   align-items: center;
   gap: 16px;
   padding: 16px 8px;
@@ -3907,6 +4042,24 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
   color: var(--theme-muted, #aeb6bf);
   background: var(--theme-surface, #142220);
   white-space: nowrap;
+}
+@media (max-width: 600px) {
+  .gameRow {
+    grid-template-columns: 28px minmax(0, 1fr) 58px 54px 10px;
+    gap: 5px;
+    padding-inline: 2px;
+  }
+  .gameRow .gameGlyph {
+    width: 28px;
+    height: 28px;
+  }
+  .gameRowKind {
+    padding: 3px 4px;
+    font-size: 10px;
+  }
+  .gameRowCount {
+    font-size: 11px;
+  }
 }
 .newGamePanel,
 .gameStats,

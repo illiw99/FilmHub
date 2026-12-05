@@ -1,11 +1,15 @@
 "use client";
 import AccountAccess from "./account-access";
 import SearchableChoice from "./searchable-choice";
+import { filterValue, matchesPlay, type FilterField, filterGroups } from "./play-filters";
 import AdminConsole from "./admin-console";
 import { apiFetch, apiJson } from "./api-client";
 import { normalizeApiUrl } from "./api-url";
 import { useEffect, useRef, useState } from "react";
 import SessionForm, { sessionDate, sessionTypes } from "./session-form";
+import SessionDialog from "./session-dialog";
+import AllPlays, { emptyLibraryPlayFilters } from "./all-plays";
+import { useLocale } from "./locale";
 import ScoutSheet, { useScoutDraftStore } from "./scout-sheet";
 import GameStats, { statLabel, matchesStat, type StatSelection } from "./game-stats";
 import ClipActions from "./clip-actions";
@@ -19,56 +23,10 @@ import PlaybookManager from "./playbook-manager";
 import PlayMetadata, { type PlayDraft } from "./play-metadata";
 import UploadPlays from "./upload-plays";
 import { readFilmLocation, writeFilmLocation, type FilmLocation } from "./film-navigation";
-import type { Film, Game, Identity, ScoutData } from "./types";
-
-type FilterField =
-  | "down"
-  | "distance"
-  | "formation"
-  | "offense_call"
-  | "result"
-  | "comment"
-  | keyof ScoutData;
-const filterGroups: Record<"General" | "Offense" | "Defense", [FilterField, string][]> = {
-  General: [
-    ["situation", "Situation"],
-    ["unit", "O/D"],
-    ["down", "Down"],
-    ["distance", "Distance"],
-    ["line_to_gain", "Distance to"],
-  ],
-  Offense: [
-    ["formation", "Formation"],
-    ["motion", "Motion"],
-    ["side", "Strong side"],
-    ["offense_call", "Play"],
-    ["modifier", "Add"],
-    ["result", "Result"],
-    ["receiver", "Receiver"],
-    ["position", "Position"],
-    ["comment", "Offense comment"],
-  ],
-  Defense: [
-    ["alignment", "Alignment"],
-    ["blitz", "Blitz"],
-    ["assignment", "Assignment"],
-    ["defense_note", "Defense comment"],
-  ],
-};
-function filterValue(film: Film, field: FilterField): string {
-  if (field === "down" || field === "distance")
-    return film[field] === null ? "" : String(film[field]);
-  if (
-    field === "formation" ||
-    field === "offense_call" ||
-    field === "result" ||
-    field === "comment"
-  )
-    return film[field];
-  return film.scout?.[field] ?? "";
-}
+import type { Film, Game, Identity } from "./types";
 
 export default function Home() {
+  const { locale, setLocale, t } = useLocale();
   const [api, setApi] = useState("");
   const revision = useRef(0);
   const entryChannel = useRef<BroadcastChannel | null>(null);
@@ -86,6 +44,7 @@ export default function Home() {
   const reelRef = useRef<HTMLDivElement>(null);
   const activeReelRef = useRef<HTMLTableRowElement>(null);
   const uploadInputRef = useRef<HTMLInputElement>(null);
+  const sessionOpener = useRef<HTMLElement | null>(null);
   const [needsLogin, setNeedsLogin] = useState(false);
   const [authAction, setAuthAction] = useState<"login" | "invite" | "reset">("login");
   const [authToken, setAuthToken] = useState("");
@@ -103,7 +62,8 @@ export default function Home() {
   latestGameId.current = gameId;
   latestSelectedId.current = selectedId;
   const [playbookBusy, setPlaybookBusy] = useState(false);
-  const [libraryTab, setLibraryTab] = useState<"games" | "playbook">("games");
+  const [libraryTab, setLibraryTab] = useState<"games" | "plays" | "playbook">("games");
+  const [libraryPlayFilters, setLibraryPlayFilters] = useState(emptyLibraryPlayFilters);
   const [screen, setScreen] = useState<"library" | "watch">("library");
   const [navigationReady, setNavigationReady] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -210,37 +170,11 @@ export default function Home() {
     );
   const visiblePlays = plays
     .map((film, index) => ({ film, index }))
-    .filter(({ film }) =>
-      [
-        film.title,
-        film.down === 0 ? "PAT" : film.down,
-        film.distance,
-        film.formation,
-        film.offense_call,
-        film.defense_call,
-        film.result,
-        ...Object.values(film.scout || {}),
-        ...film.tags,
-        film.comment,
-      ]
-        .join(" ")
-        .toLowerCase()
-        .includes(clipQuery.toLowerCase()),
-    )
+    .filter(({ film }) => matchesPlay(film, clipQuery, clipFields, exactClipFields))
     .filter(
       ({ film }) =>
         film.status !== "deleting" &&
         (!statFilter || matchesStat(film, statFilter)) &&
-        Object.entries(clipFields).every(([field, value]) => {
-          if (!value) return true;
-          const actual = filterValue(film, field as FilterField);
-          return field === "comment" || field === "defense_note"
-            ? actual.toLowerCase().includes(value.toLowerCase())
-            : exactClipFields.includes(field as FilterField) ||
-                ["down", "unit", "line_to_gain", "side"].includes(field)
-              ? actual === value
-              : actual.toLowerCase().includes(value.toLowerCase());
-        }) &&
         (!clipTag || film.tags.includes(clipTag)) &&
         (!reviewOnly || markedForReview(film)),
     );
@@ -853,6 +787,17 @@ export default function Home() {
           {identity && <span>{identity.team_name || "Team library"}</span>}
         </div>
         <div className="accountActions">
+          <label className="localeSwitch">
+            Language / Sprache
+            <select
+              aria-label="Language / Sprache"
+              value={locale}
+              onChange={(event) => setLocale(event.target.value as "en" | "de")}
+            >
+              <option value="en">EN</option>
+              <option value="de">DE</option>
+            </select>
+          </label>
           <ThemeToggle />
           {identity && (
             <details className="teamMenu">
@@ -901,14 +846,22 @@ export default function Home() {
         </section>
       ) : screen === "library" ? (
         <>
-          <nav aria-label="Library sections" className="libraryTabs">
+          <nav aria-label={t("Library sections")} className="libraryTabs">
             <button
               type="button"
               disabled={playbookBusy}
               aria-current={libraryTab === "games" ? "page" : undefined}
               onClick={() => setLibraryTab("games")}
             >
-              Sessions
+              {t("Sessions")}
+            </button>
+            <button
+              type="button"
+              disabled={playbookBusy}
+              aria-current={libraryTab === "plays" ? "page" : undefined}
+              onClick={() => setLibraryTab("plays")}
+            >
+              {t("All plays")}
             </button>
             <button
               type="button"
@@ -916,22 +869,45 @@ export default function Home() {
               aria-current={libraryTab === "playbook" ? "page" : undefined}
               onClick={() => setLibraryTab("playbook")}
             >
-              Playbook
+              {t("Playbook")}
             </button>
           </nav>
-          {libraryTab === "playbook" ? (
+          {libraryTab === "plays" ? (
+            <AllPlays
+              api={api}
+              films={films}
+              games={games}
+              filters={libraryPlayFilters}
+              setFilters={setLibraryPlayFilters}
+              loading={loading}
+              error={error}
+              onOpen={(film) => {
+                const location: FilmLocation = {
+                  screen: "watch",
+                  gameId: film.game_id || "",
+                  selectedId: film.id,
+                };
+                writeFilmLocation(location, "push", true);
+                applyLocation(location);
+                window.scrollTo({ top: 0 });
+              }}
+            />
+          ) : libraryTab === "playbook" ? (
             <PlaybookManager api={api} canEdit={coach} onBusyChange={setPlaybookBusy} />
           ) : (
             <>
               <header className="libraryHeading">
-                <h1>Sessions</h1>
+                <h1>{t("Sessions")}</h1>
                 {coach && (
                   <button
                     className="primary"
                     aria-expanded={creating}
-                    onClick={() => setCreating(!creating)}
+                    onClick={(event) => {
+                      sessionOpener.current = event.currentTarget;
+                      setCreating(true);
+                    }}
                   >
-                    <span aria-hidden="true">+</span> New session
+                    <span aria-hidden="true">+</span> {t("New session")}
                   </button>
                 )}
               </header>
@@ -958,10 +934,15 @@ export default function Home() {
               {coach && (
                 <>
                   {creating && (
-                    <section className="newGamePanel">
-                      <h2>New session</h2>
+                    <SessionDialog
+                      title={t("New session")}
+                      busy={busy}
+                      returnFocus={sessionOpener.current}
+                      onClose={() => setCreating(false)}
+                    >
                       <SessionForm
                         api={api}
+                        onCancel={() => setCreating(false)}
                         suggestions={tagSuggestions}
                         disabled={busy || loading}
                         onBusyChange={setBusy}
@@ -972,7 +953,7 @@ export default function Home() {
                           setMessage("");
                         }}
                       />
-                    </section>
+                    </SessionDialog>
                   )}
                   {films.some((film) => !film.game_id) && (
                     <OrganizePlays
@@ -1118,7 +1099,9 @@ export default function Home() {
                               : ""}
                           </small>
                         </span>
-                        {item.id && kindLabel && <span className="gameRowKind">{kindLabel}</span>}
+                        <span className="gameRowKindSlot">
+                          {item.id && kindLabel && <span className="gameRowKind">{kindLabel}</span>}
+                        </span>
                         <span className="gameRowCount">
                           {item.count} {item.count === 1 ? "clip" : "clips"}
                           {failed > 0 && <small>{failed} failed</small>}
@@ -1216,7 +1199,10 @@ export default function Home() {
                 <button
                   className="gameOptions"
                   aria-expanded={editingGame}
-                  onClick={() => setEditingGame(!editingGame)}
+                  onClick={(event) => {
+                    sessionOpener.current = event.currentTarget;
+                    setEditingGame(true);
+                  }}
                   aria-label="Edit session details"
                 >
                   ⋯
@@ -1225,18 +1211,26 @@ export default function Home() {
             </div>
           )}
           {coach && editingGame && game && (
-            <SessionForm
-              key={game.id}
-              api={api}
-              session={game}
-              suggestions={tagSuggestions}
-              disabled={busy}
-              onBusyChange={setBusy}
-              onSaved={(updated) => {
-                saveSession(updated);
-                setEditingGame(false);
-              }}
-            />
+            <SessionDialog
+              title={t("Edit session")}
+              busy={busy}
+              returnFocus={sessionOpener.current}
+              onClose={() => setEditingGame(false)}
+            >
+              <SessionForm
+                key={game.id}
+                api={api}
+                onCancel={() => setEditingGame(false)}
+                session={game}
+                suggestions={tagSuggestions}
+                disabled={busy}
+                onBusyChange={setBusy}
+                onSaved={(updated) => {
+                  saveSession(updated);
+                  setEditingGame(false);
+                }}
+              />
+            </SessionDialog>
           )}
           {coach && (
             <section

@@ -51,3 +51,12 @@ Clip filters are grouped into General, Offense and Defense like the play logger.
 Keep the team’s terms consistent by reusing values offered in each breakdown column. For a season review, select **All games** in Stats and filter to offense or defense.
 
 The separate watch, breakdown and report views follow Hudl’s football workflow. Its breakdown table also supports suggested values, keyboard entry and saving edits. [Hudl breakdown data](https://support.hudl.com/s/article/edit-breakdown-data-hudl-classic?language=en_US) · [Hudl football workflow guide](https://static.hudl.com/craft/New-Hudl-Football-23-PreSeason-4-Tips-Sheet.pdf)
+# Library and session editing
+
+The Sessions view opens session creation and editing in an in-page dialog. The
+dialog can be closed with Close, Cancel, or Escape when it is not saving.
+The All plays tab searches the team library across sessions. Its play fields,
+session selection, type, session tags, and play tags combine as an
+intersection. Opening a result takes you to its session; returning to the
+library retains the filters. The language selector stores the selected language
+in the browser.

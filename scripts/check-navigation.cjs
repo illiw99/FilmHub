@@ -1397,16 +1397,16 @@ test('kind-first panel creates a Scout session; kind badges show on rows and wat
   assert.equal(await ungroupedRow.locator('.gameRowKind').count(), 0);
   await page.getByRole('button', { name: 'New session', exact: true }).click();
   await page.getByRole('heading', { name: 'New session', exact: true }).waitFor();
-  const panel = page.locator('.newGamePanel');
+  const panel = page.getByRole('dialog', { name: 'New session' });
   const panelStyle = () =>
     panel.evaluate(el => {
       const style = getComputedStyle(el);
-      return { radius: style.borderRadius, shadow: style.boxShadow };
+      return { radius: style.borderRadius, bounded: el.getBoundingClientRect().width <= innerWidth };
     });
-  assert.equal((await panelStyle()).radius, '12px');
-  assert.notEqual((await panelStyle()).shadow, 'none');
+  assert.equal((await panelStyle()).radius, '14px');
+  assert.equal((await panelStyle()).bounded, true);
   await page.setViewportSize({ width: 760, height: 600 });
-  assert.equal((await panelStyle()).radius, '8px');
+  assert.equal((await panelStyle()).bounded, true);
   const kinds = page.getByRole('radiogroup', { name: 'Session kind' });
   for (const label of ['Match', 'Training', 'Camp', 'Scout', 'Other']) {
     await kinds.getByRole('radio', { name: label, exact: true }).waitFor();
@@ -1433,6 +1433,224 @@ test('kind-first panel creates a Scout session; kind badges show on rows and wat
   await page.locator('.libraryScreen').waitFor();
   const createdRow = page.getByRole('button', { name: /U14 Scout Trip/ });
   assert.equal(await createdRow.locator('.gameRowKind').textContent(), 'Scout');
+});
+
+test('locale persists while session names remain user content', async t => {
+  const { page } = await fixture(t);
+  await page.goto(base);
+  await page.getByRole('button', { name: /Practice Fixture/ }).waitFor();
+  await page.getByLabel('Language / Sprache').selectOption('de');
+  await page.getByRole('heading', { name: 'Einheiten' }).waitFor();
+  assert.equal(await page.locator('html').getAttribute('lang'), 'de');
+  await page.getByRole('button', { name: /Practice Fixture/ }).waitFor();
+  await page.reload();
+  await page.getByRole('heading', { name: 'Einheiten' }).waitFor();
+  assert.equal(await page.getByLabel('Language / Sprache').inputValue(), 'de');
+  await page.getByRole('button', { name: 'Neue Einheit' }).click();
+  await page.getByRole('dialog', { name: 'Neue Einheit' }).getByLabel('Gegner oder Name der Einheit').waitFor();
+});
+
+test('all plays filters intersect and return from the selected session without losing state', async t => {
+  const { page } = await fixture(t);
+  const games = [
+    { id:'fixture-session', title:'Practice Fixture', opponent:'', created_at:'2026-01-01', session_type:'training', season:'', event:'', participants:'', played_on:null, notes:'', tags:['Youth'] },
+    { id:'comparison', title:'Comparison Game', opponent:'', created_at:'2026-01-02', session_type:'match', season:'', event:'', participants:'', played_on:null, notes:'', tags:['Senior'] },
+  ];
+  await page.route('**/mock-api/api/games', route => route.fulfill({ json: games }));
+  await page.goto(base);
+  await page.getByRole('button', {name:'All plays', exact:true}).click();
+  const library = page.locator('.allPlays');
+  await library.getByLabel('Practice Fixture').check();
+  await library.getByLabel('Session type').selectOption('training');
+  await library.getByLabel('Youth').check();
+  await library.getByLabel('Pass', {exact:true}).check();
+  await library.getByLabel('Search plays').fill('First');
+  assert.equal(await library.locator('.allPlaysList li').count(), 1);
+  await library.getByRole('button', {name:/First play/}).click();
+  await library.getByRole('region', {name:'Play preview'}).waitFor();
+  await library.getByLabel('Search plays').fill('Second');
+  assert.equal(await library.locator('video').count(), 0);
+  await library.getByLabel('Search plays').fill('First');
+  await library.getByRole('button', {name:/First play/}).click();
+  await library.getByRole('button', {name:'Open in session'}).click();
+  await page.waitForURL(`${base}/sessions/fixture-session?play=fixture-play-1`);
+  await page.getByRole('button', {name:'← Library'}).click();
+  await library.getByLabel('Search plays').waitFor();
+  assert.equal(await library.getByLabel('Search plays').inputValue(), 'First');
+  assert.equal(await library.locator('.allPlaysList li').count(), 1);
+  await library.getByRole('button', {name:'Clear filters'}).click();
+  assert.equal(await library.locator('.allPlaysList li').count(), 5);
+});
+
+test('session row tracks align on desktop and narrow screens', async t => {
+  const { page } = await fixture(t);
+  await page.goto(base);
+  await page.getByRole('button', {name:/Practice Fixture/}).waitFor();
+  for (const width of [1440, 768, 390, 320]) {
+    await page.setViewportSize({width, height:800});
+    const positions = await page.locator('.gameRow').evaluateAll(rows => rows.map(row => {
+      const bounds = selector => row.querySelector(selector).getBoundingClientRect().x;
+      return [bounds('.gameRowKindSlot'), bounds('.gameRowCount'), row.lastElementChild.getBoundingClientRect().x];
+    }));
+    assert.ok(positions.length > 1);
+    for (const row of positions.slice(1)) assert.deepEqual(row, positions[0]);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  }
+});
+
+test('session dialog closes with Escape and restores focus at narrow viewports', async t => {
+  const { page } = await fixture(t);
+  for (const width of [1440, 768, 390, 320]) {
+    await page.setViewportSize({width, height:800});
+    if (width === 1440) await page.goto(base);
+    const open = page.getByRole('button', {name:'New session', exact:true});
+    await open.click();
+    const dialog = page.getByRole('dialog', {name:'New session'});
+    await dialog.waitFor();
+    assert.equal(await dialog.evaluate(el => el.getBoundingClientRect().width <= innerWidth), true);
+    assert.equal(await dialog.getByLabel('Notes (optional)').isVisible(), true);
+    await page.keyboard.press('Escape');
+    assert.equal(await dialog.count(), 0);
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-expanded') === 'false' && document.activeElement?.textContent.includes('New session'));
+  }
+});
+
+test('session create and edit preserve full payload and draft on save error', async t => {
+  const { page } = await fixture(t);
+  let saved;
+  let fail = true;
+  await page.route('**/mock-api/api/games**', async route => {
+    const request = route.request();
+    if (request.method() === 'GET') return route.fulfill({ json: [
+      {id:'fixture-session', title:'Practice Fixture', opponent:'', created_at:'2026-01-01', session_type:'training', season:'', event:'', participants:'', played_on:null, notes:'', tags:[]}
+    ] });
+    const body = request.postDataJSON();
+    if (fail) { fail = false; return route.fulfill({status:500, json:{detail:'Save failed'}}); }
+    saved = {...body, id:'saved', created_at:'2026-01-01'};
+    return route.fulfill({json:saved});
+  });
+  await page.goto(base);
+  await page.getByRole('button', {name:'New session', exact:true}).click();
+  const dialog = page.getByRole('dialog', {name:'New session'});
+  await dialog.getByLabel('Opponent or session name').fill('Full payload');
+  await dialog.getByLabel('Session date').fill('2026-02-03');
+  await dialog.getByLabel('Season').fill('2026');
+  await dialog.getByLabel('Competition / event').fill('Cup');
+  await dialog.getByLabel('Teams / participants').fill('A vs B');
+  await dialog.getByLabel('Tags', {exact:true}).fill('Youth');
+  await dialog.getByLabel('Notes (optional)').fill('Private note');
+  await dialog.getByRole('button', {name:'Create session'}).click();
+  await dialog.getByRole('alert').waitFor();
+  assert.equal(await dialog.getByLabel('Opponent or session name').inputValue(), 'Full payload');
+  assert.equal(await dialog.getByLabel('Tags', {exact:true}).inputValue(), 'Youth');
+  await dialog.getByRole('button', {name:'Create session'}).click();
+  await page.waitForURL(`${base}/sessions/saved`);
+  assert.deepEqual({title:saved.title, season:saved.season, event:saved.event, participants:saved.participants, played_on:saved.played_on, tags:saved.tags, notes:saved.notes}, {title:'Full payload', season:'2026', event:'Cup', participants:'A vs B', played_on:'2026-02-03', tags:['Youth'], notes:'Private note'});
+  await page.getByRole('button', {name:'Edit session details'}).click();
+  const edit = page.getByRole('dialog', {name:'Edit session'});
+  assert.equal(await edit.getByLabel('Season').inputValue(), '2026');
+  await edit.getByRole('button', {name:'Cancel'}).click();
+  assert.equal(await edit.count(), 0);
+});
+
+test('session dialog fields share desktop rows and stack without overflow in both locales', async t => {
+  const { page } = await fixture(t);
+  await page.goto(base);
+  await page.getByRole('button', {name:'New session', exact:true}).waitFor();
+  for (const locale of ['en', 'de']) {
+    await page.getByLabel('Language / Sprache').selectOption(locale);
+    for (const width of [1440, 390, 320]) {
+      await page.setViewportSize({width, height:800});
+      await page.getByRole('button', {name: locale === 'en' ? 'New session' : 'Neue Einheit', exact:true}).click();
+      const dialog = page.getByRole('dialog');
+      const geometry = () => dialog.evaluate(el => {
+        const box = selector => {
+          const r = el.querySelector(selector).getBoundingClientRect();
+          return {x:r.x, y:r.y, bottom:r.bottom, width:r.width};
+        };
+        return { date:box('.sessionDateField input'), tags:box('.sessionTagsField input'), season:box('.sessionSeasonField input'), event:box('.sessionEventField input'), notes:box('.sessionNotesField textarea'), dialog:box('.sessionFormColumns') };
+      });
+      let g = await geometry();
+      if (width === 1440) {
+        assert.ok(Math.abs(g.date.y - g.tags.y) < 2);
+        assert.ok(g.notes.x > g.season.x && Math.abs(g.notes.y - g.season.y) < 2);
+        assert.ok(g.notes.bottom >= g.event.bottom - 2);
+      } else {
+        assert.ok(g.tags.y > g.date.y);
+        assert.ok(g.dialog.width <= width);
+      }
+      await dialog.locator('.sessionTagsField input').fill('Youth');
+      await dialog.locator('.sessionTagsField input').press('Enter');
+      g = await geometry();
+      if (width === 1440) assert.ok(Math.abs(g.date.y - g.tags.y) < 2);
+      await page.keyboard.press('Escape');
+    }
+  }
+});
+
+test('session dialog keyboard order follows visible fields and German validation is localized', async t => {
+  const { page } = await fixture(t);
+  await page.setViewportSize({width:390, height:800});
+  await page.goto(base);
+  await page.getByLabel('Language / Sprache').selectOption('de');
+  await page.getByRole('button', {name:'Neue Einheit', exact:true}).click();
+  const dialog = page.getByRole('dialog', {name:'Neue Einheit'});
+  const title = dialog.getByLabel('Gegner oder Name der Einheit');
+  await title.focus();
+  await page.keyboard.press('Tab');
+  assert.equal(await dialog.getByLabel('Teams / Teilnehmende').evaluate(el => el === document.activeElement), true);
+  await page.keyboard.press('Tab');
+  assert.equal(await dialog.getByLabel('Datum der Einheit').evaluate(el => el === document.activeElement), true);
+  await title.fill('   ');
+  await dialog.getByRole('button', {name:'Einheit erstellen'}).click();
+  await dialog.getByRole('alert').getByText('Bitte gib einen Gegner oder Namen der Einheit ein.').waitFor();
+  await dialog.getByRole('button', {name:'Schließen'}).click();
+  await page.locator('.organizePlays summary').click();
+  await page.getByRole('button', {name:'Create a new session'}).click();
+  await page.getByRole('dialog', {name:'Neue Einheit'}).waitFor();
+});
+
+test('all plays reports unavailable and HTTP media errors and recovers with actual WebM playback', async t => {
+  const { page, films } = await fixture(t);
+  films[0].status = 'failed';
+  await page.goto(base);
+  const bytes = await page.evaluate(async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 64; canvas.height = 64;
+    const stream = canvas.captureStream(10), chunks = [];
+    const recorder = new MediaRecorder(stream, {mimeType:'video/webm;codecs=vp8'});
+    recorder.ondataavailable = event => chunks.push(event.data);
+    const stopped = new Promise(resolve => recorder.onstop = resolve);
+    recorder.start();
+    for (let i=0; i<6; i++) {
+      canvas.getContext('2d').fillStyle = i % 2 ? 'blue' : 'green';
+      canvas.getContext('2d').fillRect(0,0,64,64);
+      await new Promise(resolve => setTimeout(resolve,100));
+    }
+    recorder.stop(); await stopped; stream.getTracks().forEach(track => track.stop());
+    const buffer = new Uint8Array(await new Blob(chunks, {type:'video/webm'}).arrayBuffer());
+    return Array.from(buffer);
+  });
+  await page.route('**/mock-api/api/films/*/video', route => {
+    if (route.request().url().includes('fixture-play-2')) return route.fulfill({status:409, body:'Not ready'});
+    return route.fulfill({status:200, contentType:'video/webm', body:Buffer.from(bytes)});
+  });
+  await page.getByRole('button', {name:'All plays', exact:true}).click();
+  const library = page.locator('.allPlays');
+  await library.getByRole('button', {name:/First play Practice Fixture/}).click();
+  await library.getByRole('status').getByText('Preview unavailable.').waitFor();
+  assert.equal(await library.locator('video').count(), 0);
+  await library.getByRole('button', {name:/Second play/}).click();
+  await library.getByRole('status').getByText('Preview unavailable.').waitFor();
+  await page.getByLabel('Language / Sprache').selectOption('de');
+  await library.getByRole('status').getByText('Vorschau nicht verfügbar.').waitFor();
+  await library.getByRole('button', {name:/Third play/}).click();
+  const video = library.locator('video');
+  await video.waitFor();
+  await page.waitForFunction(() => document.querySelector('.allPlaysPreview video')?.readyState >= 2);
+  await video.evaluate(video => video.play());
+  await page.waitForFunction(() => document.querySelector('.allPlaysPreview video')?.currentTime > 0);
+  assert.equal(await library.getByRole('status').count(), 0);
 });
 
 test('session type filter includes Scout and filters rows by kind', async t => {

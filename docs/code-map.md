@@ -7,10 +7,11 @@ when moving responsibilities; read only the paths needed for a task.
 | --- | --- |
 | Product plan for the game library, clips, replay and game statistics | `docs/README.md` |
 | Repeatable coach, device, cloud and session acceptance checks | `docs/film-room-recheck.md` |
-| Game library, game views, selected clip and filtered playback | `frontend/app/page.tsx` |
+| Game library, all-plays library, game views, selected clip and filtered playback | `frontend/app/page.tsx`, `frontend/app/all-plays.tsx`, `frontend/app/play-filters.tsx` |
 | Workbook rows, cross-game reports, CSV export and clip actions | `frontend/app/scout-sheet.tsx`, `frontend/app/game-stats.tsx`, `frontend/app/play-metadata.tsx`, `frontend/app/clip-actions.tsx` |
 | Session/clip URLs, browser Back/Forward and shared links | `frontend/app/film-navigation.ts`, `frontend/app/sessions/[sessionId]/page.tsx`, `frontend/app/page.tsx`, `scripts/check-navigation.cjs` |
-| Film session metadata, tags and bulk organization | `frontend/app/session-form.tsx`, `frontend/app/organize-plays.tsx` |
+| Film session metadata, modal and tags and bulk organization | `frontend/app/session-form.tsx`, `frontend/app/session-dialog.tsx`, `frontend/app/organize-plays.tsx` |
+| Locale context and language preference | `frontend/app/locale.tsx`, `frontend/app/layout.tsx` |
 | Batch upload queue and pre-upload ordering | `frontend/app/upload-plays.tsx` |
 | Stored per-play team discussion (component not shown in viewer) | `frontend/app/play-comments.tsx`, `backend/app/main.py` |
 | Compact clip list, column visibility and selected-play information with in-memory drafts (coach editing, player read-only) | `frontend/app/page.tsx`, `frontend/app/play-metadata.tsx`, `backend/app/main.py` |

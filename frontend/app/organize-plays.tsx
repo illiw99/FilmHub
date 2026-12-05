@@ -2,6 +2,8 @@
 import { useState } from "react";
 import { apiJson } from "./api-client";
 import SessionForm from "./session-form";
+import SessionDialog from "./session-dialog";
+import { useLocale } from "./locale";
 import type { Film, Game } from "./types";
 
 export default function OrganizePlays({
@@ -23,6 +25,7 @@ export default function OrganizePlays({
   onAssigned: (films: Film[]) => void;
   onBusyChange: (busy: boolean) => void;
 }) {
+  const { t } = useLocale();
   const [selected, setSelected] = useState<string[]>([]);
   const [target, setTarget] = useState("");
   const [createNew, setCreateNew] = useState(false);
@@ -131,18 +134,25 @@ export default function OrganizePlays({
         </button>
       </fieldset>
       {createNew && (
-        <SessionForm
-          api={api}
-          suggestions={suggestions}
-          disabled={disabled}
-          onBusyChange={onBusyChange}
-          onSaved={(session) => {
-            onSessionSaved(session);
-            setTarget(session.id);
-            setCreateNew(false);
-            setMessage("Session created. Assign your selected plays above.");
-          }}
-        />
+        <SessionDialog
+          title={t("New session")}
+          busy={!!disabled}
+          onClose={() => setCreateNew(false)}
+        >
+          <SessionForm
+            api={api}
+            onCancel={() => setCreateNew(false)}
+            suggestions={suggestions}
+            disabled={disabled}
+            onBusyChange={onBusyChange}
+            onSaved={(session) => {
+              onSessionSaved(session);
+              setTarget(session.id);
+              setCreateNew(false);
+              setMessage("Session created. Assign your selected plays above.");
+            }}
+          />
+        </SessionDialog>
       )}
     </details>
   );

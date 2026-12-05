@@ -2,6 +2,7 @@
 import { useId, useState, type FormEvent, type KeyboardEvent } from "react";
 import { apiJson } from "./api-client";
 import type { Game, SessionType } from "./types";
+import { useLocale, type TranslationKey } from "./locale";
 
 export const sessionTypes: { value: SessionType; label: string }[] = [
   { value: "match", label: "Match" },
@@ -25,6 +26,7 @@ export default function SessionForm({
   disabled,
   onSaved,
   onBusyChange,
+  onCancel,
 }: {
   api: string;
   session?: Game;
@@ -32,7 +34,9 @@ export default function SessionForm({
   disabled?: boolean;
   onSaved: (session: Game) => void;
   onBusyChange: (busy: boolean) => void;
+  onCancel?: () => void;
 }) {
+  const { t } = useLocale();
   const [tags, setTags] = useState<string[]>(session?.tags || []);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState("");
@@ -86,7 +90,7 @@ export default function SessionForm({
       data = new FormData(form);
     const title = String(data.get("title") || "").trim();
     if (!title) {
-      setError("Enter an opponent or session name.");
+      setError(t("Enter an opponent or session name."));
       return;
     }
     let nextTags: string[];
@@ -129,7 +133,7 @@ export default function SessionForm({
       <fieldset disabled={disabled || saving || !api}>
         <div className="sessionKindPicker">
           <span className="sessionKindLabel" id={`session-kind-label-${id}`}>
-            Session kind
+            {t("Session kind")}
           </span>
           <div
             className="sessionKindTiles"
@@ -145,18 +149,29 @@ export default function SessionForm({
                   checked={type === item.value}
                   onChange={() => setType(item.value)}
                 />
-                <span>{item.label}</span>
+                <span>{t(item.label as TranslationKey)}</span>
               </label>
             ))}
           </div>
         </div>
-        <div className="sessionFormGrid">
-          <label>
-            Opponent or session name
+        <div className="sessionFormColumns">
+          <label className="sessionTitleField">
+            {t("Opponent or session name")}
             <input name="title" required maxLength={120} defaultValue={session?.title || ""} />
           </label>
-          <div>
-            <label htmlFor={`session-date-${id}`}>Session date</label>
+          <div className="sessionParticipantsField">
+            <label htmlFor={`session-participants-${id}`}>{t("Teams / participants")}</label>
+            <input
+              id={`session-participants-${id}`}
+              name="participants"
+              value={participants}
+              onChange={(e) => setParticipants(e.target.value)}
+              maxLength={240}
+              placeholder="Vienna vs Graz, or your team"
+            />
+          </div>
+          <div className="sessionDateField">
+            <label htmlFor={`session-date-${id}`}>{t("Session date")}</label>
             <input
               id={`session-date-${id}`}
               type="date"
@@ -164,94 +179,86 @@ export default function SessionForm({
               onChange={(e) => setDate(e.target.value)}
             />
           </div>
-        </div>
-        <details className="breakdownDetails">
-          <summary>Session details</summary>
-          <div className="sessionFormGrid">
-            <label>
-              Season
-              <input name="season" maxLength={120} defaultValue={session?.season || ""} />
-            </label>
-            <div>
-              <label htmlFor={`session-event-${id}`}>Competition / event</label>
+          <div className="sessionTagsField">
+            <label htmlFor={`session-tags-${id}`}>{t("Tags")}</label>
+            <div className="tagEntry">
               <input
-                id={`session-event-${id}`}
-                name="event"
-                value={event}
-                onChange={(e) => setEvent(e.target.value)}
-                maxLength={120}
-                placeholder="FLA2026 or Summer Camp"
+                id={`session-tags-${id}`}
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={tagKey}
+                list={`tag-suggestions-${id}`}
+                placeholder="Women, Men, U16…"
               />
+              <button type="button" className="secondary" onClick={addTag}>
+                {t("Add tag")}
+              </button>
             </div>
-            <div>
-              <label htmlFor={`session-participants-${id}`}>Teams / participants</label>
-              <input
-                id={`session-participants-${id}`}
-                name="participants"
-                value={participants}
-                onChange={(e) => setParticipants(e.target.value)}
-                maxLength={240}
-                placeholder="Vienna vs Graz, or your team"
-              />
-            </div>
-          </div>
-          <label htmlFor={`session-tags-${id}`}>Tags</label>
-          <div className="sessionTags">
-            {tags.map((tag) => (
-              <span className="sessionTag" key={tag.toLowerCase()}>
-                {tag}
-                <button
-                  type="button"
-                  aria-label={`Remove tag ${tag}`}
-                  onClick={() => setTags((items) => items.filter((item) => item !== tag))}
-                >
-                  ×
-                </button>
-              </span>
-            ))}
-          </div>
-          <div className="tagEntry">
-            <input
-              id={`session-tags-${id}`}
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={tagKey}
-              list={`tag-suggestions-${id}`}
-              placeholder="Women, Men, U16…"
-            />
-            <button type="button" className="secondary" onClick={addTag}>
-              Add tag
-            </button>
-          </div>
-          <datalist id={`tag-suggestions-${id}`}>
-            {suggestions
-              .filter((tag) => !tags.some((item) => item.toLowerCase() === tag.toLowerCase()))
-              .map((tag) => (
-                <option key={tag.toLowerCase()} value={tag} />
+            <div className="sessionTags">
+              {tags.map((tag) => (
+                <span className="sessionTag" key={tag.toLowerCase()}>
+                  {tag}
+                  <button
+                    type="button"
+                    aria-label={`Remove tag ${tag}`}
+                    onClick={() => setTags((items) => items.filter((item) => item !== tag))}
+                  >
+                    ×
+                  </button>
+                </span>
               ))}
-          </datalist>
-          <small>
-            Choose a suggestion or enter any tag. Press Enter or separate tags with commas.
-          </small>
-          <label htmlFor={`session-notes-${id}`}>
-            Notes <span>(optional)</span>
+            </div>
+            <datalist id={`tag-suggestions-${id}`}>
+              {suggestions
+                .filter((tag) => !tags.some((item) => item.toLowerCase() === tag.toLowerCase()))
+                .map((tag) => (
+                  <option key={tag.toLowerCase()} value={tag} />
+                ))}
+            </datalist>
+          </div>
+          <label className="sessionSeasonField">
+            {t("Season")}
+            <input name="season" maxLength={120} defaultValue={session?.season || ""} />
           </label>
-          <textarea
-            id={`session-notes-${id}`}
-            name="notes"
-            maxLength={4000}
-            defaultValue={session?.notes || ""}
-            rows={3}
-          />
-        </details>
+          <div className="sessionEventField">
+            <label htmlFor={`session-event-${id}`}>{t("Competition / event")}</label>
+            <input
+              id={`session-event-${id}`}
+              name="event"
+              value={event}
+              onChange={(e) => setEvent(e.target.value)}
+              maxLength={120}
+              placeholder="FLA2026 or Summer Camp"
+            />
+          </div>
+          <div className="sessionNotesField">
+            <label htmlFor={`session-notes-${id}`}>
+              {t("Notes")} <span>{t("(optional)")}</span>
+            </label>
+            <textarea
+              id={`session-notes-${id}`}
+              name="notes"
+              maxLength={4000}
+              defaultValue={session?.notes || ""}
+              rows={3}
+            />
+          </div>
+        </div>
         {error && (
           <p className="notice error" role="alert">
             {error}
           </p>
         )}
-        <button type="submit" className="primary">
-          {saving ? "Saving…" : session ? "Save session" : "Create session"}
-        </button>
+        <footer className="sessionFormActions">
+          {onCancel && (
+            <button type="button" className="secondary" onClick={onCancel}>
+              {t("Cancel")}
+            </button>
+          )}
+          <button type="submit" className="primary">
+            {t(saving ? "Saving…" : session ? "Save session" : "Create session")}
+          </button>
+        </footer>
       </fieldset>
     </form>
   );

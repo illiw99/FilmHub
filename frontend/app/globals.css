@@ -2888,6 +2888,53 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
   max-height: 50vh;
   background: #000;
 }
+.videoManager select {
+  display: block;
+  width: min(100%, 360px);
+  min-height: 44px;
+  margin: 8px 0;
+  padding: 8px;
+  color: var(--theme-text);
+  background: var(--theme-input);
+  border: 1px solid var(--theme-border);
+  border-radius: 8px;
+}
+.libraryTabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.videoManagerList {
+  padding: 0;
+  list-style: none;
+}
+.videoManagerList li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 100px 44px;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid var(--theme-border);
+  padding: 8px 0;
+}
+.videoManagerTitle {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.videoManagerTitle small {
+  display: block;
+  color: var(--theme-muted);
+}
+.videoManagerAction {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+}
+@media (max-width: 420px) {
+  .videoManagerList li {
+    grid-template-columns: minmax(0, 1fr) 72px 44px;
+    font-size: 12px;
+  }
+}
 .allPlaysList button {
   width: 100%;
   text-align: left;

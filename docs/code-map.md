@@ -12,7 +12,7 @@ when moving responsibilities; read only the paths needed for a task.
 | Session/clip URLs, browser Back/Forward and shared links | `frontend/app/film-navigation.ts`, `frontend/app/sessions/[sessionId]/page.tsx`, `frontend/app/page.tsx`, `scripts/check-navigation.cjs` |
 | Film session metadata, modal and tags and bulk organization | `frontend/app/session-form.tsx`, `frontend/app/session-dialog.tsx`, `frontend/app/organize-plays.tsx` |
 | Locale context and language preference | `frontend/app/locale.tsx`, `frontend/app/layout.tsx` |
-| Batch upload queue and pre-upload ordering | `frontend/app/upload-plays.tsx` |
+| Coach video management, batch upload queue and pre-upload ordering | `frontend/app/video-manager.tsx`, `frontend/app/upload-plays.tsx`, `frontend/app/clip-actions.tsx` |
 | Stored per-play team discussion (component not shown in viewer) | `frontend/app/play-comments.tsx`, `backend/app/main.py` |
 | Compact clip list, column visibility and selected-play information with in-memory drafts (coach editing, player read-only) | `frontend/app/page.tsx`, `frontend/app/play-metadata.tsx`, `backend/app/main.py` |
 | Durable team playbook presets, General, Offense and Defense logging tabs and dependent play choices | `frontend/app/playbook-manager.tsx`, `frontend/app/playbook-options.tsx`, `frontend/app/play-metadata.tsx`, `backend/app/main.py`, `backend/app/models.py`, `backend/app/team_access.py` |

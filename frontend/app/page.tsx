@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import SessionForm, { sessionDate, sessionTypes } from "./session-form";
 import SessionDialog from "./session-dialog";
 import AllPlays, { emptyLibraryPlayFilters } from "./all-plays";
+import VideoManager from "./video-manager";
 import { useLocale } from "./locale";
 import ScoutSheet, { useScoutDraftStore } from "./scout-sheet";
 import GameStats, { statLabel, matchesStat, type StatSelection } from "./game-stats";
@@ -62,7 +63,8 @@ export default function Home() {
   latestGameId.current = gameId;
   latestSelectedId.current = selectedId;
   const [playbookBusy, setPlaybookBusy] = useState(false);
-  const [libraryTab, setLibraryTab] = useState<"games" | "plays" | "playbook">("games");
+  const [managerPending, setManagerPending] = useState(0);
+  const [libraryTab, setLibraryTab] = useState<"games" | "plays" | "playbook" | "videos">("games");
   const [libraryPlayFilters, setLibraryPlayFilters] = useState(emptyLibraryPlayFilters);
   const [screen, setScreen] = useState<"library" | "watch">("library");
   const [navigationReady, setNavigationReady] = useState(false);
@@ -128,14 +130,15 @@ export default function Home() {
     });
   }
   useEffect(() => {
-    if (!Object.keys(drafts).length && !Object.keys(drawingDrafts).length) return;
+    if (!Object.keys(drafts).length && !Object.keys(drawingDrafts).length && !managerPending)
+      return;
     const warn = (event: BeforeUnloadEvent) => {
       event.preventDefault();
       event.returnValue = "";
     };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [drafts, drawingDrafts]);
+  }, [drafts, drawingDrafts, managerPending]);
   const [showUpload, setShowUpload] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -597,7 +600,9 @@ export default function Home() {
     if (busy || !coach || film.status === "processing" || film.status === "deleting") return;
     if (
       !window.confirm(
-        `Permanently delete “${film.title}”? Its original video, processed copy, saved segments and comments will be removed. This cannot be undone.`,
+        locale === "de"
+          ? `„${film.title}“ dauerhaft löschen? Originalvideo, bearbeitete Kopie, Segmente und Kommentare werden entfernt. Dies kann nicht rückgängig gemacht werden.`
+          : `Permanently delete “${film.title}”? Its original video, processed copy, saved segments and comments will be removed. This cannot be undone.`,
       )
     )
       return;
@@ -630,10 +635,12 @@ export default function Home() {
         setPlayIntent(false);
       }
       setMessage(
-        "Permanent deletion queued. The play will disappear when its video files and discussion have been removed.",
+        t(
+          "Permanent deletion queued. The play will disappear when its video files and discussion have been removed.",
+        ),
       );
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not delete this play.");
+      setError(e instanceof Error ? e.message : t("Could not delete this play."));
     } finally {
       setBusy(false);
     }
@@ -641,8 +648,12 @@ export default function Home() {
 
   async function signOut() {
     if (
-      (Object.keys(drafts).length || Object.keys(drawingDrafts).length) &&
-      !window.confirm("Discard unsaved play information and drawings and sign out?")
+      (Object.keys(drafts).length || Object.keys(drawingDrafts).length || managerPending) &&
+      !window.confirm(
+        locale === "de"
+          ? "Ungespeicherte Eingaben und ausstehende Uploads verwerfen und abmelden?"
+          : "Discard unsaved edits and pending uploads and sign out?",
+      )
     )
       return;
     setBusy(true);
@@ -849,7 +860,7 @@ export default function Home() {
           <nav aria-label={t("Library sections")} className="libraryTabs">
             <button
               type="button"
-              disabled={playbookBusy}
+              disabled={playbookBusy || busy}
               aria-current={libraryTab === "games" ? "page" : undefined}
               onClick={() => setLibraryTab("games")}
             >
@@ -857,7 +868,7 @@ export default function Home() {
             </button>
             <button
               type="button"
-              disabled={playbookBusy}
+              disabled={playbookBusy || busy}
               aria-current={libraryTab === "plays" ? "page" : undefined}
               onClick={() => setLibraryTab("plays")}
             >
@@ -865,14 +876,26 @@ export default function Home() {
             </button>
             <button
               type="button"
-              disabled={playbookBusy}
+              disabled={playbookBusy || busy}
               aria-current={libraryTab === "playbook" ? "page" : undefined}
               onClick={() => setLibraryTab("playbook")}
             >
               {t("Playbook")}
             </button>
+            {coach && (
+              <button
+                type="button"
+                disabled={playbookBusy || busy}
+                aria-current={libraryTab === "videos" ? "page" : undefined}
+                aria-label={t("Manage videos")}
+                title={t("Manage videos")}
+                onClick={() => setLibraryTab("videos")}
+              >
+                ▤
+              </button>
+            )}
           </nav>
-          {libraryTab === "plays" ? (
+          {libraryTab === "videos" ? null : libraryTab === "plays" ? (
             <AllPlays
               api={api}
               films={films}
@@ -1850,6 +1873,34 @@ export default function Home() {
             </>
           )}
         </>
+      )}
+      {coach && (
+        <div
+          hidden={
+            screen !== "library" ||
+            libraryTab !== "videos" ||
+            adminOpen ||
+            (identity?.mode === "accounts" && !identity.team_id)
+          }
+        >
+          <VideoManager
+            api={api}
+            films={films}
+            games={games}
+            busy={busy}
+            loading={loading}
+            error={error}
+            message={message}
+            onBusyChange={setBusy}
+            onPendingChange={setManagerPending}
+            onChanged={assignedPlays}
+            onDelete={(film) => void deletePlay(film)}
+            onUploaded={(film) => {
+              revision.current += 1;
+              setFilms((items) => [film, ...items.filter((item) => item.id !== film.id)]);
+            }}
+          />
+        </div>
       )}
     </main>
   );

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { apiJson } from "./api-client";
 import type { Film, Game } from "./types";
+import { useLocale } from "./locale";
 
 export default function ClipActions({
   api,
@@ -19,15 +20,21 @@ export default function ClipActions({
   onDelete: () => void;
   onClose: () => void;
 }) {
+  const { t } = useLocale();
   const dialog = useRef<HTMLDialogElement>(null);
   const [title, setTitle] = useState(film.title);
+  const [tags, setTags] = useState(film.tags.join(", "));
   const [destination, setDestination] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
     const node = dialog.current;
+    const previous = document.activeElement as HTMLElement | null;
     node?.showModal();
-    return () => node?.close();
+    return () => {
+      node?.close();
+      setTimeout(() => previous?.focus(), 0);
+    };
   }, []);
   async function save(path: string, method: string, body: object) {
     if (busy) return;
@@ -42,7 +49,7 @@ export default function ClipActions({
       onSave(Array.isArray(updated) ? updated : [updated]);
       onClose();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not update this clip.");
+      setError(e instanceof Error ? e.message : t("Could not update this clip."));
     } finally {
       setBusy(false);
     }
@@ -69,7 +76,8 @@ export default function ClipActions({
           className="secondary"
           disabled={busy}
           onClick={onClose}
-          aria-label="Close clip actions"
+          aria-label={t("Close clip actions")}
+          title={t("Close clip actions")}
         >
           ×
         </button>
@@ -82,7 +90,7 @@ export default function ClipActions({
           }}
         >
           <label>
-            Clip name
+            {t("Clip name")}
             <input
               required
               maxLength={120}
@@ -91,20 +99,45 @@ export default function ClipActions({
             />
           </label>
           <button className="secondary" disabled={!title.trim() || title.trim() === film.title}>
-            Rename clip
+            {t("Rename clip")}
           </button>
         </form>
-        <label>Game order</label>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void save(`/api/films/${film.id}`, "PATCH", {
+              tags: tags
+                .split(",")
+                .map((tag) => tag.trim())
+                .filter(Boolean),
+            });
+          }}
+        >
+          <label>
+            {t("Play tags (comma separated)")}
+            <input value={tags} onChange={(e) => setTags(e.target.value)} />
+          </label>
+          <button className="secondary">{t("Save tags")}</button>
+        </form>
+        <label>{t("Game order")}</label>
         <div className="orderButtons">
-          <button className="secondary" disabled={index <= 0} onClick={() => reorder(-1)}>
-            ↑ Earlier
+          <button
+            className="secondary"
+            disabled={index <= 0 || plays.some((play) => play.status === "deleting")}
+            onClick={() => reorder(-1)}
+          >
+            ↑ {t("Earlier")}
           </button>
           <button
             className="secondary"
-            disabled={index >= plays.length - 1}
+            disabled={
+              index < 0 ||
+              index >= plays.length - 1 ||
+              plays.some((play) => play.status === "deleting")
+            }
             onClick={() => reorder(1)}
           >
-            ↓ Later
+            ↓ {t("Later")}
           </button>
         </div>
         <form
@@ -115,9 +148,9 @@ export default function ClipActions({
           }}
         >
           <label>
-            Destination game
+            {t("Destination game")}
             <select value={destination} onChange={(e) => setDestination(e.target.value)}>
-              <option value="">Choose game</option>
+              <option value="">{t("Choose game")}</option>
               {games
                 .filter((game) => game.id !== film.game_id)
                 .map((game) => (
@@ -129,7 +162,7 @@ export default function ClipActions({
             </select>
           </label>
           <button className="secondary" disabled={!destination}>
-            {film.game_id ? "Move clip" : "Assign to game"}
+            {t(film.game_id ? "Move clip" : "Assign to game")}
           </button>
         </form>
         <button
@@ -140,7 +173,7 @@ export default function ClipActions({
             onDelete();
           }}
         >
-          Delete clip
+          {t("Delete clip")}
         </button>
       </fieldset>
       {error && <p role="alert">{error}</p>}

@@ -1653,6 +1653,159 @@ test('all plays reports unavailable and HTTP media errors and recovers with actu
   assert.equal(await library.getByRole('status').count(), 0);
 });
 
+test('coach video manager reuses upload and clip actions with recovery and session context', async t => {
+  const { page, films } = await fixture(t);
+  let uploadAttempts = 0, uploadedBody = '', patchFail = true, orderBody;
+  await page.route('**/mock-api/api/films', async route => {
+    if (route.request().method() === 'GET') return route.fulfill({json:films});
+    uploadAttempts++;
+    uploadedBody = route.request().postData();
+    if (uploadAttempts === 1) return route.fulfill({status:500, json:{detail:'Upload fixture failed'}});
+    const film = {...films[0], id:'uploaded-video', title:'new-video', game_id:'comparison', position:5};
+    films.push(film);
+    return route.fulfill({status:201, json:film});
+  });
+  await page.route('**/mock-api/api/plays/order', route => {
+    orderBody = route.request().postDataJSON();
+    const ordered = orderBody.film_ids.map((id, index) => {
+      const film = films.find(item => item.id === id);
+      film.position = index + 1;
+      return film;
+    });
+    return route.fulfill({json:ordered});
+  });
+  await page.route('**/mock-api/api/films/fixture-play-1', route => {
+    if (route.request().method() === 'DELETE') {
+      films[0].status = 'deleting';
+      return route.fulfill({json:films[0]});
+    }
+    if (route.request().method() !== 'PATCH') return route.fallback();
+    if (patchFail) { patchFail = false; return route.fulfill({status:500, json:{detail:'Edit fixture failed'}}); }
+    Object.assign(films[0], route.request().postDataJSON());
+    return route.fulfill({json:films[0]});
+  });
+  await page.route('**/mock-api/api/films/fixture-play-1/game', route => {
+    Object.assign(films[0], {game_id:route.request().postDataJSON().game_id});
+    return route.fulfill({json:films[0]});
+  });
+  await page.goto(base);
+  await page.getByRole('button', {name:'Manage videos'}).click();
+  const manager = page.getByRole('region', {name:'Video management'});
+  await manager.getByRole('button', {name:'Video actions: First play · Practice Fixture'}).waitFor();
+  await manager.getByText('Upload videos').click();
+  await manager.getByLabel('Upload destination').selectOption('comparison');
+  await manager.locator('input[type=file]').setInputFiles({name:'new-video.webm', mimeType:'video/webm', buffer:Buffer.from('fixture')});
+  await manager.getByRole('button', {name:'Upload 1 clip'}).click();
+  await manager.getByRole('alert').getByText('Upload fixture failed').waitFor();
+  await manager.getByRole('button', {name:'Retry new-video.webm'}).click();
+  await manager.getByText('new-video', {exact:true}).waitFor();
+  assert.match(uploadedBody, /name="game_id"\r\n\r\ncomparison/);
+  await manager.getByRole('button', {name:'Video actions: First play · Practice Fixture'}).click();
+  let dialog = page.locator('.clipActionsDialog');
+  await dialog.getByLabel('Clip name').fill('Renamed play');
+  await dialog.getByRole('button', {name:'Rename clip'}).click();
+  await dialog.getByRole('alert').getByText('Edit fixture failed').waitFor();
+  assert.equal(await dialog.getByLabel('Clip name').inputValue(), 'Renamed play');
+  await dialog.getByRole('button', {name:'Rename clip'}).click();
+  await manager.getByText('Renamed play', {exact:true}).waitFor();
+  await manager.getByRole('button', {name:'Video actions: Renamed play · Practice Fixture'}).click();
+  dialog = page.locator('.clipActionsDialog');
+  await dialog.getByLabel('Play tags (comma separated)').fill('Youth, Review');
+  await dialog.getByRole('button', {name:'Save tags'}).click();
+  assert.deepEqual(films[0].tags, ['Youth','Review']);
+  await manager.getByRole('button', {name:'Video actions: Renamed play · Practice Fixture'}).click();
+  await dialog.getByRole('button', {name:'↓ Later'}).click();
+  assert.equal(orderBody.game_id, 'fixture-session');
+  assert.equal(orderBody.film_ids.length, 3);
+  await manager.getByRole('button', {name:'Video actions: Renamed play · Practice Fixture'}).click();
+  await dialog.getByLabel('Destination game').selectOption('comparison');
+  await dialog.getByRole('button', {name:'Move clip'}).click();
+  await page.waitForFunction(() => [...document.querySelectorAll('.videoManagerList li')].some(row => row.textContent.includes('Renamed play') && row.textContent.includes('Comparison Game')));
+  await manager.getByRole('button', {name:'Video actions: Renamed play · Comparison Game'}).click();
+  page.once('dialog', dialog => dialog.accept());
+  await dialog.getByRole('button', {name:'Delete clip'}).click();
+  await manager.getByText('deleting', {exact:true}).waitFor();
+  assert.equal(films[0].status, 'deleting');
+  await page.getByLabel('Language / Sprache').selectOption('de');
+  await page.getByRole('heading', {name:'Videos verwalten'}).waitFor();
+  for (const width of [1440,768,390,320]) {
+    await page.setViewportSize({width,height:800});
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, JSON.stringify(await page.evaluate(() => ({width:innerWidth, scroll:document.documentElement.scrollWidth, overflowing:[...document.querySelectorAll('body *')].filter(el=>el.getBoundingClientRect().right>innerWidth+1).slice(0,8).map(el=>[el.tagName,el.className,el.getBoundingClientRect().right])}))));
+  }
+});
+
+test('players cannot access video management', async t => {
+  const { page } = await fixture(t, true, 'player');
+  await page.goto(base);
+  await page.getByRole('button', {name:'All plays', exact:true}).waitFor();
+  assert.equal(await page.getByRole('button', {name:'Manage videos'}).count(), 0);
+  assert.equal(await page.locator('.videoManager').count(), 0);
+});
+
+test('manager queue and one in-flight upload survive history and paired selections', async t => {
+  const { page, films } = await fixture(t);
+  let releaseUpload;
+  const release = new Promise(resolve => { releaseUpload = resolve; });
+  let requests = 0;
+  t.after(() => releaseUpload());
+  await page.route('**/mock-api/api/films', async route => {
+    if (route.request().method() === 'GET') return route.fulfill({json:films});
+    requests++;
+    await release;
+    const film = {...films[0], id:'held-upload', title:'held-upload', game_id:'fixture-session'};
+    films.push(film);
+    return route.fulfill({status:201, json:film});
+  });
+  await page.goto(base + '/?entryPair=manager-queue-fixture');
+  await page.getByRole('button', {name:/Practice Fixture/}).click();
+  await page.waitForURL(/\/sessions\/fixture-session/);
+  await page.goBack();
+  await page.getByRole('button', {name:'Manage videos'}).click();
+  const manager = page.getByRole('region', {name:'Video management'});
+  await manager.getByText('Upload videos').click();
+  await manager.getByLabel('Upload destination').selectOption('fixture-session');
+  await manager.locator('input[type=file]').setInputFiles({name:'held-upload.webm', mimeType:'video/webm', buffer:Buffer.from('fixture')});
+  await page.goForward();
+  await page.waitForURL(/\/sessions\/fixture-session/);
+  await page.goBack();
+  await manager.getByText('held-upload.webm').waitFor();
+  await manager.getByRole('button', {name:'Upload 1 clip'}).click();
+  await page.waitForFunction(() => document.querySelector('.uploadQueue progress'));
+  await page.goForward();
+  await page.waitForURL(/\/sessions\/fixture-session/);
+  await page.evaluate(() => {
+    const channel = new BroadcastChannel('filmhub-play-entry:manager-queue-fixture');
+    channel.postMessage({type:'selection', gameId:'comparison', filmId:'compare-1'});
+    channel.close();
+  });
+  await page.waitForURL(/\/sessions\/comparison\?play=compare-1/);
+  releaseUpload();
+  await page.waitForFunction(() => document.querySelector('.videoManager .uploadQueue')?.textContent.includes('uploaded'));
+  assert.equal(requests, 1);
+  await page.getByRole('button', {name:'← Library'}).click();
+  await manager.getByText('held-upload.webm').waitFor();
+  await manager.getByText('held-upload', {exact:true}).waitFor();
+  assert.equal(requests, 1);
+});
+
+test('paired selection preserves a manager queue before upload begins', async t => {
+  const { page } = await fixture(t);
+  await page.goto(base + '/?entryPair=manager-pending-fixture');
+  await page.getByRole('button', {name:'Manage videos'}).click();
+  const manager = page.getByRole('region', {name:'Video management'});
+  await manager.getByText('Upload videos').click();
+  await manager.locator('input[type=file]').setInputFiles({name:'pending.webm', mimeType:'video/webm', buffer:Buffer.from('fixture')});
+  await page.evaluate(() => {
+    const channel = new BroadcastChannel('filmhub-play-entry:manager-pending-fixture');
+    channel.postMessage({type:'selection', gameId:'fixture-session', filmId:'fixture-play-1'});
+    channel.close();
+  });
+  await page.waitForURL(/\/sessions\/fixture-session\?play=fixture-play-1/);
+  await page.getByRole('button', {name:'← Library'}).click();
+  await manager.getByText('pending.webm').waitFor();
+  assert.equal(await manager.getByRole('button', {name:'Upload 1 clip'}).isEnabled(), true);
+});
+
 test('session type filter includes Scout and filters rows by kind', async t => {
   const { page } = await fixture(t);
   const games = [

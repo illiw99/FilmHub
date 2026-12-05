@@ -663,8 +663,14 @@ test('pen settings save color thickness and dashed styles; undo redo and touch w
   const dots=await page.locator('.drawingDot').boundingBox();
   const track=await page.locator('.replaySeekTrack').boundingBox();
   assert.ok(Math.abs(dots.y+dots.height/2-(track.y+track.height/2))<1);
-  const surface=await page.getByLabel('Video drawing surface',{exact:true}).boundingBox();
-  await page.touchscreen.tap(surface.x+surface.width*.5,surface.y+surface.height*.85);
+  await page.waitForFunction(()=>!document.querySelector('.drawingDirty'));
+  const surface=page.getByLabel('Video drawing surface',{exact:true});
+  await surface.scrollIntoViewIfNeeded();
+  const bounds=await surface.boundingBox();
+  const updated=page.waitForRequest(request=>request.method()==='PUT'&&request.url().endsWith('/drawing-1'));
+  await surface.tap({position:{x:bounds.width*.5,y:bounds.height*.5}});
+  await page.waitForFunction(()=>document.querySelectorAll('.drawingSurface polyline').length===2);
+  await updated;
   await page.waitForFunction(()=>!document.querySelector('.drawingDirty'));
   assert.equal(await page.locator('.drawingSurface polyline').count(),2);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));

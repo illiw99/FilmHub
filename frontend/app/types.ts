@@ -1,4 +1,4 @@
-export type SessionType = "match" | "training" | "camp" | "other";
+export type SessionType = "match" | "training" | "camp" | "scout" | "other";
 export type Game = {
   id: string;
   title: string;

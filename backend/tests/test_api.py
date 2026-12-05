@@ -625,6 +625,21 @@ def test_session_fields_defaults_update_and_validation(client):
     assert preflight.status_code == 200
 
 
+def test_scout_session_type_is_accepted_persisted_and_relisted(client):
+    response = client.post("/api/games", json={"session_type": "scout", "event": "U14 scout trip"})
+    assert response.status_code == 201
+    session = response.json()
+    assert session["session_type"] == "scout"
+    assert session["title"] == "U14 scout trip"
+    assert any(item["id"] == session["id"] for item in client.get("/api/games").json())
+    solo = client.post("/api/games", json={"session_type": "scout"}).json()
+    assert solo["title"] == "Scout" and solo["session_type"] == "scout"
+    updated = client.put(
+        "/api/games/" + session["id"], json={"title": "Scout trip", "session_type": "scout"}
+    )
+    assert updated.status_code == 200 and updated.json()["session_type"] == "scout"
+
+
 def test_bulk_session_assignment_order_validation_and_rollback(client):
     target = client.post("/api/games", json={"title": "Target"}).json()["id"]
     films = [upload(client).json() for _ in range(3)]

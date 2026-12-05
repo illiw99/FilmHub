@@ -7,6 +7,7 @@ export const sessionTypes: { value: SessionType; label: string }[] = [
   { value: "match", label: "Match" },
   { value: "training", label: "Training" },
   { value: "camp", label: "Camp" },
+  { value: "scout", label: "Scout" },
   { value: "other", label: "Other" },
 ];
 export function sessionDate(value: string) {
@@ -85,7 +86,7 @@ export default function SessionForm({
       data = new FormData(form);
     const title = String(data.get("title") || "").trim();
     if (!title) {
-      setError("Enter an opponent or game name.");
+      setError("Enter an opponent or session name.");
       return;
     }
     let nextTags: string[];
@@ -126,13 +127,36 @@ export default function SessionForm({
   return (
     <form className="sessionForm" onSubmit={submit}>
       <fieldset disabled={disabled || saving || !api}>
+        <div className="sessionKindPicker">
+          <span className="sessionKindLabel" id={`session-kind-label-${id}`}>
+            Session kind
+          </span>
+          <div
+            className="sessionKindTiles"
+            role="radiogroup"
+            aria-labelledby={`session-kind-label-${id}`}
+          >
+            {sessionTypes.map((item) => (
+              <label key={item.value} className="sessionKind">
+                <input
+                  type="radio"
+                  name={`session-kind-${id}`}
+                  value={item.value}
+                  checked={type === item.value}
+                  onChange={() => setType(item.value)}
+                />
+                <span>{item.label}</span>
+              </label>
+            ))}
+          </div>
+        </div>
         <div className="sessionFormGrid">
           <label>
-            Opponent or game name
+            Opponent or session name
             <input name="title" required maxLength={120} defaultValue={session?.title || ""} />
           </label>
           <div>
-            <label htmlFor={`session-date-${id}`}>Game date</label>
+            <label htmlFor={`session-date-${id}`}>Session date</label>
             <input
               id={`session-date-${id}`}
               type="date"
@@ -142,22 +166,8 @@ export default function SessionForm({
           </div>
         </div>
         <details className="breakdownDetails">
-          <summary>Game details</summary>
+          <summary>Session details</summary>
           <div className="sessionFormGrid">
-            <div>
-              <label htmlFor={`session-type-${id}`}>Type</label>
-              <select
-                id={`session-type-${id}`}
-                value={type}
-                onChange={(e) => setType(e.target.value as SessionType)}
-              >
-                {sessionTypes.map((item) => (
-                  <option key={item.value} value={item.value}>
-                    {item.label}
-                  </option>
-                ))}
-              </select>
-            </div>
             <label>
               Season
               <input name="season" maxLength={120} defaultValue={session?.season || ""} />
@@ -240,7 +250,7 @@ export default function SessionForm({
           </p>
         )}
         <button type="submit" className="primary">
-          {saving ? "Saving…" : session ? "Save game" : "Create game"}
+          {saving ? "Saving…" : session ? "Save session" : "Create session"}
         </button>
       </fieldset>
     </form>

@@ -187,9 +187,9 @@ export default function Home() {
   const [message, setMessage] = useState("");
   const coach = identity?.role === "coach";
   const game = games.find((item) => item.id === gameId);
+  const gameKind = game ? sessionTypes.find((item) => item.value === game.session_type)?.label : "";
   const sessionSummary = game
     ? [
-        sessionTypes.find((item) => item.value === game.session_type)?.label,
         game.season,
         game.event,
         game.participants,
@@ -908,7 +908,7 @@ export default function Home() {
               aria-current={libraryTab === "games" ? "page" : undefined}
               onClick={() => setLibraryTab("games")}
             >
-              Games
+              Sessions
             </button>
             <button
               type="button"
@@ -924,14 +924,14 @@ export default function Home() {
           ) : (
             <>
               <header className="libraryHeading">
-                <h1>Games</h1>
+                <h1>Sessions</h1>
                 {coach && (
                   <button
                     className="primary"
                     aria-expanded={creating}
                     onClick={() => setCreating(!creating)}
                   >
-                    <span aria-hidden="true">+</span> New game
+                    <span aria-hidden="true">+</span> New session
                   </button>
                 )}
               </header>
@@ -959,7 +959,7 @@ export default function Home() {
                 <>
                   {creating && (
                     <section className="newGamePanel">
-                      <h2>New game</h2>
+                      <h2>New session</h2>
                       <SessionForm
                         api={api}
                         suggestions={tagSuggestions}
@@ -995,7 +995,7 @@ export default function Home() {
                 <input
                   id="library-search"
                   type="search"
-                  placeholder="Search games"
+                  placeholder="Search sessions"
                   value={libraryQuery}
                   onChange={(event) => setLibraryQuery(event.target.value)}
                 />
@@ -1085,13 +1085,16 @@ export default function Home() {
               {loading ? (
                 <p role="status">Loading library…</p>
               ) : (
-                <nav className="gameList" aria-label="Games">
+                <nav className="gameList" aria-label="Sessions">
                   {entries.map((item) => {
                     const clips = films.filter((film) => (film.game_id || "") === item.id);
                     const failed = clips.filter((film) => film.status === "failed").length;
                     const pending = clips.filter((film) =>
                       ["queued", "processing"].includes(film.status),
                     ).length;
+                    const kindLabel = sessionTypes.find(
+                      (t) => t.value === item.session_type,
+                    )?.label;
                     return (
                       <button
                         key={item.id || "ungrouped"}
@@ -1109,12 +1112,13 @@ export default function Home() {
                               ? sessionDate(item.played_on)
                               : item.id
                                 ? "Date not set"
-                                : "Assign to a game"}
+                                : "Assign to a session"}
                             {item.opponent && item.opponent !== item.title
                               ? ` · ${item.opponent}`
                               : ""}
                           </small>
                         </span>
+                        {item.id && kindLabel && <span className="gameRowKind">{kindLabel}</span>}
                         <span className="gameRowCount">
                           {item.count} {item.count === 1 ? "clip" : "clips"}
                           {failed > 0 && <small>{failed} failed</small>}
@@ -1127,8 +1131,8 @@ export default function Home() {
                   {entries.length === 0 && (
                     <p className="empty">
                       {games.length || films.length
-                        ? "No games match your search or filters."
-                        : "No games yet."}
+                        ? "No sessions match your search or filters."
+                        : "No sessions yet."}
                     </p>
                   )}
                 </nav>
@@ -1141,6 +1145,7 @@ export default function Home() {
           <header className="watchHeader">
             <div className="watchHeaderTitle">
               <div className="watchTitleLine">
+                {gameKind && <span className="watchKindBadge">{gameKind}</span>}
                 <h1>{game?.title || (gameId ? "Session unavailable" : "Ungrouped uploads")}</h1>
                 {sessionSummary && (
                   <p className="watchSessionSummary" title={sessionSummary}>
@@ -1212,7 +1217,7 @@ export default function Home() {
                   className="gameOptions"
                   aria-expanded={editingGame}
                   onClick={() => setEditingGame(!editingGame)}
-                  aria-label="Edit game details"
+                  aria-label="Edit session details"
                 >
                   ⋯
                 </button>
@@ -1343,7 +1348,9 @@ export default function Home() {
             />
           ) : !plays.length ? (
             <p className="empty">
-              {coach ? "No clips yet. Add clips to start watching." : "No clips in this game yet."}
+              {coach
+                ? "No clips yet. Add clips to start watching."
+                : "No clips in this session yet."}
             </p>
           ) : (
             <>

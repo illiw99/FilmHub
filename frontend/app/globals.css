@@ -2870,6 +2870,69 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
   width: 100%;
   margin: 7px 0 18px;
 }
+.sessionKindPicker {
+  margin: 0 0 18px;
+}
+.sessionKindLabel {
+  display: block;
+  margin: 8px 0;
+  font-size: 14px;
+}
+.sessionKindTiles {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+.sessionKind {
+  position: relative;
+  display: block;
+  min-width: 0;
+  margin: 0;
+}
+.sessionKind input {
+  position: absolute;
+  opacity: 0;
+  margin: 0;
+  pointer-events: none;
+}
+.sessionKind span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 8px 6px;
+  border: 1px solid var(--theme-border, #355044);
+  border-radius: 8px;
+  background: var(--theme-input, #0d1a17);
+  color: var(--theme-text, #eef6f1);
+  font-size: 13px;
+  text-align: center;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.sessionKind input:checked + span {
+  background: var(--theme-selected, #24442b);
+  border-color: var(--theme-focus, #93a8f0);
+  box-shadow: inset 0 0 0 1px var(--theme-focus, #93a8f0);
+}
+.sessionKind input:focus-visible + span {
+  outline: 2px solid var(--theme-focus, #93a8f0);
+  outline-offset: 2px;
+}
+.sessionKind input:disabled + span {
+  cursor: default;
+  opacity: 0.6;
+}
+@media (max-width: 760px) {
+  .sessionKindTiles {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 420px) {
+  .sessionKindTiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 .sessionTags {
   display: flex;
   flex-wrap: wrap;
@@ -3322,6 +3385,18 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
+}
+.watchKindBadge {
+  flex: none;
+  border: 1px solid var(--theme-focus, #93a8f0);
+  border-radius: 20px;
+  padding: 3px 10px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  color: var(--theme-accent, #bac8ff);
+  background: var(--theme-selected, #24442b);
+  white-space: nowrap;
 }
 .cinemaPlayer .sectionTitle .playPosition {
   font-size: 12px;
@@ -3822,6 +3897,17 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
+.gameRowKind {
+  flex: none;
+  border: 1px solid var(--theme-border, #355044);
+  border-radius: 20px;
+  padding: 3px 10px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--theme-muted, #aeb6bf);
+  background: var(--theme-surface, #142220);
+  white-space: nowrap;
+}
 .newGamePanel,
 .gameStats,
 .clipActionsDialog {
@@ -3833,6 +3919,12 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
 }
 .newGamePanel {
   margin-bottom: 16px;
+  box-shadow: 0 10px 40px #0003;
+}
+@media (max-width: 760px) {
+  .newGamePanel {
+    border-radius: 8px;
+  }
 }
 .libraryScreen .libraryFilters {
   display: flex;

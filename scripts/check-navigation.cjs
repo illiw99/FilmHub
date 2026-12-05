@@ -1134,7 +1134,7 @@ test('team presets prepared in the library supply logger suggestions', async t =
   await page.getByLabel('Preset name').fill('Trips Mesh');
   await page.getByRole('button', { name: 'Save preset' }).click();
   await page.getByText('Trips Mesh', { exact: true }).waitFor();
-  await page.getByRole('button', { name: 'Games', exact: true }).click();
+  await page.getByRole('button', { name: 'Sessions', exact: true }).click();
   await page.getByRole('button', { name: /Practice Fixture/ }).click();
   await selected(page, 1);
   await page.getByRole('tablist', { name: 'Play log sections' }).getByRole('tab', { name: 'Offense', exact: true }).click();
@@ -1370,4 +1370,88 @@ test('keyboard listeners tolerate events without a key while normal shortcuts wo
   assert.equal(await dot.count(),1);
   await dot.click(); await page.keyboard.press('d');
   await page.waitForFunction(()=>!document.querySelector('.drawingDot'));
+});
+
+test('kind-first panel creates a Scout session; kind badges show on rows and watch header', async t => {
+  const { page } = await fixture(t);
+  const games = [
+    { id: 'fixture-session', title: 'Practice Fixture', opponent: '', created_at: '2026-01-01', session_type: 'training', event: '', participants: '', played_on: null, notes: '', tags: [] },
+    { id: 'comparison', title: 'Comparison Game', opponent: '', created_at: '2026-01-02', session_type: 'match', event: '', participants: '', played_on: null, notes: '', tags: [] },
+  ];
+  const created = [];
+  await page.route('**/mock-api/api/games**', route => {
+    if (route.request().method() === 'POST') {
+      const body = route.request().postDataJSON();
+      const session = { opponent: '', event: '', participants: '', season: '', played_on: null, notes: '', tags: [], id: `created-${created.length + 1}`, created_at: '2026-02-01', ...body };
+      created.push(session);
+      games.push(session);
+      return route.fulfill({ status: 201, json: session });
+    }
+    return route.fulfill({ json: games });
+  });
+  await page.goto(base);
+  await page.getByRole('button', { name: /Practice Fixture/ }).waitFor();
+  const fixtureRow = page.getByRole('button', { name: /Practice Fixture/ });
+  assert.equal(await fixtureRow.locator('.gameRowKind').textContent(), 'Training');
+  const ungroupedRow = page.getByRole('button', { name: /Ungrouped uploads/ });
+  assert.equal(await ungroupedRow.locator('.gameRowKind').count(), 0);
+  await page.getByRole('button', { name: 'New session', exact: true }).click();
+  await page.getByRole('heading', { name: 'New session', exact: true }).waitFor();
+  const panel = page.locator('.newGamePanel');
+  const panelStyle = () =>
+    panel.evaluate(el => {
+      const style = getComputedStyle(el);
+      return { radius: style.borderRadius, shadow: style.boxShadow };
+    });
+  assert.equal((await panelStyle()).radius, '12px');
+  assert.notEqual((await panelStyle()).shadow, 'none');
+  await page.setViewportSize({ width: 760, height: 600 });
+  assert.equal((await panelStyle()).radius, '8px');
+  const kinds = page.getByRole('radiogroup', { name: 'Session kind' });
+  for (const label of ['Match', 'Training', 'Camp', 'Scout', 'Other']) {
+    await kinds.getByRole('radio', { name: label, exact: true }).waitFor();
+  }
+  assert.equal(await kinds.getByRole('radio', { name: 'Match', exact: true }).isChecked(), true);
+  await kinds.locator('label', { hasText: 'Scout' }).click();
+  const scoutRadio = kinds.getByRole('radio', { name: 'Scout', exact: true });
+  assert.equal(await scoutRadio.isChecked(), true);
+  await scoutRadio.focus();
+  await page.keyboard.press('ArrowLeft');
+  assert.equal(await kinds.getByRole('radio', { name: 'Camp', exact: true }).isChecked(), true);
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await scoutRadio.isChecked(), true);
+  await page.getByLabel('Opponent or session name', { exact: true }).fill('U14 Scout Trip');
+  assert.ok(await page.getByLabel('Session date', { exact: true }).inputValue());
+  await page.getByRole('button', { name: 'Create session', exact: true }).click();
+  await page.waitForURL(`${base}/sessions/created-1`);
+  assert.equal(created.length, 1);
+  assert.equal(created[0].session_type, 'scout');
+  assert.equal(created[0].title, 'U14 Scout Trip');
+  await page.getByRole('heading', { name: 'U14 Scout Trip', exact: true }).waitFor();
+  assert.equal(await page.locator('.watchKindBadge').textContent(), 'Scout');
+  await page.getByRole('button', { name: '← Library', exact: true }).click();
+  await page.locator('.libraryScreen').waitFor();
+  const createdRow = page.getByRole('button', { name: /U14 Scout Trip/ });
+  assert.equal(await createdRow.locator('.gameRowKind').textContent(), 'Scout');
+});
+
+test('session type filter includes Scout and filters rows by kind', async t => {
+  const { page } = await fixture(t);
+  const games = [
+    { id: 'fixture-session', title: 'Practice Fixture', opponent: '', created_at: '2026-01-01', session_type: 'training', event: '', participants: '', played_on: null, notes: '', tags: [] },
+    { id: 'comparison', title: 'Comparison Game', opponent: '', created_at: '2026-01-02', session_type: 'scout', event: '', participants: '', played_on: null, notes: '', tags: [] },
+  ];
+  await page.route('**/mock-api/api/games', route => route.fulfill({ json: games }));
+  await page.goto(base);
+  await page.getByRole('button', { name: /Practice Fixture/ }).waitFor();
+  await page.getByRole('button', { name: /Comparison Game/ }).waitFor();
+  await page.getByRole('button', { name: /Filters/ }).click();
+  const typeFilter = page.locator('#session-type-filter');
+  assert.deepEqual(await typeFilter.locator('option').allTextContents(), ['All types', 'Match', 'Training', 'Camp', 'Scout', 'Other']);
+  await typeFilter.selectOption('scout');
+  assert.equal(await page.getByRole('button', { name: /Comparison Game/ }).count(), 1);
+  assert.equal(await page.getByRole('button', { name: /Practice Fixture/ }).count(), 0);
+  assert.equal(await page.getByRole('button', { name: /Comparison Game/ }).locator('.gameRowKind').textContent(), 'Scout');
+  await page.getByRole('button', { name: 'Clear filters', exact: true }).click();
+  assert.equal(await page.getByRole('button', { name: /Practice Fixture/ }).count(), 1);
 });

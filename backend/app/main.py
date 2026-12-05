@@ -176,7 +176,7 @@ def ready(db: Session = Depends(health_db)):
 class GameInput(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=120)
     opponent: str = Field(default="", max_length=120)
-    session_type: Literal["match", "training", "camp", "other"] = "match"
+    session_type: Literal["match", "training", "camp", "scout", "other"] = "match"
     event: str = Field(default="", max_length=120)
     participants: str = Field(default="", max_length=240)
     season: str = Field(default="", max_length=120)

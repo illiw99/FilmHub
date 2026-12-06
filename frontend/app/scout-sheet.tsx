@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { apiJson } from "./api-client";
-import { scoutLabels } from "./game-stats";
+import { apiJson, ApiResponseFallbackError } from "./api-client";
+import { passLabels, scoutLabels } from "./game-stats";
+import { useLocale, type TranslationKey } from "./locale";
 import type { Film, PassOutcome, ScoutData } from "./types";
 import "./scout-sheet.css";
 
@@ -17,6 +18,11 @@ type EditableField =
   | "tags"
   | "comment"
   | keyof ScoutData;
+type RowError =
+  | string
+  | ApiResponseFallbackError
+  | { kind: "number"; field: EditableField }
+  | { kind: "length"; field: EditableField; limit: number };
 export type ScoutRowDrafts = Record<string, Partial<Record<EditableField, string>>>;
 export type ScoutDraftStore = {
   drafts: Record<string, ScoutRowDrafts>;
@@ -145,13 +151,14 @@ function patchValue(field: EditableField, raw: string): Record<string, unknown> 
   return { [field]: raw.trim() };
 }
 export default function ScoutSheet({ films, api, onUpdated, onSelect, gameId, draftStore }: Props) {
+  const { t, locale } = useLocale();
   const drafts = draftStore.drafts[gameId] ?? {};
   const latestGridDrafts = useRef(drafts);
   latestGridDrafts.current = drafts;
   const saveRef = useRef<(film: Film) => void>(() => {});
   const blockedRows = useRef(new Set<string>());
   const requests = useRef(new Map<string, AbortController>());
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [errors, setErrors] = useState<Record<string, RowError>>({});
   const [saveRevision, setSaveRevision] = useState(0);
   const saving = draftStore.pending;
   const [group, setGroup] = useState(columns[0]);
@@ -169,6 +176,28 @@ export default function ScoutSheet({ films, api, onUpdated, onSelect, gameId, dr
     (sum, draft) => sum + Object.keys(draft).length,
     0,
   );
+  function formatError(message: RowError) {
+    if (message instanceof ApiResponseFallbackError)
+      return locale === "de"
+        ? `Anfrage fehlgeschlagen (${message.status}). Bitte versuche es erneut.`
+        : message.message;
+    if (typeof message !== "string") {
+      const { field } = message;
+      const label = t(labels[field] as TranslationKey);
+      if (message.kind === "number") {
+        const maximum = field === "down" ? 4 : 2147483647;
+        return locale === "de"
+          ? `${label} muss eine ganze Zahl zwischen 0 und ${maximum.toLocaleString("de-DE")} sein.`
+          : `${label} must be a whole number from ${field === "down" ? "0 to 4" : "0 to 2,147,483,647"}.`;
+      }
+      return locale === "de"
+        ? `${label} darf höchstens ${message.limit} Zeichen enthalten.`
+        : `${label} must be ${message.limit} characters or fewer.`;
+    }
+    if (message === "At most 20 tags are allowed." || message === "Could not save this clip.")
+      return t(message);
+    return message;
+  }
   function value(film: Film, field: EditableField) {
     return drafts[film.id]?.[field] ?? read(film, field);
   }
@@ -196,7 +225,7 @@ export default function ScoutSheet({ films, api, onUpdated, onSelect, gameId, dr
       ) {
         setErrors((all) => ({
           ...all,
-          [film.id]: `${labels[field]} must be a whole number${field === "down" ? " from 0 to 4" : " from 0 to 2,147,483,647"}.`,
+          [film.id]: { kind: "number", field },
         }));
         blockedRows.current.add(film.id);
         return;
@@ -221,7 +250,7 @@ export default function ScoutSheet({ films, api, onUpdated, onSelect, gameId, dr
       if (limit !== undefined && raw.split(",").some((tag) => tag.trim().length > limit)) {
         setErrors((all) => ({
           ...all,
-          [film.id]: `${labels[field]} must be ${limit} characters or fewer.`,
+          [film.id]: { kind: "length", field, limit },
         }));
         blockedRows.current.add(film.id);
         return;
@@ -258,7 +287,12 @@ export default function ScoutSheet({ films, api, onUpdated, onSelect, gameId, dr
       blockedRows.current.add(film.id);
       setErrors((all) => ({
         ...all,
-        [film.id]: error instanceof Error ? error.message : "Could not save this clip.",
+        [film.id]:
+          error instanceof ApiResponseFallbackError
+            ? error
+            : error instanceof Error
+              ? error.message
+              : "Could not save this clip.",
       }));
     } finally {
       if (requests.current.get(film.id) === controller) requests.current.delete(film.id);
@@ -309,19 +343,21 @@ export default function ScoutSheet({ films, api, onUpdated, onSelect, gameId, dr
                 ["Left", "Left"],
                 ["Right", "Right"],
               ]
-            : passOptions.map((option) => [option, option.replaceAll("_", " ")]);
+            : passOptions.map((option) => [option, passLabels[option]]);
       return (
         <select
           id={id}
           disabled={saving.has(film.id)}
-          aria-label={`${labels[field]} for ${film.title}`}
+          aria-label={`${t(labels[field] as TranslationKey)} ${locale === "de" ? "für" : "for"} ${film.title}`}
           value={val}
           onChange={(event) => change(film, field, event.target.value)}
         >
           <option value="">—</option>
           {opts.map(([key, text]) => (
             <option key={key} value={key}>
-              {text}
+              {locale === "en" && field === "pass_outcome"
+                ? key.replaceAll("_", " ")
+                : t(text as TranslationKey)}
             </option>
           ))}
         </select>
@@ -331,7 +367,7 @@ export default function ScoutSheet({ films, api, onUpdated, onSelect, gameId, dr
       <input
         id={id}
         disabled={saving.has(film.id)}
-        aria-label={`${labels[field]} for ${film.title}`}
+        aria-label={`${t(labels[field] as TranslationKey)} ${locale === "de" ? "für" : "for"} ${film.title}`}
         value={val}
         list={listId}
         maxLength={field === "comment" || field === "defense_note" || field === "tags" ? 4000 : 120}
@@ -348,7 +384,7 @@ export default function ScoutSheet({ films, api, onUpdated, onSelect, gameId, dr
   return (
     <section
       className="scoutSheet"
-      aria-label="Coach scouting workbook"
+      aria-label={t("Coach scouting workbook")}
       onKeyDown={(event) => {
         if (!event.altKey || !["ArrowDown", "ArrowUp"].includes(event.key)) return;
         const control = event.target;
@@ -370,23 +406,25 @@ export default function ScoutSheet({ films, api, onUpdated, onSelect, gameId, dr
     >
       <header className="scoutSheetHeader">
         <div>
-          <h2>Scouting workbook</h2>
-          <p>Tab across · Alt + ↑/↓ between clips · Enter saves a text entry</p>
+          <h2>{t("Scouting workbook")}</h2>
+          <p>{t("Tab across · Alt + ↑/↓ between clips · Enter saves a text entry")}</p>
         </div>
         <span aria-live="polite">
           {dirtyCount
-            ? `${dirtyCount} unsaved field${dirtyCount === 1 ? "" : "s"}`
-            : "All changes saved"}
+            ? locale === "de"
+              ? `${dirtyCount} ungespeicherte${dirtyCount === 1 ? "s Feld" : " Felder"}`
+              : `${dirtyCount} unsaved field${dirtyCount === 1 ? "" : "s"}`
+            : t("All changes saved")}
         </span>
       </header>
-      <div className="gameViews scoutGroups" aria-label="Scouting fields">
+      <div className="gameViews scoutGroups" aria-label={t("Scouting fields")}>
         {columns.map((column) => (
           <button
             key={column.label}
             aria-pressed={column.label === group.label}
             onClick={() => setGroup(column)}
           >
-            {column.label}
+            {t(column.label as TranslationKey)}
           </button>
         ))}
       </div>
@@ -398,19 +436,19 @@ export default function ScoutSheet({ films, api, onUpdated, onSelect, gameId, dr
         </datalist>
       ))}
       {!films.length ? (
-        <p className="scoutSheetEmpty">No clips to scout yet.</p>
+        <p className="scoutSheetEmpty">{t("No clips to scout yet.")}</p>
       ) : (
         <div className="scoutSheetScroll">
           <table>
             <thead>
               <tr>
-                <th scope="col">Clip</th>
+                <th scope="col">{t("Clip")}</th>
                 {group.fields.map((field) => (
                   <th key={field} scope="col">
-                    {labels[field]}
+                    {t(labels[field] as TranslationKey)}
                   </th>
                 ))}
-                <th scope="col">Changes</th>
+                <th scope="col">{t("Changes")}</th>
               </tr>
             </thead>
             <tbody>
@@ -424,7 +462,9 @@ export default function ScoutSheet({ films, api, onUpdated, onSelect, gameId, dr
                     >
                       {film.title}
                     </button>
-                    <small>{film.status === "ready" ? "Ready" : film.status}</small>
+                    <small>
+                      {locale === "en" && film.status === "ready" ? "Ready" : t(film.status)}
+                    </small>
                   </th>
                   {group.fields.map((field) => (
                     <td key={field}>{cell(film, field)}</td>
@@ -432,12 +472,12 @@ export default function ScoutSheet({ films, api, onUpdated, onSelect, gameId, dr
                   <td className="scoutSaveCell">
                     <span role="status">
                       {saving.has(film.id)
-                        ? "Saving…"
+                        ? t("Saving…")
                         : errors[film.id]
-                          ? "Not saved"
+                          ? t("Not saved")
                           : drafts[film.id]
-                            ? "Saving…"
-                            : "Saved"}
+                            ? t("Saving…")
+                            : t("Saved")}
                     </span>
                     {errors[film.id] && (
                       <button
@@ -448,7 +488,7 @@ export default function ScoutSheet({ films, api, onUpdated, onSelect, gameId, dr
                           void save(film);
                         }}
                       >
-                        Retry
+                        {t("Retry")}
                       </button>
                     )}
                     <button
@@ -457,14 +497,15 @@ export default function ScoutSheet({ films, api, onUpdated, onSelect, gameId, dr
                       onClick={() => {
                         requests.current.get(film.id)?.abort();
                         blockedRows.current.delete(film.id);
+                        setErrors((all) => ({ ...all, [film.id]: "" }));
                         const next = { ...drafts };
                         delete next[film.id];
                         draftStore.update(gameId, () => next);
                       }}
                     >
-                      Discard
+                      {t("Discard")}
                     </button>
-                    {errors[film.id] && <span role="alert">{errors[film.id]}</span>}
+                    {errors[film.id] && <span role="alert">{formatError(errors[film.id])}</span>}
                   </td>
                 </tr>
               ))}
@@ -474,7 +515,7 @@ export default function ScoutSheet({ films, api, onUpdated, onSelect, gameId, dr
       )}
       {dirtyCount > 0 && (
         <span className="scoutSheetSrOnly" role="status">
-          Unsaved scouting edits will remain in this sheet until saved or discarded.
+          {t("Unsaved scouting edits will remain in this sheet until saved or discarded.")}
         </span>
       )}
     </section>

@@ -3,7 +3,12 @@ import { useEffect, useRef, useState } from "react";
 import { apiJson } from "./api-client";
 import SearchableChoice from "./searchable-choice";
 import { offensivePass, passLabels, scoutLabels } from "./game-stats";
-import { optionFields, usePlaybookOptions, type OptionField } from "./playbook-options";
+import {
+  formatChoiceError,
+  optionFields,
+  usePlaybookOptions,
+  type OptionField,
+} from "./playbook-options";
 import type { Film, ScoutData, PlayPreset } from "./types";
 import { useLocale, type TranslationKey } from "./locale";
 
@@ -470,7 +475,7 @@ export default function PlayMetadata({
           </button>
         </p>
       )}
-      {optionsError && <p role="alert">{optionsError}</p>}
+      {optionsError && <p role="alert">{formatChoiceError(optionsError, locale, t)}</p>}
       <fieldset disabled={disabled}>
         <div className={`playLogSections${focusedEntry ? " detachedLogSections" : ""}`}>
           <section

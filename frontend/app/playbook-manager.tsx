@@ -1,9 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { apiJson } from "./api-client";
+import { apiJson, ApiResponseFallbackError } from "./api-client";
 import type { PlayPreset } from "./types";
-import { optionFields, usePlaybookOptions, type OptionField } from "./playbook-options";
+import {
+  formatChoiceError,
+  optionFields,
+  usePlaybookOptions,
+  type OptionField,
+} from "./playbook-options";
+import { useLocale, type TranslationKey } from "./locale";
 import "./playbook.css";
 
 const fields = {
@@ -34,6 +40,24 @@ export default function PlaybookManager({
   canEdit: boolean;
   onBusyChange: (busy: boolean) => void;
 }) {
+  const { t, locale } = useLocale();
+  const errorLabel = (message: string | ApiResponseFallbackError) => {
+    if (message instanceof ApiResponseFallbackError)
+      return locale === "de"
+        ? `Anfrage fehlgeschlagen (${message.status}). Bitte versuche es erneut.`
+        : message.message;
+    const known = [
+      "Could not load playbook.",
+      "Could not save preset.",
+      "Could not remove preset.",
+      "Could not load choices.",
+      "Could not save choice.",
+      "Could not remove choice.",
+    ] as const;
+    return known.includes(message as (typeof known)[number])
+      ? t(message as TranslationKey)
+      : message;
+  };
   const { options, add, remove: removeOption, error: optionsError } = usePlaybookOptions(api);
   const [optionField, setOptionField] = useState<OptionField>("formation");
   const [optionValue, setOptionValue] = useState("");
@@ -53,7 +77,7 @@ export default function PlaybookManager({
   const [editing, setEditing] = useState<PlayPreset | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<string | ApiResponseFallbackError>("");
   const [reload, setReload] = useState(0);
   useEffect(() => {
     let active = true;
@@ -64,7 +88,14 @@ export default function PlaybookManager({
         if (active) setPresets(items);
       })
       .catch((e) => {
-        if (active) setError(e instanceof Error ? e.message : "Could not load playbook.");
+        if (active)
+          setError(
+            e instanceof ApiResponseFallbackError
+              ? e
+              : e instanceof Error
+                ? e.message
+                : "Could not load playbook.",
+          );
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -101,7 +132,13 @@ export default function PlaybookManager({
       setName("");
       setValues({});
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not save preset.");
+      setError(
+        e instanceof ApiResponseFallbackError
+          ? e
+          : e instanceof Error
+            ? e.message
+            : "Could not save preset.",
+      );
     } finally {
       setBusy(false);
       onBusyChange(false);
@@ -120,27 +157,33 @@ export default function PlaybookManager({
         setValues({});
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not remove preset.");
+      setError(
+        e instanceof ApiResponseFallbackError
+          ? e
+          : e instanceof Error
+            ? e.message
+            : "Could not remove preset.",
+      );
     } finally {
       setBusy(false);
       onBusyChange(false);
     }
   }
   return (
-    <section className="playbook" aria-label="Team playbook">
-      <h2>Team playbook</h2>
-      <h3>Field choices</h3>
+    <section className="playbook" aria-label={t("Team playbook")}>
+      <h2>{t("Team playbook")}</h2>
+      <h3>{t("Field choices")}</h3>
       <label>
-        Field
+        {t("Field")}
         <select value={optionField} onChange={(e) => setOptionField(e.target.value as OptionField)}>
           {optionFields.map(([key, label]) => (
             <option key={key} value={key}>
-              {label}
+              {t(label)}
             </option>
           ))}
         </select>
       </label>
-      {optionsError && <p role="alert">{optionsError}</p>}
+      {optionsError && <p role="alert">{formatChoiceError(optionsError, locale, t)}</p>}
       <ul>
         {options
           .filter((item) => item.field === optionField)
@@ -150,10 +193,10 @@ export default function PlaybookManager({
               {canEdit && (
                 <button
                   type="button"
-                  aria-label={`Delete ${item.value}`}
+                  aria-label={locale === "de" ? `${item.value} löschen` : `Delete ${item.value}`}
                   onClick={() => void removeOption(item.id)}
                 >
-                  Delete
+                  {t("Delete")}
                 </button>
               )}
             </li>
@@ -162,7 +205,7 @@ export default function PlaybookManager({
       {canEdit && (
         <div className="playbookSave">
           <input
-            aria-label="New field choice"
+            aria-label={t("New field choice")}
             maxLength={120}
             value={optionValue}
             onChange={(e) => setOptionValue(e.target.value)}
@@ -180,12 +223,12 @@ export default function PlaybookManager({
               void addOption();
             }}
           >
-            Add choice
+            {t("Add choice")}
           </button>
         </div>
       )}
-      <p>Prepare reusable plays for logging across your team’s games.</p>
-      <label htmlFor="playbook-manager-unit">Unit</label>
+      <p>{t("Prepare reusable plays for logging across your team’s games.")}</p>
+      <label htmlFor="playbook-manager-unit">{t("Unit")}</label>
       <select
         id="playbook-manager-unit"
         disabled={busy}
@@ -197,19 +240,19 @@ export default function PlaybookManager({
           setEditing(null);
         }}
       >
-        <option value="O">Offense</option>
-        <option value="D">Defense</option>
+        <option value="O">{t("Offense")}</option>
+        <option value="D">{t("Defense")}</option>
       </select>
       {loading ? (
-        <p role="status">Loading playbook…</p>
+        <p role="status">{t("Loading playbook…")}</p>
       ) : error && !presets.length ? (
         <button type="button" onClick={() => setReload((n) => n + 1)}>
-          Retry loading playbook
+          {t("Retry loading playbook")}
         </button>
       ) : null}
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{errorLabel(error)}</p>}
       {!loading && !error && !available.length && (
-        <p>No {unit === "O" ? "offensive" : "defensive"} presets yet.</p>
+        <p>{t(unit === "O" ? "No offensive presets yet." : "No defensive presets yet.")}</p>
       )}
       {available.length > 0 && (
         <ul>
@@ -225,14 +268,14 @@ export default function PlaybookManager({
                 <button
                   type="button"
                   disabled={busy}
-                  aria-label={`Edit ${preset.name}`}
+                  aria-label={locale === "de" ? `${preset.name} bearbeiten` : `Edit ${preset.name}`}
                   onClick={() => {
                     setEditing(preset);
                     setName(preset.name);
                     setValues({ ...preset.fields });
                   }}
                 >
-                  Edit
+                  {t("Edit")}
                 </button>
               )}
               {canEdit && (
@@ -240,9 +283,9 @@ export default function PlaybookManager({
                   type="button"
                   disabled={busy}
                   onClick={() => void remove(preset.id)}
-                  aria-label={`Delete ${preset.name}`}
+                  aria-label={locale === "de" ? `${preset.name} löschen` : `Delete ${preset.name}`}
                 >
-                  Delete
+                  {t("Delete")}
                 </button>
               )}
             </li>
@@ -251,7 +294,7 @@ export default function PlaybookManager({
       )}
       {canEdit && !loading && (
         <>
-          <h3>{editing ? "Edit preset" : "Add preset"}</h3>
+          <h3>{t(editing ? "Edit preset" : "Add preset")}</h3>
           <div className="playbookFields">
             {fields[unit].map(([field, label]) => {
               const parents = field === "offense_call" && values.formation ? ["formation"] : [];
@@ -266,7 +309,7 @@ export default function PlaybookManager({
               ].sort();
               return (
                 <label key={field}>
-                  {label}
+                  {t(label)}
                   <input
                     maxLength={120}
                     disabled={busy}
@@ -291,9 +334,9 @@ export default function PlaybookManager({
           <div className="playbookSave">
             <input
               disabled={busy}
-              aria-label="Preset name"
+              aria-label={t("Preset name")}
               maxLength={120}
-              placeholder="Name this play"
+              placeholder={t("Name this play")}
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
@@ -302,7 +345,7 @@ export default function PlaybookManager({
               disabled={busy || !name.trim() || !Object.values(values).some((v) => v.trim())}
               onClick={() => void save()}
             >
-              {editing ? "Update preset" : "Save preset"}
+              {t(editing ? "Update preset" : "Save preset")}
             </button>
             {editing && (
               <button
@@ -314,7 +357,7 @@ export default function PlaybookManager({
                   setValues({});
                 }}
               >
-                Cancel edit
+                {t("Cancel edit")}
               </button>
             )}
           </div>

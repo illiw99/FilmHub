@@ -2272,3 +2272,148 @@ test('down buttons toggle PAT and replace selections in logger and filters', asy
   assert.equal(await filter.getByRole('button',{name:'PAT'}).getAttribute('aria-pressed'),'false');
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
 });
+
+test('playbook locale switches preserve drafts and allow localized save and edit', async t => {
+  const {page} = await fixture(t);
+  const presets = [];
+  await page.route('**/mock-api/api/playbook', route => {
+    if (route.request().method() === 'POST') {
+      const preset = {id:'localized-preset', ...route.request().postDataJSON()};
+      presets.push(preset); return route.fulfill({json:preset});
+    }
+    return route.fulfill({json:presets});
+  });
+  await page.goto(base);
+  await page.getByRole('button',{name:'Playbook',exact:true}).click();
+  await page.getByLabel('Formation',{exact:true}).fill('Trips custom');
+  await page.getByLabel('Preset name').fill('Coach draft');
+  await page.getByLabel('Language').selectOption('de');
+  assert.equal(await page.getByLabel('Formation',{exact:true}).inputValue(),'Trips custom');
+  assert.equal(await page.getByLabel('Vorlagenname').inputValue(),'Coach draft');
+  await page.getByRole('button',{name:'Vorlage speichern'}).click();
+  await page.getByRole('button',{name:'Coach draft bearbeiten'}).click();
+  assert.equal(await page.getByLabel('Vorlagenname').inputValue(),'Coach draft');
+  await page.getByLabel('Sprache').selectOption('en');
+  assert.equal(await page.getByLabel('Preset name').inputValue(),'Coach draft');
+  assert.equal(presets[0].fields.formation,'Trips custom');
+});
+
+test('playbook player access and unknown server errors survive locale changes', async t => {
+  const {page} = await fixture(t,true,'player');
+  await page.route('**/mock-api/api/playbook', route => route.fulfill({status:503,json:{detail:'Custom backend failure'}}));
+  await page.goto(base);
+  await page.getByRole('button',{name:'Playbook',exact:true}).click();
+  await page.getByRole('alert').filter({hasText:'Custom backend failure'}).waitFor();
+  await page.getByLabel('Language').selectOption('de');
+  await page.getByRole('alert').filter({hasText:'Custom backend failure'}).waitFor();
+  assert.equal(await page.getByLabel('Vorlagenname').count(),0);
+  assert.equal(await page.getByRole('button',{name:'Option hinzufügen'}).count(),0);
+  await page.getByRole('button',{name:'Playbook erneut laden'}).waitFor();
+});
+
+test('scouting workbook localizes validation and preserves an unsaved draft across locale switches', async t => {
+  const {page,films} = await fixture(t);
+  await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');
+  await page.getByRole('button',{name:'Breakdown',exact:true}).click();
+  const down=page.getByLabel('Down for First play');
+  await down.fill('5');
+  await down.press('Enter');
+  await page.getByRole('alert').filter({hasText:'whole number from 0 to 4'}).waitFor();
+  await page.getByLabel('Language').selectOption('de');
+  assert.equal(await page.getByLabel('Down für First play').inputValue(),'5');
+  await page.getByRole('alert').filter({hasText:'ganze Zahl zwischen 0 und 4'}).waitFor();
+  await page.getByLabel('Down für First play').fill('2');
+  await page.getByLabel('Down für First play').press('Enter');
+  await page.getByText('Alle Änderungen gespeichert').waitFor();
+  assert.equal(films[0].down,2);
+});
+
+test('playbook localizes only client-generated HTTP fallback while preserving draft and server details', async t => {
+  const {page} = await fixture(t); let attempts=0;
+  await page.route('**/mock-api/api/playbook', route => {
+    if (route.request().method()==='POST') return route.fulfill({status:503,json:++attempts===1?{}:{detail:'Request failed (503). Please try again.'}});
+    return route.fulfill({json:[]});
+  });
+  await page.goto(base);
+  await page.getByRole('button',{name:'Playbook',exact:true}).click();
+  await page.getByLabel('Formation',{exact:true}).fill('Trips');
+  await page.getByLabel('Preset name').fill('Draft');
+  await page.getByRole('button',{name:'Save preset'}).click();
+  await page.getByRole('alert').filter({hasText:'Request failed (503). Please try again.'}).waitFor();
+  await page.getByLabel('Language').selectOption('de');
+  await page.getByRole('alert').filter({hasText:'Anfrage fehlgeschlagen (503). Bitte versuche es erneut.'}).waitFor();
+  assert.equal(await page.getByLabel('Vorlagenname').inputValue(),'Draft');
+  await page.getByRole('button',{name:'Vorlage speichern'}).click();
+  await page.getByRole('alert').filter({hasText:'Request failed (503). Please try again.'}).waitFor();
+});
+
+test('workbook localizes HTTP fallback, preserves backend details, and clears discarded error', async t => {
+  const {page} = await fixture(t); let attempts=0;
+  await page.route('**/mock-api/api/films/fixture-play-1', route => route.fulfill({status:503,json:++attempts===1?{}:{detail:'Request failed (503). Please try again.'}}));
+  await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');
+  await page.getByRole('button',{name:'Breakdown',exact:true}).click();
+  await page.getByLabel('Formation for First play').fill('Draft');
+  await page.getByLabel('Formation for First play').press('Enter');
+  await page.getByRole('alert').filter({hasText:'Request failed (503). Please try again.'}).waitFor();
+  await page.getByLabel('Language').selectOption('de');
+  await page.getByRole('alert').filter({hasText:'Anfrage fehlgeschlagen (503). Bitte versuche es erneut.'}).waitFor();
+  assert.equal(await page.getByLabel('Formation für First play').inputValue(),'Draft');
+  await page.getByRole('button',{name:'Erneut versuchen',exact:true}).click();
+  await page.getByRole('alert').filter({hasText:'Request failed (503). Please try again.'}).waitFor();
+  await page.locator('tr').filter({has:page.getByRole('button',{name:'First play',exact:true})}).getByRole('button',{name:'Verwerfen'}).click();
+  await page.getByRole('alert').filter({hasText:'Request failed (503). Please try again.'}).waitFor({state:'hidden'});
+});
+
+test('German workbook distance validation formats maximum and retains draft without PATCH', async t => {
+  const {page} = await fixture(t); let patches=0;
+  page.on('request',req=>{if(req.method()==='PATCH' && req.url().includes('/api/films/')) patches++;});
+  await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');
+  await page.getByRole('button',{name:'Breakdown',exact:true}).click();
+  await page.getByLabel('Language').selectOption('de');
+  await page.getByRole('button',{name:'Situation',exact:true}).click();
+  const field=page.getByLabel('Distanz für First play');
+  await field.fill('2147483648'); await field.press('Enter');
+  await page.getByRole('alert').filter({hasText:'Distanz muss eine ganze Zahl zwischen 0 und 2.147.483.647 sein.'}).waitFor();
+  assert.equal(await field.inputValue(),'2147483648'); assert.equal(patches,0);
+  await page.getByLabel('Sprache').selectOption('en');
+  await page.getByRole('alert').filter({hasText:'Distance must be a whole number from 0 to 2,147,483,647.'}).waitFor();
+  assert.equal(await page.getByLabel('Distance for First play').inputValue(),'2147483648');
+});
+
+test('field choice errors retain provenance and draft through locale switching and retry', async t => {
+  const {page} = await fixture(t); let posts=0, deletes=0;
+  await page.route('**/mock-api/api/playbook-options**', route => {
+    const method=route.request().method();
+    if(method==='GET') return route.fulfill({json:[{id:'choice1',field:'formation',value:'Existing'}]});
+    if(method==='POST') return route.fulfill({status:503,json:++posts===1?{}:{detail:'Request failed (503). Please try again.'}});
+    if(method==='DELETE') return route.fulfill({status:503,json:++deletes===1?{}:{detail:'Request failed (503). Please try again.'}});
+  });
+  await page.goto(base); await page.getByRole('button',{name:'Playbook',exact:true}).click();
+  await page.getByLabel('New field choice').fill('Draft choice');
+  await page.getByRole('button',{name:'Add choice'}).click();
+  await page.getByRole('alert').filter({hasText:'Request failed (503). Please try again.'}).waitFor();
+  await page.getByLabel('Language').selectOption('de');
+  await page.getByRole('alert').filter({hasText:'Anfrage fehlgeschlagen (503). Bitte versuche es erneut.'}).waitFor();
+  assert.equal(await page.getByLabel('Neue Feldoption').inputValue(),'Draft choice');
+  await page.getByRole('button',{name:'Option hinzufügen'}).click();
+  await page.getByRole('alert').filter({hasText:'Request failed (503). Please try again.'}).waitFor();
+  await page.getByRole('button',{name:'Existing löschen'}).click();
+  await page.getByRole('alert').filter({hasText:'Anfrage fehlgeschlagen (503). Bitte versuche es erneut.'}).waitFor();
+  await page.getByRole('button',{name:'Existing löschen'}).click();
+  await page.getByRole('alert').filter({hasText:'Request failed (503). Please try again.'}).waitFor();
+  assert.equal(await page.getByLabel('Neue Feldoption').inputValue(),'Draft choice');
+});
+
+test('field choice GET errors follow locale in both playbook and logger without changing backend details', async t => {
+  const {page} = await fixture(t); let calls=0;
+  await page.route('**/mock-api/api/playbook-options', route => route.fulfill({status:503,json:++calls===1?{}:{detail:'Request failed (503). Please try again.'}}));
+  await page.goto(base); await page.getByRole('button',{name:'Playbook',exact:true}).click();
+  await page.getByRole('alert').filter({hasText:'Request failed (503). Please try again.'}).waitFor();
+  await page.getByLabel('Language').selectOption('de');
+  await page.getByRole('alert').filter({hasText:'Anfrage fehlgeschlagen (503). Bitte versuche es erneut.'}).waitFor();
+  await page.getByRole('button',{name:'Einheiten',exact:true}).click();
+  await page.getByRole('button',{name:/Practice Fixture/}).click();
+  await page.locator('.playMetadata').getByRole('alert').filter({hasText:'Request failed (503). Please try again.'}).waitFor();
+  await page.getByLabel('Sprache').selectOption('en');
+  await page.locator('.playMetadata').getByRole('alert').filter({hasText:'Request failed (503). Please try again.'}).waitFor();
+});

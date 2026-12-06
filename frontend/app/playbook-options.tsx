@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { apiJson } from "./api-client";
+import { apiJson, ApiResponseFallbackError } from "./api-client";
+import type { TranslationKey } from "./locale";
 
 export const optionFields = [
   ["formation", "Formation"],
@@ -17,18 +18,47 @@ export const optionFields = [
 ] as const;
 export type OptionField = (typeof optionFields)[number][0];
 export type PlaybookOption = { id: string; field: OptionField; value: string };
+type ChoiceError =
+  | { kind: "http"; error: ApiResponseFallbackError }
+  | { kind: "detail"; message: string }
+  | {
+      kind: "local";
+      key: "Could not load choices." | "Could not save choice." | "Could not remove choice.";
+    };
+
+function choiceError(
+  error: unknown,
+  key: Extract<ChoiceError, { kind: "local" }>["key"],
+): ChoiceError {
+  if (error instanceof ApiResponseFallbackError) return { kind: "http", error };
+  if (error instanceof Error) return { kind: "detail", message: error.message };
+  return { kind: "local", key };
+}
+
+export function formatChoiceError(
+  error: ChoiceError,
+  locale: "en" | "de",
+  t: (key: TranslationKey) => string,
+) {
+  if (error.kind === "detail") return error.message;
+  if (error.kind === "local") return t(error.key);
+  return locale === "de"
+    ? `Anfrage fehlgeschlagen (${error.error.status}). Bitte versuche es erneut.`
+    : error.error.message;
+}
 
 export function usePlaybookOptions(api: string) {
   const [options, setOptions] = useState<PlaybookOption[]>([]);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<ChoiceError | null>(null);
   useEffect(() => {
     let active = true;
+    setError(null);
     apiJson<PlaybookOption[]>(`${api}/api/playbook-options`)
       .then((items) => {
         if (active) setOptions(items);
       })
       .catch((e) => {
-        if (active) setError(e instanceof Error ? e.message : "Could not load choices.");
+        if (active) setError(choiceError(e, "Could not load choices."));
       });
     return () => {
       active = false;
@@ -37,6 +67,7 @@ export function usePlaybookOptions(api: string) {
   async function add(field: OptionField, value: string) {
     const trimmed = value.trim();
     if (!trimmed) return false;
+    setError(null);
     try {
       const item = await apiJson<PlaybookOption>(`${api}/api/playbook-options`, {
         method: "POST",
@@ -44,20 +75,21 @@ export function usePlaybookOptions(api: string) {
         body: JSON.stringify({ field, value: trimmed }),
       });
       setOptions((current) => [...current.filter((option) => option.id !== item.id), item]);
-      setError("");
+      setError(null);
       return true;
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not save choice.");
+      setError(choiceError(e, "Could not save choice."));
       return false;
     }
   }
   async function remove(id: string) {
+    setError(null);
     try {
       await apiJson(`${api}/api/playbook-options/${id}`, { method: "DELETE" });
       setOptions((current) => current.filter((option) => option.id !== id));
-      setError("");
+      setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not remove choice.");
+      setError(choiceError(e, "Could not remove choice."));
     }
   }
   return { options, add, remove, error };

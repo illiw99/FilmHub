@@ -3,7 +3,7 @@
 import SegmentedChoice, { playChoices, isPlayChoice } from "./segmented-choice";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { apiJson, ApiResponseFallbackError } from "./api-client";
+import { apiJson, ApiResponseError, ApiResponseFallbackError } from "./api-client";
 import { scoutLabels } from "./game-stats";
 import { useLocale, type TranslationKey } from "./locale";
 import type { Film, ScoutData } from "./types";
@@ -160,6 +160,7 @@ export default function ScoutSheet({ films, api, onUpdated, onSelect, gameId, dr
   const blockedRows = useRef(new Set<string>());
   const requests = useRef(new Map<string, AbortController>());
   const [errors, setErrors] = useState<Record<string, RowError>>({});
+  const [failedRows, setFailedRows] = useState<ReadonlySet<string>>(() => new Set());
   const [saveRevision, setSaveRevision] = useState(0);
   const saving = draftStore.pending;
   const [group, setGroup] = useState(columns[0]);
@@ -177,6 +178,17 @@ export default function ScoutSheet({ films, api, onUpdated, onSelect, gameId, dr
     (sum, draft) => sum + Object.keys(draft).length,
     0,
   );
+  const retryable = films.filter(
+    (film) => failedRows.has(film.id) && drafts[film.id] && !saving.has(film.id),
+  );
+  function clearFailure(id: string) {
+    setFailedRows((current) => {
+      if (!current.has(id)) return current;
+      const next = new Set(current);
+      next.delete(id);
+      return next;
+    });
+  }
   function formatError(message: RowError) {
     if (message instanceof ApiResponseFallbackError)
       return locale === "de"
@@ -204,6 +216,7 @@ export default function ScoutSheet({ films, api, onUpdated, onSelect, gameId, dr
   }
   function change(film: Film, field: EditableField, raw: string) {
     blockedRows.current.delete(film.id);
+    clearFailure(film.id);
     draftStore.update(gameId, (rows) => {
       const row = { ...rows[film.id] };
       if (raw === read(film, field)) delete row[field];
@@ -263,6 +276,7 @@ export default function ScoutSheet({ films, api, onUpdated, onSelect, gameId, dr
     }
     if (!draftStore.start(film.id)) return;
     blockedRows.current.delete(film.id);
+    clearFailure(film.id);
     setErrors((all) => ({ ...all, [film.id]: "" }));
     const controller = new AbortController();
     requests.current.set(film.id, controller);
@@ -286,6 +300,13 @@ export default function ScoutSheet({ films, api, onUpdated, onSelect, gameId, dr
     } catch (error) {
       if (controller.signal.aborted) return;
       blockedRows.current.add(film.id);
+      if (
+        !(error instanceof ApiResponseError) ||
+        error.status === 408 ||
+        error.status === 429 ||
+        error.status >= 500
+      )
+        setFailedRows((current) => new Set(current).add(film.id));
       setErrors((all) => ({
         ...all,
         [film.id]:
@@ -401,6 +422,19 @@ export default function ScoutSheet({ films, api, onUpdated, onSelect, gameId, dr
               : `${dirtyCount} unsaved field${dirtyCount === 1 ? "" : "s"}`
             : t("All changes saved")}
         </span>
+        <button
+          type="button"
+          className="secondary scoutRetryAll"
+          aria-disabled={retryable.length === 0}
+          onClick={() => {
+            for (const film of retryable) {
+              blockedRows.current.delete(film.id);
+              void save(film);
+            }
+          }}
+        >
+          {t("Retry all")}
+        </button>
       </header>
       <div className="gameViews scoutGroups" aria-label={t("Scouting fields")}>
         {columns.map((column) => (
@@ -482,6 +516,7 @@ export default function ScoutSheet({ films, api, onUpdated, onSelect, gameId, dr
                       onClick={() => {
                         requests.current.get(film.id)?.abort();
                         blockedRows.current.delete(film.id);
+                        clearFailure(film.id);
                         setErrors((all) => ({ ...all, [film.id]: "" }));
                         const next = { ...drafts };
                         delete next[film.id];

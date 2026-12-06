@@ -1,6 +1,16 @@
-export class ApiResponseFallbackError extends Error {
-  constructor(public readonly status: number) {
-    super(`Request failed (${status}). Please try again.`);
+export class ApiResponseError extends Error {
+  constructor(
+    public readonly status: number,
+    message: string,
+  ) {
+    super(message);
+    this.name = "ApiResponseError";
+  }
+}
+
+export class ApiResponseFallbackError extends ApiResponseError {
+  constructor(status: number) {
+    super(status, `Request failed (${status}). Please try again.`);
     this.name = "ApiResponseFallbackError";
   }
 }
@@ -49,7 +59,8 @@ export async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await apiFetch(url, init);
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
-    if (typeof payload.detail === "string") throw new Error(payload.detail);
+    if (typeof payload?.detail === "string")
+      throw new ApiResponseError(response.status, payload.detail);
     throw new ApiResponseFallbackError(response.status);
   }
   return payload as T;

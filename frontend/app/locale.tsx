@@ -77,6 +77,7 @@ const german = {
   "Tab across · Alt + ↑/↓ between clips · Enter saves a text entry":
     "Tab zum nächsten Feld · Alt + ↑/↓ zwischen Clips · Enter speichert eine Texteingabe",
   "All changes saved": "Alle Änderungen gespeichert",
+  "Retry all": "Alle erneut versuchen",
   "Scouting fields": "Scouting-Felder",
   "No clips to scout yet.": "Noch keine Clips zum Scouting.",
   Clip: "Clip",

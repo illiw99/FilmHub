@@ -1262,6 +1262,162 @@ test('workbook rows retain drafts on replay and failure and merge scouting field
   assert.match(csv,/"Total","3 \(100%\)","1 \(100%\)","4 \(100%\)"/);
 });
 
+test('workbook Retry all retries only failed rows, preserves partial failures and sends canonical values', async t => {
+  const {page, films} = await fixture(t);
+  await page.setViewportSize({width:320,height:800});
+  const attempts = {'fixture-play-1':[], 'fixture-play-2':[], 'fixture-play-3':[]};
+  let releaseFirst, startedFirst;
+  const gate = new Promise(resolve => { releaseFirst = resolve; });
+  const started = new Promise(resolve => { startedFirst = resolve; });
+  await page.route('**/mock-api/api/films/*', async route => {
+    if (route.request().method() !== 'PATCH') return route.fallback();
+    const id = route.request().url().split('/').pop();
+    if (!attempts[id]) return route.fallback();
+    const payload = route.request().postDataJSON();
+    attempts[id].push(payload);
+    const n = attempts[id].length;
+    if (n === 1 || (id === 'fixture-play-2' && n === 2))
+      return route.fulfill({status:503,json:{detail:`Failure ${id}`}});
+    if (id === 'fixture-play-1' && n === 2) { startedFirst(); await gate; }
+    Object.assign(films.find(film => film.id === id), payload);
+    return route.fulfill({json:films.find(film => film.id === id)});
+  });
+  await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');
+  await page.getByRole('button',{name:'Breakdown',exact:true}).click();
+  for (const [title,value] of [['First play','  Spread  '],['Second play','  Bunch  ']]) {
+    const field = page.getByLabel(`Formation for ${title}`);
+    await field.fill(value);
+    await field.press('Enter');
+    await page.getByRole('alert').filter({hasText:`Failure fixture-play-${title === 'First play' ? 1 : 2}`}).waitFor();
+  }
+  await page.getByRole('button',{name:'Situation',exact:true}).click();
+  const invalid = page.getByLabel('Distance for Third play');
+  await invalid.fill('-1'); await invalid.press('Enter');
+  await page.getByRole('alert').filter({hasText:'Distance must be a whole number'}).waitFor();
+  await page.getByLabel('Language').selectOption('de');
+  const retry = page.getByRole('button',{name:'Alle erneut versuchen',exact:true});
+  await retry.focus(); await page.keyboard.press('Enter');
+  await started;
+  assert.equal(await retry.evaluate(el=>document.activeElement === el),true);
+  await page.getByRole('alert').filter({hasText:'Failure fixture-play-2'}).waitFor();
+  assert.equal(attempts['fixture-play-1'].length,2);
+  assert.equal(attempts['fixture-play-2'].length,2);
+  assert.equal(attempts['fixture-play-3'].length,0);
+  assert.equal(attempts['fixture-play-1'][1].formation,'Spread');
+  assert.equal(attempts['fixture-play-2'][1].formation,'Bunch');
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),true);
+  await retry.click();
+  assert.equal(attempts['fixture-play-1'].length,2);
+  await page.locator('tr').filter({has:page.getByRole('button',{name:'Second play',exact:true})}).getByRole('status').filter({hasText:'Gespeichert'}).waitFor();
+  releaseFirst();
+  await page.waitForFunction(()=>document.querySelector('#scout-fixture-play-1-distance')?.disabled === false);
+  assert.equal(attempts['fixture-play-2'].length,3);
+  assert.equal(attempts['fixture-play-3'].length,0);
+  assert.equal(await page.getByLabel('Distanz für Third play').inputValue(),'-1');
+  assert.equal(films[0].formation,'Spread');
+  assert.equal(films[1].formation,'Bunch');
+});
+
+test('workbook Retry all excludes permanent HTTP errors while retaining their drafts and details', async t => {
+  const {page, films} = await fixture(t);
+  const attempts = {'fixture-play-1':[], 'fixture-play-2':[]};
+  await page.route('**/mock-api/api/films/*', async route => {
+    if (route.request().method() !== 'PATCH') return route.fallback();
+    const id = route.request().url().split('/').pop();
+    if (!attempts[id]) return route.fallback();
+    attempts[id].push(route.request().postDataJSON());
+    if (id === 'fixture-play-1') return route.fulfill({status:404,json:{detail:'Film not found'}});
+    if (attempts[id].length === 1) return route.fulfill({status:503,json:{detail:'Service unavailable'}});
+    Object.assign(films[1], attempts[id].at(-1));
+    return route.fulfill({json:films[1]});
+  });
+  await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');
+  await page.getByRole('button',{name:'Breakdown',exact:true}).click();
+  for (const [title,value,detail] of [['First play','Lost draft','Film not found'],['Second play',' Retry me ','Service unavailable']]) {
+    const input = page.getByLabel(`Formation for ${title}`);
+    await input.fill(value); await input.press('Enter');
+    await page.getByRole('alert').filter({hasText:detail}).waitFor();
+  }
+  await page.getByRole('button',{name:'Retry all',exact:true}).click();
+  const second = page.locator('tr').filter({has:page.getByRole('button',{name:'Second play',exact:true})});
+  await second.getByRole('status').filter({hasText:'Saved'}).waitFor();
+  assert.equal(attempts['fixture-play-1'].length,1);
+  assert.equal(attempts['fixture-play-2'].length,2);
+  assert.equal(attempts['fixture-play-2'][1].formation,'Retry me');
+  assert.equal(await page.getByLabel('Formation for First play').inputValue(),'Lost draft');
+  await page.getByRole('alert').filter({hasText:'Film not found'}).waitFor();
+  const retry = page.getByRole('button',{name:'Retry all',exact:true});
+  assert.equal(await retry.getAttribute('aria-disabled'),'true');
+  await retry.focus(); await page.keyboard.press('Enter');
+  assert.equal(attempts['fixture-play-1'].length,1);
+  assert.equal(attempts['fixture-play-2'].length,2);
+});
+
+test('workbook Retry all classifies null HTTP error bodies and localizes the fallback', async t => {
+  const {page, films} = await fixture(t);
+  const attempts = {'fixture-play-1':0, 'fixture-play-2':0};
+  await page.route('**/mock-api/api/films/*', async route => {
+    if (route.request().method() !== 'PATCH') return route.fallback();
+    const id = route.request().url().split('/').pop();
+    if (!(id in attempts)) return route.fallback();
+    attempts[id]++;
+    if (id === 'fixture-play-1' || attempts[id] === 1)
+      return route.fulfill({status:id === 'fixture-play-1' ? 404 : 503, json:null});
+    Object.assign(films[1], route.request().postDataJSON());
+    return route.fulfill({json:films[1]});
+  });
+  await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');
+  await page.getByRole('button',{name:'Breakdown',exact:true}).click();
+  for (const [title,value,status] of [['First play','Keep draft',404],['Second play','Retry draft',503]]) {
+    const field = page.getByLabel(`Formation for ${title}`);
+    await field.fill(value); await field.press('Enter');
+    await page.getByRole('alert').filter({hasText:`Request failed (${status}). Please try again.`}).waitFor();
+  }
+  await page.getByLabel('Language').selectOption('de');
+  await page.getByRole('alert').filter({hasText:'Anfrage fehlgeschlagen (503). Bitte versuche es erneut.'}).waitFor();
+  await page.getByRole('alert').filter({hasText:'Anfrage fehlgeschlagen (404). Bitte versuche es erneut.'}).waitFor();
+  await page.getByRole('button',{name:'Alle erneut versuchen',exact:true}).click();
+  const second = page.locator('tr').filter({has:page.getByRole('button',{name:'Second play',exact:true})});
+  await second.getByRole('status').filter({hasText:'Gespeichert'}).waitFor();
+  assert.deepEqual(attempts, {'fixture-play-1':1, 'fixture-play-2':2});
+  assert.equal(await page.getByLabel('Formation für First play').inputValue(),'Keep draft');
+  await page.getByRole('alert').filter({hasText:'Anfrage fehlgeschlagen (404). Bitte versuche es erneut.'}).waitFor();
+  assert.equal(await page.getByRole('button',{name:'Alle erneut versuchen'}).getAttribute('aria-disabled'),'true');
+});
+
+test('workbook Retry all preserves edits made during retry and does not leak to another session', async t => {
+  const {page, films} = await fixture(t);
+  const payloads = [];
+  let release, started;
+  const gate = new Promise(resolve => { release = resolve; });
+  const retryStarted = new Promise(resolve => { started = resolve; });
+  await page.route('**/mock-api/api/films/fixture-play-1', async route => {
+    if (route.request().method() !== 'PATCH') return route.fallback();
+    const body = route.request().postDataJSON(); payloads.push(body);
+    if (payloads.length === 1) return route.fulfill({status:503,json:{detail:'Offline'}});
+    if (payloads.length === 2) { started(); await gate; }
+    Object.assign(films[0], {...body, scout:{...films[0].scout, ...body.scout}});
+    return route.fulfill({json:films[0]});
+  });
+  await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');
+  await page.getByRole('button',{name:'Breakdown',exact:true}).click();
+  const field = page.getByLabel('Formation for First play');
+  await field.fill('Trips modified'); await field.press('Enter');
+  await page.getByRole('alert').filter({hasText:'Offline'}).waitFor();
+  await page.getByRole('button',{name:'Retry all'}).click(); await retryStarted;
+  await page.getByRole('group',{name:'Unit for First play'}).getByRole('button',{name:'Defense'}).click();
+  release();
+  await page.getByText('All changes saved',{exact:true}).waitFor();
+  assert.equal(payloads.length,3);
+  assert.equal(payloads[1].formation,'Trips modified');
+  assert.equal(payloads[2].scout.unit,'D');
+  await page.getByRole('button',{name:'← Library'}).click();
+  await page.getByRole('button',{name:/Comparison Game/}).click();
+  await page.getByRole('button',{name:'Breakdown',exact:true}).click();
+  assert.equal(await page.getByRole('button',{name:'Retry all'}).getAttribute('aria-disabled'),'true');
+  assert.equal(payloads.length,3);
+});
+
 test('a saving workbook row stays locked across views while other rows remain editable',async t=>{
   const {page}=await fixture(t);
   const tab=name=>page.getByRole('button',{name,exact:true});

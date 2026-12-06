@@ -2,6 +2,43 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
 const german = {
+  "Switch to light mode": "Helles Design einschalten",
+  "Switch to dark mode": "Dunkles Design einschalten",
+  "Light mode": "Helles Design",
+  "Dark mode": "Dunkles Design",
+  "Reset your password": "Passwort zurücksetzen",
+  "Join your team": "Team beitreten",
+  "Choose a new password": "Neues Passwort wählen",
+  "Welcome back": "Willkommen zurück",
+  "The passwords do not match.": "Die Passwörter stimmen nicht überein.",
+  "Invalid email or password.": "E-Mail-Adresse oder Passwort ist falsch.",
+  "This link is invalid or expired.": "Dieser Link ist ungültig oder abgelaufen.",
+  "If this address has an account, password reset instructions will be sent when email delivery is configured. You can also contact your maintainer.":
+    "Falls ein Konto für diese Adresse besteht und E-Mail-Versand eingerichtet ist, werden Anweisungen gesendet. Alternativ kontaktiere die Administration.",
+  "Password updated. Sign in with your new password.":
+    "Passwort aktualisiert. Melde dich mit dem neuen Passwort an.",
+  "Please try again.": "Bitte versuche es erneut.",
+  "PRIVATE TEAM ACCESS": "PRIVATER TEAMZUGANG",
+  "Enter your account email to request a reset link.":
+    "Gib deine E-Mail-Adresse für einen Link zum Zurücksetzen ein.",
+  "Your invitation gives you access to your team’s private film room.":
+    "Deine Einladung gewährt Zugang zum privaten Filmraum deines Teams.",
+  "Use a unique password with at least 12 characters.":
+    "Verwende ein einzigartiges Passwort mit mindestens 12 Zeichen.",
+  "Sign in to review film with your team. New accounts are by invitation only.":
+    "Melde dich für die Videoanalyse an. Neue Konten sind nur auf Einladung möglich.",
+  Email: "E-Mail",
+  "Your name": "Dein Name",
+  Password: "Passwort",
+  "New password": "Neues Passwort",
+  "Confirm password": "Passwort bestätigen",
+  "Please wait…": "Bitte warten…",
+  "Send reset link": "Link senden",
+  "Accept invitation": "Einladung annehmen",
+  "Update password": "Passwort ändern",
+  "Sign in": "Anmelden",
+  "Back to sign in": "Zurück zur Anmeldung",
+  "Forgot your password?": "Passwort vergessen?",
   Sessions: "Einheiten",
   "All plays": "Alle Spielzüge",
   "Play preview": "Spielzugvorschau",

@@ -1,8 +1,10 @@
 "use client";
 import { useEffect, useState } from "react";
+import { useLocale } from "./locale";
 
 type Theme = "light" | "dark";
 export default function ThemeToggle() {
+  const { t } = useLocale();
   const [theme, setTheme] = useState<Theme>("light");
   useEffect(() => {
     setTheme(document.documentElement.dataset.theme === "dark" ? "dark" : "light");
@@ -35,10 +37,10 @@ export default function ThemeToggle() {
       type="button"
       className="themeToggle"
       onClick={toggle}
-      aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
+      aria-label={t(theme === "dark" ? "Switch to light mode" : "Switch to dark mode")}
     >
       <span aria-hidden="true">{theme === "dark" ? "☀" : "☾"}</span>{" "}
-      <span className="themeLabel">{theme === "dark" ? "Light mode" : "Dark mode"}</span>
+      <span className="themeLabel">{t(theme === "dark" ? "Light mode" : "Dark mode")}</span>
     </button>
   );
 }

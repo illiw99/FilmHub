@@ -11,6 +11,7 @@ import SessionDialog from "./session-dialog";
 import AllPlays, { emptyLibraryPlayFilters } from "./all-plays";
 import VideoManager from "./video-manager";
 import { useLocale } from "./locale";
+import LocaleSwitch from "./locale-switch";
 import ScoutSheet, { useScoutDraftStore } from "./scout-sheet";
 import GameStats, { statLabel, matchesStat, type StatSelection } from "./game-stats";
 import ClipActions from "./clip-actions";
@@ -27,7 +28,7 @@ import { readFilmLocation, writeFilmLocation, type FilmLocation } from "./film-n
 import type { Film, Game, Identity } from "./types";
 
 export default function Home() {
-  const { locale, setLocale, t } = useLocale();
+  const { locale, t } = useLocale();
   const [api, setApi] = useState("");
   const revision = useRef(0);
   const entryChannel = useRef<BroadcastChannel | null>(null);
@@ -799,17 +800,7 @@ export default function Home() {
           {identity && <span>{identity.team_name || "Team library"}</span>}
         </div>
         <div className="accountActions">
-          <label className="localeSwitch">
-            Language / Sprache
-            <select
-              aria-label="Language / Sprache"
-              value={locale}
-              onChange={(event) => setLocale(event.target.value as "en" | "de")}
-            >
-              <option value="en">EN</option>
-              <option value="de">DE</option>
-            </select>
-          </label>
+          <LocaleSwitch />
           <ThemeToggle />
           {identity && (
             <details className="teamMenu">

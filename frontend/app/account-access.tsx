@@ -2,6 +2,8 @@
 import { useState, type FormEvent } from "react";
 import { apiJson } from "./api-client";
 import ThemeToggle from "./theme-toggle";
+import LocaleSwitch from "./locale-switch";
+import { useLocale, type TranslationKey } from "./locale";
 import type { Identity } from "./types";
 
 export default function AccountAccess({
@@ -15,10 +17,12 @@ export default function AccountAccess({
   token: string;
   onSignedIn: (identity: Identity) => void;
 }) {
+  const { t } = useLocale();
   const [forgot, setForgot] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [message, setMessage] = useState("");
+  const [validationError, setValidationError] = useState(false);
+  const [message, setMessage] = useState<TranslationKey | "">("");
   const [completed, setCompleted] = useState(false);
   const mode = completed ? "login" : action;
   const title = forgot
@@ -33,6 +37,7 @@ export default function AccountAccess({
     const data = new FormData(event.currentTarget);
     setBusy(true);
     setError("");
+    setValidationError(false);
     setMessage("");
     try {
       const password = String(data.get("password") || "");
@@ -40,8 +45,10 @@ export default function AccountAccess({
         (mode === "invite" || mode === "reset") &&
         !forgot &&
         password !== data.get("confirmation")
-      )
-        throw new Error("The passwords do not match.");
+      ) {
+        setValidationError(true);
+        return;
+      }
       const path = forgot
         ? "forgot-password"
         : mode === "invite"
@@ -83,35 +90,46 @@ export default function AccountAccess({
     <main className="filmApp accessScreen">
       <div className="appTopbar">
         <span>Film Hub</span>
-        <ThemeToggle />
+        <div className="accountActions">
+          <LocaleSwitch />
+          <ThemeToggle />
+        </div>
       </div>
       <section className="accessCard" aria-labelledby="access-title">
-        <span className="roomEyebrow">PRIVATE TEAM ACCESS</span>
-        <h1 id="access-title">{title}</h1>
+        <span className="roomEyebrow">{t("PRIVATE TEAM ACCESS")}</span>
+        <h1 id="access-title">{t(title)}</h1>
         <p>
-          {forgot
-            ? "Enter your account email to request a reset link."
-            : mode === "invite"
-              ? "Your invitation gives you access to your team’s private film room."
-              : mode === "reset"
-                ? "Use a unique password with at least 12 characters."
-                : "Sign in to review film with your team. New accounts are by invitation only."}
+          {t(
+            forgot
+              ? "Enter your account email to request a reset link."
+              : mode === "invite"
+                ? "Your invitation gives you access to your team’s private film room."
+                : mode === "reset"
+                  ? "Use a unique password with at least 12 characters."
+                  : "Sign in to review film with your team. New accounts are by invitation only.",
+          )}
         </p>
-        {error && (
+        {(error || validationError) && (
           <p className="notice error" role="alert">
-            {error}
+            {validationError
+              ? t("The passwords do not match.")
+              : error === "Invalid email or password." ||
+                  error === "This link is invalid or expired." ||
+                  error === "Please try again."
+                ? t(error)
+                : error}
           </p>
         )}
         {message && (
           <p className="notice" role="status">
-            {message}
+            {t(message)}
           </p>
         )}
         <form onSubmit={submit}>
           <fieldset disabled={busy || !api}>
             {(forgot || mode === "login") && (
               <>
-                <label htmlFor="account-email">Email</label>
+                <label htmlFor="account-email">{t("Email")}</label>
                 <input
                   id="account-email"
                   name="email"
@@ -124,14 +142,14 @@ export default function AccountAccess({
             )}
             {!forgot && mode === "invite" && (
               <>
-                <label htmlFor="account-name">Your name</label>
+                <label htmlFor="account-name">{t("Your name")}</label>
                 <input id="account-name" name="name" autoComplete="name" maxLength={120} required />
               </>
             )}
             {!forgot && (
               <>
                 <label htmlFor="account-password">
-                  {mode === "login" ? "Password" : "New password"}
+                  {t(mode === "login" ? "Password" : "New password")}
                 </label>
                 <input
                   id="account-password"
@@ -144,7 +162,7 @@ export default function AccountAccess({
                 />
                 {mode !== "login" && (
                   <>
-                    <label htmlFor="account-confirmation">Confirm password</label>
+                    <label htmlFor="account-confirmation">{t("Confirm password")}</label>
                     <input
                       id="account-confirmation"
                       name="confirmation"
@@ -159,15 +177,17 @@ export default function AccountAccess({
               </>
             )}
             <button className="primary" type="submit">
-              {busy
-                ? "Please wait…"
-                : forgot
-                  ? "Send reset link"
-                  : mode === "invite"
-                    ? "Accept invitation"
-                    : mode === "reset"
-                      ? "Update password"
-                      : "Sign in"}
+              {t(
+                busy
+                  ? "Please wait…"
+                  : forgot
+                    ? "Send reset link"
+                    : mode === "invite"
+                      ? "Accept invitation"
+                      : mode === "reset"
+                        ? "Update password"
+                        : "Sign in",
+              )}
             </button>
           </fieldset>
         </form>
@@ -178,13 +198,14 @@ export default function AccountAccess({
             onClick={() => {
               setForgot(!forgot);
               setError("");
+              setValidationError(false);
               setMessage("");
             }}
           >
-            {forgot ? "Back to sign in" : "Forgot your password?"}
+            {t(forgot ? "Back to sign in" : "Forgot your password?")}
           </button>
         )}
-        {mode !== "login" && !forgot && <a href="/">Back to sign in</a>}
+        {mode !== "login" && !forgot && <a href="/">{t("Back to sign in")}</a>}
       </section>
     </main>
   );

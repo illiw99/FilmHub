@@ -565,6 +565,99 @@ test('login stays on the library without repeated document reloads', async t => 
   assert.equal(await page.locator('.libraryScreen').count(), 1);
 });
 
+test('signed-out language switch persists through login and keeps account data intact', async t => {
+  const { page } = await fixture(t, false);
+  await page.goto(base);
+  await page.getByLabel('Language / Sprache').selectOption('de');
+  await page.getByRole('heading', {name:'Willkommen zurück'}).waitFor();
+  assert.equal(await page.locator('html').getAttribute('lang'), 'de');
+  for (const width of [1440,768,390,320]) {
+    await page.setViewportSize({width,height:800});
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  }
+  await page.reload();
+  await page.getByRole('heading', {name:'Willkommen zurück'}).waitFor();
+  await page.getByLabel('E-Mail', {exact:true}).fill('coach@example.com');
+  await page.getByLabel('Passwort', {exact:true}).fill('fixture-password');
+  await page.getByRole('button', {name:'Anmelden', exact:true}).click();
+  await page.getByRole('heading', {name:'Einheiten'}).waitFor();
+  await page.getByRole('button', {name:/Practice Fixture/}).waitFor();
+  assert.equal(await page.getByLabel('Language / Sprache').inputValue(), 'de');
+});
+
+test('German invitation and reset validation preserve drafts', async t => {
+  const { page } = await fixture(t, false);
+  await page.goto(`${base}/#invite=fixture-token`);
+  await page.getByLabel('Language / Sprache').selectOption('de');
+  await page.getByRole('heading', {name:'Team beitreten'}).waitFor();
+  await page.getByLabel('Dein Name').fill('Fixture Teammate');
+  await page.getByLabel('Neues Passwort', {exact:true}).fill('synthetic password one');
+  await page.getByLabel('Passwort bestätigen').fill('synthetic password two');
+  await page.getByRole('button', {name:'Einladung annehmen'}).click();
+  await page.getByRole('alert').getByText('Die Passwörter stimmen nicht überein.').waitFor();
+  assert.equal(await page.getByLabel('Dein Name').inputValue(), 'Fixture Teammate');
+  await page.getByLabel('Language / Sprache').selectOption('en');
+  await page.getByRole('alert').getByText('The passwords do not match.').waitFor();
+  await page.getByLabel('Language / Sprache').selectOption('de');
+  await page.goto(`${base}/#reset=fixture-token`);
+  await page.getByRole('heading', {name:'Neues Passwort wählen'}).waitFor();
+  await page.getByLabel('Neues Passwort', {exact:true}).fill('synthetic password one');
+  await page.getByLabel('Passwort bestätigen').fill('synthetic password two');
+  await page.getByRole('button', {name:'Passwort ändern'}).click();
+  await page.getByRole('alert').getByText('Die Passwörter stimmen nicht überein.').waitFor();
+});
+
+test('known login errors follow locale without losing credentials or unknown details', async t => {
+  const { page } = await fixture(t, false);
+  let submitted, rejectUnknown = false;
+  await page.route('**/mock-api/auth/login', route => {
+    submitted = route.request().postDataJSON();
+    return route.fulfill({status:401, json:{detail:rejectUnknown ? 'Fixture-specific error' : 'Invalid email or password.'}});
+  });
+  await page.goto(base);
+  await page.getByLabel('Language / Sprache').selectOption('de');
+  await page.getByLabel('E-Mail').fill('coach@example.com');
+  await page.getByLabel('Passwort', {exact:true}).fill('fixture-password');
+  await page.getByRole('button', {name:'Anmelden', exact:true}).click();
+  await page.getByRole('alert').getByText('E-Mail-Adresse oder Passwort ist falsch.').waitFor();
+  assert.deepEqual(submitted, {email:'coach@example.com', password:'fixture-password'});
+  await page.getByLabel('Language / Sprache').selectOption('en');
+  await page.getByRole('alert').getByText('Invalid email or password.').waitFor();
+  assert.equal(await page.getByLabel('Email').inputValue(), 'coach@example.com');
+  assert.equal(await page.getByLabel('Password', {exact:true}).inputValue(), 'fixture-password');
+  rejectUnknown = true;
+  await page.getByRole('button', {name:'Sign in', exact:true}).click();
+  await page.getByRole('alert').getByText('Fixture-specific error').waitFor();
+  await page.getByLabel('Language / Sprache').selectOption('de');
+  await page.getByRole('alert').getByText('Fixture-specific error').waitFor();
+});
+
+for (const action of ['invite', 'reset']) {
+  test(`expired ${action} link error follows locale and preserves its form`, async t => {
+    const { page } = await fixture(t, false);
+    let submitted;
+    await page.route(`**/mock-api/auth/${action === 'invite' ? 'accept-invite' : 'reset-password'}`, route => {
+      submitted = route.request().postDataJSON();
+      return route.fulfill({status:400, json:{detail:'This link is invalid or expired.'}});
+    });
+    await page.goto(`${base}/#${action}=fixture-token`);
+    await page.getByLabel('Language / Sprache').selectOption('de');
+    await page.getByLabel('Neues Passwort', {exact:true}).fill('fixture password value');
+    await page.getByLabel('Passwort bestätigen').fill('fixture password value');
+    if (action === 'invite') await page.getByLabel('Dein Name').fill('Fixture Teammate');
+    await page.getByRole('button', {name:action === 'invite' ? 'Einladung annehmen' : 'Passwort ändern'}).click();
+    await page.getByRole('alert').getByText('Dieser Link ist ungültig oder abgelaufen.').waitFor();
+    assert.equal(submitted.token, 'fixture-token');
+    assert.equal(submitted.password, 'fixture password value');
+    if (action === 'invite') assert.equal(submitted.name, 'Fixture Teammate');
+    await page.getByLabel('Language / Sprache').selectOption('en');
+    await page.getByRole('alert').getByText('This link is invalid or expired.').waitFor();
+    assert.equal(await page.getByLabel('New password', {exact:true}).inputValue(), 'fixture password value');
+    await page.getByLabel('Language / Sprache').selectOption('de');
+    await page.getByRole('alert').getByText('Dieser Link ist ungültig oder abgelaufen.').waitFor();
+  });
+}
+
 test('wide video button expands within viewport and restores details without losing drafts', async t => {
   const { page } = await fixture(t);
   await page.setViewportSize({ width: 1440, height: 900 });

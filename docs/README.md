@@ -59,5 +59,6 @@ The All plays tab searches the team library across sessions. Its play fields,
 session selection, type, session tags, and play tags combine as an
 intersection. The viewer plays the filtered playlist in its displayed order;
 previous, next, and automatic advance stay within those results. Opening a
-result in its session and returning retains the library filters. The language selector stores the selected language
-in the browser.
+result in its session and returning retains the library filters. The language
+selector is also available before sign-in and stores the selected language in
+the browser.

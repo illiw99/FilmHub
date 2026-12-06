@@ -882,25 +882,10 @@ export default function Home() {
             >
               {t("Sessions")}
             </button>
-            <button
-              type="button"
-              disabled={playbookBusy || busy}
-              aria-current={libraryTab === "plays" ? "page" : undefined}
-              onClick={() => setLibraryTab("plays")}
-            >
-              {t("All plays")}
-            </button>
-            <button
-              type="button"
-              disabled={playbookBusy || busy}
-              aria-current={libraryTab === "playbook" ? "page" : undefined}
-              onClick={() => setLibraryTab("playbook")}
-            >
-              {t("Playbook")}
-            </button>
             {coach && (
               <button
                 type="button"
+                className="manageVideosTab"
                 disabled={playbookBusy || busy}
                 aria-current={libraryTab === "videos" ? "page" : undefined}
                 aria-label={t("Manage videos")}
@@ -910,6 +895,15 @@ export default function Home() {
                 ▤
               </button>
             )}
+            <button
+              type="button"
+              className="allPlaysTab"
+              disabled={playbookBusy || busy}
+              aria-current={libraryTab === "plays" ? "page" : undefined}
+              onClick={() => setLibraryTab("plays")}
+            >
+              {t("All plays")}
+            </button>
           </nav>
           {libraryTab === "videos" ? null : libraryTab === "plays" ? (
             <AllPlays

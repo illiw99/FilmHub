@@ -3008,6 +3008,23 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
   flex-wrap: wrap;
   gap: 4px;
 }
+.libraryTabs .allPlaysTab {
+  margin-inline-start: auto;
+}
+.libraryTabs .manageVideosTab {
+  min-width: 44px;
+  min-height: 44px;
+}
+@media (max-width: 420px) {
+  html[data-theme] .filmApp .libraryTabs button {
+    padding-inline: 5px;
+    font-size: 13px;
+    min-width: 0;
+  }
+  html[data-theme] .filmApp .libraryTabs .manageVideosTab {
+    min-width: 44px;
+  }
+}
 .videoManagerList {
   padding: 0;
   list-style: none;

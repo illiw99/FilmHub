@@ -5,6 +5,14 @@ const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 
 const base = process.env.NAVIGATION_BASE_URL || 'http://127.0.0.1:3100';
+// The standalone manager is intentionally absent from production navigation.
+// To exercise its retained regressions, build a disposable copy of frontend with
+// page.tsx from commit acc94c4 (e.g. `git show acc94c4:frontend/app/page.tsx >
+// COPY/app/page.tsx`), start that copy on localhost, and run only manager tests:
+// FILMHUB_MANAGER_BUILD=1 NAVIGATION_BASE_URL=http://127.0.0.1:PORT \
+// node --test --test-name-pattern='team presets prepared|playbook suggestions follow|playbook locale switches|playbook player access|playbook localizes only|field choice errors retain provenance|field choice GET errors follow locale' scripts/check-navigation.cjs
+// Never expose that test build as a production route or navigation bypass.
+const managerTest = process.env.FILMHUB_MANAGER_BUILD === '1' ? test : test.skip;
 let browser;
 before(async () => { browser = await chromium.launch(); });
 after(async () => { await browser?.close(); });
@@ -1338,7 +1346,42 @@ test('return to same film with old response held',async t=>{
  release();await page.waitForTimeout(1000); assert.equal(await field.inputValue(),'Final');
 });
 
-test('team presets prepared in the library supply logger suggestions', async t => {
+test('library hides Playbook and aligns All plays for coaches and players', async t => {
+  for (const role of ['coach', 'player']) {
+    const {page} = await fixture(t, true, role);
+    await page.setViewportSize({width:320,height:800});
+    await page.goto(base);
+    await page.getByRole('button',{name:role === 'coach' ? 'Manage videos' : 'All plays',exact:true}).waitFor();
+    for (const locale of ['en','de']) {
+      if (locale === 'de') await page.getByLabel('Language').selectOption('de');
+      const nav = page.locator('.libraryTabs');
+      const plays = nav.getByRole('button',{name:locale === 'de' ? 'Alle Spielzüge' : 'All plays',exact:true});
+      const videos = nav.getByRole('button',{name:locale === 'de' ? 'Videos verwalten' : 'Manage videos',exact:true});
+      assert.equal(await nav.getByRole('button',{name:'Playbook',exact:true}).count(), 0);
+      assert.equal(await videos.count(), role === 'coach' ? 1 : 0);
+      for (const width of [320,1440]) {
+        await page.setViewportSize({width,height:800});
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+        const bounds = await nav.evaluate(el => {
+          const nav = el.getBoundingClientRect(), plays = el.querySelector('.allPlaysTab').getBoundingClientRect();
+          const videos = el.querySelector('.manageVideosTab')?.getBoundingClientRect();
+          return {right:nav.right-plays.right, top:plays.top-nav.top, videosBefore:!videos || videos.right <= plays.left,
+            videoWidth:videos?.width, videoHeight:videos?.height};
+        });
+        assert.ok(Math.abs(bounds.right)<1 && Math.abs(bounds.top)<1 && bounds.videosBefore, JSON.stringify(bounds));
+        if (role === 'coach') assert.ok(bounds.videoWidth >= 44 && bounds.videoHeight >= 44, JSON.stringify(bounds));
+      }
+      if (role === 'coach') {
+        await videos.click();
+        assert.equal(await videos.getAttribute('aria-current'),'page');
+      }
+      await plays.click();
+      assert.equal(await plays.getAttribute('aria-current'),'page');
+    }
+  }
+});
+
+managerTest('team presets prepared in the library supply logger suggestions', async t => {
   const { page } = await fixture(t);
   const presets = [];
   await page.route('**/mock-api/api/playbook', async route => {
@@ -1364,7 +1407,26 @@ test('team presets prepared in the library supply logger suggestions', async t =
   await page.getByRole('option', {name:'Mesh', exact:true}).waitFor();
 });
 
-test('playbook suggestions follow parents and deleting an edited preset clears its editor', async t => {
+test('stored team presets supply logger suggestions', async t => {
+  const { page } = await fixture(t);
+  const presets = [{id:'prepared-preset', unit:'O', name:'Trips Mesh', position:0, fields:{formation:'Trips', offense_call:'Mesh'}}];
+  await page.route('**/mock-api/api/playbook', async route => {
+    if (route.request().method() === 'POST') {
+      const preset = { id: 'prepared-preset', position: 0, ...route.request().postDataJSON() };
+      presets.push(preset);
+      return route.fulfill({ status: 201, json: preset });
+    }
+    return route.fulfill({ json: presets });
+  });
+  await page.goto(base);
+  await page.getByRole('button', { name: /Practice Fixture/ }).click();
+  await selected(page, 1);
+  await page.getByRole('tablist', { name: 'Play log sections' }).getByRole('tab', { name: 'Offense', exact: true }).click();
+  await page.locator('[name=offense_call]').click();
+  await page.getByRole('option', {name:'Mesh', exact:true}).waitFor();
+});
+
+managerTest('playbook suggestions follow parents and deleting an edited preset clears its editor', async t => {
   const { page } = await fixture(t);
   const presets = [
     { id: 'one', unit: 'O', name: 'Trips Mesh', position: 0, fields: { formation: 'Trips', offense_call: 'Mesh' } },
@@ -2362,7 +2424,7 @@ test('down buttons toggle PAT and replace selections in logger and filters', asy
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
 });
 
-test('playbook locale switches preserve drafts and allow localized save and edit', async t => {
+managerTest('playbook locale switches preserve drafts and allow localized save and edit', async t => {
   const {page} = await fixture(t);
   const presets = [];
   await page.route('**/mock-api/api/playbook', route => {
@@ -2387,7 +2449,7 @@ test('playbook locale switches preserve drafts and allow localized save and edit
   assert.equal(presets[0].fields.formation,'Trips custom');
 });
 
-test('playbook player access and unknown server errors survive locale changes', async t => {
+managerTest('playbook player access and unknown server errors survive locale changes', async t => {
   const {page} = await fixture(t,true,'player');
   await page.route('**/mock-api/api/playbook', route => route.fulfill({status:503,json:{detail:'Custom backend failure'}}));
   await page.goto(base);
@@ -2510,7 +2572,7 @@ test('scouting workbook localizes validation and preserves an unsaved draft acro
   assert.equal(films[0].distance,2);
 });
 
-test('playbook localizes only client-generated HTTP fallback while preserving draft and server details', async t => {
+managerTest('playbook localizes only client-generated HTTP fallback while preserving draft and server details', async t => {
   const {page} = await fixture(t); let attempts=0;
   await page.route('**/mock-api/api/playbook', route => {
     if (route.request().method()==='POST') return route.fulfill({status:503,json:++attempts===1?{}:{detail:'Request failed (503). Please try again.'}});
@@ -2562,7 +2624,7 @@ test('German workbook distance validation formats maximum and retains draft with
   assert.equal(await page.getByLabel('Distance for First play').inputValue(),'2147483648');
 });
 
-test('field choice errors retain provenance and draft through locale switching and retry', async t => {
+managerTest('field choice errors retain provenance and draft through locale switching and retry', async t => {
   const {page} = await fixture(t); let posts=0, deletes=0;
   await page.route('**/mock-api/api/playbook-options**', route => {
     const method=route.request().method();
@@ -2586,7 +2648,7 @@ test('field choice errors retain provenance and draft through locale switching a
   assert.equal(await page.getByLabel('Neue Feldoption').inputValue(),'Draft choice');
 });
 
-test('field choice GET errors follow locale in both playbook and logger without changing backend details', async t => {
+managerTest('field choice GET errors follow locale in both playbook and logger without changing backend details', async t => {
   const {page} = await fixture(t); let calls=0;
   await page.route('**/mock-api/api/playbook-options', route => route.fulfill({status:503,json:++calls===1?{}:{detail:'Request failed (503). Please try again.'}}));
   await page.goto(base); await page.getByRole('button',{name:'Playbook',exact:true}).click();
@@ -2598,6 +2660,15 @@ test('field choice GET errors follow locale in both playbook and logger without 
   await page.locator('.playMetadata').getByRole('alert').filter({hasText:'Request failed (503). Please try again.'}).waitFor();
   await page.getByLabel('Sprache').selectOption('en');
   await page.locator('.playMetadata').getByRole('alert').filter({hasText:'Request failed (503). Please try again.'}).waitFor();
+});
+
+test('field choice GET errors retain backend details in the logger across locales', async t => {
+  const {page} = await fixture(t);
+  await page.route('**/mock-api/api/playbook-options', route => route.fulfill({status:503,json:{detail:'Custom backend failure'}}));
+  await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');
+  await page.locator('.playMetadata').getByRole('alert').filter({hasText:'Custom backend failure'}).waitFor();
+  await page.getByLabel('Language').selectOption('de');
+  await page.locator('.playMetadata').getByRole('alert').filter({hasText:'Custom backend failure'}).waitFor();
 });
 
 test('all plays surfaces stay aligned with long names across viewports and themes', async t => {
@@ -2615,7 +2686,7 @@ test('all plays surfaces stay aligned with long names across viewports and theme
       localStorage.setItem('filmhub:saved-views:v1:team:fixture-team', JSON.stringify([{id:'long', name:'SavedView'.repeat(30), filters:{query:'',fields:{},exact:[],group:'General',sessions:[],type:'',sessionTags:[],playTags:[]}}]));
     }, {locale, theme});
     await page.reload();
-    await page.locator('.libraryTabs button').nth(1).click();
+    await page.locator('.libraryTabs .allPlaysTab').click();
     await page.locator('.allPlaysList button').first().waitFor();
     assert.equal(await page.locator('html').getAttribute('lang'), locale);
     assert.equal(await page.locator('html').getAttribute('data-theme'), theme);
@@ -2709,7 +2780,7 @@ test('fixed play choices appear in both filters and both logger windows with usa
     await popup.setViewportSize({width:390,height:900});
     await check(popup.locator('.playMetadata'),390,'detached');
     await popup.close();
-    await page.goto(base); await page.locator('.libraryTabs button').nth(1).click();
+    await page.goto(base); await page.locator('.libraryTabs .allPlaysTab').click();
     const library=page.locator('.allPlays .clipFilterRegister');
     for(const width of [320,390,768,1440]) {
       await page.setViewportSize({width,height:900}); await check(library,width,'all-plays');
@@ -2813,7 +2884,7 @@ test('all plays playlist follows the viewer frame, not the number of plays', asy
   const bytes = await recordFixtureVideo(page);
   await page.route('**/mock-api/api/films/*/video', route => route.fulfill({contentType:'video/webm', body:Buffer.from(bytes)}));
   await page.getByLabel('Language').selectOption('de');
-  await page.locator('.libraryTabs button').nth(1).click();
+  await page.locator('.libraryTabs .allPlaysTab').click();
   const workspace = page.locator('.allPlaysWorkspace');
   const buttons = workspace.locator('.allPlaysList button');
   const open = workspace.getByRole('button', {name:'In Einheit öffnen'});

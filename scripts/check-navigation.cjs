@@ -159,6 +159,50 @@ test('paired entry window follows clip selection and shares autosaved edits', as
   await page.getByRole('status').filter({ hasText: 'entry window was blocked' }).waitFor();
 });
 
+test('German session filters, logger, drawing controls and detached entry keep canonical data', async t => {
+  const { page, films } = await fixture(t);
+  await page.goto(`${base}/sessions/fixture-session?play=fixture-play-1`);
+  await selected(page, 1);
+  await page.getByLabel('Language / Sprache').selectOption('de');
+  await page.getByRole('button', {name:'← Bibliothek'}).waitFor();
+  const filters = page.getByRole('region', {name:'Clip-Filter'});
+  const filterTabs = filters.getByRole('tablist', {name:'Clip-Filterbereiche'});
+  await filterTabs.getByRole('tab', {name:'Offense', exact:true}).click();
+  const formation = filters.getByRole('combobox', {name:'Formation'});
+  await formation.fill('Trip');
+  assert.equal(await page.locator('.playListSelect').count(), 2);
+  await formation.press('ArrowDown');
+  await formation.press('Enter');
+  assert.equal(await formation.inputValue(), 'Trips');
+  assert.equal(await page.locator('.playListSelect').count(), 2);
+  assert.equal(await films[0].formation, 'Trips');
+  await filters.getByRole('button', {name:'Filter zurücksetzen'}).click();
+  const metadata = page.locator('.playMetadata');
+  await metadata.getByRole('tab', {name:'Allgemein', exact:true}).click();
+  await metadata.getByRole('button', {name:'First Down'}).click();
+  await page.waitForFunction(() => document.querySelector('.playMetadata .saveIndicator.saved'));
+  assert.equal(films[0].scout.line_to_gain, 'FD');
+  await metadata.getByRole('tab', {name:'Offense', exact:true}).click();
+  await metadata.getByRole('button', {name:'Links'}).click();
+  await page.waitForFunction(() => document.querySelector('.playMetadata .saveIndicator.saved'));
+  assert.equal(films[0].scout.side, 'Left');
+  assert.equal(films[0].title, 'First play');
+  await page.getByRole('button', {name:'Zeichnen', exact:true}).waitFor();
+  await page.getByRole('button', {name:'Zeichnen', exact:true}).click();
+  await page.getByRole('button', {name:'Stifteinstellungen'}).click();
+  assert.equal(await page.getByLabel('Strichstil').inputValue(), 'solid');
+  await page.getByRole('button', {name:'Zeichnen', exact:true}).click();
+  const popupPromise = page.waitForEvent('popup');
+  await metadata.getByRole('button', {name:'Eingabefenster öffnen'}).click();
+  const popup = await popupPromise;
+  await popup.locator('.focusedPlayEntry').waitFor();
+  await popup.getByRole('form', {name:'Spielzuginformationen für First play'}).waitFor();
+  assert.equal(await popup.locator('html').getAttribute('lang'), 'de');
+  await popup.getByRole('tab', {name:'Offense', exact:true}).click();
+  assert.equal(await popup.getByRole('button', {name:'Links'}).getAttribute('aria-pressed'), 'true');
+  await popup.close();
+});
+
 test('named playbook values appear as formation-dependent field suggestions', async t => {
   const { page } = await fixture(t);
   const presets = [
@@ -1699,7 +1743,7 @@ test('session dialog keyboard order follows visible fields and German validation
   await dialog.getByRole('alert').getByText('Bitte gib einen Gegner oder Namen der Einheit ein.').waitFor();
   await dialog.getByRole('button', {name:'Schließen'}).click();
   await page.locator('.organizePlays summary').click();
-  await page.getByRole('button', {name:'Create a new session'}).click();
+  await page.getByRole('button', {name:'Neue Einheit erstellen'}).click();
   await page.getByRole('dialog', {name:'Neue Einheit'}).waitFor();
 });
 

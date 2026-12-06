@@ -1,7 +1,6 @@
 "use client";
 import AccountAccess from "./account-access";
-import SearchableChoice from "./searchable-choice";
-import { filterValue, matchesPlay, type FilterField, filterGroups } from "./play-filters";
+import { PlayFilters, matchesPlay, type FilterField, filterGroups } from "./play-filters";
 import AdminConsole from "./admin-console";
 import { apiFetch, apiJson } from "./api-client";
 import { normalizeApiUrl } from "./api-url";
@@ -10,7 +9,7 @@ import SessionForm, { sessionDate, sessionTypes } from "./session-form";
 import SessionDialog from "./session-dialog";
 import AllPlays, { emptyLibraryPlayFilters } from "./all-plays";
 import VideoManager from "./video-manager";
-import { useLocale } from "./locale";
+import { useLocale, type TranslationKey } from "./locale";
 import LocaleSwitch from "./locale-switch";
 import ScoutSheet, { useScoutDraftStore } from "./scout-sheet";
 import GameStats, { statLabel, matchesStat, type StatSelection } from "./game-stats";
@@ -733,14 +732,14 @@ export default function Home() {
     a.localeCompare(b),
   );
   const transport = (
-    <div className="replayBar" aria-label="Step through plays">
+    <div className="replayBar" aria-label={t("Step through plays")}>
       <button
         type="button"
         className="secondary"
         disabled={!canPrevious}
         onClick={previousPlay}
-        aria-label="Previous play"
-        title="Previous play"
+        aria-label={t("Previous play")}
+        title={t("Previous play")}
       >
         <ControlIcon name="previous" />
       </button>
@@ -749,8 +748,8 @@ export default function Home() {
         className="secondary"
         disabled={!canNext}
         onClick={nextPlay}
-        aria-label="Next play"
-        title="Next play"
+        aria-label={t("Next play")}
+        title={t("Next play")}
       >
         <ControlIcon name="next" />
       </button>
@@ -787,7 +786,7 @@ export default function Home() {
     >
       {focusedEntry && (
         <p className="entryCurrentClip" role="status">
-          Current clip: <strong>{currentFilm?.title || "No clip selected"}</strong>
+          {t("Current clip")}: <strong>{currentFilm?.title || t("No clip selected")}</strong>
           {game?.title ? ` · ${game.title}` : ""}
         </p>
       )}
@@ -1145,8 +1144,10 @@ export default function Home() {
           <header className="watchHeader">
             <div className="watchHeaderTitle">
               <div className="watchTitleLine">
-                {gameKind && <span className="watchKindBadge">{gameKind}</span>}
-                <h1>{game?.title || (gameId ? "Session unavailable" : "Ungrouped uploads")}</h1>
+                {gameKind && (
+                  <span className="watchKindBadge">{t(gameKind as TranslationKey)}</span>
+                )}
+                <h1>{game?.title || t(gameId ? "Session unavailable" : "Ungrouped uploads")}</h1>
                 {sessionSummary && (
                   <p className="watchSessionSummary" title={sessionSummary}>
                     {sessionSummary}
@@ -1159,8 +1160,8 @@ export default function Home() {
                 <button
                   className="secondary uploadIconButton"
                   disabled={!api || loading || busy || missingSession}
-                  aria-label="Add clips"
-                  title="Add clips"
+                  aria-label={t("Add clips")}
+                  title={t("Add clips")}
                   aria-controls="add-plays-panel"
                   onClick={() => uploadInputRef.current?.click()}
                 >
@@ -1177,18 +1178,18 @@ export default function Home() {
                   >
                     <path d="M12 16V3m-5 5 5-5 5 5M4 16v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4" />
                   </svg>{" "}
-                  Add clips
+                  {t("Add clips")}
                 </button>
               )}
               <button className="secondary" disabled={busy} onClick={showLibrary}>
-                ← Library
+                {t("← Library")}
               </button>
             </div>
           </header>
           {!missingSession && (
             <div className="gameViews">
               <button aria-pressed={gameView === "clips"} onClick={() => setGameView("clips")}>
-                Clips
+                {t("Clips")}
               </button>
               {coach && game && (
                 <button
@@ -1198,7 +1199,7 @@ export default function Home() {
                     setPlayIntent(false);
                   }}
                 >
-                  Breakdown
+                  {t("Breakdown")}
                 </button>
               )}
               {game && (
@@ -1209,7 +1210,7 @@ export default function Home() {
                     setPlayIntent(false);
                   }}
                 >
-                  Stats
+                  {t("Stats")}
                 </button>
               )}
               {coach && game && (
@@ -1220,7 +1221,7 @@ export default function Home() {
                     sessionOpener.current = event.currentTarget;
                     setEditingGame(true);
                   }}
-                  aria-label="Edit session details"
+                  aria-label={t("Edit session details")}
                 >
                   ⋯
                 </button>
@@ -1257,10 +1258,13 @@ export default function Home() {
               aria-labelledby="add-plays-heading"
             >
               <div className="dialogHeading">
-                <h2 id="add-plays-heading">Add clips to {game?.title || "ungrouped uploads"}</h2>
+                <h2 id="add-plays-heading">
+                  {locale === "de" ? "Clips hinzufügen zu" : "Add clips to"}{" "}
+                  {game?.title || t("Ungrouped uploads")}
+                </h2>
                 <button
                   className="secondary"
-                  aria-label="Close upload panel"
+                  aria-label={t("Close upload panel")}
                   onClick={() => setShowUpload(false)}
                 >
                   ×
@@ -1359,15 +1363,17 @@ export default function Home() {
             />
           ) : !plays.length ? (
             <p className="empty">
-              {coach
-                ? "No clips yet. Add clips to start watching."
-                : "No clips in this session yet."}
+              {t(
+                coach
+                  ? "No clips yet. Add clips to start watching."
+                  : "No clips in this session yet.",
+              )}
             </p>
           ) : (
             <>
               {currentFilm && (
                 <div className={`reviewWorkspace${wideView ? " wideVideoView" : ""}`}>
-                  <section className="cinemaPlayer" aria-label="Selected play">
+                  <section className="cinemaPlayer" aria-label={t("Selected play")}>
                     {currentFilm.status === "ready" || currentFilm.status === "original" ? (
                       <FilmReview
                         api={api}
@@ -1407,16 +1413,16 @@ export default function Home() {
                             {currentFilm.status === "failed"
                               ? currentFilm.processing_error
                               : currentFilm.status === "deleting"
-                                ? "Permanently deleting this play and its video files…"
+                                ? t("Permanently deleting this play and its video files…")
                                 : currentFilm.status === "processing"
-                                  ? "Preparing this play for playback…"
-                                  : "Waiting for video processing…"}
+                                  ? t("Preparing this play for playback…")
+                                  : t("Waiting for video processing…")}
                           </p>
                           <ConversionProgress film={currentFilm} />
                           {playIntent &&
                             currentFilm.status !== "failed" &&
                             currentFilm.status !== "deleting" && (
-                              <p>The sequence will continue when this play is ready.</p>
+                              <p>{t("The sequence will continue when this play is ready.")}</p>
                             )}
                           {currentFilm.status === "failed" && coach && (
                             <button
@@ -1424,11 +1430,13 @@ export default function Home() {
                               disabled={busy}
                               onClick={() => retry(currentFilm)}
                             >
-                              Retry processing
+                              {t("Retry processing")}
                             </button>
                           )}
                           {currentFilm.status === "failed" && !coach && (
-                            <p>Ask your coach to retry processing, or select the next play.</p>
+                            <p>
+                              {t("Ask your coach to retry processing, or select the next play.")}
+                            </p>
                           )}
                         </div>
                         {transport}
@@ -1496,7 +1504,9 @@ export default function Home() {
                         );
                         if (!popup)
                           setMessage(
-                            "The entry window was blocked. Allow popups for Film Hub and try again.",
+                            t(
+                              "The entry window was blocked. Allow popups for Film Hub and try again.",
+                            ),
                           );
                         else {
                           setEntryPairId(pair);
@@ -1545,7 +1555,7 @@ export default function Home() {
                   )}
                 </div>
               )}
-              <section className="clipBrowser" aria-label="Session clips">
+              <section className="clipBrowser" aria-label={t("Session clips")}>
                 <div className="clipBrowserHeading">
                   <h2>Clips</h2>
                   <span>{plays.length} clips</span>
@@ -1554,10 +1564,10 @@ export default function Home() {
                     aria-pressed={reviewOnly}
                     onClick={() => setReviewOnly((value) => !value)}
                   >
-                    ★ For review
+                    ★ {t("For review")}
                   </button>
                   <details className="columnPicker">
-                    <summary>Columns</summary>
+                    <summary>{t("Columns")}</summary>
                     <div>
                       {optionalColumns.map((label) => (
                         <label key={label}>
@@ -1572,144 +1582,54 @@ export default function Home() {
                               )
                             }
                           />
-                          {label}
+                          {t(label as TranslationKey)}
                         </label>
                       ))}
                     </div>
                   </details>
                 </div>
-                <section className="clipFilterRegister" aria-label="Clip filters">
-                  <div className="playLogHeader">
-                    <div className="playLogTabs" role="tablist" aria-label="Clip filter sections">
-                      {(Object.keys(filterGroups) as (keyof typeof filterGroups)[]).map((group) => {
-                        const count = filterGroups[group].filter(
-                          ([field]) => clipFields[field],
-                        ).length;
-                        return (
-                          <button
-                            type="button"
-                            key={group}
-                            role="tab"
-                            aria-selected={filterGroup === group}
-                            onClick={() => setFilterGroup(group)}
-                          >
-                            {group}
-                            <span className="filterCount" aria-hidden={!count}>
-                              {count ? ` (${count})` : ""}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                  <div className="playMetadataFields">
-                    {filterGroups[filterGroup].map(([field, label]) => {
-                      const value = clipFields[field] ?? "";
-                      const change = (next: string) => {
-                        setExactClipFields((current) => current.filter((item) => item !== field));
-                        setClipFields((current) => ({ ...current, [field]: next }));
-                      };
-                      const options = [
-                        ...new Set(
-                          plays
-                            .filter((film) => film.status !== "deleting")
-                            .map((film) => filterValue(film, field))
-                            .filter(Boolean),
-                        ),
-                      ].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-                      if (
-                        ![
-                          "down",
-                          "unit",
-                          "line_to_gain",
-                          "side",
-                          "comment",
-                          "defense_note",
-                        ].includes(field)
-                      )
-                        return (
-                          <SearchableChoice
-                            key={field}
-                            label={label}
-                            value={value}
-                            options={options}
-                            onChange={change}
-                            onSelect={(next) => {
-                              setClipFields((current) => ({ ...current, [field]: next }));
-                              setExactClipFields((current) => [
-                                ...current.filter((item) => item !== field),
-                                field,
-                              ]);
-                            }}
-                          />
-                        );
-                      return (
-                        <label key={field}>
-                          {label}
-                          {field === "comment" || field === "defense_note" ? (
-                            <input
-                              type="search"
-                              aria-label={label}
-                              value={value}
-                              onChange={(event) => change(event.target.value)}
-                            />
-                          ) : (
-                            <select
-                              aria-label={label}
-                              value={value}
-                              onChange={(event) => change(event.target.value)}
-                            >
-                              <option value="">All</option>
-                              {options.map((option) => (
-                                <option key={option} value={option}>
-                                  {field === "down" && option === "0"
-                                    ? "PAT"
-                                    : field === "unit" && option === "O"
-                                      ? "Offense"
-                                      : field === "unit" && option === "D"
-                                        ? "Defense"
-                                        : field === "line_to_gain" && option === "FD"
-                                          ? "First down"
-                                          : field === "line_to_gain" && option === "GL"
-                                            ? "Goal"
-                                            : option}
-                                </option>
-                              ))}
-                            </select>
-                          )}
-                        </label>
-                      );
-                    })}
+                <section className="clipFilterRegister" aria-label={t("Clip filters")}>
+                  <PlayFilters
+                    films={plays}
+                    fields={clipFields}
+                    setFields={setClipFields}
+                    exact={exactClipFields}
+                    setExact={setExactClipFields}
+                    group={filterGroup}
+                    setGroup={setFilterGroup}
+                  >
                     <label>
-                      Tag
+                      {t("Tag")}
                       <select
-                        aria-label="Tag"
+                        aria-label={t("Tag")}
                         value={clipTag}
                         onChange={(event) => setClipTag(event.target.value)}
                       >
-                        <option value="">All tags</option>
+                        <option value="">{t("All tags")}</option>
                         {clipTags.map((value) => (
                           <option key={value}>{value}</option>
                         ))}
                       </select>
                     </label>
-                  </div>
+                  </PlayFilters>
                   <label className="srOnly" htmlFor="clip-search">
-                    Search clips
+                    {t("Search clips")}
                   </label>
                   <input
                     id="clip-search"
                     type="search"
-                    placeholder="Search plays, calls, tags or comments"
+                    placeholder={t("Search plays, calls, tags or comments")}
                     value={clipQuery}
                     onChange={(event) => setClipQuery(event.target.value)}
                   />
                   {(clipQuery || activeClipFilters > 0) && (
                     <p className="muted">
-                      {statFilter ? statLabel(statFilter) + " · " : ""}Showing {visiblePlays.length}{" "}
-                      of {plays.length} clips.
+                      {statFilter ? statLabel(statFilter) + " · " : ""}
+                      {locale === "de"
+                        ? `${visiblePlays.length} von ${plays.length} Clips angezeigt.`
+                        : `Showing ${visiblePlays.length} of ${plays.length} clips.`}{" "}
                       <button className="secondary" onClick={clearClipFilters}>
-                        Clear filters
+                        {t("Clear filters")}
                       </button>
                     </p>
                   )}
@@ -1719,7 +1639,7 @@ export default function Home() {
                   className="playListScroll"
                   tabIndex={0}
                   role="region"
-                  aria-label="Session clips in playback order"
+                  aria-label={t("Session clips in playback order")}
                 >
                   <table className="clipMetadataTable">
                     <thead>
@@ -1738,7 +1658,7 @@ export default function Home() {
                           .filter((label) => columnVisible(label))
                           .map((label) => (
                             <th scope="col" key={label}>
-                              {label}
+                              {t(label as TranslationKey)}
                             </th>
                           ))}
                       </tr>
@@ -1765,8 +1685,8 @@ export default function Home() {
                                 <button
                                   className="secondary reviewStar"
                                   aria-pressed={markedForReview(film)}
-                                  aria-label={`${markedForReview(film) ? "Remove from review" : "Mark for review"}: ${film.title}`}
-                                  title="Mark for team review"
+                                  aria-label={`${t(markedForReview(film) ? "Remove from review" : "Mark for review")}: ${film.title}`}
+                                  title={t("Mark for team review")}
                                   disabled={busy || film.status === "deleting"}
                                   onClick={() => toggleReview(film)}
                                 >
@@ -1774,7 +1694,7 @@ export default function Home() {
                                 </button>
                               ) : (
                                 markedForReview(film) && (
-                                  <span className="reviewFlag" title="Marked for team review">
+                                  <span className="reviewFlag" title={t("Marked for team review")}>
                                     ★
                                   </span>
                                 )
@@ -1782,7 +1702,7 @@ export default function Home() {
                               <button
                                 className="playListSelect"
                                 aria-current={currentFilm?.id === film.id ? "true" : undefined}
-                                aria-label={`Play ${index + 1}: ${film.title}`}
+                                aria-label={`${locale === "de" ? "Spielzug" : "Play"} ${index + 1}: ${film.title}`}
                                 aria-describedby={drafts[film.id] ? `draft-${film.id}` : undefined}
                                 disabled={film.status === "deleting"}
                                 onClick={() => selectPlay(film.id)}
@@ -1797,8 +1717,8 @@ export default function Home() {
                                     <span
                                       id={`draft-${film.id}`}
                                       className="draftDot"
-                                      aria-label="Unsaved changes"
-                                      title="Unsaved changes"
+                                      aria-label={t("Unsaved changes")}
+                                      title={t("Unsaved changes")}
                                     >
                                       ●
                                     </span>
@@ -1808,7 +1728,7 @@ export default function Home() {
                             </div>
                             {film.status !== "ready" && film.status !== "original" && (
                               <span className={`statusLabel status-${film.status}`}>
-                                {film.status}
+                                {t(film.status)}
                               </span>
                             )}
                             <ConversionProgress film={film} />
@@ -1840,7 +1760,11 @@ export default function Home() {
                               <button
                                 className="secondary clipOptions"
                                 disabled={busy || film.status === "deleting"}
-                                aria-label={`Manage ${film.title}`}
+                                aria-label={
+                                  locale === "de"
+                                    ? `${film.title} verwalten`
+                                    : `Manage ${film.title}`
+                                }
                                 onClick={() => setActionFilmId(film.id)}
                               >
                                 ⋯
@@ -1856,7 +1780,7 @@ export default function Home() {
                               1 + optionalColumns.filter(columnVisible).length + (coach ? 1 : 0)
                             }
                           >
-                            No clips match your search.
+                            {t("No clips match your search.")}
                           </td>
                         </tr>
                       )}

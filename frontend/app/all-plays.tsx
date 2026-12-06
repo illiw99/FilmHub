@@ -105,7 +105,7 @@ export default function AllPlays({
   return (
     <section className="allPlays">
       <h1>{t("All plays")}</h1>
-      <section className="clipFilterRegister" aria-label="All play filters">
+      <section className="clipFilterRegister" aria-label={t("All play filters")}>
         <PlayFilters
           films={films}
           fields={f.fields}

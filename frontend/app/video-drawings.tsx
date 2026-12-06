@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import type { DrawingUpdate } from "./use-drawing-autosave";
 import { apiJson } from "./api-client";
+import { useLocale } from "./locale";
 
 type Point = { x: number; y: number };
 type Tool = "freehand" | "line" | "arrow" | "rectangle" | "ellipse" | "text";
@@ -73,6 +74,7 @@ export default function VideoDrawings({
   onDraft: (id: string, value?: DrawingDraft) => void;
   onEditing: (value: boolean) => void;
 }) {
+  const { t, locale } = useLocale();
   const [scenes, setScenes] = useState<DrawingScene[]>([]);
   const [loadedFilm, setLoadedFilm] = useState("");
   const [editing, setEditing] = useState(false);
@@ -318,7 +320,7 @@ export default function VideoDrawings({
       setSettings(false);
       const frame = requestAnimationFrame(() => {
         if (currentFilm.current === filmId && editorKey.current === update.key)
-          videoRef.current?.play().catch(() => setError("Press Play to continue."));
+          videoRef.current?.play().catch(() => setError(t("Press Play to continue.")));
       });
       return () => cancelAnimationFrame(frame);
     }
@@ -393,7 +395,14 @@ export default function VideoDrawings({
     if (scene && draft?.scene?.id === scene.id) scene = undefined;
     if (!scene && draft) video.currentTime = draft.time_us / 1000000;
     if (scene) {
-      if (draft && !window.confirm("Discard this clip's unsaved drawing and open another scene?"))
+      if (
+        draft &&
+        !window.confirm(
+          locale === "de"
+            ? "Ungespeicherte Zeichnung verwerfen und andere Szene öffnen?"
+            : "Discard this clip's unsaved drawing and open another scene?",
+        )
+      )
         return;
       onDraft(filmId);
       editorKey.current = crypto.randomUUID();
@@ -449,14 +458,14 @@ export default function VideoDrawings({
         <button
           type="button"
           className="secondary fullscreenToggle drawingPen"
-          aria-label="Draw"
-          title={
+          aria-label={t("Draw")}
+          title={t(
             editing
               ? "Close drawing tools"
               : draft
                 ? "Continue unsaved drawing"
-                : "Draw on this frame"
-          }
+                : "Draw on this frame",
+          )}
           disabled={busy || loadedFilm !== filmId}
           aria-pressed={editing}
           onClick={() => {
@@ -501,14 +510,20 @@ export default function VideoDrawings({
                     key={time}
                     className={`drawingDot${deletingVisual && group.some((scene) => scene.id === draft?.scene?.id) ? " drawingDeleting" : ""}`}
                     aria-label={
-                      "Drawing at " +
+                      (locale === "de" ? "Zeichnung bei " : "Drawing at ") +
                       timestamp(time) +
-                      (group.length > 1 ? " (" + group.length + " scenes)" : "")
+                      (group.length > 1
+                        ? " (" + group.length + (locale === "de" ? " Szenen)" : " scenes)")
+                        : "")
                     }
                     title={
-                      "Drawing at " +
+                      (locale === "de" ? "Zeichnung bei " : "Drawing at ") +
                       timestamp(time) +
-                      (group.length > 1 ? " · Click again for next scene" : "")
+                      (group.length > 1
+                        ? locale === "de"
+                          ? " · Erneut klicken für nächste Szene"
+                          : " · Click again for next scene"
+                        : "")
                     }
                     aria-pressed={active?.time_us === time}
                     style={{
@@ -542,7 +557,7 @@ export default function VideoDrawings({
                 style={box}
                 viewBox="0 0 1000 1000"
                 preserveAspectRatio="none"
-                aria-label="Video drawing surface"
+                aria-label={t("Video drawing surface")}
                 onPointerDown={(event) => {
                   if (!editing || busy || !canEdit) return;
                   event.preventDefault();
@@ -552,7 +567,7 @@ export default function VideoDrawings({
                     working.current.length >= 100 ||
                     working.current.reduce((n, s) => n + s.points.length, 0) >= 4998
                   ) {
-                    setError("Drawing limit reached.");
+                    setError(t("Drawing limit reached."));
                     return;
                   }
                   const shape: Shape = {
@@ -713,14 +728,15 @@ export default function VideoDrawings({
               </svg>
             )}
             {editing && (
-              <div className="drawingToolbar" aria-label="Drawing tools">
+              <div className="drawingToolbar" aria-label={t("Drawing tools")}>
                 <span className="srOnly">
-                  Freehand drawing at {timestamp(draft?.time_us ?? anchor)}
+                  {locale === "de" ? "Freihandzeichnung bei" : "Freehand drawing at"}{" "}
+                  {timestamp(draft?.time_us ?? anchor)}
                 </span>
                 <button
                   type="button"
-                  aria-label="Pen settings"
-                  title="Pen settings"
+                  aria-label={t("Pen settings")}
+                  title={t("Pen settings")}
                   aria-expanded={settings}
                   onClick={() => setSettings((value) => !value)}
                 >
@@ -729,44 +745,44 @@ export default function VideoDrawings({
                 {settings && (
                   <div className="drawingPenSettings">
                     <label>
-                      Color
+                      {t("Color")}
                       <input
                         type="color"
-                        aria-label="Drawing color"
+                        aria-label={t("Drawing color")}
                         value={color}
                         onChange={(event) => setColor(event.target.value)}
                       />
                     </label>
                     <label>
-                      Thickness
+                      {t("Thickness")}
                       <select
-                        aria-label="Stroke width"
+                        aria-label={t("Stroke width")}
                         value={width}
                         onChange={(event) => setWidth(Number(event.target.value))}
                       >
-                        <option value=".002">Thin</option>
-                        <option value=".004">Medium</option>
-                        <option value=".008">Thick</option>
+                        <option value=".002">{t("Thin")}</option>
+                        <option value=".004">{t("Medium")}</option>
+                        <option value=".008">{t("Thick")}</option>
                       </select>
                     </label>
                     <label>
-                      Style
+                      {t("Style")}
                       <select
-                        aria-label="Stroke style"
+                        aria-label={t("Stroke style")}
                         value={style}
                         onChange={(event) => setStyle(event.target.value as typeof style)}
                       >
-                        <option value="solid">Solid</option>
-                        <option value="dashed">Dashed</option>
-                        <option value="dash-dotted">Dash-dotted</option>
+                        <option value="solid">{t("Solid")}</option>
+                        <option value="dashed">{t("Dashed")}</option>
+                        <option value="dash-dotted">{t("Dash-dotted")}</option>
                       </select>
                     </label>
                   </div>
                 )}
                 <button
                   type="button"
-                  aria-label="Undo"
-                  title="Undo"
+                  aria-label={t("Undo")}
+                  title={t("Undo")}
                   disabled={busy || !undo.length}
                   onClick={() => {
                     const last = undo[undo.length - 1],
@@ -780,8 +796,8 @@ export default function VideoDrawings({
                 </button>
                 <button
                   type="button"
-                  aria-label="Redo"
-                  title="Redo"
+                  aria-label={t("Redo")}
+                  title={t("Redo")}
                   disabled={busy || !redo.length}
                   onClick={() => {
                     const last = redo[redo.length - 1],
@@ -795,8 +811,8 @@ export default function VideoDrawings({
                 </button>
                 <button
                   type="button"
-                  aria-label="Clear"
-                  title="Clear drawing"
+                  aria-label={t("Clear")}
+                  title={t("Clear drawing")}
                   disabled={busy || !shapes.length}
                   onClick={() => replace([])}
                 >

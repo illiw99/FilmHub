@@ -92,6 +92,7 @@ export function PlayFilters({
   setExact,
   group,
   setGroup,
+  children,
 }: {
   films: Film[];
   fields: Partial<Record<FilterField, string>>;
@@ -100,12 +101,13 @@ export function PlayFilters({
   setExact: React.Dispatch<React.SetStateAction<FilterField[]>>;
   group: keyof typeof filterGroups;
   setGroup: React.Dispatch<React.SetStateAction<keyof typeof filterGroups>>;
+  children?: React.ReactNode;
 }) {
   const { t } = useLocale();
   return (
     <>
       <div className="playLogHeader">
-        <div className="playLogTabs" role="tablist" aria-label="Clip filter sections">
+        <div className="playLogTabs" role="tablist" aria-label={t("Clip filter sections")}>
           {(Object.keys(filterGroups) as (keyof typeof filterGroups)[]).map((name) => (
             <button
               type="button"
@@ -189,6 +191,7 @@ export function PlayFilters({
             </label>
           );
         })}
+        {children}
       </div>
     </>
   );

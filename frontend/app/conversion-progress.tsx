@@ -1,6 +1,8 @@
 import type { Film } from "./types";
+import { useLocale } from "./locale";
 
 export default function ConversionProgress({ film }: { film: Film }) {
+  const { t, locale } = useLocale();
   if (film.status !== "queued" && film.status !== "processing") return null;
   const queued = film.status === "queued";
   const percent =
@@ -8,19 +10,21 @@ export default function ConversionProgress({ film }: { film: Film }) {
       ? Math.min(99, Math.max(0, Math.floor(film.processing_progress)))
       : null;
   const label = queued
-    ? "Waiting to process"
+    ? t("Waiting to process")
     : percent === null
-      ? "Processing video…"
+      ? t("Processing video…")
       : percent >= 99
-        ? "Finalizing video · 99%"
-        : `Converting video · ${percent}%`;
+        ? t("Finalizing video · 99%")
+        : locale === "de"
+          ? `Video wird konvertiert · ${percent}%`
+          : `Converting video · ${percent}%`;
   return (
     <div className="conversionProgress">
       <div className="conversionProgressLabel">{label}</div>
       <progress
         max={100}
         value={queued ? 0 : (percent ?? undefined)}
-        aria-label={`${film.title}: conversion progress`}
+        aria-label={`${film.title}: ${t("conversion progress")}`}
         aria-valuetext={label}
       />
     </div>

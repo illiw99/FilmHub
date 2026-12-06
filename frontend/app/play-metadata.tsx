@@ -5,6 +5,7 @@ import SearchableChoice from "./searchable-choice";
 import { offensivePass, passLabels, scoutLabels } from "./game-stats";
 import { optionFields, usePlaybookOptions, type OptionField } from "./playbook-options";
 import type { Film, ScoutData, PlayPreset } from "./types";
+import { useLocale, type TranslationKey } from "./locale";
 
 const callFields = [
   ["formation", "Formation"],
@@ -81,6 +82,7 @@ export default function PlayMetadata({
   autosaveEnabled?: boolean;
   focusedEntry?: boolean;
 }) {
+  const { t, locale } = useLocale();
   const { options, add, error: optionsError } = usePlaybookOptions(api);
   const [presets, setPresets] = useState<PlayPreset[]>([]);
   useEffect(() => {
@@ -177,7 +179,7 @@ export default function PlayMetadata({
     } catch (e) {
       if (controller.signal.aborted || !isCurrentWrite()) return;
       setSaveState("error");
-      setError(e instanceof Error ? e.message : "Could not save play information.");
+      setError(e instanceof Error ? e.message : t("Could not save play information."));
     } finally {
       saving.current = false;
       onSavingChange(false, !succeeded && !controller.signal.aborted);
@@ -229,7 +231,14 @@ export default function PlayMetadata({
       (draft && saveState !== "error" && !remoteSaveFailed)
     )
       return;
-    if (!window.confirm(`Reset all scouting statistics for "${film.title}"?`)) return;
+    if (
+      !window.confirm(
+        locale === "de"
+          ? `Alle Scouting-Statistiken für „${film.title}“ zurücksetzen?`
+          : `Reset all scouting statistics for "${film.title}"?`,
+      )
+    )
+      return;
     saving.current = true;
     setSaveState("saving");
     setError("");
@@ -262,7 +271,7 @@ export default function PlayMetadata({
       if (!isCurrentWrite()) return;
       setSaveState("error");
       setResetFailed(true);
-      setError(e instanceof Error ? e.message : "Could not reset play statistics.");
+      setError(e instanceof Error ? e.message : t("Could not reset play statistics."));
     } finally {
       saving.current = false;
       onBusyChange(false);
@@ -314,7 +323,7 @@ export default function PlayMetadata({
     return (
       <SearchableChoice
         key={key}
-        label={label}
+        label={t(label as TranslationKey)}
         name={key}
         value={value}
         options={suggestions}
@@ -335,7 +344,7 @@ export default function PlayMetadata({
   function comment(key: "comment" | "defense_note") {
     return (
       <label className="playCommentField">
-        Comment
+        {t("Comment")}
         <textarea
           name={key}
           rows={1}
@@ -349,24 +358,35 @@ export default function PlayMetadata({
   const effectivePass = offensivePass(film);
   if (!canEdit)
     return (
-      <section className="playMetadata" aria-label={`Play information for ${film.title}`}>
-        <h3>Play information · {film.title}</h3>
+      <section
+        className="playMetadata"
+        aria-label={
+          locale === "de"
+            ? `Spielzuginformationen für ${film.title}`
+            : `Play information for ${film.title}`
+        }
+      >
+        <h3>
+          {locale === "de" ? "Spielzuginformationen" : "Play information"} · {film.title}
+        </h3>
         <dl className="playMetadataFields">
           <div>
-            <dt>Down &amp; Distance</dt>
+            <dt>{t("Down & Distance")}</dt>
             <dd>
               {film.down === 0 ? "PAT" : (film.down ?? "—")} &amp; {film.distance ?? "—"}
             </dd>
           </div>
           <div>
-            <dt>Offensive pass</dt>
-            <dd>{effectivePass ? passLabels[effectivePass] : "Unlogged"}</dd>
+            <dt>{t("Offensive pass")}</dt>
+            <dd>
+              {effectivePass ? t(passLabels[effectivePass] as TranslationKey) : t("Unlogged")}
+            </dd>
           </div>
           {(Object.keys(scoutLabels) as (keyof ScoutData)[])
             .filter((key) => film.scout?.[key])
             .map((key) => (
               <div key={key}>
-                <dt>{scoutLabels[key]}</dt>
+                <dt>{t(scoutLabels[key] as TranslationKey)}</dt>
                 <dd>
                   {key === "unit"
                     ? film.scout[key] === "O"
@@ -378,16 +398,16 @@ export default function PlayMetadata({
             ))}
           {callFields.map(([key, label]) => (
             <div key={key}>
-              <dt>{label}</dt>
+              <dt>{t(label)}</dt>
               <dd>{film[key] || "—"}</dd>
             </div>
           ))}
           <div>
-            <dt>Tags</dt>
+            <dt>{t("Tags")}</dt>
             <dd>{film.tags.join(", ") || "—"}</dd>
           </div>
           <div className="playCommentField">
-            <dt>Comment</dt>
+            <dt>{t("Comment")}</dt>
             <dd>{film.comment || "—"}</dd>
           </div>
         </dl>
@@ -397,10 +417,14 @@ export default function PlayMetadata({
     <form
       className="playMetadata"
       onSubmit={(event) => event.preventDefault()}
-      aria-label={`Play information for ${film.title}`}
+      aria-label={
+        locale === "de"
+          ? `Spielzuginformationen für ${film.title}`
+          : `Play information for ${film.title}`
+      }
     >
       <div className="playLogHeader">
-        <div className="playLogTabs" role="tablist" aria-label="Play log sections">
+        <div className="playLogTabs" role="tablist" aria-label={t("Play log sections")}>
           {(["General", "Offense", "Defense"] as const).map((name) => (
             <button
               type="button"
@@ -409,7 +433,7 @@ export default function PlayMetadata({
               aria-selected={tab === name}
               onClick={() => setTab(name)}
             >
-              {name}
+              {t(name)}
             </button>
           ))}
         </div>
@@ -418,8 +442,8 @@ export default function PlayMetadata({
             type="button"
             className="playEntryButton"
             onClick={onOpenEntry}
-            aria-label="Open entry window"
-            title="Open entry window"
+            aria-label={t("Open entry window")}
+            title={t("Open entry window")}
           >
             <svg
               aria-hidden="true"
@@ -442,7 +466,7 @@ export default function PlayMetadata({
             className="secondary"
             onClick={() => (resetFailed ? void resetPlay() : setRetryCount((count) => count + 1))}
           >
-            Retry
+            {t("Retry")}
           </button>
         </p>
       )}
@@ -451,12 +475,12 @@ export default function PlayMetadata({
         <div className={`playLogSections${focusedEntry ? " detachedLogSections" : ""}`}>
           <section
             className={`playLogSection${tab === "General" ? " active" : ""}`}
-            aria-label="General"
+            aria-label={t("General")}
           >
-            <h3>General</h3>
+            <h3>{t("General")}</h3>
             <div className="playMetadataFields">
               <label>
-                Situation
+                {t("Situation")}
                 <input
                   name="situation"
                   maxLength={120}
@@ -483,7 +507,7 @@ export default function PlayMetadata({
                 </div>
               </div>
               <label>
-                Down
+                {t("Down")}
                 <select
                   name="down"
                   value={values.down}
@@ -499,7 +523,7 @@ export default function PlayMetadata({
                 </select>
               </label>
               <label>
-                Distance
+                {t("Distance")}
                 <input
                   name="distance"
                   type="number"
@@ -511,8 +535,8 @@ export default function PlayMetadata({
                 />
               </label>
               <div className="playToggleField distanceToggle">
-                <span>Distance to</span>
-                <div role="group" aria-label="Distance to" className="playToggle">
+                <span>{t("Distance to")}</span>
+                <div role="group" aria-label={t("Distance to")} className="playToggle">
                   {[
                     ["FD", "First down"],
                     ["GL", "Goal"],
@@ -525,27 +549,29 @@ export default function PlayMetadata({
                         changeField("line_to_gain", values.line_to_gain === value ? "" : value)
                       }
                     >
-                      {label}
+                      {t(label as TranslationKey)}
                     </button>
                   ))}
                 </div>
                 {values.line_to_gain && !["GL", "FD"].includes(values.line_to_gain) && (
-                  <span>Current value: {values.line_to_gain}</span>
+                  <span>
+                    {t("Current value")}: {values.line_to_gain}
+                  </span>
                 )}
               </div>
             </div>
           </section>
           <section
             className={`playLogSection${tab === "Offense" ? " active" : ""}`}
-            aria-label="Offense"
+            aria-label={t("Offense")}
           >
-            <h3>Offense</h3>
+            <h3>{t("Offense")}</h3>
             <div className="playMetadataFields">
               {choice("formation")}
               {choice("motion")}
               <div className="playToggleField">
-                <span>Strong side</span>
-                <div role="group" aria-label="Strong side" className="playToggle">
+                <span>{t("Strong side")}</span>
+                <div role="group" aria-label={t("Strong side")} className="playToggle">
                   {["Left", "Right"].map((value) => (
                     <button
                       key={value}
@@ -553,7 +579,7 @@ export default function PlayMetadata({
                       aria-pressed={values.side === value}
                       onClick={() => changeField("side", values.side === value ? "" : value)}
                     >
-                      {value}
+                      {t(value as "Left" | "Right")}
                     </button>
                   ))}
                 </div>
@@ -566,14 +592,14 @@ export default function PlayMetadata({
               {comment("comment")}
             </div>
             <p className="choiceHint">
-              Type a new choice and press Enter to add it to the playbook.
+              {t("Type a new choice and press Enter to add it to the playbook.")}
             </p>
           </section>
           <section
             className={`playLogSection${tab === "Defense" ? " active" : ""}`}
-            aria-label="Defense"
+            aria-label={t("Defense")}
           >
-            <h3>Defense</h3>
+            <h3>{t("Defense")}</h3>
             <div className="playMetadataFields">
               {choice("alignment")}
               {choice("blitz")}
@@ -581,7 +607,7 @@ export default function PlayMetadata({
               {comment("defense_note")}
             </div>
             <p className="choiceHint">
-              Type a new choice and press Enter to add it to the playbook.
+              {t("Type a new choice and press Enter to add it to the playbook.")}
             </p>
           </section>
         </div>
@@ -589,20 +615,22 @@ export default function PlayMetadata({
           <span
             className={`draftLabel saveIndicator ${displaySaveState}`}
             role="status"
-            title={
+            title={t(
               displaySaveState === "saving"
                 ? "Saving…"
                 : displaySaveState === "error"
                   ? "Not saved"
-                  : "Saved"
-            }
+                  : "Saved",
+            )}
           >
             <span className="srOnly">
-              {displaySaveState === "saving"
-                ? "Saving…"
-                : displaySaveState === "error"
-                  ? "Not saved"
-                  : "Saved"}
+              {t(
+                displaySaveState === "saving"
+                  ? "Saving…"
+                  : displaySaveState === "error"
+                    ? "Not saved"
+                    : "Saved",
+              )}
             </span>
             <svg
               aria-hidden="true"
@@ -628,8 +656,8 @@ export default function PlayMetadata({
           <button
             className="resetPlayButton"
             type="button"
-            aria-label="Reset play statistics"
-            title="Reset play statistics"
+            aria-label={t("Reset play statistics")}
+            title={t("Reset play statistics")}
             disabled={
               disabled ||
               resetBlocked ||

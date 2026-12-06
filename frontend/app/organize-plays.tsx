@@ -25,7 +25,7 @@ export default function OrganizePlays({
   onAssigned: (films: Film[]) => void;
   onBusyChange: (busy: boolean) => void;
 }) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const [selected, setSelected] = useState<string[]>([]);
   const [target, setTarget] = useState("");
   const [createNew, setCreateNew] = useState(false);
@@ -54,17 +54,23 @@ export default function OrganizePlays({
       });
       onAssigned(moved);
       setSelected([]);
-      setMessage(`${moved.length} plays assigned to the session.`);
+      setMessage(
+        locale === "de"
+          ? `${moved.length} Spielzüge der Einheit zugeordnet.`
+          : `${moved.length} plays assigned to the session.`,
+      );
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not organize plays.");
+      setError(e instanceof Error ? e.message : t("Could not organize plays."));
     } finally {
       onBusyChange(false);
     }
   }
   return (
     <details className="organizePlays libraryDetails">
-      <summary>Organize ungrouped uploads ({candidates.length})</summary>
-      <p>Select plays and assign them together to an existing or new film session.</p>
+      <summary>
+        {t("Organize ungrouped uploads")} ({candidates.length})
+      </summary>
+      <p>{t("Select plays and assign them together to an existing or new film session.")}</p>
       {error && (
         <p className="notice error" role="alert">
           {error}
@@ -82,16 +88,23 @@ export default function OrganizePlays({
             className="secondary"
             onClick={() => setSelected(candidates.slice(0, 1000).map((film) => film.id))}
           >
-            Select all{candidates.length > 1000 ? " (first 1,000)" : ""}
+            {t("Select all")}
+            {candidates.length > 1000
+              ? locale === "de"
+                ? " (erste 1.000)"
+                : " (first 1,000)"
+              : ""}
           </button>
           <button type="button" className="secondary" onClick={() => setSelected([])}>
-            Clear selection
+            {t("Clear selection")}
           </button>
-          <span>{chosen.length} selected</span>
+          <span>
+            {chosen.length} {locale === "de" ? "ausgewählt" : "selected"}
+          </span>
         </div>
         <div className="organizeList">
           {candidates.length === 0 ? (
-            <p>No ungrouped plays.</p>
+            <p>{t("No ungrouped plays.")}</p>
           ) : (
             candidates.map((film) => (
               <label key={film.id}>
@@ -112,9 +125,9 @@ export default function OrganizePlays({
             ))
           )}
         </div>
-        <label htmlFor="organize-session">Destination session</label>
+        <label htmlFor="organize-session">{t("Destination session")}</label>
         <select id="organize-session" value={target} onChange={(e) => setTarget(e.target.value)}>
-          <option value="">Choose a session</option>
+          <option value="">{t("Choose a session")}</option>
           {sessions.map((session) => (
             <option key={session.id} value={session.id}>
               {session.title}
@@ -122,7 +135,7 @@ export default function OrganizePlays({
           ))}
         </select>
         <button type="button" className="secondary" onClick={() => setCreateNew((value) => !value)}>
-          {createNew ? "Close new session" : "Create a new session"}
+          {t(createNew ? "Close new session" : "Create a new session")}
         </button>
         <button
           type="button"
@@ -130,7 +143,9 @@ export default function OrganizePlays({
           disabled={!target || !chosen.length || chosen.length > 1000}
           onClick={assign}
         >
-          Assign {chosen.length || "selected"} plays
+          {locale === "de"
+            ? `${chosen.length || "Ausgewählte"} Spielzüge zuordnen`
+            : `Assign ${chosen.length || "selected"} plays`}
         </button>
       </fieldset>
       {createNew && (
@@ -149,7 +164,7 @@ export default function OrganizePlays({
               onSessionSaved(session);
               setTarget(session.id);
               setCreateNew(false);
-              setMessage("Session created. Assign your selected plays above.");
+              setMessage(t("Session created. Assign your selected plays above."));
             }}
           />
         </SessionDialog>

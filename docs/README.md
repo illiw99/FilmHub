@@ -61,4 +61,6 @@ intersection. The viewer plays the filtered playlist in its displayed order;
 previous, next, and automatic advance stay within those results. Opening a
 result in its session and returning retains the library filters. The language
 selector is also available before sign-in and stores the selected language in
-the browser.
+the browser. Clips and All plays use the same filter fields and matching rules;
+the clip logger, playback and drawing controls use the selected language without
+changing saved scouting values.

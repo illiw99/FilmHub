@@ -298,9 +298,9 @@ export default function FilmReview({
       else if (container.requestFullscreen && document.fullscreenEnabled)
         await container.requestFullscreen();
       else if (video.webkitEnterFullscreen) video.webkitEnterFullscreen();
-      else setError("Fullscreen is not available in this browser.");
+      else setError(t("Fullscreen is not available in this browser."));
     } catch {
-      setError("Could not open fullscreen. Please try again.");
+      setError(t("Could not open fullscreen. Please try again."));
     }
   }
 
@@ -381,7 +381,7 @@ export default function FilmReview({
     if (!video || !duration) return;
     if (video.paused) {
       if (video.currentTime >= duration) seek(0);
-      video.play().catch(() => setError("Press Play to start playback."));
+      video.play().catch(() => setError(t("Press Play to start playback.")));
     } else video.pause();
   }
 
@@ -475,10 +475,10 @@ export default function FilmReview({
                 className="secondary reviewStar"
                 disabled={reviewDisabled}
                 aria-pressed={forReview}
-                aria-label={
-                  forReview ? "Remove current play from review" : "Mark current play for review"
-                }
-                title="Mark for team review"
+                aria-label={t(
+                  forReview ? "Remove current play from review" : "Mark current play for review",
+                )}
+                title={t("Mark for team review")}
                 onClick={onToggleReview}
               >
                 <svg
@@ -496,7 +496,7 @@ export default function FilmReview({
               </button>
             ) : (
               forReview && (
-                <small className="reviewFlag" title="Marked for team review">
+                <small className="reviewFlag" title={t("Marked for team review")}>
                   ★
                 </small>
               )
@@ -660,12 +660,12 @@ export default function FilmReview({
                 className="secondary fullscreenToggle wideViewToggle"
                 onClick={onToggleWideView}
                 aria-pressed={wideView}
-                aria-label={
-                  wideView ? "Restore video and play information" : "Expand video to browser width"
-                }
-                title={
-                  wideView ? "Restore video and play information" : "Expand video to browser width"
-                }
+                aria-label={t(
+                  wideView ? "Restore video and play information" : "Expand video to browser width",
+                )}
+                title={t(
+                  wideView ? "Restore video and play information" : "Expand video to browser width",
+                )}
               >
                 <svg
                   width="18"

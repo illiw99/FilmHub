@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { useLocale } from "./locale";
 
 export default function SearchableChoice({
   label,
@@ -19,6 +20,7 @@ export default function SearchableChoice({
   onCreate?: (value: string) => void;
   onSelect?: (value: string, viaEnter: boolean) => void;
 }) {
+  const { t, locale } = useLocale();
   const id = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const controlRef = useRef<HTMLSpanElement>(null);
@@ -129,7 +131,7 @@ export default function SearchableChoice({
         />
         <button
           type="button"
-          aria-label={`Show ${label} choices`}
+          aria-label={locale === "de" ? `${label}: Optionen anzeigen` : `Show ${label} choices`}
           tabIndex={-1}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => {
@@ -146,7 +148,7 @@ export default function SearchableChoice({
             className="searchableChoiceList"
             role="listbox"
             id={`${id}-list`}
-            aria-label={`${label} choices`}
+            aria-label={locale === "de" ? `${label}: Optionen` : `${label} choices`}
           >
             {matches.map((option, index) => (
               <span
@@ -160,7 +162,9 @@ export default function SearchableChoice({
                 {option}
               </span>
             ))}
-            {!matches.length && <span className="searchableChoiceEmpty">No matching choices</span>}
+            {!matches.length && (
+              <span className="searchableChoiceEmpty">{t("No matching choices")}</span>
+            )}
           </span>
         )}
       </span>

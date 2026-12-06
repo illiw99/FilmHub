@@ -2888,6 +2888,87 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
   max-height: 50vh;
   background: #000;
 }
+.allPlaysWorkspace {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(220px, 1fr);
+  gap: 16px;
+  align-items: start;
+  margin-top: 16px;
+}
+.allPlaysViewer {
+  min-width: 0;
+}
+.allPlaysContext {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.allPlaysContext span {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.allPlaysUnavailable {
+  min-height: 220px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  justify-items: center;
+  gap: 8px;
+}
+.allPlaysUnavailable strong {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+.allPlaysViewer .sectionTitle h3 {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.allPlaysUnavailable p {
+  margin: 0;
+}
+.allPlaysTransport {
+  display: flex;
+  gap: 8px;
+}
+.allPlaysTransport button {
+  min-width: 44px;
+  min-height: 44px;
+}
+.allPlaysWorkspace .allPlaysList {
+  margin: 0;
+  max-height: 70vh;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-y: auto;
+}
+.allPlaysWorkspace .allPlaysList li {
+  min-width: 0;
+}
+.allPlaysWorkspace .allPlaysList button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+.allPlaysWorkspace .allPlaysList button[aria-current="true"] {
+  border-color: var(--theme-focus);
+  background: var(--theme-selected);
+}
+@media (max-width: 900px) {
+  .allPlaysWorkspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .allPlaysWorkspace .allPlaysList {
+    max-height: 40vh;
+  }
+}
 .videoManager select {
   display: block;
   width: min(100%, 360px);

@@ -57,6 +57,7 @@ The Sessions view opens session creation and editing in an in-page dialog. The
 dialog can be closed with Close, Cancel, or Escape when it is not saving.
 The All plays tab searches the team library across sessions. Its play fields,
 session selection, type, session tags, and play tags combine as an
-intersection. Opening a result takes you to its session; returning to the
-library retains the filters. The language selector stores the selected language
+intersection. The viewer plays the filtered playlist in its displayed order;
+previous, next, and automatic advance stay within those results. Opening a
+result in its session and returning retains the library filters. The language selector stores the selected language
 in the browser.

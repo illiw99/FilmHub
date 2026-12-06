@@ -1467,7 +1467,7 @@ test('all plays filters intersect and return from the selected session without l
   await library.getByLabel('Search plays').fill('First');
   assert.equal(await library.locator('.allPlaysList li').count(), 1);
   await library.getByRole('button', {name:/First play/}).click();
-  await library.getByRole('region', {name:'Play preview'}).waitFor();
+  await library.getByRole('region', {name:'Selected play'}).waitFor();
   await library.getByLabel('Search plays').fill('Second');
   assert.equal(await library.locator('video').count(), 0);
   await library.getByLabel('Search plays').fill('First');
@@ -1647,10 +1647,138 @@ test('all plays reports unavailable and HTTP media errors and recovers with actu
   await library.getByRole('button', {name:/Third play/}).click();
   const video = library.locator('video');
   await video.waitFor();
-  await page.waitForFunction(() => document.querySelector('.allPlaysPreview video')?.readyState >= 2);
+  await page.waitForFunction(() => document.querySelector('.allPlaysViewer video')?.readyState >= 2);
   await video.evaluate(video => video.play());
-  await page.waitForFunction(() => document.querySelector('.allPlaysPreview video')?.currentTime > 0);
-  assert.equal(await library.getByRole('status').count(), 0);
+  await page.waitForFunction(() => document.querySelector('.allPlaysViewer video')?.currentTime > 0);
+  assert.equal(await library.getByText('Vorschau nicht verfügbar.').count(), 0);
+});
+
+test('all plays viewer advances across filtered sessions and respects boundaries and filter changes', async t => {
+  const { page } = await fixture(t);
+  await page.goto(base);
+  const bytes = await page.evaluate(async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 64; canvas.height = 64;
+    const stream = canvas.captureStream(10), chunks = [];
+    const recorder = new MediaRecorder(stream, {mimeType:'video/webm;codecs=vp8'});
+    recorder.ondataavailable = event => chunks.push(event.data);
+    const stopped = new Promise(resolve => recorder.onstop = resolve);
+    recorder.start();
+    for (let i=0; i<10; i++) {
+      canvas.getContext('2d').fillStyle = i % 2 ? 'blue' : 'green';
+      canvas.getContext('2d').fillRect(0,0,64,64);
+      await new Promise(resolve => setTimeout(resolve,100));
+    }
+    recorder.stop(); await stopped; stream.getTracks().forEach(track => track.stop());
+    return Array.from(new Uint8Array(await new Blob(chunks, {type:'video/webm'}).arrayBuffer()));
+  });
+  const requested = [];
+  await page.route('**/mock-api/api/films/*/video', route => {
+    requested.push(route.request().url());
+    return route.fulfill({status:200, contentType:'video/webm', body:Buffer.from(bytes)});
+  });
+  await page.getByRole('button', {name:'All plays', exact:true}).click();
+  const library = page.locator('.allPlays');
+  await library.getByLabel('Search plays').fill('First');
+  const first = library.getByRole('button', {name:/First play.*Practice Fixture/});
+  const second = library.getByRole('button', {name:/First play.*Comparison Game/});
+  await first.click();
+  const viewer = library.getByRole('region', {name:'Selected play'});
+  await page.waitForFunction(() => document.querySelector('.allPlaysViewer video')?.readyState >= 2);
+  assert.equal(await viewer.getByRole('button', {name:'Previous play'}).isDisabled(), true);
+  await viewer.getByRole('button', {name:'Play', exact:true}).click();
+  await page.waitForFunction(() => [...document.querySelectorAll('.allPlaysList button')].some(button => button.getAttribute('aria-current') === 'true' && button.textContent.includes('Comparison Game')));
+  assert.equal(await second.getAttribute('aria-current'), 'true');
+  assert.equal(await viewer.getByRole('button', {name:'Next play'}).isDisabled(), true);
+  await page.waitForFunction(() => document.querySelector('.allPlaysViewer video')?.ended === true);
+  assert.equal(await second.getAttribute('aria-current'), 'true');
+  assert.ok(requested.some(url => url.includes('/fixture-play-1/video')));
+  assert.ok(requested.some(url => url.includes('/compare-1/video')));
+  assert.equal(await library.locator('video').count(), 1);
+  await viewer.getByRole('button', {name:'Previous play'}).click();
+  assert.equal(await first.getAttribute('aria-current'), 'true');
+  await library.getByLabel('Search plays').fill('Second');
+  await library.getByRole('button', {name:/Second play/}).waitFor();
+  assert.equal(await library.getByRole('button', {name:/Second play/}).getAttribute('aria-current'), 'true');
+  assert.equal(await library.locator('video').count(), 1);
+  assert.match(await library.locator('video').getAttribute('src'), /fixture-play-2\/video$/);
+  assert.equal(await library.locator('video').evaluate(video => video.paused), true);
+  for (const width of [1440,768,390,320]) {
+    await page.setViewportSize({width,height:800});
+    const rects = await library.evaluate(el => {
+      const a=el.querySelector('.allPlaysViewer').getBoundingClientRect();
+      const b=el.querySelector('.allPlaysList').getBoundingClientRect();
+      return {ax:a.x, ay:a.y, right:a.right, bx:b.x, by:b.y};
+    });
+    if (width === 1440) assert.ok(rects.bx >= rects.right);
+    else assert.ok(rects.by > rects.ay);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  }
+  await page.getByLabel('Language / Sprache').selectOption('de');
+  await library.getByRole('region', {name:'Ausgewählter Spielzug'}).getByRole('button', {name:'Nächster Spielzug'}).waitFor();
+  await library.getByRole('button', {name:/Second play/}).waitFor();
+});
+
+test('all plays long unbroken titles stay inside playlist and unavailable viewer panes', async t => {
+  const { page, films } = await fixture(t);
+  const title = 'X'.repeat(120);
+  films[0].title = title;
+  films[0].status = 'failed';
+  const playableTitle = 'Y'.repeat(120);
+  films[1].title = playableTitle;
+  let releaseMedia;
+  const heldMedia = new Promise(resolve => { releaseMedia = resolve; });
+  t.after(() => releaseMedia());
+  await page.route('**/mock-api/api/films/fixture-play-2/video', async route => {
+    await heldMedia;
+    await route.fulfill({status:204});
+  });
+  await page.goto(base);
+  await page.getByRole('button', {name:'All plays', exact:true}).click();
+  const library = page.locator('.allPlays');
+  const row = library.getByRole('button', {name:new RegExp(title)});
+  await row.click();
+  assert.ok((await row.getAttribute('aria-current')) === 'true');
+  assert.ok((await row.innerText()).includes(title));
+  const viewer = library.getByRole('region', {name:'Selected play'});
+  await viewer.getByText('Preview unavailable.').waitFor();
+  for (const width of [1440,390,320]) {
+    await page.setViewportSize({width,height:800});
+    const measurements = await library.evaluate(el => {
+      const box = element => {
+        const rect = element.getBoundingClientRect();
+        return {left:rect.left, right:rect.right, top:rect.top, bottom:rect.bottom, width:element.clientWidth, scroll:element.scrollWidth};
+      };
+      return {
+        list:box(el.querySelector('.allPlaysList')),
+        row:box(el.querySelector('.allPlaysList button[aria-current="true"]')),
+        viewer:box(el.querySelector('.allPlaysViewer')),
+        title:box(el.querySelector('.allPlaysUnavailable strong')),
+        status:box(el.querySelector('.allPlaysUnavailable [role=status]')),
+        previous:box(el.querySelector('.allPlaysTransport button:first-child')),
+        next:box(el.querySelector('.allPlaysTransport button:last-child')),
+      };
+    });
+    for (const name of ['list','row','viewer']) assert.ok(measurements[name].scroll <= measurements[name].width + 1, `${width}: ${name} overflows`);
+    for (const name of ['title','status','previous','next']) {
+      assert.ok(measurements[name].left >= measurements.viewer.left - 1 && measurements[name].right <= measurements.viewer.right + 1, `${width}: ${name} clipped`);
+      assert.ok(measurements[name].top >= measurements.viewer.top && measurements[name].bottom <= measurements.viewer.bottom, `${width}: ${name} outside viewer`);
+    }
+    assert.equal(await viewer.getByRole('status').isVisible(), true);
+    assert.equal(await viewer.getByRole('button', {name:'Next play'}).isVisible(), true);
+  }
+  await library.getByRole('button', {name:new RegExp(playableTitle)}).click();
+  for (const width of [1440,390,320]) {
+    await page.setViewportSize({width,height:800});
+    const geometry = await viewer.evaluate(el => {
+      const title = el.querySelector('h3');
+      const parent = el.getBoundingClientRect(), bounds = title.getBoundingClientRect();
+      return {scroll:el.scrollWidth, width:el.clientWidth, left:bounds.left-parent.left, right:bounds.right-parent.right, text:title.textContent};
+    });
+    assert.equal(geometry.text, playableTitle);
+    assert.ok(geometry.scroll <= geometry.width + 1 && geometry.left >= -1 && geometry.right <= 1, `${width}: playable title clipped`);
+  }
+  releaseMedia();
 });
 
 test('coach video manager reuses upload and clip actions with recovery and session context', async t => {

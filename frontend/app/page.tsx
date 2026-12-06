@@ -66,6 +66,7 @@ export default function Home() {
   const [managerPending, setManagerPending] = useState(0);
   const [libraryTab, setLibraryTab] = useState<"games" | "plays" | "playbook" | "videos">("games");
   const [libraryPlayFilters, setLibraryPlayFilters] = useState(emptyLibraryPlayFilters);
+  const [librarySelectedId, setLibrarySelectedId] = useState<string | null>(null);
   const [screen, setScreen] = useState<"library" | "watch">("library");
   const [navigationReady, setNavigationReady] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -902,6 +903,8 @@ export default function Home() {
               games={games}
               filters={libraryPlayFilters}
               setFilters={setLibraryPlayFilters}
+              selectedId={librarySelectedId}
+              setSelectedId={setLibrarySelectedId}
               loading={loading}
               error={error}
               onOpen={(film) => {

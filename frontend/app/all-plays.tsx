@@ -1,5 +1,6 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import FilmReview, { ControlIcon } from "./film-review";
 import { PlayFilters, matchesPlay, type FilterField, filterGroups } from "./play-filters";
 import { sessionTypes } from "./session-form";
 import type { Film, Game } from "./types";
@@ -35,6 +36,8 @@ export default function AllPlays({
   loading,
   error,
   onOpen,
+  selectedId,
+  setSelectedId,
 }: {
   films: Film[];
   api: string;
@@ -44,10 +47,13 @@ export default function AllPlays({
   loading: boolean;
   error: string;
   onOpen: (film: Film) => void;
+  selectedId: string | null;
+  setSelectedId: (id: string | null) => void;
 }) {
   const { t } = useLocale();
-  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [mediaErrorId, setMediaErrorId] = useState<string | null>(null);
+  const [playIntent, setPlayIntent] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const set = <K extends keyof LibraryPlayFilters>(
     key: K,
     value: React.SetStateAction<LibraryPlayFilters[K]>,
@@ -76,7 +82,26 @@ export default function AllPlays({
       f.playTags.every((tag) => film.tags.includes(tag))
     );
   });
-  const selected = visible.find((film) => film.id === selectedId);
+  const selected = visible.find((film) => film.id === selectedId) || visible[0];
+  const selectedIndex = selected ? visible.findIndex((film) => film.id === selected.id) : -1;
+  useEffect(() => {
+    if ((selected?.id || null) !== selectedId) {
+      setSelectedId(selected?.id || null);
+      setPlayIntent(false);
+      setMediaErrorId(null);
+    }
+  }, [selected?.id, selectedId, setSelectedId]);
+  function choose(film: Film, autoplay: boolean) {
+    setMediaErrorId(null);
+    setPlayIntent(autoplay);
+    setSelectedId(film.id);
+    setAttempt((value) => value + 1);
+  }
+  function move(offset: number, autoplay = true) {
+    const film = visible[selectedIndex + offset];
+    if (film) choose(film, autoplay);
+    else setPlayIntent(false);
+  }
   return (
     <section className="allPlays">
       <h1>{t("All plays")}</h1>
@@ -169,29 +194,6 @@ export default function AllPlays({
           {t("Clear filters")}
         </button>
       </section>
-      {selected && (
-        <section className="allPlaysPreview" aria-label={t("Play preview")}>
-          <strong>{selected.title}</strong>
-          {(selected.status !== "original" && selected.status !== "ready") ||
-          mediaErrorId === selected.id ? (
-            <p role="status">{t("Preview unavailable.")}</p>
-          ) : (
-            <video
-              key={selected.id}
-              controls
-              playsInline
-              preload="metadata"
-              crossOrigin="use-credentials"
-              aria-label={t("Play preview")}
-              src={`${api}/api/films/${encodeURIComponent(selected.id)}/video`}
-              onError={() => setMediaErrorId(selected.id)}
-            />
-          )}
-          <button type="button" className="primary" onClick={() => onOpen(selected)}>
-            {t("Open in session")}
-          </button>
-        </section>
-      )}
       {loading ? (
         <p role="status">{t("Loading plays…")}</p>
       ) : error ? (
@@ -199,29 +201,103 @@ export default function AllPlays({
       ) : !visible.length ? (
         <p>{t("No plays match your filters.")}</p>
       ) : (
-        <ul className="allPlaysList">
-          {visible.map((film) => {
-            const game = games.find((item) => item.id === film.game_id);
-            return (
-              <li key={film.id}>
-                <button
-                  type="button"
-                  className="secondary"
-                  aria-pressed={selectedId === film.id}
-                  onClick={() => {
-                    setMediaErrorId(null);
-                    setSelectedId(film.id);
-                  }}
-                >
-                  <strong>{film.title}</strong>
+        <div className="allPlaysWorkspace">
+          <section className="cinemaPlayer allPlaysViewer" aria-label={t("Selected play")}>
+            {selected && (
+              <>
+                <div className="allPlaysContext">
                   <span>
-                    {game?.title || t("Ungrouped")} · {film.status}
+                    {games.find((game) => game.id === selected.game_id)?.title || t("Ungrouped")}
                   </span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+                  <button type="button" className="secondary" onClick={() => onOpen(selected)}>
+                    {t("Open in session")}
+                  </button>
+                </div>
+                {(selected.status !== "original" && selected.status !== "ready") ||
+                mediaErrorId === selected.id ? (
+                  <div className="allPlaysUnavailable">
+                    <strong>{selected.title}</strong>
+                    <span>
+                      {selectedIndex + 1} / {visible.length}
+                    </span>
+                    <p role="status">{t("Preview unavailable.")}</p>
+                    <div className="allPlaysTransport">
+                      <button
+                        type="button"
+                        className="secondary"
+                        disabled={selectedIndex <= 0}
+                        onClick={() => move(-1)}
+                        aria-label={t("Previous play")}
+                        title={t("Previous play")}
+                      >
+                        <ControlIcon name="previous" />
+                      </button>
+                      {mediaErrorId === selected.id && (
+                        <button
+                          type="button"
+                          className="secondary"
+                          onClick={() => choose(selected, false)}
+                        >
+                          {t("Retry playback")}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="secondary"
+                        disabled={selectedIndex >= visible.length - 1}
+                        onClick={() => move(1)}
+                        aria-label={t("Next play")}
+                        title={t("Next play")}
+                      >
+                        <ControlIcon name="next" />
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <FilmReview
+                    key={`${selected.id}:${attempt}`}
+                    api={api}
+                    film={selected}
+                    focusMode
+                    playNumber={selectedIndex + 1}
+                    totalPlays={visible.length}
+                    canPrevious={selectedIndex > 0}
+                    canNext={selectedIndex < visible.length - 1}
+                    autoPlay={playIntent && selected.id === selectedId}
+                    onPrevious={() => move(-1)}
+                    onNext={() => move(1)}
+                    onFinished={() => move(1)}
+                    onPlaybackError={() => {
+                      setPlayIntent(false);
+                      setMediaErrorId(selected.id);
+                    }}
+                  />
+                )}
+              </>
+            )}
+          </section>
+          <ul className="allPlaysList" aria-label={t("All plays")}>
+            {visible.map((film) => {
+              const game = games.find((item) => item.id === film.game_id);
+              return (
+                <li key={film.id}>
+                  <button
+                    type="button"
+                    className="secondary"
+                    aria-pressed={selected?.id === film.id}
+                    aria-current={selected?.id === film.id ? "true" : undefined}
+                    onClick={() => choose(film, false)}
+                  >
+                    <strong>{film.title}</strong>
+                    <span>
+                      {game?.title || t("Ungrouped")} · {t(film.status)}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
       )}
     </section>
   );

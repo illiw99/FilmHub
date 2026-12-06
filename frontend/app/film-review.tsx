@@ -3,6 +3,7 @@ import type { DrawingUpdate } from "./use-drawing-autosave";
 import VideoDrawings, { type DrawingDrafts, type DrawingDraft } from "./video-drawings";
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useLocale } from "./locale";
 type Props = {
   playNumber?: number;
   totalPlays?: number;
@@ -31,6 +32,7 @@ type Props = {
   onFinished?: () => void;
   onNext?: () => void;
   onPrevious?: () => void;
+  onPlaybackError?: () => void;
 };
 
 function timestamp(seconds: number) {
@@ -122,7 +124,9 @@ export default function FilmReview({
   onFinished,
   onNext,
   onPrevious,
+  onPlaybackError,
 }: Props) {
+  const { t, locale } = useLocale();
   const player = useRef<HTMLVideoElement>(null);
   const fullscreenPlayer = useRef<HTMLDivElement>(null);
   const drawingTimeline = useRef<HTMLDivElement>(null);
@@ -362,7 +366,7 @@ export default function FilmReview({
     if (!video || scrubbing.current || video.seeking || pendingSeek.current !== null) return;
     if (resumeAfterScrub.current) {
       resumeAfterScrub.current = false;
-      video.play().catch(() => setError("Press Play to start playback."));
+      video.play().catch(() => setError(t("Press Play to start playback.")));
     }
   }
 
@@ -384,7 +388,7 @@ export default function FilmReview({
   function replay() {
     if (drawingEditing) exitDrawing();
     seek(0);
-    player.current?.play().catch(() => setError("Press Play to start playback."));
+    player.current?.play().catch(() => setError(t("Press Play to start playback.")));
   }
 
   useEffect(() => {
@@ -394,7 +398,7 @@ export default function FilmReview({
     let disposed = false;
     video.currentTime = 0;
     video.play().catch(() => {
-      if (!disposed) setError("Your browser paused automatic playback. Press Play to continue.");
+      if (!disposed) setError(t("Your browser paused automatic playback. Press Play to continue."));
     });
     return () => {
       disposed = true;
@@ -451,8 +455,16 @@ export default function FilmReview({
             {playNumber !== undefined && totalPlays !== undefined && (
               <small
                 className="playPosition"
-                aria-label={`Play ${playNumber} of ${totalPlays}`}
-                title={`Play ${playNumber} of ${totalPlays}`}
+                aria-label={
+                  locale === "de"
+                    ? `Spielzug ${playNumber} von ${totalPlays}`
+                    : `Play ${playNumber} of ${totalPlays}`
+                }
+                title={
+                  locale === "de"
+                    ? `Spielzug ${playNumber} von ${totalPlays}`
+                    : `Play ${playNumber} of ${totalPlays}`
+                }
               >
                 {playNumber} / {totalPlays}
               </small>
@@ -492,6 +504,7 @@ export default function FilmReview({
           </div>
         </div>
         <video
+          aria-label={t("Play preview")}
           style={
             wideView && !fullscreen && wideSize
               ? { width: wideSize.width, height: wideSize.height }
@@ -518,7 +531,7 @@ export default function FilmReview({
               event.currentTarget
                 .play()
                 .catch(() =>
-                  setError("Your browser paused automatic playback. Press Play to continue."),
+                  setError(t("Your browser paused automatic playback. Press Play to continue.")),
                 );
           }}
           onPlay={() => {
@@ -561,10 +574,11 @@ export default function FilmReview({
           }}
           onError={() => {
             setDuration(0);
-            setError("Playback failed. Try MP4 with H.264/AAC or browser-compatible WebM.");
+            setError(t("Playback failed. Try MP4 with H.264/AAC or browser-compatible WebM."));
+            onPlaybackError?.();
           }}
         />
-        <section className="replayBar" aria-label="Replay controls">
+        <section className="replayBar" aria-label={t("Replay controls")}>
           <div className="replayTimeline">
             <output>{timelineTime(currentTime)}</output>
             <div
@@ -573,8 +587,8 @@ export default function FilmReview({
             >
               <input
                 type="range"
-                aria-label="Playback position"
-                aria-valuetext={`${timestamp(currentTime)} of ${timestamp(duration)}`}
+                aria-label={t("Playback position")}
+                aria-valuetext={`${timestamp(currentTime)} ${locale === "de" ? "von" : "of"} ${timestamp(duration)}`}
                 style={
                   {
                     "--play-progress": `${duration > 0 ? Math.max(0, Math.min(100, (currentTime / duration) * 100)) : 0}%`,
@@ -671,8 +685,8 @@ export default function FilmReview({
               className="secondary fullscreenToggle"
               disabled={!duration}
               onClick={toggleFullscreen}
-              aria-label={fullscreen ? "Exit fullscreen" : "Enter fullscreen"}
-              title={fullscreen ? "Exit fullscreen" : "Enter fullscreen"}
+              aria-label={t(fullscreen ? "Exit fullscreen" : "Enter fullscreen")}
+              title={t(fullscreen ? "Exit fullscreen" : "Enter fullscreen")}
             >
               <svg
                 width="18"
@@ -703,8 +717,8 @@ export default function FilmReview({
                   className="secondary"
                   disabled={!canPrevious}
                   onClick={onPrevious}
-                  aria-label="Previous play"
-                  title="Previous play"
+                  aria-label={t("Previous play")}
+                  title={t("Previous play")}
                 >
                   <ControlIcon name="previous" />
                 </button>
@@ -714,8 +728,8 @@ export default function FilmReview({
                 className="secondary"
                 disabled={!duration}
                 onClick={() => seek((player.current?.currentTime ?? 0) - 5)}
-                aria-label="Back 5 seconds"
-                title="Back 5 seconds"
+                aria-label={t("Back 5 seconds")}
+                title={t("Back 5 seconds")}
               >
                 <ControlIcon name="back" />
               </button>
@@ -724,8 +738,8 @@ export default function FilmReview({
                 className="replayPlay"
                 disabled={!duration}
                 onClick={togglePlayback}
-                aria-label={paused ? "Play" : "Pause"}
-                title={paused ? "Play" : "Pause"}
+                aria-label={paused ? (locale === "de" ? "Wiedergabe" : "Play") : t("Pause")}
+                title={paused ? (locale === "de" ? "Wiedergabe" : "Play") : t("Pause")}
               >
                 <ControlIcon name={paused ? "play" : "pause"} />
               </button>
@@ -734,8 +748,8 @@ export default function FilmReview({
                 className="secondary"
                 disabled={!duration}
                 onClick={() => seek((player.current?.currentTime ?? 0) + 5)}
-                aria-label="Forward 5 seconds"
-                title="Forward 5 seconds"
+                aria-label={t("Forward 5 seconds")}
+                title={t("Forward 5 seconds")}
               >
                 <ControlIcon name="forward" />
               </button>
@@ -745,8 +759,8 @@ export default function FilmReview({
                   className="secondary"
                   disabled={!canNext}
                   onClick={onNext}
-                  aria-label="Next play"
-                  title="Next play"
+                  aria-label={t("Next play")}
+                  title={t("Next play")}
                 >
                   <ControlIcon name="next" />
                 </button>
@@ -756,8 +770,8 @@ export default function FilmReview({
                 className="secondary"
                 disabled={!duration}
                 onClick={replay}
-                aria-label="Replay"
-                title="Replay"
+                aria-label={t("Replay")}
+                title={t("Replay")}
               >
                 <ControlIcon name="replay" />
               </button>
@@ -765,8 +779,8 @@ export default function FilmReview({
             <div className="replayOptions">
               <label>
                 <select
-                  aria-label="Playback speed"
-                  title="Playback speed"
+                  aria-label={t("Playback speed")}
+                  title={t("Playback speed")}
                   value={speed}
                   disabled={!duration}
                   onChange={(event) => {
@@ -786,16 +800,16 @@ export default function FilmReview({
                 disabled={!duration}
                 aria-pressed={repeat}
                 onClick={() => setRepeat((value) => !value)}
-                aria-label="Repeat"
-                title={repeat ? "Repeat current video on (L)" : "Repeat current video off (L)"}
+                aria-label={t("Repeat")}
+                title={t(repeat ? "Repeat current video on (L)" : "Repeat current video off (L)")}
               >
                 <ControlIcon name="repeat" />
               </button>
               <button
                 type="button"
                 className="secondary"
-                aria-label={soundOff ? "Turn sound on" : "Turn sound off"}
-                title={soundOff ? "Turn sound on" : "Turn sound off"}
+                aria-label={t(soundOff ? "Turn sound on" : "Turn sound off")}
+                title={t(soundOff ? "Turn sound on" : "Turn sound off")}
                 aria-pressed={soundOff}
                 onClick={() => {
                   if (onMutedChange) onMutedChange(!soundOff);
@@ -825,11 +839,25 @@ export default function FilmReview({
           </div>
           <small
             className="shortcutHint"
-            aria-label="Keyboard shortcuts"
-            title="Use when the player or page is focused; typing in fields keeps its normal behavior."
+            aria-label={t("Keyboard shortcuts")}
+            title={
+              locale === "de"
+                ? "Tastenkombinationen gelten außerhalb von Eingabefeldern."
+                : "Use when the player or page is focused; typing in fields keeps its normal behavior."
+            }
           >
-            <kbd>Space</kbd> play/pause · <kbd>←</kbd>/<kbd>→</kbd> previous/next · <kbd>R</kbd>{" "}
-            replay · <kbd>L</kbd> repeat · <kbd>M</kbd> mute
+            {locale === "de" ? (
+              <>
+                <kbd>Leertaste</kbd> Wiedergabe/Pause · <kbd>←</kbd>/<kbd>→</kbd>{" "}
+                vorheriger/nächster · <kbd>R</kbd> erneut · <kbd>L</kbd> wiederholen · <kbd>M</kbd>{" "}
+                Ton
+              </>
+            ) : (
+              <>
+                <kbd>Space</kbd> play/pause · <kbd>←</kbd>/<kbd>→</kbd> previous/next · <kbd>R</kbd>{" "}
+                replay · <kbd>L</kbd> repeat · <kbd>M</kbd> mute
+              </>
+            )}
             {canEdit && (
               <>
                 {" "}

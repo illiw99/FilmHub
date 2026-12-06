@@ -2594,3 +2594,39 @@ test('field choice GET errors follow locale in both playbook and logger without 
   await page.getByLabel('Sprache').selectOption('en');
   await page.locator('.playMetadata').getByRole('alert').filter({hasText:'Request failed (503). Please try again.'}).waitFor();
 });
+
+test('all plays surfaces stay aligned with long names across viewports and themes', async t => {
+  const { page, games, films } = await fixture(t);
+  games[0].title = 'Session' + 'LongName'.repeat(20);
+  games[0].tags = ['SessionTag'.repeat(20)];
+  films[0].title = 'Play' + 'LongName'.repeat(20);
+  films[0].tags = ['PlayTag'.repeat(20)];
+  await page.goto(base);
+  for (const width of [320, 390, 768, 1440]) for (const locale of ['en', 'de']) for (const theme of ['light', 'dark']) {
+    await page.setViewportSize({width, height: 900});
+    await page.evaluate(({locale, theme}) => {
+      localStorage.setItem('filmhub-locale', locale);
+      localStorage.setItem('filmhub-theme', theme);
+      localStorage.setItem('filmhub:saved-views:v1:team:fixture-team', JSON.stringify([{id:'long', name:'SavedView'.repeat(30), filters:{query:'',fields:{},exact:[],group:'General',sessions:[],type:'',sessionTags:[],playTags:[]}}]));
+    }, {locale, theme});
+    await page.reload();
+    await page.locator('.libraryTabs button').nth(1).click();
+    await page.locator('.allPlaysList button').first().waitFor();
+    assert.equal(await page.locator('html').getAttribute('lang'), locale);
+    assert.equal(await page.locator('html').getAttribute('data-theme'), theme);
+    const saved = page.locator('.savedViews select');
+    await saved.selectOption('long');
+    assert.equal(await saved.locator('option:checked').textContent(), 'SavedView'.repeat(30));
+    assert.equal(await page.locator('.savedViews input').inputValue(), 'SavedView'.repeat(30));
+    const layout = await page.evaluate(() => {
+      const rect = selector => { const r = document.querySelector(selector).getBoundingClientRect(); return {left:r.left,right:r.right}; };
+      return { viewport: innerWidth, scroll: document.documentElement.scrollWidth, shell:rect('.allPlays'), filter:rect('.allPlays .clipFilterRegister'), tabs:rect('.allPlays .playLogHeader'), workspace:rect('.allPlaysWorkspace'), viewer:rect('.allPlaysViewer'), list:rect('.allPlaysList'), border:getComputedStyle(document.querySelector('.allPlaysList')).borderTopWidth };
+    });
+    assert.ok(layout.tabs.left - layout.filter.left > 1 && layout.filter.right - layout.tabs.right > 1, `tab header must clear filter outline: ${JSON.stringify(layout)}`);
+    assert.ok(layout.scroll <= layout.viewport, JSON.stringify({width, locale, theme, layout}));
+    for (const key of ['filter', 'workspace']) for (const edge of ['left','right']) assert.ok(Math.abs(layout[key][edge] - layout.shell[edge]) < 1, JSON.stringify({width, locale, theme, layout}));
+    assert.ok(Math.abs(layout.list.right - layout.shell.right) < 1 && Math.abs(layout.viewer.left - layout.shell.left) < 1, JSON.stringify({width, locale, theme, layout}));
+    assert.equal(layout.border, '1px');
+    if (process.env.FILMHUB_RENDER_DIR) await page.screenshot({path:`${process.env.FILMHUB_RENDER_DIR}/allplays-${width}-${locale}-${theme}.png`, fullPage:true});
+  }
+});

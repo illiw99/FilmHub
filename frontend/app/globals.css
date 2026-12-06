@@ -4794,6 +4794,34 @@ html[data-theme] .filmApp .themeToggle {
 }
 
 /* All-plays only: the Clips register intentionally retains its existing layout. */
+.allPlays .clipFilterRegister .playLogHeader {
+  margin: 0 0 10px;
+}
+.allPlays .clipFilterRegister .playLogTabs [role="tab"] {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.allPlaysContext {
+  padding: 8px;
+}
+.allPlaysWorkspace .allPlaysViewer {
+  margin: 0;
+}
+.allPlaysWorkspace .allPlaysList {
+  padding: 8px;
+  border: 1px solid var(--theme-border);
+  border-radius: 12px;
+  background: var(--theme-surface);
+  box-shadow: 0 10px 40px #0003;
+}
+.allPlays .savedViews label {
+  flex: 0 1 180px;
+}
+.allPlays .savedViews input,
+.allPlays .savedViews select {
+  width: 100%;
+  min-width: 0;
+}
 .allPlays .playMetadataFields {
   align-items: end;
 }
@@ -4877,6 +4905,9 @@ html[data-theme] .filmApp .themeToggle {
   }
 }
 @media (max-width: 420px) {
+  .allPlays .clipFilterRegister .playLogTabs [role="tab"] {
+    font-size: 12px;
+  }
   .sessionDialog {
     padding: 16px;
   }

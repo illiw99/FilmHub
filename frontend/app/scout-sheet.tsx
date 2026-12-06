@@ -1,10 +1,12 @@
 "use client";
 
+import SegmentedChoice, { playChoices, isPlayChoice } from "./segmented-choice";
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import { apiJson, ApiResponseFallbackError } from "./api-client";
-import { passLabels, scoutLabels } from "./game-stats";
+import { scoutLabels } from "./game-stats";
 import { useLocale, type TranslationKey } from "./locale";
-import type { Film, PassOutcome, ScoutData } from "./types";
+import type { Film, ScoutData } from "./types";
 import "./scout-sheet.css";
 
 type EditableField =
@@ -120,7 +122,6 @@ const labels: Record<EditableField, string> = {
   comment: "Comment",
   ...scoutLabels,
 };
-const passOptions: PassOutcome[] = ["complete", "incomplete", "intercepted", "non_attempt"];
 function read(film: Film, field: EditableField): string {
   if (field in scoutLabels) return film.scout?.[field as keyof ScoutData] ?? "";
   if (field === "down" || field === "distance")
@@ -331,38 +332,16 @@ export default function ScoutSheet({ films, api, onUpdated, onSelect, gameId, dr
     const id = `scout-${film.id}-${field}`;
     const listId = `scout-${gameId}-${field}-suggestions`;
     const val = value(film, field);
-    if (field === "unit" || field === "side" || field === "pass_outcome") {
-      const opts =
-        field === "unit"
-          ? [
-              ["O", "Offense"],
-              ["D", "Defense"],
-            ]
-          : field === "side"
-            ? [
-                ["Left", "Left"],
-                ["Right", "Right"],
-              ]
-            : passOptions.map((option) => [option, passLabels[option]]);
+    if (isPlayChoice(field))
       return (
-        <select
-          id={id}
-          disabled={saving.has(film.id)}
-          aria-label={`${t(labels[field] as TranslationKey)} ${locale === "de" ? "für" : "for"} ${film.title}`}
+        <SegmentedChoice
+          label={`${t(labels[field] as TranslationKey)} ${locale === "de" ? "für" : "for"} ${film.title}`}
+          showLabel={false}
+          options={playChoices[field]}
           value={val}
-          onChange={(event) => change(film, field, event.target.value)}
-        >
-          <option value="">—</option>
-          {opts.map(([key, text]) => (
-            <option key={key} value={key}>
-              {locale === "en" && field === "pass_outcome"
-                ? key.replaceAll("_", " ")
-                : t(text as TranslationKey)}
-            </option>
-          ))}
-        </select>
+          onChange={(next) => change(film, field, next)}
+        />
       );
-    }
     return (
       <input
         id={id}
@@ -388,14 +367,20 @@ export default function ScoutSheet({ films, api, onUpdated, onSelect, gameId, dr
       onKeyDown={(event) => {
         if (!event.altKey || !["ArrowDown", "ArrowUp"].includes(event.key)) return;
         const control = event.target;
-        if (!(control instanceof HTMLInputElement || control instanceof HTMLSelectElement)) return;
+        if (
+          !(
+            control instanceof HTMLInputElement ||
+            (control instanceof HTMLButtonElement && control.closest(".segments"))
+          )
+        )
+          return;
         const row = control.closest("tr");
         const next =
           event.key === "ArrowDown" ? row?.nextElementSibling : row?.previousElementSibling;
         const index = control.closest("td")?.cellIndex;
         if (next instanceof HTMLTableRowElement && index !== undefined) {
-          const input = next.cells[index]?.querySelector<HTMLInputElement | HTMLSelectElement>(
-            "input,select",
+          const input = next.cells[index]?.querySelector<HTMLInputElement | HTMLButtonElement>(
+            "input, .segments button[aria-pressed=true], .segments button",
           );
           if (input && !input.disabled) {
             event.preventDefault();

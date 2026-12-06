@@ -1,4 +1,6 @@
 "use client";
+import SegmentedChoice, { playChoices, type PlayChoiceField } from "./segmented-choice";
+
 import { useEffect, useRef, useState } from "react";
 import { apiJson } from "./api-client";
 import SearchableChoice from "./searchable-choice";
@@ -129,6 +131,17 @@ export default function PlayMetadata({
     latestDraft.current = Object.keys(next).length ? next : undefined;
     onDraftChange(latestDraft.current);
     setSaveState(latestDraft.current || saving.current ? "saving" : "saved");
+  }
+  function fixed(field: PlayChoiceField, label: TranslationKey, className?: string) {
+    return (
+      <SegmentedChoice
+        label={t(label)}
+        options={playChoices[field]}
+        value={values[field] ?? ""}
+        onChange={(next) => changeField(field, next)}
+        className={className}
+      />
+    );
   }
   function toFields(snapshot: PlayDraft) {
     const fields: Record<string, unknown> = {};
@@ -396,7 +409,9 @@ export default function PlayMetadata({
                   {key === "unit"
                     ? film.scout[key] === "O"
                       ? "Offense"
-                      : "Defense"
+                      : film.scout[key] === "D"
+                        ? "Defense"
+                        : film.scout[key]
                     : film.scout[key]}
                 </dd>
               </div>
@@ -493,42 +508,8 @@ export default function PlayMetadata({
                   onChange={(e) => changeField("situation", e.target.value)}
                 />
               </label>
-              <div className="playToggleField unitToggle">
-                <span>O/D</span>
-                <div role="group" aria-label="O/D" className="playToggle">
-                  {[
-                    ["O", "Offense"],
-                    ["D", "Defense"],
-                  ].map(([value, label]) => (
-                    <button
-                      key={value}
-                      type="button"
-                      aria-pressed={values.unit === value}
-                      onClick={() => changeField("unit", values.unit === value ? "" : value)}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div className="playToggleField downToggle">
-                <span>{t("Down")}</span>
-                <div role="group" aria-label={t("Down")} className="playToggle">
-                  {(["1st", "2nd", "3rd", "4th", "PAT"] as const).map((label, index) => {
-                    const value = index === 4 ? "0" : String(index + 1);
-                    return (
-                      <button
-                        key={value}
-                        type="button"
-                        aria-pressed={values.down === value}
-                        onClick={() => changeField("down", values.down === value ? "" : value)}
-                      >
-                        {label === "PAT" ? label : t(label)}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+              {fixed("unit", "O/D", "unitToggle")}
+              {fixed("down", "Down", "downToggle")}
               <label>
                 {t("Distance")}
                 <input
@@ -541,31 +522,7 @@ export default function PlayMetadata({
                   onChange={(e) => changeField("distance", e.target.value)}
                 />
               </label>
-              <div className="playToggleField distanceToggle">
-                <span>{t("Distance to")}</span>
-                <div role="group" aria-label={t("Distance to")} className="playToggle">
-                  {[
-                    ["FD", "First down"],
-                    ["GL", "Goal"],
-                  ].map(([value, label]) => (
-                    <button
-                      key={value}
-                      type="button"
-                      aria-pressed={values.line_to_gain === value}
-                      onClick={() =>
-                        changeField("line_to_gain", values.line_to_gain === value ? "" : value)
-                      }
-                    >
-                      {t(label as TranslationKey)}
-                    </button>
-                  ))}
-                </div>
-                {values.line_to_gain && !["GL", "FD"].includes(values.line_to_gain) && (
-                  <span>
-                    {t("Current value")}: {values.line_to_gain}
-                  </span>
-                )}
-              </div>
+              {fixed("line_to_gain", "Distance to", "distanceToggle")}
             </div>
           </section>
           <section
@@ -576,21 +533,7 @@ export default function PlayMetadata({
             <div className="playMetadataFields">
               {choice("formation")}
               {choice("motion")}
-              <div className="playToggleField">
-                <span>{t("Strong side")}</span>
-                <div role="group" aria-label={t("Strong side")} className="playToggle">
-                  {["Left", "Right"].map((value) => (
-                    <button
-                      key={value}
-                      type="button"
-                      aria-pressed={values.side === value}
-                      onClick={() => changeField("side", values.side === value ? "" : value)}
-                    >
-                      {t(value as "Left" | "Right")}
-                    </button>
-                  ))}
-                </div>
-              </div>
+              {fixed("side", "Strong side")}
               {choice("offense_call")}
               {choice("modifier")}
               {choice("result")}

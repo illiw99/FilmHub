@@ -5009,3 +5009,42 @@ html[data-theme] .filmApp .appearanceControls select {
   outline: 2px solid var(--theme-focus);
   outline-offset: 2px;
 }
+/* Fixed choices wrap as buttons, not overflowing text; historic values can be long. */
+.segmentedField {
+  min-width: 0;
+  max-width: 100%;
+}
+.segmentedField .segments {
+  height: auto;
+  min-height: 38px;
+  flex-wrap: wrap;
+}
+.segmentedField .segments button {
+  flex: 1 1 auto;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.clipFilterRegister .playMetadataFields {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 158px), 1fr));
+  align-items: end;
+}
+.allPlaysFilters .segments {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.scoutSheet .segments {
+  width: max-content;
+  max-width: 260px;
+}
+.scoutSheet .segments button {
+  padding-inline: 5px;
+}
+@media (max-width: 420px) {
+  .clipFilterRegister .playMetadataFields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .clipFilterRegister .filterChoice-down {
+    grid-column: 1 / -1;
+  }
+}

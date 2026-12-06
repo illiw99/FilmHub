@@ -1,3 +1,5 @@
+import SegmentedChoice, { playChoices } from "./segmented-choice";
+
 import { useState } from "react";
 import { useLocale, type TranslationKey } from "./locale";
 import type { Film, Game, PassOutcome, ScoutData } from "./types";
@@ -244,14 +246,12 @@ export default function GameStats({
             ))}
           </select>
         </label>
-        <label>
-          {t("Unit")}
-          <select value={unit} onChange={(e) => setUnit(e.target.value as Unit)}>
-            <option value="">{t("All snaps")}</option>
-            <option value="O">{t("Offense")}</option>
-            <option value="D">{t("Defense")}</option>
-          </select>
-        </label>
+        <SegmentedChoice
+          label={t("Unit")}
+          value={unit}
+          options={[{ value: "", label: "All snaps" }, ...playChoices.unit]}
+          onChange={(next) => setUnit(next as Unit)}
+        />
         {games.length > 1 && (
           <label>
             {t("Compare game")}

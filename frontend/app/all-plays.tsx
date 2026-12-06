@@ -1,10 +1,11 @@
 "use client";
+import SegmentedChoice from "./segmented-choice";
 import { useEffect, useState } from "react";
 import FilmReview, { ControlIcon } from "./film-review";
 import { PlayFilters, matchesPlay, type FilterField, filterGroups } from "./play-filters";
 import { sessionTypes } from "./session-form";
 import type { Film, Game } from "./types";
-import { useLocale, type TranslationKey } from "./locale";
+import { useLocale } from "./locale";
 import SavedViews from "./saved-views";
 
 export type LibraryPlayFilters = {
@@ -203,18 +204,13 @@ export default function AllPlays({
           </fieldset>
           <fieldset>
             <legend>{t("Session type")}</legend>
-            <select
-              aria-label={t("Session type")}
+            <SegmentedChoice
+              label={t("Session type")}
+              showLabel={false}
+              options={[{ value: "", label: "All types" }, ...sessionTypes]}
               value={f.type}
-              onChange={(event) => set("type", event.target.value)}
-            >
-              <option value="">{t("All types")}</option>
-              {sessionTypes.map((type) => (
-                <option key={type.value} value={type.value}>
-                  {t(type.label as TranslationKey)}
-                </option>
-              ))}
-            </select>
+              onChange={(next) => set("type", next)}
+            />
           </fieldset>
           <fieldset>
             <legend>{t("Session tags")}</legend>

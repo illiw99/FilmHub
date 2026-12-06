@@ -1158,7 +1158,7 @@ test('scout logging, game comparisons and stat drill-down use the matching clips
   assert.equal(await page.locator('.playPosition').textContent(), '1 / 1');
   await page.getByRole('button',{name:'Stats',exact:true}).click();
   await page.getByRole('combobox',{name:'Breakdown',exact:true}).selectOption('receiver');
-  await page.getByRole("combobox",{name:"Unit",exact:true}).selectOption('O');
+  await page.getByRole("group",{name:"Unit",exact:true}).getByRole("button",{name:"Offense"}).click();
   await page.getByLabel('Compare game').selectOption('comparison');
   await page.getByRole('button',{name:'Receivers: Slot A, 1 clip in Practice Fixture'}).waitFor();
   await page.getByRole('button',{name:'Receivers: Slot B, 1 clip in Comparison Game'}).click();
@@ -1228,11 +1228,11 @@ test('workbook rows retain drafts on replay and failure and merge scouting field
   await selected(page,2);
   await button('Breakdown').click();
   assert.equal(await page.getByLabel('Formation for First play').inputValue(),'Singleback');
-  await button('Offense').click();
+  await page.locator('.scoutGroups').getByRole('button',{name:'Offense',exact:true}).click();
   const endpoint = '**/mock-api/api/films/fixture-play-1';
   await page.route(endpoint, route => route.fulfill({status:503,json:{detail:'Try again'}}),{times:1});
-  await page.getByLabel('Unit for First play').selectOption('O');
-  await page.getByLabel('Side for First play').selectOption('Right');
+  assert.equal(await page.getByRole('group',{name:'Unit for First play'}).getByRole('button',{name:'Offense'}).getAttribute('aria-pressed'),'true');
+  await page.getByRole('group',{name:'Side for First play'}).getByRole('button',{name:'Right'}).click();
   const receiver = page.getByLabel('Receiver for First play',{exact:true});
   await receiver.fill('Slot A');
   await receiver.press('Enter');
@@ -1558,8 +1558,8 @@ test('scout toggles keep table columns and form geometry stable while saving', a
     Object.assign(films[0],fields,{scout:{...films[0].scout,...scout}});
     await route.fulfill({json:films[0]});
   },{times:1});
-  await page.getByRole('group',{name:'O/D'}).getByRole('button',{name:'Defense'}).click();
-  await page.getByRole('group',{name:'Distance to'}).getByRole('button',{name:'Goal'}).click();
+  await page.locator('.playMetadata').getByRole('group',{name:'O/D'}).getByRole('button',{name:'Defense'}).click();
+  await page.locator('.playMetadata').getByRole('group',{name:'Distance to'}).getByRole('button',{name:'Goal'}).click();
   await requestStarted;
   assert.deepEqual(await geometry(),before);
   const selectedPlay = page.getByRole('button',{name:'Play 1: First play'});
@@ -1683,7 +1683,7 @@ test('all plays filters intersect and return from the selected session without l
   await page.getByRole('button', {name:'All plays', exact:true}).click();
   const library = page.locator('.allPlays');
   await library.getByLabel('Practice Fixture').check();
-  await library.getByLabel('Session type').selectOption('training');
+  await library.locator('.segments[aria-label="Session type"]').getByRole('button',{name:'Training'}).click();
   await library.getByLabel('Youth').check();
   await library.getByLabel('Pass', {exact:true}).check();
   await library.getByLabel('Search plays').fill('First');
@@ -2167,9 +2167,9 @@ test('session type filter includes Scout and filters rows by kind', async t => {
   await page.getByRole('button', { name: /Practice Fixture/ }).waitFor();
   await page.getByRole('button', { name: /Comparison Game/ }).waitFor();
   await page.getByRole('button', { name: /Filters/ }).click();
-  const typeFilter = page.locator('#session-type-filter');
-  assert.deepEqual(await typeFilter.locator('option').allTextContents(), ['All types', 'Match', 'Training', 'Camp', 'Scout', 'Other']);
-  await typeFilter.selectOption('scout');
+  const typeFilter = page.getByRole('group',{name:'Session type'});
+  assert.deepEqual(await typeFilter.getByRole('button').allTextContents(), ['All types', 'Match', 'Training', 'Camp', 'Scout', 'Other']);
+  await typeFilter.getByRole('button',{name:'Scout'}).click();
   assert.equal(await page.getByRole('button', { name: /Comparison Game/ }).count(), 1);
   assert.equal(await page.getByRole('button', { name: /Practice Fixture/ }).count(), 0);
   assert.equal(await page.getByRole('button', { name: /Comparison Game/ }).locator('.gameRowKind').textContent(), 'Scout');
@@ -2492,17 +2492,18 @@ test('scouting workbook localizes validation and preserves an unsaved draft acro
   const {page,films} = await fixture(t);
   await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');
   await page.getByRole('button',{name:'Breakdown',exact:true}).click();
-  const down=page.getByLabel('Down for First play');
-  await down.fill('5');
-  await down.press('Enter');
-  await page.getByRole('alert').filter({hasText:'whole number from 0 to 4'}).waitFor();
+  await page.getByRole('button',{name:'Situation',exact:true}).click();
+  const distance=page.getByLabel('Distance for First play');
+  await distance.fill('-1');
+  await distance.press('Enter');
+  await page.getByRole('alert').filter({hasText:'whole number'}).waitFor();
   await page.getByLabel('Language').selectOption('de');
-  assert.equal(await page.getByLabel('Down für First play').inputValue(),'5');
-  await page.getByRole('alert').filter({hasText:'ganze Zahl zwischen 0 und 4'}).waitFor();
-  await page.getByLabel('Down für First play').fill('2');
-  await page.getByLabel('Down für First play').press('Enter');
+  assert.equal(await page.getByLabel('Distanz für First play').inputValue(),'-1');
+  await page.getByRole('alert').filter({hasText:'ganze Zahl'}).waitFor();
+  await page.getByLabel('Distanz für First play').fill('2');
+  await page.getByLabel('Distanz für First play').press('Enter');
   await page.getByText('Alle Änderungen gespeichert').waitFor();
-  assert.equal(films[0].down,2);
+  assert.equal(films[0].distance,2);
 });
 
 test('playbook localizes only client-generated HTTP fallback while preserving draft and server details', async t => {
@@ -2663,4 +2664,135 @@ test('appearance preferences work independently in both account states and langu
       await page.locator('.teamMenu summary').click();
     }
   }
+});
+
+test('fixed play choices appear in both filters and both logger windows with usable localized tracks', async t => {
+  const {page,films} = await fixture(t);
+  films[0].scout.line_to_gain='Historical marker';
+  const choices=(root,name)=>root.getByRole('group',{name,exact:true});
+  for(const locale of ['en','de']) {
+    const de=locale==='de', general=de?'Allgemein':'General', target=de?'Distanz bis':'Distance to';
+    const expected=[["O/D",['Offense','Defense']],['Down',de?['1.','2.','3.','4.','PAT']:['1st','2nd','3rd','4th','PAT']],[target,[de?'First Down':'First down',de?'Endzone':'Goal','Historical marker']]];
+    await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');
+    await page.getByLabel(/^(Language|Sprache)$/).selectOption(locale);
+    async function check(root, width, tag) {
+      await root.getByRole('tab',{name:general,exact:true}).click();
+      for(const [name,labels] of expected) assert.deepEqual(await choices(root,name).getByRole('button').allTextContents(),labels);
+      async function geometry(tab) {
+        const bad=await root.evaluate(el=>[...el.querySelectorAll('.segments button, .playMetadataFields input')].filter(e=>e.offsetWidth).flatMap(e=>{
+          const box=e.getBoundingClientRect(), panel=el.getBoundingClientRect();
+          return box.left<panel.left-1 || box.right>panel.right+1 || e.scrollWidth>e.clientWidth+1 ? [e.textContent || e.name] : [];
+        }));
+        assert.deepEqual(bad,[],`${tag}/${tab}/${width}`);
+        if(process.env.FILMHUB_RENDER_DIR && locale==='de' && [320,1440].includes(width)) await root.screenshot({path:`${process.env.FILMHUB_RENDER_DIR}/${tag}-${tab}-${width}.png`});
+      }
+      await geometry('general');
+      await root.getByRole('tab',{name:'Offense',exact:true}).click();
+      assert.deepEqual(await choices(root,de?'Starke Seite':'Strong side').getByRole('button').allTextContents(),de?['Links','Rechts']:['Left','Right']);
+      await geometry('offense');
+      await root.getByRole('tab',{name:'Defense',exact:true}).click();
+      await geometry('defense');
+      await root.getByRole('tab',{name:general,exact:true}).click();
+    }
+    const log=page.locator('.playMetadata'), clips=page.locator('.clipFilterRegister');
+    for (const width of [320,390,768,1440]) {
+      await page.setViewportSize({width,height:900});
+      await check(log,width,'logger'); await check(clips,width,'clips');
+    }
+    const popupEvent=page.waitForEvent('popup');
+    await log.getByRole('button',{name:de?'Eingabefenster öffnen':'Open entry window'}).click();
+    const popup=await popupEvent;
+    await popup.setViewportSize({width:390,height:900});
+    await check(popup.locator('.playMetadata'),390,'detached');
+    await popup.close();
+    await page.goto(base); await page.locator('.libraryTabs button').nth(1).click();
+    const library=page.locator('.allPlays .clipFilterRegister');
+    for(const width of [320,390,768,1440]) {
+      await page.setViewportSize({width,height:900}); await check(library,width,'all-plays');
+      const scaffold=await library.locator('.allPlaysFilters fieldset').evaluateAll(fields=>fields.map(el=>{
+        const r=el.getBoundingClientRect();return [r.top,r.width,r.bottom];
+      }));
+      assert.ok(scaffold.every(([,w])=>Math.abs(w-scaffold[0][1])<=1));
+      if(width===1440) assert.ok(scaffold.every(([top,,bottom])=>top===scaffold[0][0]&&bottom===scaffold[0][2]));
+    }
+    const historic=choices(library,target).getByRole('button',{name:'Historical marker'});
+    await historic.focus(); await page.keyboard.press('Space');
+    assert.equal(await historic.getAttribute('aria-pressed'),'true'); assert.equal(await page.locator('.allPlaysList li').count(),1);
+    await historic.click(); assert.equal(await page.locator('.allPlaysList li').count(),5);
+  }
+});
+
+test('workbook fixed choices preserve legacy values and save canonical values, PAT and unset',async t=>{
+  const {page,films}=await fixture(t); films[0].scout.line_to_gain='Legacy line';
+  await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');
+  await page.getByRole('button',{name:'Breakdown',exact:true}).click();
+  const board=page.locator('.scoutSheet');
+  for(const locale of ['en','de']) {
+    const de=locale==='de'; await page.getByLabel(/^(Language|Sprache)$/).selectOption(locale);
+    const field=(en,german)=>board.getByRole('group',{name:`${de?german:en} ${de?'für':'for'} First play`,exact:true});
+    const tab=name=>board.locator('.scoutGroups').getByRole('button',{name,exact:true}).click();
+    await tab('Situation');
+    const line=field('Line to gain','Ziellinie');
+    if(!de) assert.equal(await line.getByRole('button',{name:'Legacy line'}).getAttribute('aria-pressed'),'true');
+    const set=async (group,name,check)=>{
+      const request=page.waitForRequest(r=>r.method()==='PATCH' && r.url().endsWith('/fixture-play-1'));
+      await group.getByRole('button',{name,exact:true}).click(); await request;
+      await board.getByText(de?'Alle Änderungen gespeichert':'All changes saved',{exact:true}).waitFor(); check();
+    };
+    await set(line,de?'Endzone':'First down',()=>assert.equal(films[0].scout.line_to_gain,de?'GL':'FD'));
+    const down=field('Down','Down');
+    await set(down,'PAT',()=>assert.equal(films[0].down,0)); await set(down,'PAT',()=>assert.equal(films[0].down,null));
+    await tab('Offense');
+    await set(field('Side','Seite'),de?'Links':'Right',()=>assert.equal(films[0].scout.side,de?'Left':'Right'));
+    await set(field('Pass outcome','Passergebnis'),de?'Gefangen':'Incomplete',()=>assert.equal(films[0].pass_outcome,de?'complete':'incomplete'));
+  }
+})
+
+test('segmented keyboard focus survives autosave and cleared historical values', async t => {
+  const { page, films } = await fixture(t);
+  films[0].scout.line_to_gain = 'Historical marker';
+  let patches = 0;
+  await page.route('**/mock-api/api/films/fixture-play-1', async route => {
+    if (route.request().method() === 'PATCH') {
+      patches++;
+      const { scout, ...fields } = route.request().postDataJSON();
+      Object.assign(films[0], fields, { scout: { ...films[0].scout, ...scout } });
+      await new Promise(resolve => setTimeout(resolve, 150));
+      return route.fulfill({ json: films[0] });
+    }
+    return route.fulfill({ json: films[0] });
+  });
+  await page.goto(`${base}/sessions/fixture-session?play=fixture-play-1`);
+  const popupPromise = page.waitForEvent('popup');
+  await page.getByRole('button', { name: 'Open entry window', exact: true }).click();
+  const popup = await popupPromise;
+  await popup.locator('.playMetadata').waitFor();
+  const historic = popup.getByRole('group', { name: 'Distance to' }).getByRole('button', { name: 'Historical marker' });
+  const patch = popup.waitForRequest(r => r.method() === 'PATCH' && r.url().endsWith('/fixture-play-1'));
+  await historic.focus();
+  await popup.keyboard.press('Space');
+  assert.equal((await patch).postDataJSON().scout.line_to_gain, '');
+  await popup.waitForFunction(() => ![...document.querySelectorAll('.segments button')].some(button => button.textContent === 'Historical marker'));
+  assert.equal(await popup.evaluate(() => document.activeElement === document.body), false);
+  const focus = await popup.evaluate(() => ({ group: document.activeElement?.closest('.segments[aria-label="Distance to"]') !== null, pressed: document.activeElement?.getAttribute('aria-pressed') }));
+  assert.deepEqual(focus, { group: true, pressed: 'false' });
+  await popup.close();
+  await page.getByRole('button', { name: 'Breakdown', exact: true }).click();
+  await page.locator('.scoutGroups').getByRole('button', { name: 'Situation', exact: true }).click();
+  const pat = page.getByRole('group', { name: 'Down for First play' }).getByRole('button', { name: 'PAT' });
+  const rowStatus = page.locator('.scoutSaveCell [role=status]').first();
+  await pat.focus();
+  await page.keyboard.press('Space');
+  assert.equal(await pat.getAttribute('aria-pressed'), 'true');
+  await rowStatus.getByText('Saving…').waitFor();
+  await rowStatus.getByText('Saved', { exact: true }).waitFor();
+  assert.equal(films[0].down, 0);
+  assert.equal(patches, 1);
+  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-pressed')), 'true');
+  const before = patches;
+  await page.keyboard.press('Space');
+  await rowStatus.getByText('Saving…').waitFor();
+  await rowStatus.getByText('Saved', { exact: true }).waitFor();
+  assert.equal(films[0].down, null);
+  assert.equal(patches, before + 1);
 });

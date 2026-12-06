@@ -1,5 +1,7 @@
 "use client";
 
+import SegmentedChoice, { playChoices } from "./segmented-choice";
+
 import { useEffect, useRef, useState } from "react";
 import { apiJson, ApiResponseFallbackError } from "./api-client";
 import type { PlayPreset } from "./types";
@@ -228,21 +230,19 @@ export default function PlaybookManager({
         </div>
       )}
       <p>{t("Prepare reusable plays for logging across your team’s games.")}</p>
-      <label htmlFor="playbook-manager-unit">{t("Unit")}</label>
-      <select
-        id="playbook-manager-unit"
-        disabled={busy}
+      <SegmentedChoice
+        label={t("Unit")}
         value={unit}
-        onChange={(e) => {
-          setUnit(e.target.value as "O" | "D");
+        options={playChoices.unit}
+        required
+        disabled={busy}
+        onChange={(next) => {
+          setUnit(next as "O" | "D");
           setValues({});
           setName("");
           setEditing(null);
         }}
-      >
-        <option value="O">{t("Offense")}</option>
-        <option value="D">{t("Defense")}</option>
-      </select>
+      />
       {loading ? (
         <p role="status">{t("Loading playbook…")}</p>
       ) : error && !presets.length ? (

@@ -1,4 +1,5 @@
 "use client";
+import SegmentedChoice from "./segmented-choice";
 import AccountAccess from "./account-access";
 import { PlayFilters, matchesPlay, type FilterField, filterGroups } from "./play-filters";
 import AdminConsole from "./admin-console";
@@ -1058,19 +1059,12 @@ export default function Home() {
                         ))}
                     </select>
                   </label>
-                  <label htmlFor="session-type-filter">{t("Session type")}</label>
-                  <select
-                    id="session-type-filter"
+                  <SegmentedChoice
+                    label={t("Session type")}
+                    options={[{ value: "", label: "All types" }, ...sessionTypes]}
                     value={typeFilter}
-                    onChange={(e) => setTypeFilter(e.target.value)}
-                  >
-                    <option value="">{t("All types")}</option>
-                    {sessionTypes.map((item) => (
-                      <option key={item.value} value={item.value}>
-                        {t(item.label as TranslationKey)}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setTypeFilter}
+                  />
                   <span>{t("Tags")}</span>
                   <div className="sessionTags">
                     {tagSuggestions.map((tag) => (

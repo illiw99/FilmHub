@@ -1,10 +1,11 @@
 "use client";
+import type { Choice } from "./segmented-choice";
 import { useId, useState, type FormEvent, type KeyboardEvent } from "react";
 import { apiJson } from "./api-client";
 import type { Game, SessionType } from "./types";
 import { useLocale, type TranslationKey } from "./locale";
 
-export const sessionTypes: { value: SessionType; label: string }[] = [
+export const sessionTypes: { value: SessionType; label: Choice["label"] }[] = [
   { value: "match", label: "Match" },
   { value: "training", label: "Training" },
   { value: "camp", label: "Camp" },

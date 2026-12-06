@@ -1,5 +1,7 @@
 "use client";
 
+import SegmentedChoice, { playChoices, isPlayChoice } from "./segmented-choice";
+
 import SearchableChoice from "./searchable-choice";
 import type { Film, ScoutData } from "./types";
 import { useLocale, type TranslationKey } from "./locale";
@@ -140,28 +142,19 @@ export function PlayFilters({
                 .filter(Boolean),
             ),
           ].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-          if (field === "down")
+          if (isPlayChoice(field))
             return (
-              <div key={field} className="playToggleField downToggle">
-                <span>{t("Down")}</span>
-                <div role="group" aria-label={t("Down")} className="playToggle">
-                  {(["1st", "2nd", "3rd", "4th", "PAT"] as const).map((label, index) => {
-                    const value = index === 4 ? "0" : String(index + 1);
-                    return (
-                      <button
-                        key={value}
-                        type="button"
-                        aria-pressed={fields.down === value}
-                        onClick={() => change(fields.down === value ? "" : value)}
-                      >
-                        {label === "PAT" ? label : t(label)}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+              <SegmentedChoice
+                key={field}
+                label={t(label as TranslationKey)}
+                options={playChoices[field]}
+                value={fields[field] ?? ""}
+                onChange={change}
+                historical={options}
+                className={`filterChoice-${field}`}
+              />
             );
-          if (!["down", "unit", "line_to_gain", "side", "comment", "defense_note"].includes(field))
+          if (field !== "comment" && field !== "defense_note")
             return (
               <SearchableChoice
                 key={field}
@@ -178,35 +171,11 @@ export function PlayFilters({
           return (
             <label key={field}>
               {t(label as TranslationKey)}
-              {field === "comment" || field === "defense_note" ? (
-                <input
-                  type="search"
-                  aria-label={t(label as TranslationKey)}
-                  value={fields[field] ?? ""}
-                  onChange={(event) => change(event.target.value)}
-                />
-              ) : (
-                <select
-                  aria-label={t(label as TranslationKey)}
-                  value={fields[field] ?? ""}
-                  onChange={(event) => change(event.target.value)}
-                >
-                  <option value="">{t("All")}</option>
-                  {options.map((option) => (
-                    <option key={option} value={option}>
-                      {field === "unit" && option === "O"
-                        ? "Offense"
-                        : field === "unit" && option === "D"
-                          ? "Defense"
-                          : field === "line_to_gain" && option === "FD"
-                            ? t("First down")
-                            : field === "line_to_gain" && option === "GL"
-                              ? t("Goal")
-                              : option}
-                    </option>
-                  ))}
-                </select>
-              )}
+              <input
+                type="search"
+                value={fields[field] ?? ""}
+                onChange={(event) => change(event.target.value)}
+              />
             </label>
           );
         })}

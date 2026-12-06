@@ -2,9 +2,10 @@
 import type { DrawingUpdate } from "./use-drawing-autosave";
 import VideoDrawings, { type DrawingDrafts, type DrawingDraft } from "./video-drawings";
 
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type ReactNode, type CSSProperties } from "react";
 import { useLocale } from "./locale";
 type Props = {
+  playerHeader?: ReactNode;
   playNumber?: number;
   totalPlays?: number;
   forReview?: boolean;
@@ -97,6 +98,7 @@ export function ControlIcon({
 }
 
 export default function FilmReview({
+  playerHeader,
   playNumber,
   totalPlays,
   forReview = false,
@@ -449,60 +451,62 @@ export default function FilmReview({
         ref={fullscreenPlayer}
         className={`fullscreenPlayer${fullscreen && !controlsVisible ? " fullscreenControlsHidden" : ""}`}
       >
-        <div className="sectionTitle">
-          <h3>{film.title}</h3>
-          <div className="playTitleMeta">
-            {playNumber !== undefined && totalPlays !== undefined && (
-              <small
-                className="playPosition"
-                aria-label={
-                  locale === "de"
-                    ? `Spielzug ${playNumber} von ${totalPlays}`
-                    : `Play ${playNumber} of ${totalPlays}`
-                }
-                title={
-                  locale === "de"
-                    ? `Spielzug ${playNumber} von ${totalPlays}`
-                    : `Play ${playNumber} of ${totalPlays}`
-                }
-              >
-                {playNumber} / {totalPlays}
-              </small>
-            )}
-            {onToggleReview ? (
-              <button
-                type="button"
-                className="secondary reviewStar"
-                disabled={reviewDisabled}
-                aria-pressed={forReview}
-                aria-label={t(
-                  forReview ? "Remove current play from review" : "Mark current play for review",
-                )}
-                title={t("Mark for team review")}
-                onClick={onToggleReview}
-              >
-                <svg
-                  width="18"
-                  height="18"
-                  viewBox="0 0 24 24"
-                  fill={forReview ? "currentColor" : "none"}
-                  stroke="currentColor"
-                  strokeWidth="1.6"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
+        {playerHeader ?? (
+          <div className="sectionTitle">
+            <h3>{film.title}</h3>
+            <div className="playTitleMeta">
+              {playNumber !== undefined && totalPlays !== undefined && (
+                <small
+                  className="playPosition"
+                  aria-label={
+                    locale === "de"
+                      ? `Spielzug ${playNumber} von ${totalPlays}`
+                      : `Play ${playNumber} of ${totalPlays}`
+                  }
+                  title={
+                    locale === "de"
+                      ? `Spielzug ${playNumber} von ${totalPlays}`
+                      : `Play ${playNumber} of ${totalPlays}`
+                  }
                 >
-                  <path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9Z" />
-                </svg>
-              </button>
-            ) : (
-              forReview && (
-                <small className="reviewFlag" title={t("Marked for team review")}>
-                  ★
+                  {playNumber} / {totalPlays}
                 </small>
-              )
-            )}
+              )}
+              {onToggleReview ? (
+                <button
+                  type="button"
+                  className="secondary reviewStar"
+                  disabled={reviewDisabled}
+                  aria-pressed={forReview}
+                  aria-label={t(
+                    forReview ? "Remove current play from review" : "Mark current play for review",
+                  )}
+                  title={t("Mark for team review")}
+                  onClick={onToggleReview}
+                >
+                  <svg
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill={forReview ? "currentColor" : "none"}
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9Z" />
+                  </svg>
+                </button>
+              ) : (
+                forReview && (
+                  <small className="reviewFlag" title={t("Marked for team review")}>
+                    ★
+                  </small>
+                )
+              )}
+            </div>
           </div>
-        </div>
+        )}
         <video
           aria-label={t("Play preview")}
           style={

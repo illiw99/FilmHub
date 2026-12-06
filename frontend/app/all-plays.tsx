@@ -117,6 +117,27 @@ export default function AllPlays({
     if (film) choose(film, autoplay);
     else setPlayIntent(false);
   }
+  const positionLabel =
+    locale === "de"
+      ? `Spielzug ${selectedIndex + 1} von ${visible.length}`
+      : `Play ${selectedIndex + 1} of ${visible.length}`;
+  const playerHeader = selected && (
+    <div className="sectionTitle allPlaysHeader">
+      <h3>
+        <span>{games.find((game) => game.id === selected.game_id)?.title || t("Ungrouped")}</span>
+        {" · "}
+        {selected.title}
+      </h3>
+      <div className="playTitleMeta">
+        <small className="playPosition" aria-label={positionLabel} title={positionLabel}>
+          {selectedIndex + 1} / {visible.length}
+        </small>
+        <button type="button" className="secondary" onClick={() => onOpen(selected)}>
+          {t("Open in session")}
+        </button>
+      </div>
+    </div>
+  );
   return (
     <section className="allPlays">
       <h1>{t("All plays")}</h1>
@@ -262,62 +283,52 @@ export default function AllPlays({
           <section className="cinemaPlayer allPlaysViewer" aria-label={t("Selected play")}>
             {selected && (
               <>
-                <div className="allPlaysContext">
-                  <span>
-                    {games.find((game) => game.id === selected.game_id)?.title || t("Ungrouped")}
-                  </span>
-                  <button type="button" className="secondary" onClick={() => onOpen(selected)}>
-                    {t("Open in session")}
-                  </button>
-                </div>
                 {(selected.status !== "original" && selected.status !== "ready") ||
                 mediaErrorId === selected.id ? (
-                  <div className="allPlaysUnavailable">
-                    <strong>{selected.title}</strong>
-                    <span>
-                      {selectedIndex + 1} / {visible.length}
-                    </span>
-                    <p role="status">{t("Preview unavailable.")}</p>
-                    <div className="allPlaysTransport">
-                      <button
-                        type="button"
-                        className="secondary"
-                        disabled={selectedIndex <= 0}
-                        onClick={() => move(-1)}
-                        aria-label={t("Previous play")}
-                        title={t("Previous play")}
-                      >
-                        <ControlIcon name="previous" />
-                      </button>
-                      {mediaErrorId === selected.id && (
+                  <>
+                    {playerHeader}
+                    <div className="allPlaysUnavailable">
+                      <p role="status">{t("Preview unavailable.")}</p>
+                      <div className="allPlaysTransport">
                         <button
                           type="button"
                           className="secondary"
-                          onClick={() => choose(selected, false)}
+                          disabled={selectedIndex <= 0}
+                          onClick={() => move(-1)}
+                          aria-label={t("Previous play")}
+                          title={t("Previous play")}
                         >
-                          {t("Retry playback")}
+                          <ControlIcon name="previous" />
                         </button>
-                      )}
-                      <button
-                        type="button"
-                        className="secondary"
-                        disabled={selectedIndex >= visible.length - 1}
-                        onClick={() => move(1)}
-                        aria-label={t("Next play")}
-                        title={t("Next play")}
-                      >
-                        <ControlIcon name="next" />
-                      </button>
+                        {mediaErrorId === selected.id && (
+                          <button
+                            type="button"
+                            className="secondary"
+                            onClick={() => choose(selected, false)}
+                          >
+                            {t("Retry playback")}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="secondary"
+                          disabled={selectedIndex >= visible.length - 1}
+                          onClick={() => move(1)}
+                          aria-label={t("Next play")}
+                          title={t("Next play")}
+                        >
+                          <ControlIcon name="next" />
+                        </button>
+                      </div>
                     </div>
-                  </div>
+                  </>
                 ) : (
                   <FilmReview
                     key={`${selected.id}:${attempt}`}
                     api={api}
                     film={selected}
                     focusMode
-                    playNumber={selectedIndex + 1}
-                    totalPlays={visible.length}
+                    playerHeader={playerHeader}
                     canPrevious={selectedIndex > 0}
                     canNext={selectedIndex < visible.length - 1}
                     autoPlay={playIntent && selected.id === selectedId}

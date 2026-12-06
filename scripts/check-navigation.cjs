@@ -1832,11 +1832,8 @@ test('session dialog keyboard order follows visible fields and German validation
   await page.getByRole('dialog', {name:'Neue Einheit'}).waitFor();
 });
 
-test('all plays reports unavailable and HTTP media errors and recovers with actual WebM playback', async t => {
-  const { page, films } = await fixture(t);
-  films[0].status = 'failed';
-  await page.goto(base);
-  const bytes = await page.evaluate(async () => {
+async function recordFixtureVideo(page) {
+  return page.evaluate(async () => {
     const canvas = document.createElement('canvas');
     canvas.width = 64; canvas.height = 64;
     const stream = canvas.captureStream(10), chunks = [];
@@ -1853,6 +1850,13 @@ test('all plays reports unavailable and HTTP media errors and recovers with actu
     const buffer = new Uint8Array(await new Blob(chunks, {type:'video/webm'}).arrayBuffer());
     return Array.from(buffer);
   });
+}
+
+test('all plays reports unavailable and HTTP media errors and recovers with actual WebM playback', async t => {
+  const { page, films } = await fixture(t);
+  films[0].status = 'failed';
+  await page.goto(base);
+  const bytes = await recordFixtureVideo(page);
   await page.route('**/mock-api/api/films/*/video', route => {
     if (route.request().url().includes('fixture-play-2')) return route.fulfill({status:409, body:'Not ready'});
     return route.fulfill({status:200, contentType:'video/webm', body:Buffer.from(bytes)});
@@ -1975,7 +1979,7 @@ test('all plays long unbroken titles stay inside playlist and unavailable viewer
         list:box(el.querySelector('.allPlaysList')),
         row:box(el.querySelector('.allPlaysList button[aria-current="true"]')),
         viewer:box(el.querySelector('.allPlaysViewer')),
-        title:box(el.querySelector('.allPlaysUnavailable strong')),
+        title:box(el.querySelector('.allPlaysHeader h3')),
         status:box(el.querySelector('.allPlaysUnavailable [role=status]')),
         previous:box(el.querySelector('.allPlaysTransport button:first-child')),
         next:box(el.querySelector('.allPlaysTransport button:last-child')),
@@ -1997,7 +2001,7 @@ test('all plays long unbroken titles stay inside playlist and unavailable viewer
       const parent = el.getBoundingClientRect(), bounds = title.getBoundingClientRect();
       return {scroll:el.scrollWidth, width:el.clientWidth, left:bounds.left-parent.left, right:bounds.right-parent.right, text:title.textContent};
     });
-    assert.equal(geometry.text, playableTitle);
+    assert.equal(geometry.text, 'Practice Fixture · ' + playableTitle);
     assert.ok(geometry.scroll <= geometry.width + 1 && geometry.left >= -1 && geometry.right <= 1, `${width}: playable title clipped`);
   }
   releaseMedia();
@@ -2795,4 +2799,62 @@ test('segmented keyboard focus survives autosave and cleared historical values',
   await rowStatus.getByText('Saved', { exact: true }).waitFor();
   assert.equal(films[0].down, null);
   assert.equal(patches, before + 1);
+});
+
+test('all plays playlist follows the viewer frame, not the number of plays', async t => {
+  const { page, games, films } = await fixture(t);
+  games[0].title = 'Vorbereitung: ' + 'Meisterschaftswochenende'.repeat(2);
+  films[0].title = 'Review · Überzahlverteidigung';
+  films[1].title = 'Review · Spielzugwiederholung';
+  films[1].status = 'failed';
+  films.splice(2);
+  while (films.length < 79) films.push({...films[0], id:`depth-${films.length}`, title:`Spielzug ${films.length + 1}`});
+  await page.goto(base);
+  const bytes = await recordFixtureVideo(page);
+  await page.route('**/mock-api/api/films/*/video', route => route.fulfill({contentType:'video/webm', body:Buffer.from(bytes)}));
+  await page.getByLabel('Language').selectOption('de');
+  await page.locator('.libraryTabs button').nth(1).click();
+  const workspace = page.locator('.allPlaysWorkspace');
+  const buttons = workspace.locator('.allPlaysList button');
+  const open = workspace.getByRole('button', {name:'In Einheit öffnen'});
+  const search = page.locator('.allPlaysSearch input');
+  for (const index of [0,1]) {
+    await buttons.nth(index).focus();
+    await page.keyboard.press('Enter');
+    if (index === 0) await page.waitForFunction(() => document.querySelector('.allPlaysViewer video')?.readyState >= 2);
+    else await workspace.getByRole('status', {name:''}).filter({hasText:'Vorschau nicht verfügbar.'}).waitFor();
+    const heights = new Map();
+    for (const count of [79,2]) {
+      await search.fill(count === 79 ? '' : 'Review ·');
+      assert.equal(await buttons.count(), count);
+      assert.equal(await workspace.locator('.allPlaysHeader h3').textContent(), `${games[0].title} · ${films[index].title}`);
+      assert.equal(await workspace.locator('.playPosition').textContent(), `${index + 1} / ${count}`);
+      for (const [width, height] of [[1440,900],[1440,620],[768,800],[390,800],[320,640]]) {
+        await page.setViewportSize({width,height});
+        const box = await workspace.evaluate(el => {
+          const box = selector => el.querySelector(selector).getBoundingClientRect();
+          const viewer = box('.allPlaysViewer'), list = box('ul'), counter = box('.playPosition'), action = box('.playTitleMeta button');
+          return {viewerHeight:viewer.height, top:list.top-viewer.top, bottom:list.bottom-viewer.bottom,
+            gap:list.top-viewer.bottom, listHeight:list.height, listOverflow:el.querySelector('ul').scrollHeight - el.querySelector('ul').clientHeight,
+            actionOffset:(action.top+action.height/2)-(counter.top+counter.height/2), pageOverflow:document.documentElement.scrollWidth-innerWidth};
+        });
+        assert.ok(Math.abs(box.actionOffset)<1 && box.pageOverflow<=0, JSON.stringify(box));
+        if (width === 1440) {
+          assert.ok(Math.abs(box.top)<1 && Math.abs(box.bottom)<1, JSON.stringify(box));
+          if (count === 79) heights.set(height,box.viewerHeight);
+          else assert.equal(box.viewerHeight, heights.get(height));
+        } else assert.ok(box.gap>=0 && box.listHeight<=height*.41, JSON.stringify(box));
+        if (count === 79) assert.ok(box.listOverflow>0);
+        if (process.env.FILMHUB_RENDER_DIR && height!==620) await workspace.screenshot({style:".appTopbar { visibility: hidden; }", path:`${process.env.FILMHUB_RENDER_DIR}/workspace-${index?'unavailable':'playable'}-${count}-${width}.png`});
+      }
+    }
+    await open.focus();
+    await page.keyboard.press('Enter');
+    await page.waitForURL(`${base}/sessions/fixture-session?play=${films[index].id}`);
+    await page.goBack();
+    await workspace.waitFor();
+    assert.equal(await search.inputValue(), 'Review ·');
+    assert.equal(await buttons.nth(index).getAttribute('aria-current'),'true');
+    await search.fill('');
+  }
 });

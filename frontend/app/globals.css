@@ -2905,18 +2905,6 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
 .allPlaysViewer {
   min-width: 0;
 }
-.allPlaysContext {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin-bottom: 8px;
-}
-.allPlaysContext span {
-  overflow-wrap: anywhere;
-  min-width: 0;
-}
 .allPlaysUnavailable {
   min-height: 220px;
   display: grid;
@@ -2924,17 +2912,6 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
   align-content: center;
   justify-items: center;
   gap: 8px;
-}
-.allPlaysUnavailable strong {
-  min-width: 0;
-  max-width: 100%;
-  overflow-wrap: anywhere;
-  text-align: center;
-}
-.allPlaysViewer .sectionTitle h3 {
-  min-width: 0;
-  max-width: 100%;
-  overflow-wrap: anywhere;
 }
 .allPlaysUnavailable p {
   margin: 0;
@@ -4801,8 +4778,41 @@ html[data-theme] .filmApp .themeToggle {
   white-space: normal;
   overflow-wrap: anywhere;
 }
-.allPlaysContext {
-  padding: 8px;
+.allPlaysViewer .allPlaysHeader,
+.allPlaysViewer .viewer .fullscreenPlayer > .allPlaysHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 8px 12px;
+  color: var(--theme-text);
+  background: var(--theme-surface);
+}
+.allPlaysViewer .allPlaysHeader h3,
+.allPlaysViewer .viewer .fullscreenPlayer > .allPlaysHeader h3 {
+  flex: 1 1 18rem;
+  min-width: 0;
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.allPlaysHeader h3 span {
+  font-weight: normal;
+}
+.allPlaysHeader .playTitleMeta {
+  margin-inline-start: auto;
+}
+@media (min-width: 901px) {
+  /* Ignore playlist content when sizing the grid row; stretch to the viewer instead. */
+  .allPlaysWorkspace .allPlaysList {
+    contain: size;
+    align-self: stretch;
+    align-content: start;
+    max-height: none;
+    min-height: 0;
+  }
 }
 .allPlaysWorkspace .allPlaysViewer {
   margin: 0;

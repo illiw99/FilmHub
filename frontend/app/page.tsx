@@ -68,6 +68,16 @@ export default function Home() {
   const [libraryTab, setLibraryTab] = useState<"games" | "plays" | "playbook" | "videos">("games");
   const [libraryPlayFilters, setLibraryPlayFilters] = useState(emptyLibraryPlayFilters);
   const [librarySelectedId, setLibrarySelectedId] = useState<string | null>(null);
+  const libraryFilterTeam = useRef<string | null>(null);
+  useEffect(() => {
+    if (!identity) return;
+    const team = JSON.stringify([identity.mode, identity.team_id]);
+    if (libraryFilterTeam.current !== null && libraryFilterTeam.current !== team) {
+      setLibraryPlayFilters(emptyLibraryPlayFilters());
+      setLibrarySelectedId(null);
+    }
+    libraryFilterTeam.current = team;
+  }, [identity]);
   const [screen, setScreen] = useState<"library" | "watch">("library");
   const [navigationReady, setNavigationReady] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -901,6 +911,9 @@ export default function Home() {
           </nav>
           {libraryTab === "videos" ? null : libraryTab === "plays" ? (
             <AllPlays
+              key={identity?.team_id || "local"}
+              teamKey={identity?.mode === "accounts" ? `team:${identity.team_id}` : "legacy:local"}
+              canEdit={coach}
               api={api}
               films={films}
               games={games}

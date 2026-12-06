@@ -5,6 +5,7 @@ import { PlayFilters, matchesPlay, type FilterField, filterGroups } from "./play
 import { sessionTypes } from "./session-form";
 import type { Film, Game } from "./types";
 import { useLocale, type TranslationKey } from "./locale";
+import SavedViews from "./saved-views";
 
 export type LibraryPlayFilters = {
   query: string;
@@ -38,6 +39,8 @@ export default function AllPlays({
   onOpen,
   selectedId,
   setSelectedId,
+  teamKey,
+  canEdit,
 }: {
   films: Film[];
   api: string;
@@ -49,6 +52,8 @@ export default function AllPlays({
   onOpen: (film: Film) => void;
   selectedId: string | null;
   setSelectedId: (id: string | null) => void;
+  teamKey: string;
+  canEdit: boolean;
 }) {
   const { t, locale } = useLocale();
   const [sessionSearch, setSessionSearch] = useState("");
@@ -115,6 +120,15 @@ export default function AllPlays({
     <section className="allPlays">
       <h1>{t("All plays")}</h1>
       <section className="clipFilterRegister" aria-label={t("All play filters")}>
+        <SavedViews
+          teamKey={teamKey}
+          canEdit={canEdit}
+          filters={f}
+          onRestore={(filters) => {
+            setFilters(filters);
+            setSessionSearch("");
+          }}
+        />
         <PlayFilters
           films={films}
           fields={f.fields}
@@ -167,7 +181,15 @@ export default function AllPlays({
                   {game.title}
                 </label>
               ))}
-              {showUngrouped && (
+              {f.sessions
+                .filter((id) => id && !games.some((game) => game.id === id))
+                .map((id) => (
+                  <label key={id}>
+                    <input type="checkbox" checked onChange={() => toggle("sessions", id)} />{" "}
+                    {t("Missing session")}: {id}
+                  </label>
+                ))}
+              {(showUngrouped || f.sessions.includes("")) && (
                 <label>
                   <input
                     type="checkbox"
@@ -197,7 +219,7 @@ export default function AllPlays({
           <fieldset>
             <legend>{t("Session tags")}</legend>
             <div className="allPlaysFilterChoices">
-              {sessionTags.map((tag) => (
+              {[...new Set([...sessionTags, ...f.sessionTags])].map((tag) => (
                 <label key={tag}>
                   <input
                     type="checkbox"
@@ -212,7 +234,7 @@ export default function AllPlays({
           <fieldset>
             <legend>{t("Play tags")}</legend>
             <div className="allPlaysFilterChoices">
-              {playTags.map((tag) => (
+              {[...new Set([...playTags, ...f.playTags])].map((tag) => (
                 <label key={tag}>
                   <input
                     type="checkbox"

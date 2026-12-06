@@ -2,6 +2,16 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
 const german = {
+  "Saved views": "Gespeicherte Ansichten",
+  "Choose view": "Ansicht wählen",
+  "View name": "Name der Ansicht",
+  "Save view": "Ansicht speichern",
+  "Rename view": "Ansicht umbenennen",
+  "Delete view": "Ansicht löschen",
+  "Load view": "Ansicht laden",
+  "Missing session": "Fehlende Einheit",
+  "Could not save views in this browser.":
+    "Ansichten konnten in diesem Browser nicht gespeichert werden.",
   "Team playbook": "Team-Playbook",
   "Field choices": "Feldauswahl",
   Field: "Feld",

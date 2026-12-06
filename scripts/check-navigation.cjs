@@ -83,8 +83,93 @@ async function fixture(t, signedIn = true, role = 'coach', hasTouch = false) {
     return route.fulfill({ status: 404, json: { detail: 'Unknown fixture endpoint' } });
   });
   t.after(async () => { await context.close(); assert.deepEqual(errors, []); });
-  return { page, counts, films, games };
+  return { page, counts, films, games, identity };
 }
+
+test('saved views restore, rename, delete and stay isolated by team', async t => {
+  const { page, identity } = await fixture(t);
+  await page.goto(base);
+  await page.getByRole('button', {name:'All plays', exact:true}).click();
+  await page.getByRole('searchbox', {name:'Search plays', exact:true}).fill('Second');
+  await page.getByRole('textbox', {name:'View name'}).fill('Second only');
+  await page.getByRole('button', {name:'Save view'}).click();
+  await page.getByRole('searchbox', {name:'Search plays', exact:true}).fill('First');
+  await page.getByRole('button', {name:'Load view'}).click();
+  assert.equal(await page.getByRole('searchbox', {name:'Search plays', exact:true}).inputValue(), 'Second');
+  await page.getByRole('textbox', {name:'View name'}).fill('Renamed');
+  await page.getByRole('button', {name:'Rename view'}).click();
+  assert.equal(await page.locator('select[aria-label="Saved views"] option:checked').textContent(), 'Renamed');
+  identity.team_id = 'other-team';
+  await page.reload();
+  await page.getByRole('button', {name:'All plays', exact:true}).click();
+  assert.equal(await page.locator('select[aria-label="Saved views"] option').count(), 1);
+  identity.team_id = 'fixture-team';
+  await page.reload();
+  await page.getByRole('button', {name:'All plays', exact:true}).click();
+  await page.getByLabel('Saved views').selectOption({label:'Renamed'});
+  await page.getByRole('button', {name:'Load view'}).click();
+  assert.equal(await page.getByRole('searchbox', {name:'Search plays', exact:true}).inputValue(), 'Second');
+  await page.getByRole('button', {name:'Delete view'}).click();
+  assert.equal(await page.locator('select[aria-label="Saved views"] option').count(), 1);
+});
+
+test('players can load local saved views and missing choices remain removable', async t => {
+  const { page, identity, games, films } = await fixture(t);
+  games[0].tags = ['Practice'];
+  await page.goto(base);
+  await page.getByRole('button', {name:'All plays', exact:true}).click();
+  await page.getByLabel('Practice Fixture', {exact:true}).check();
+  await page.getByLabel('Practice', {exact:true}).check();
+  await page.getByLabel('Review', {exact:true}).check();
+  await page.getByLabel('View name').fill('Missing choices');
+  await page.getByRole('button', {name:'Save view'}).click();
+  games.splice(0, 1);
+  films.forEach(film => { film.tags = []; });
+  identity.role = 'player';
+  await page.reload();
+  await page.getByRole('button', {name:'All plays', exact:true}).click();
+  await page.getByLabel('Saved views').selectOption({label:'Missing choices'});
+  await page.getByRole('button', {name:'Load view'}).click();
+  assert.equal(await page.getByRole('button', {name:'Save view'}).count(), 0);
+  await page.getByLabel('Missing session: fixture-session').click();
+  await page.getByLabel('Practice', {exact:true}).click();
+  await page.getByLabel('Review', {exact:true}).click();
+  assert.equal(await page.getByLabel('Missing session: fixture-session').count(), 0);
+});
+
+test('saved views from two open tabs survive both writes and reload', async t => {
+  const { page } = await fixture(t);
+  const second = await page.context().newPage();
+  await Promise.all([page.goto(base), second.goto(base)]);
+  await Promise.all([page, second].map(p => p.getByRole('button', {name:'All plays', exact:true}).click()));
+  await page.getByLabel('View name').fill('First tab');
+  await second.getByLabel('View name').fill('Second tab');
+  await page.getByRole('button', {name:'Save view'}).click();
+  await second.getByRole('button', {name:'Save view'}).click();
+  await Promise.all([page.reload(), second.reload()]);
+  for (const p of [page, second]) {
+    await p.getByRole('button', {name:'All plays', exact:true}).click();
+    await p.getByLabel('Saved views').selectOption({label:'First tab'});
+    await p.getByLabel('Saved views').selectOption({label:'Second tab'});
+  }
+});
+
+test('saved view controls localize and stay within the filter register', async t => {
+  const { page } = await fixture(t);
+  await page.goto(base);
+  await page.getByRole('button', {name:'All plays', exact:true}).click();
+  for (const width of [320, 390, 1440]) {
+    await page.setViewportSize({width, height: 900});
+    for (const locale of ['en', 'de']) {
+      await page.getByLabel(/^(Language|Sprache)$/).selectOption(locale);
+      const save = page.getByRole('button', {name: locale === 'de' ? 'Ansicht speichern' : 'Save view'});
+      assert.equal((await save.textContent()).trim(), '+');
+      const button = await save.boundingBox();
+      const register = await page.locator('.clipFilterRegister').boundingBox();
+      assert.ok(button.x >= register.x && button.x + button.width <= register.x + register.width);
+    }
+  }
+});
 
 async function selected(page, number) {
   await page.waitForURL(`${base}/sessions/fixture-session?play=fixture-play-${number}`);

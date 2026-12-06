@@ -4598,6 +4598,23 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
   background: var(--theme-surface, #202428);
   box-shadow: 0 10px 40px #0003;
 }
+.savedViews {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.savedViews label {
+  display: grid;
+  gap: 3px;
+  font-size: 13px;
+  min-width: 0;
+}
+.savedViews input,
+.savedViews select {
+  max-width: 180px;
+}
 @media (max-width: 760px) {
   .clipFilterRegister {
     border-radius: 8px;

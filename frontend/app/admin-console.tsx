@@ -1,7 +1,7 @@
 "use client";
 import { scoutLabels } from "./game-stats";
 import { useEffect, useState, type FormEvent } from "react";
-import { apiJson } from "./api-client";
+import { apiFetch, apiJson } from "./api-client";
 import { useLocale, type TranslationKey } from "./locale";
 
 type User = {
@@ -12,6 +12,24 @@ type User = {
   is_maintainer: boolean;
   role: string | null;
   team_id: string | null;
+  tags: string[];
+  tags_version: number | null;
+  membership_id: string | null;
+};
+type TagDraft = {
+  teamId: string;
+  membershipId: string;
+  version: number;
+  value: string;
+  name: string;
+  email: string;
+};
+type TagReview = {
+  userId: string;
+  membershipId: string;
+  teamId: string;
+  version: number;
+  tags: string[];
 };
 type Team = { id: string; name: string };
 type Invitation = {
@@ -102,7 +120,31 @@ export default function AdminConsole({
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [auditQuery, setAuditQuery] = useState("");
+  const [userQuery, setUserQuery] = useState("");
+  const [teamFilter, setTeamFilter] = useState("");
+  const [roleFilter, setRoleFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [tagFilter, setTagFilter] = useState("");
+  const [tagError, setTagError] = useState<{ userId: string; conflict: boolean } | null>(null);
+  const [tagDrafts, setTagDrafts] = useState<Record<string, TagDraft>>({});
+  const [tagReview, setTagReview] = useState<TagReview | null>(null);
   const [link, setLink] = useState<LinkResult | null>(null);
+  const allTags = [...new Set(users.flatMap((user) => user.tags))].sort();
+  const activeTagFilter = allTags.some((tag) => tag === tagFilter) ? tagFilter : "";
+  useEffect(() => {
+    if (tagFilter && !allTags.includes(tagFilter)) setTagFilter("");
+  }, [users, tagFilter]);
+  const visibleUsers = users.filter((user) => {
+    const query = userQuery.trim().toLocaleLowerCase();
+    return (
+      (!query || `${user.name} ${user.email}`.toLocaleLowerCase().includes(query)) &&
+      (!teamFilter || user.team_id === teamFilter) &&
+      (!roleFilter || user.role === roleFilter) &&
+      (!activeTagFilter ||
+        user.tags.some((tag) => tag.toLocaleLowerCase() === activeTagFilter.toLocaleLowerCase())) &&
+      (!statusFilter || (statusFilter === "disabled") === user.disabled)
+    );
+  });
   async function refresh() {
     const [nextUsers, nextInvites, nextAudit, nextDiagnostics, nextTeams] = await Promise.all([
       apiJson<User[]>(`${api}/admin/users`),
@@ -112,10 +154,65 @@ export default function AdminConsole({
       apiJson<Team[]>(`${api}/admin/teams`),
     ]);
     setTeams(nextTeams);
-    setUsers(nextUsers);
+    const normalizedUsers = nextUsers.map((user) => ({
+      ...user,
+      tags: user.tags ?? [],
+      tags_version: user.tags_version ?? null,
+      membership_id: user.membership_id ?? null,
+    }));
+    setUsers(normalizedUsers);
     setInvitations(nextInvites);
     setAudit(nextAudit);
     setDiagnostics(nextDiagnostics);
+    return normalizedUsers;
+  }
+  async function saveTags(user: User, draft: TagDraft, version: number = draft.version) {
+    if (user.team_id !== draft.teamId || user.membership_id !== draft.membershipId) {
+      setTagError({ userId: user.id, conflict: true });
+      return;
+    }
+    const value = draft.value;
+    const tags = value.trim() ? value.split(",").map((tag) => tag.trim()) : [];
+    if (
+      tags.length > 20 ||
+      tags.some((tag) => !tag || [...tag].length > 40 || /[\u0000-\u001f]/.test(tag)) ||
+      new Set(tags.map((tag) => tag.toLowerCase())).size !== tags.length
+    ) {
+      setTagError({ userId: user.id, conflict: false });
+      return;
+    }
+    setTagError(null);
+    setTagReview(null);
+    setError("");
+    setMessage("");
+    setBusy(true);
+    try {
+      const response = await apiFetch(
+        `${api}/admin/teams/${draft.teamId}/members/${user.id}/tags`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ tags, version, membership_id: draft.membershipId }),
+        },
+      );
+      if (response.status === 409 || response.status === 404 || response.status === 422) {
+        setTagError({ userId: user.id, conflict: response.status !== 422 });
+        return;
+      }
+      if (!response.ok) throw new Error();
+      setTagDrafts((drafts) => {
+        const next = { ...drafts };
+        delete next[user.id];
+        return next;
+      });
+      await refresh();
+      setMessage(t("Changes saved."));
+      onChanged();
+    } catch {
+      setError(t("Could not save changes."));
+    } finally {
+      setBusy(false);
+    }
   }
   useEffect(() => {
     refresh()
@@ -266,6 +363,105 @@ export default function AdminConsole({
           {tab === "users" && (
             <>
               <h2>{t("Accounts")}</h2>
+              <button className="primary" onClick={() => setTab("invitations")}>
+                {t("Invite a teammate")}
+              </button>
+              {Object.entries(tagDrafts)
+                .filter(([id, draft]) => {
+                  const user = users.find((item) => item.id === id);
+                  return (
+                    !user ||
+                    user.team_id !== draft.teamId ||
+                    user.membership_id !== draft.membershipId
+                  );
+                })
+                .map(([id, draft]) => (
+                  <section key={id} className="notice" role="alert">
+                    <p>
+                      {t(
+                        "Membership changed or was removed. This draft cannot be saved to the new membership.",
+                      )}
+                    </p>
+                    <strong>
+                      {draft.name} — {draft.email}
+                    </strong>
+                    <p>
+                      {t("Your draft")}: {draft.value || "—"}
+                    </p>
+                    <button
+                      className="secondary"
+                      type="button"
+                      onClick={() => {
+                        setTagDrafts((drafts) => {
+                          const next = { ...drafts };
+                          delete next[id];
+                          return next;
+                        });
+                        setTagError(null);
+                        setTagReview(null);
+                      }}
+                    >
+                      {t("Discard draft")}
+                    </button>
+                  </section>
+                ))}
+              <div className="adminRosterFilters">
+                <label>
+                  {t("Search accounts")}
+                  <input value={userQuery} onChange={(event) => setUserQuery(event.target.value)} />
+                </label>
+                <label>
+                  {t("Team")}
+                  <select
+                    value={teamFilter}
+                    onChange={(event) => setTeamFilter(event.target.value)}
+                  >
+                    <option value="">{t("All teams")}</option>
+                    {teams.map((team) => (
+                      <option key={team.id} value={team.id}>
+                        {team.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  {t("Team role")}
+                  <select
+                    value={roleFilter}
+                    onChange={(event) => setRoleFilter(event.target.value)}
+                  >
+                    <option value="">{t("All roles")}</option>
+                    <option value="coach">{t("Coach")}</option>
+                    <option value="player">{t("Player")}</option>
+                  </select>
+                </label>
+                <label>
+                  {t("Status")}
+                  <select
+                    value={statusFilter}
+                    onChange={(event) => setStatusFilter(event.target.value)}
+                  >
+                    <option value="">{t("All statuses")}</option>
+                    <option value="active">{t("Active")}</option>
+                    <option value="disabled">{t("Disabled")}</option>
+                  </select>
+                </label>
+                <label>
+                  {t("Member tag")}
+                  <select
+                    value={activeTagFilter}
+                    onChange={(event) => setTagFilter(event.target.value)}
+                  >
+                    <option value="">{t("All tags")}</option>
+                    {allTags.map((tag) => (
+                      <option key={tag} value={tag}>
+                        {tag}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              {visibleUsers.length === 0 && <p role="status">{t("No matching accounts.")}</p>}
               <div className="adminTableWrap">
                 <table className="adminTable">
                   <thead>
@@ -275,11 +471,12 @@ export default function AdminConsole({
                       <th scope="col">{t("Team role")}</th>
                       <th scope="col">{t("Maintainer")}</th>
                       <th scope="col">{t("Status")}</th>
+                      <th scope="col">{t("Member tags")}</th>
                       <th scope="col">{t("Actions")}</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {users.map((user) => (
+                    {visibleUsers.map((user) => (
                       <tr key={user.id}>
                         <td>
                           <strong>{user.name}</strong>
@@ -371,49 +568,195 @@ export default function AdminConsole({
                         </td>
                         <td>{t(user.disabled ? "Disabled" : "Active")}</td>
                         <td>
-                          <div className="adminRowActions">
-                            <button
-                              className="secondary"
-                              disabled={busy}
-                              onClick={() => {
-                                if (
-                                  window.confirm(
-                                    locale === "de"
-                                      ? `${user.email} ${user.disabled ? "aktivieren" : "deaktivieren"}?`
-                                      : `${user.disabled ? "Enable" : "Disable"} ${user.email}?`,
-                                  )
-                                )
-                                  void mutate(`users/${user.id}`, "PATCH", {
-                                    disabled: !user.disabled,
-                                  });
+                          {user.team_id &&
+                          user.membership_id &&
+                          user.tags_version !== null &&
+                          (!tagDrafts[user.id] ||
+                            (tagDrafts[user.id].teamId === user.team_id &&
+                              tagDrafts[user.id].membershipId === user.membership_id)) ? (
+                            <form
+                              key={`${user.id}-${user.team_id}`}
+                              className="memberTagsForm"
+                              onSubmit={(event) => {
+                                event.preventDefault();
+                                const draft = tagDrafts[user.id];
+                                if (draft && tagError?.userId !== user.id)
+                                  void saveTags(user, draft);
                               }}
                             >
-                              {t(user.disabled ? "Enable" : "Disable")}
-                            </button>
-                            <button
-                              className="secondary"
-                              disabled={busy}
-                              onClick={() => {
-                                if (
-                                  window.confirm(
-                                    locale === "de"
-                                      ? `${user.email} auf allen Geräten abmelden?`
-                                      : `Sign ${user.email} out of all devices?`,
+                              <div className="memberTagsIdentity" aria-hidden="true">
+                                <strong>{user.name}</strong>
+                                <small>{user.email}</small>
+                              </div>
+                              <input
+                                aria-label={
+                                  locale === "de"
+                                    ? `Mitglieds-Tags für ${user.email}`
+                                    : `Member tags for ${user.email}`
+                                }
+                                name="tags"
+                                value={tagDrafts[user.id]?.value ?? user.tags.join(", ")}
+                                onChange={(event) => {
+                                  const value = event.target.value;
+                                  setTagDrafts((drafts) => ({
+                                    ...drafts,
+                                    [user.id]: drafts[user.id]
+                                      ? { ...drafts[user.id], value }
+                                      : {
+                                          teamId: user.team_id!,
+                                          membershipId: user.membership_id!,
+                                          version: user.tags_version!,
+                                          value,
+                                          name: user.name,
+                                          email: user.email,
+                                        },
+                                  }));
+                                  if (tagError?.userId === user.id && !tagError.conflict)
+                                    setTagError(null);
+                                }}
+                                disabled={busy}
+                                aria-invalid={tagError?.userId === user.id}
+                              />
+                              <button
+                                className="secondary"
+                                disabled={
+                                  busy ||
+                                  !tagDrafts[user.id] ||
+                                  (tagError?.userId === user.id && tagError.conflict)
+                                }
+                              >
+                                {t("Save tags")}
+                              </button>
+                              {tagError?.userId === user.id && (
+                                <div className="memberTagsError" role="alert">
+                                  {tagError.conflict
+                                    ? t(
+                                        "Tags changed elsewhere. Reload to compare before replacing them.",
+                                      )
+                                    : t(
+                                        "Use up to 20 unique tags, each 1–40 characters, separated by commas. No empty tags or control characters.",
+                                      )}
+                                  {tagError.conflict && (
+                                    <button
+                                      type="button"
+                                      className="secondary"
+                                      disabled={busy}
+                                      onClick={async () => {
+                                        setBusy(true);
+                                        try {
+                                          setTagFilter("");
+                                          const latestUsers = await refresh();
+                                          const latest = latestUsers.find(
+                                            (item) => item.id === user.id,
+                                          );
+                                          const draft = tagDrafts[user.id];
+                                          if (
+                                            draft &&
+                                            latest?.team_id === draft.teamId &&
+                                            latest.membership_id === draft.membershipId &&
+                                            latest.tags_version !== null
+                                          ) {
+                                            setTagReview({
+                                              userId: user.id,
+                                              teamId: draft.teamId,
+                                              membershipId: draft.membershipId,
+                                              version: latest.tags_version,
+                                              tags: latest.tags,
+                                            });
+                                          }
+                                        } catch {
+                                          setError(t("Could not load administration."));
+                                        } finally {
+                                          setBusy(false);
+                                        }
+                                      }}
+                                    >
+                                      {t("Reload roster")}
+                                    </button>
+                                  )}
+                                  {tagError.conflict && tagReview?.userId === user.id && (
+                                    <div>
+                                      <p>
+                                        {t("Currently saved tags")}:{" "}
+                                        {tagReview.tags.join(", ") || "—"}
+                                      </p>
+                                      <p>
+                                        {t("Your draft")}: {tagDrafts[user.id]?.value || "—"}
+                                      </p>
+                                      <button
+                                        type="button"
+                                        className="secondary"
+                                        disabled={busy}
+                                        onClick={() => {
+                                          const draft = tagDrafts[user.id];
+                                          if (
+                                            draft &&
+                                            tagReview.teamId === draft.teamId &&
+                                            tagReview.membershipId === draft.membershipId
+                                          )
+                                            void saveTags(user, draft, tagReview.version);
+                                        }}
+                                      >
+                                        {t("Replace saved tags")}
+                                      </button>
+                                    </div>
+                                  )}
+                                </div>
+                              )}
+                            </form>
+                          ) : (
+                            "—"
+                          )}
+                        </td>
+                        <td>
+                          <details>
+                            <summary>{t("Actions")}</summary>
+                            <div className="adminRowActions">
+                              <button
+                                className="secondary"
+                                disabled={busy}
+                                onClick={() => {
+                                  if (
+                                    window.confirm(
+                                      locale === "de"
+                                        ? `${user.email} ${user.disabled ? "aktivieren" : "deaktivieren"}?`
+                                        : `${user.disabled ? "Enable" : "Disable"} ${user.email}?`,
+                                    )
                                   )
-                                )
-                                  void mutate(`users/${user.id}/revoke-sessions`, "POST");
-                              }}
-                            >
-                              {t("Revoke sessions")}
-                            </button>
-                            <button
-                              className="secondary"
-                              disabled={busy || user.disabled}
-                              onClick={() => void mutate(`users/${user.id}/reset-password`, "POST")}
-                            >
-                              {t("Reset link")}
-                            </button>
-                          </div>
+                                    void mutate(`users/${user.id}`, "PATCH", {
+                                      disabled: !user.disabled,
+                                    });
+                                }}
+                              >
+                                {t(user.disabled ? "Enable" : "Disable")}
+                              </button>
+                              <button
+                                className="secondary"
+                                disabled={busy}
+                                onClick={() => {
+                                  if (
+                                    window.confirm(
+                                      locale === "de"
+                                        ? `${user.email} auf allen Geräten abmelden?`
+                                        : `Sign ${user.email} out of all devices?`,
+                                    )
+                                  )
+                                    void mutate(`users/${user.id}/revoke-sessions`, "POST");
+                                }}
+                              >
+                                {t("Revoke sessions")}
+                              </button>
+                              <button
+                                className="secondary"
+                                disabled={busy || user.disabled}
+                                onClick={() =>
+                                  void mutate(`users/${user.id}/reset-password`, "POST")
+                                }
+                              >
+                                {t("Reset link")}
+                              </button>
+                            </div>
+                          </details>
                         </td>
                       </tr>
                     ))}

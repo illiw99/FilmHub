@@ -2715,6 +2715,45 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
   overflow: auto;
   margin: 20px 0;
 }
+
+.adminRosterFilters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin: 1rem 0;
+}
+
+.adminRosterFilters label {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.memberTagsForm {
+  display: flex;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+}
+
+.memberTagsForm input {
+  min-width: 9rem;
+  max-width: 13rem;
+}
+
+.memberTagsIdentity {
+  display: none;
+}
+
+.memberTagsError {
+  flex-basis: 100%;
+}
+
+@media (max-width: 600px) {
+  .memberTagsIdentity {
+    display: block;
+    flex-basis: 100%;
+    overflow-wrap: anywhere;
+  }
+}
 .adminTable {
   width: 100%;
   border-collapse: collapse;

@@ -18,6 +18,20 @@ Maintainers can open **Admin console** to invite people, change team roles,
 grant/revoke maintainer access, disable accounts, revoke sessions and issue reset
 links. The last active maintainer cannot be disabled or demoted. Only maintainers
 can invite users in this first version. Coaches manage film, not accounts.
+The account roster can be searched by name or email and filtered by team, role
+and account status. Its invitation button opens the existing private-link flow;
+it does not create an account or password directly.
+Maintainers can assign up to 20 comma-separated member tags (1–40 characters
+each, unique ignoring case) and filter the roster by tag. Tags belong to the
+displayed team membership, not the user globally. Transferring a membership clears
+its tags; the transfer audit records the removed tags. Tag edits are audited and
+reject stale updates. Drafts retain the membership and version seen when editing
+began, even when the roster refreshes. If another maintainer edits those tags,
+reload to compare the saved tags with the preserved draft, then explicitly choose
+whether to replace them. Another intervening edit is rejected again. A draft for
+a transferred or removed membership is kept for reference but cannot be applied
+to another membership. Coaches and players cannot read the admin roster or edit tags.
+Migration `0018` initializes existing memberships with an empty tag list.
 
 ## Invitations without email
 
@@ -159,6 +173,7 @@ at the trusted proxy; multiple backend workers require a shared limiter.
 Maintainer two-factor authentication, account recovery beyond a maintainer-issued
 reset, and a team switcher are not implemented in this version.
 Do not treat application audit records as tamper-proof against database operators.
+
 # Session lifetime
 
 Account sessions expire after 30 minutes without foreground user activity and

@@ -2,6 +2,27 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
 const german = {
+  "Search accounts": "Konten suchen",
+  "All teams": "Alle Teams",
+  "All roles": "Alle Rollen",
+  "All statuses": "Alle Status",
+  "No matching accounts.": "Keine passenden Konten.",
+  "Member tag": "Mitglieds-Tag",
+  "Member tags": "Mitglieds-Tags",
+  "Use up to 20 unique tags, each 1–40 characters, separated by commas. No empty tags or control characters.":
+    "Bis zu 20 eindeutige Tags mit je 1–40 Zeichen, durch Kommas getrennt. Keine leeren Tags oder Steuerzeichen.",
+  "Tags changed elsewhere. Reload the roster, review your draft, then save again.":
+    "Tags wurden an anderer Stelle geändert. Lade die Liste neu, prüfe deinen Entwurf und speichere erneut.",
+  "Tags changed elsewhere. Reload to compare before replacing them.":
+    "Tags wurden an anderer Stelle geändert. Lade sie zum Vergleichen neu, bevor du sie ersetzt.",
+  "Currently saved tags": "Aktuell gespeicherte Tags",
+  "Your draft": "Dein Entwurf",
+  "Replace saved tags": "Gespeicherte Tags ersetzen",
+  "Membership changed or was removed. This draft cannot be saved to the new membership.":
+    "Die Mitgliedschaft wurde geändert oder entfernt. Dieser Entwurf kann nicht für die neue Mitgliedschaft gespeichert werden.",
+  "Discard draft": "Entwurf verwerfen",
+  "Reload roster": "Liste neu laden",
+  "Could not load administration.": "Die Verwaltung konnte nicht geladen werden.",
   Appearance: "Erscheinungsbild",
   Mode: "Modus",
   Light: "Hell",

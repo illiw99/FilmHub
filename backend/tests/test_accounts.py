@@ -97,6 +97,152 @@ def token(response):
     return urlsplit(response.json()["link"]).fragment.split("=", 1)[1]
 
 
+def test_membership_tags_permissions_validation_transfer_and_audit(accounts):
+    c, sessions = accounts
+    path = f"/admin/teams/{INITIAL_TEAM}/members/player/tags"
+    payload = {"tags": ["  Captain ", "Defense"], "version": 0, "membership_id": "player"}
+    assert c.put(path, json=payload, headers=ORIGIN).status_code == 401
+    login(c, "other")
+    assert c.put(path, json=payload, headers=ORIGIN).status_code == 403
+    assert c.get("/admin/users").status_code == 403
+    c.post("/auth/logout", headers=ORIGIN)
+    login(c, "player")
+    assert c.put(path, json=payload, headers=ORIGIN).status_code == 403
+    c.post("/auth/logout", headers=ORIGIN)
+    login(c)
+    assert (
+        c.put("/admin/teams/other/members/player/tags", json=payload, headers=ORIGIN).status_code
+        == 404
+    )
+    for tags in [["x", " X "], [""], ["a,b"], ["x" * 41], ["x"] * 21]:
+        assert (
+            c.put(
+                path, json={"tags": tags, "version": 0, "membership_id": "player"}, headers=ORIGIN
+            ).status_code
+            == 422
+        )
+    result = c.put(path, json=payload, headers=ORIGIN)
+    assert result.json() == {"tags": ["Captain", "Defense"], "tags_version": 1}
+    roster = {u["id"]: u for u in c.get("/admin/users").json()}
+    assert roster["player"]["tags"] == ["Captain", "Defense"]
+    assert roster["player"]["membership_id"] == "player"
+    assert roster["other"]["tags"] == []
+    assert (
+        c.put(
+            path,
+            json={"tags": ["wrong"], "version": 1, "membership_id": "replacement"},
+            headers=ORIGIN,
+        ).status_code
+        == 409
+    )
+    assert (
+        c.put(
+            path, json={"tags": ["stale"], "version": 0, "membership_id": "player"}, headers=ORIGIN
+        ).status_code
+        == 409
+    )
+    assert (
+        c.put(
+            path,
+            json={"tags": ["Captain", "Defense"], "version": 1, "membership_id": "player"},
+            headers=ORIGIN,
+        ).status_code
+        == 200
+    )
+    with sessions() as db:
+        events = db.scalars(select(Audit).where(Audit.action == "membership.tags.update")).all()
+        assert len(events) == 1
+        assert events[0].team_id == INITIAL_TEAM
+        assert events[0].details["changes"]["tags"] == {
+            "before": [],
+            "after": ["Captain", "Defense"],
+        }
+    assert (
+        c.patch("/admin/users/player", json={"team_id": "other"}, headers=ORIGIN).status_code == 200
+    )
+    roster = {u["id"]: u for u in c.get("/admin/users").json()}
+    assert roster["player"]["tags"] == []
+    assert roster["player"]["tags_version"] == 2
+    assert (
+        c.put(
+            path, json={"tags": ["old"], "version": 1, "membership_id": "player"}, headers=ORIGIN
+        ).status_code
+        == 404
+    )
+    with sessions() as db:
+        event = db.scalar(select(Audit).where(Audit.action == "membership.assign"))
+        assert event.details["removed_tags"] == ["Captain", "Defense"]
+
+
+def test_tags_are_bound_to_each_membership(accounts):
+    c, sessions = accounts
+    with sessions() as db:
+        db.add(Membership(id="player-other", user_id="player", team_id="other", role="coach"))
+        db.commit()
+    login(c)
+    first = f"/admin/teams/{INITIAL_TEAM}/members/player/tags"
+    second = "/admin/teams/other/members/player/tags"
+    assert (
+        c.put(
+            first, json={"tags": ["One"], "version": 0, "membership_id": "player"}, headers=ORIGIN
+        ).status_code
+        == 200
+    )
+    assert (
+        c.put(
+            second,
+            json={"tags": ["Two"], "version": 0, "membership_id": "player-other"},
+            headers=ORIGIN,
+        ).status_code
+        == 200
+    )
+    with sessions() as db:
+        assert db.get(Membership, "player").tags == ["One"]
+        assert db.get(Membership, "player-other").tags == ["Two"]
+    assert (
+        c.patch("/admin/users/player", json={"team_id": "other"}, headers=ORIGIN).status_code == 409
+    )
+
+
+def test_replaced_membership_rejects_missing_or_stale_identity(accounts):
+    c, sessions = accounts
+    login(c)
+    path = f"/admin/teams/{INITIAL_TEAM}/members/player/tags"
+    with sessions() as db:
+        db.delete(db.get(Membership, "player"))
+        db.flush()
+        db.add(
+            Membership(
+                id="new-membership",
+                user_id="player",
+                team_id=INITIAL_TEAM,
+                role="player",
+                tags=["Current"],
+                tags_version=0,
+            )
+        )
+        db.commit()
+    base = {"tags": ["Stale"], "version": 0}
+    for payload, expected in [
+        (base, 422),
+        ({**base, "membership_id": None}, 422),
+        ({**base, "membership_id": ""}, 422),
+        ({**base, "membership_id": "player"}, 409),
+    ]:
+        assert c.put(path, json=payload, headers=ORIGIN).status_code == expected
+    with sessions() as db:
+        membership = db.get(Membership, "new-membership")
+        assert membership.tags == ["Current"] and membership.tags_version == 0
+        assert db.scalars(select(Audit).where(Audit.action == "membership.tags.update")).all() == []
+    assert (
+        c.put(path, json={**base, "membership_id": "new-membership"}, headers=ORIGIN).status_code
+        == 200
+    )
+    with sessions() as db:
+        membership = db.get(Membership, "new-membership")
+        assert membership.tags == ["Stale"] and membership.tags_version == 1
+
+
 def test_auth_csrf_cookie_logout(accounts):
     c, s = accounts
     assert c.get("/api/films").status_code == 401

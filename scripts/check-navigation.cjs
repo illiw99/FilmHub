@@ -1283,7 +1283,7 @@ test('a saving workbook row stays locked across views while other rows remain ed
 test('maintainer can create and rename a team, choose it for an invite and assign a member', async t => {
   const {page} = await fixture(t);
   const teams=[{id:'home',name:'Home team'}];
-  const users=[{id:'p',email:'player@example.test',name:'Player',role:'player',team_id:'home'}];
+  const users=[{id:'p',email:'player@example.test',name:'Player',role:'player',team_id:'home',tags:[],tags_version:0,membership_id:'mp'}];
   let invitation;
   await page.route('**/mock-api/api/me', r => r.fulfill({json:{username:'Admin',role:'coach',mode:'accounts',is_maintainer:true,team_id:'home',team_name:'Home team'}}));
   await page.route('**/mock-api/admin/**',async route=>{
@@ -2403,7 +2403,7 @@ test('playbook player access and unknown server errors survive locale changes', 
 test('German maintainer console localizes teams, role access, invites and audit', async t => {
   const {page} = await fixture(t);
   const teams = [{id:'home', name:'Heimteam'}];
-  const users = [{id:'p', email:'spieler@example.test', name:'Spieler Fixtur', role:'player', team_id:'home', is_maintainer:false, disabled:false}];
+  const users = [{id:'p', email:'spieler@example.test', name:'Spieler Fixtur', role:'player', team_id:'home', is_maintainer:false, disabled:false, tags:[], tags_version:0, membership_id:'mp'}];
   let invitation, userPatch;
   await page.route('**/mock-api/api/me', r => r.fulfill({json:{username:'Admin Fixtur', role:'coach', mode:'accounts', is_maintainer:true, team_id:'home', team_name:'Heimteam'}}));
   await page.route('**/mock-api/admin/**', async route => {

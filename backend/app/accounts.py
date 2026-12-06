@@ -478,12 +478,77 @@ def user_out(db, user):
         is_maintainer=user.is_maintainer,
         role=membership.role if membership else None,
         team_id=membership.team_id if membership else None,
+        membership_id=membership.id if membership else None,
+        tags=membership.tags if membership else [],
+        tags_version=membership.tags_version if membership else None,
     )
 
 
 @router.get("/admin/users")
 def users(actor: Identity = Depends(maintainer), db: Session = Depends(get_db)):
     return [user_out(db, u) for u in db.scalars(select(User).order_by(User.email))]
+
+
+class MembershipTags(BaseModel):
+    tags: list[str] = Field(max_length=20)
+    version: int = Field(ge=0, strict=True)
+    membership_id: str = Field(min_length=1, max_length=36)
+
+    @field_validator("tags")
+    @classmethod
+    def normalize_tags(cls, tags):
+        cleaned = [tag.strip() for tag in tags]
+        if any(
+            not tag or len(tag) > 40 or "," in tag or any(ord(c) < 32 for c in tag)
+            for tag in cleaned
+        ):
+            raise ValueError("Tags must be 1–40 characters without commas or control characters.")
+        if len({tag.casefold() for tag in cleaned}) != len(cleaned):
+            raise ValueError("Tags must be unique.")
+        return cleaned
+
+
+@router.put("/admin/teams/{team_id}/members/{user_id}/tags")
+def update_membership_tags(
+    team_id: str,
+    user_id: str,
+    payload: MembershipTags,
+    actor: Identity = Depends(maintainer),
+    db: Session = Depends(get_db),
+):
+    membership = db.scalar(
+        select(Membership)
+        .where(Membership.team_id == team_id, Membership.user_id == user_id)
+        .with_for_update()
+    )
+    if not membership:
+        raise HTTPException(404, "Membership not found.")
+    if membership.tags_version != payload.version or membership.id != payload.membership_id:
+        raise HTTPException(409, "Tags changed. Reload and try again.")
+    previous = membership.tags
+    if previous != payload.tags:
+        result = db.execute(
+            update(Membership)
+            .where(
+                Membership.id == membership.id,
+                Membership.team_id == team_id,
+                Membership.tags_version == payload.version,
+            )
+            .values(tags=payload.tags, tags_version=payload.version + 1)
+        )
+        if result.rowcount != 1:
+            raise HTTPException(409, "Tags changed. Reload and try again.")
+        audit(
+            db,
+            actor.user_id,
+            "membership.tags.update",
+            user_id,
+            team_id,
+            details={"changes": {"tags": {"before": previous, "after": payload.tags}}},
+        )
+        db.commit()
+        return {"tags": payload.tags, "tags_version": payload.version + 1}
+    return {"tags": previous, "tags_version": payload.version}
 
 
 @router.patch("/admin/users/{user_id}")
@@ -544,10 +609,16 @@ def change_user(
                 "membership.assign",
                 user.id,
                 team_id,
-                details={"previous_team": old_team},
+                details={
+                    "previous_team": old_team,
+                    "removed_tags": membership.tags if membership else [],
+                },
             )
         if membership:
             membership.role = role
+            if old_team != team_id:
+                membership.tags = []
+                membership.tags_version += 1
             membership.team_id = team_id
         else:
             db.add(Membership(id=str(uuid4()), user_id=user.id, team_id=team_id, role=role))

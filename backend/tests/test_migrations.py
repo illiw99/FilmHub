@@ -6,6 +6,37 @@ from pathlib import Path
 from sqlalchemy import BigInteger, create_engine, inspect, text
 
 
+def test_membership_tags_upgrade_preserves_legacy_membership(tmp_path):
+    url = f"sqlite:///{tmp_path / 'memberships.db'}"
+    env = {**os.environ, "DATABASE_URL": url}
+    backend = Path(__file__).resolve().parents[1]
+
+    def migrate(*args):
+        subprocess.run([sys.executable, "-m", "alembic", *args], cwd=backend, env=env, check=True)
+
+    migrate("upgrade", "0017")
+    engine = create_engine(url)
+    with engine.begin() as db:
+        db.execute(
+            text(
+                "INSERT INTO users (id,email,name,password_hash,disabled,is_maintainer) VALUES ('u','u@example.com','U','hash',0,0)"
+            )
+        )
+        db.execute(
+            text(
+                "INSERT INTO memberships (id,user_id,team_id,role) VALUES ('m','u','00000000-0000-0000-0000-000000000001','coach')"
+            )
+        )
+    migrate("upgrade", "head")
+    with engine.connect() as db:
+        row = db.execute(text("SELECT role,tags,tags_version FROM memberships WHERE id='m'")).one()
+        assert row.role == "coach" and json.loads(row.tags) == [] and row.tags_version == 0
+    migrate("downgrade", "0017")
+    with engine.connect() as db:
+        assert db.execute(text("SELECT role FROM memberships WHERE id='m'")).scalar() == "coach"
+    engine.dispose()
+
+
 def test_audit_details_migration_preserves_existing_history(tmp_path):
     url = f"sqlite:///{tmp_path / 'audit-migration.db'}"
     env = {**os.environ, "DATABASE_URL": url}

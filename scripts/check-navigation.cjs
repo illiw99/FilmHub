@@ -2311,6 +2311,98 @@ test('playbook player access and unknown server errors survive locale changes', 
   await page.getByRole('button',{name:'Playbook erneut laden'}).waitFor();
 });
 
+test('German maintainer console localizes teams, role access, invites and audit', async t => {
+  const {page} = await fixture(t);
+  const teams = [{id:'home', name:'Heimteam'}];
+  const users = [{id:'p', email:'spieler@example.test', name:'Spieler Fixtur', role:'player', team_id:'home', is_maintainer:false, disabled:false}];
+  let invitation, userPatch;
+  await page.route('**/mock-api/api/me', r => r.fulfill({json:{username:'Admin Fixtur', role:'coach', mode:'accounts', is_maintainer:true, team_id:'home', team_name:'Heimteam'}}));
+  await page.route('**/mock-api/admin/**', async route => {
+    const action = new URL(route.request().url()).pathname.split('/admin/')[1];
+    const method = route.request().method();
+    if (method === 'GET') return route.fulfill({json: ({teams, users, invitations: [], audit: [{id:'a1', actor_name:'Admin Fixtur', action:'film.upload', target:'clip-1', created_at:'2026-01-01', details:{title:'Erster Clip', filename:'clip-1.mp4', size_bytes:1048576}}], diagnostics:{email_configured:false, processing_failures:[]}})[action]});
+    const body = route.request().postDataJSON();
+    if (action === 'teams') teams.push({id:'away', name:body.name});
+    if (action === 'teams/away') teams[1].name = body.name;
+    if (action === 'users/p') { userPatch = body; Object.assign(users[0], body); }
+    if (action === 'invitations') invitation = body;
+    return route.fulfill({json:{}});
+  });
+  const button = name => page.getByRole('button', {name, exact:true});
+  await page.goto(base);
+  await page.getByLabel(/^(Language|Sprache)$/).selectOption('de');
+  await page.getByLabel('Teammenü', {exact:true}).click();
+  await button('Admin-Konsole').click();
+  await page.getByRole('heading', {name:'Admin-Konsole', exact:true}).waitFor();
+  assert.equal(await page.locator('html').getAttribute('lang'), 'de');
+  await button('Teams').click();
+  await page.getByLabel('Name des neuen Teams').fill('Nachwuchs');
+  await button('Team erstellen').click();
+  await page.getByRole('status').filter({hasText:'Änderungen gespeichert.'}).waitFor();
+  const rename = page.locator('form').filter({has: page.locator('input[value="Nachwuchs"]')});
+  await rename.getByLabel('Teamname').fill('U18');
+  await rename.getByRole('button', {name:'Team umbenennen'}).click();
+  await page.locator('input[value="U18"]').waitFor();
+  await button('Einladungen').click();
+  await page.getByLabel('Team', {exact:true}).selectOption('away');
+  await page.getByLabel('E-Mail', {exact:true}).fill('neu@example.test');
+  await page.getByLabel('Teamrolle', {exact:true}).selectOption('coach');
+  await button('Einladung erstellen').click();
+  await page.getByRole('status').filter({hasText:'Änderungen gespeichert.'}).waitFor();
+  assert.equal(invitation.team_id, 'away');
+  assert.equal(invitation.role, 'coach');
+  await button('Nutzer').click();
+  await page.getByRole('columnheader', {name:'Admin', exact:true}).waitFor();
+  page.once('dialog', d => d.accept());
+  await page.getByLabel('Team für spieler@example.test').selectOption('away');
+  assert.equal(users[0].team_id, 'away');
+  await page.getByRole('status').filter({hasText:'Änderungen gespeichert.'}).waitFor();
+  page.once('dialog', d => d.accept());
+  await page.getByLabel('Teamrolle für spieler@example.test').selectOption('coach');
+  assert.deepEqual(userPatch, {role:'coach'});
+  await page.getByRole('status').filter({hasText:'Änderungen gespeichert.'}).waitFor();
+  await button('Audit-Verlauf').click();
+  await page.getByRole('cell', {name:'Spielzug hochgeladen'}).waitFor();
+  await page.getByRole('cell', {name:/1.0 MB/}).waitFor();
+  await button('Betrieb').click();
+  await page.getByRole('heading', {name:'Betrieb', exact:true}).waitFor();
+  await page.getByText('E-Mail-Versand:').waitFor();
+  assert.equal(users[0].role, 'coach');
+});
+
+test('German session upload feedback, unavailable session and end-of-clips message', async t => {
+  const {page, films} = await fixture(t);
+  let uploadBody = '';
+  await page.route('**/mock-api/api/films', async route => {
+    if (route.request().method() === 'GET') return route.fulfill({json: films});
+    uploadBody = route.request().postData();
+    const film = {...films[0], id:'de-upload', title:'de-clip', game_id:'fixture-session', position: 5};
+    films.push(film);
+    return route.fulfill({status: 201, json: film});
+  });
+  await page.goto(`${base}/sessions/fixture-session?play=fixture-play-1`);
+  await page.locator('.playListSelect[aria-current="true"]').waitFor();
+  await page.getByLabel(/^(Language|Sprache)$/).selectOption('de');
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', {name:'Clips hinzufügen', exact:true}).click();
+  await (await chooser).setFiles({name:'de-clip.webm', mimeType:'video/webm', buffer:Buffer.from('fixture')});
+  await page.getByRole('heading', {name:'Clips hinzufügen zu Practice Fixture'}).waitFor();
+  await page.getByRole('button', {name:'1 Clip hochladen', exact:true}).click();
+  await page.getByRole('status').filter({hasText:'1 hochgeladen.'}).waitFor();
+  assert.match(uploadBody, /name="game_id"\r\n\r\nfixture-session/);
+  await page.getByRole('button', {name:'Spielzug 4: de-clip', exact:true}).click();
+  await page.locator('.playListSelect[aria-current="true"][aria-label="Spielzug 4: de-clip"]').waitFor();
+  await page.locator('video').evaluate(video => video.dispatchEvent(new Event('ended')));
+  await page.getByRole('status').filter({hasText:'Keine weiteren Clips.'}).waitFor();
+  await page.goto(`${base}/sessions/missing-session?play=fixture-play-1`);
+  await page.getByRole('heading', {name:'Einheit nicht verfügbar', exact:true}).waitFor();
+  await page.getByText('Diese Einheit wurde möglicherweise entfernt oder ist für dein Team nicht verfügbar.').waitFor();
+  await page.getByRole('button', {name:'Zurück zur Bibliothek', exact:true}).click();
+  await page.locator('.libraryScreen').waitFor();
+  await page.getByRole('heading', {name:'Einheiten', exact:true}).waitFor();
+  await page.getByRole('button', {name:/Nicht zugeordnete Uploads/}).waitFor();
+});
+
 test('scouting workbook localizes validation and preserves an unsaved draft across locale switches', async t => {
   const {page,films} = await fixture(t);
   await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');

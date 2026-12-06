@@ -228,11 +228,18 @@ export default function Home() {
     return film.tags.some((tag) => tag.toLowerCase() === "review");
   }
 
+  function statDisplay(selection: StatSelection) {
+    const label = statLabel(selection);
+    if (!selection.value || selection.field === "pass_outcome" || selection.field === "unit")
+      return t(label as TranslationKey);
+    return label;
+  }
+
   async function toggleReview(film: Film) {
     if (!coach || busy || film.status === "deleting") return;
     const marked = markedForReview(film);
     if (!marked && film.tags.length >= 20) {
-      setError("Remove a tag before marking this play for review (20 tags maximum).");
+      setError(t("Remove a tag before marking this play for review (20 tags maximum)."));
       return;
     }
     setBusy(true);
@@ -249,9 +256,9 @@ export default function Home() {
       });
       revision.current += 1;
       setFilms((items) => items.map((item) => (item.id === updated.id ? updated : item)));
-      setMessage(marked ? "Play removed from team review." : "Play marked for team review.");
+      setMessage(t(marked ? "Play removed from team review." : "Play marked for team review."));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not update review mark.");
+      setError(e instanceof Error ? e.message : t("Could not update review mark."));
     } finally {
       setBusy(false);
     }
@@ -371,9 +378,11 @@ export default function Home() {
       !plays.some((item) => item.id === selectedId)
     ) {
       setMessage(
-        currentFilm
-          ? "That play is unavailable. Showing the first available play."
-          : "That play is unavailable.",
+        t(
+          currentFilm
+            ? "That play is unavailable. Showing the first available play."
+            : "That play is unavailable.",
+        ),
       );
       setPlayIntent(false);
     }
@@ -458,7 +467,7 @@ export default function Home() {
     if (next) selectPlay(next.id);
     else {
       setPlayIntent(false);
-      setMessage("End of clips.");
+      setMessage(t("End of clips."));
     }
   }
   function previousPlay() {
@@ -478,9 +487,9 @@ export default function Home() {
         setNeedsLogin(true);
         return;
       }
-      throw new Error("Sign in through your team’s film address to access the library.");
+      throw new Error(t("Sign in through your team’s film address to access the library."));
     }
-    if (!meResponse.ok) throw new Error("Could not check your account. Please try again.");
+    if (!meResponse.ok) throw new Error(t("Could not check your account. Please try again."));
     const me: Identity = await meResponse.json();
     setIdentity(me);
     setNeedsLogin(false);
@@ -493,7 +502,7 @@ export default function Home() {
       ["films", "games"].map((path) => apiFetch(`${base}/api/${path}`)),
     );
     if (responses.some((response) => !response.ok))
-      throw new Error("Could not load the library. Check the API and database migrations.");
+      throw new Error(t("Could not load the library. Check the API and database migrations."));
     const [nextFilms, nextGames]: [Film[], Game[]] = await Promise.all([
       responses[0].json(),
       responses[1].json(),
@@ -508,7 +517,7 @@ export default function Home() {
     setLoading(true);
     try {
       const response = await apiFetch("/config");
-      if (!response.ok) throw new Error("Could not load API configuration.");
+      if (!response.ok) throw new Error(t("Could not load API configuration."));
       const configuration = await response.json();
       const apiUrl = normalizeApiUrl(configuration.apiUrl, location.hostname, location.origin);
       setApi(apiUrl);
@@ -554,12 +563,12 @@ export default function Home() {
           cache: "no-store",
           signal: controller.signal,
         });
-        if (!response.ok) throw new Error("Could not refresh processing status.");
+        if (!response.ok) throw new Error(t("Could not refresh processing status."));
         const updated: Film[] = await response.json();
         if (!controller.signal.aborted && snapshot === revision.current) setFilms(updated);
       } catch (e) {
         if (!controller.signal.aborted)
-          setError(e instanceof Error ? e.message : "Could not refresh status.");
+          setError(e instanceof Error ? e.message : t("Could not refresh status."));
       }
       if (!controller.signal.aborted) timer = setTimeout(poll, 1500);
     }
@@ -586,13 +595,13 @@ export default function Home() {
     try {
       const response = await apiFetch(`${api}/api/films/${film.id}/retry`, { method: "POST" });
       if (!response.ok)
-        throw new Error("Could not queue this video. Refresh and check your coach access.");
+        throw new Error(t("Could not queue this video. Refresh and check your coach access."));
       const updated: Film = await response.json();
       updateDraft(film.id);
       revision.current += 1;
       setFilms((items) => items.map((item) => (item.id === updated.id ? updated : item)));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Retry failed.");
+      setError(e instanceof Error ? e.message : t("Retry failed."));
     } finally {
       setBusy(false);
     }
@@ -615,7 +624,7 @@ export default function Home() {
       if (!response.ok) {
         const payload = await response.json().catch(() => ({}));
         throw new Error(
-          typeof payload.detail === "string" ? payload.detail : "Could not delete this play.",
+          typeof payload.detail === "string" ? payload.detail : t("Could not delete this play."),
         );
       }
       const updated: Film = await response.json();
@@ -676,7 +685,7 @@ export default function Home() {
       setAuthToken("");
       setNeedsLogin(true);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not sign out.");
+      setError(e instanceof Error ? e.message : t("Could not sign out."));
     } finally {
       setBusy(false);
     }
@@ -695,7 +704,7 @@ export default function Home() {
     })),
     {
       id: "",
-      title: "Ungrouped uploads",
+      title: locale === "de" ? "Nicht zugeordnete Uploads" : "Ungrouped uploads",
       opponent: "",
       created_at: "",
       group: "Ungrouped",
@@ -795,7 +804,7 @@ export default function Home() {
         <div className="teamBrand">
           <BrandMark />
           <strong>Film Hub</strong>
-          {identity && <span>{identity.team_name || "Team library"}</span>}
+          {identity && <span>{identity.team_name || t("Team library")}</span>}
         </div>
         <div className="accountActions">
           <LocaleSwitch />
@@ -807,7 +816,10 @@ export default function Home() {
               </summary>
               <div>
                 <span>
-                  {identity.username} · {identity.role}
+                  {identity.username} ·{" "}
+                  {locale === "de"
+                    ? t(identity.role === "coach" ? "Coach" : "Player")
+                    : identity.role}
                 </span>
                 {identity.is_maintainer && (
                   <button
@@ -817,12 +829,12 @@ export default function Home() {
                       setAdminOpen(!adminOpen);
                     }}
                   >
-                    {adminOpen ? "Back to film" : "Admin console"}
+                    {t(adminOpen ? "Back to film" : "Admin console")}
                   </button>
                 )}
                 {identity.mode === "accounts" && (
                   <button className="secondary" disabled={busy} onClick={signOut}>
-                    Log out
+                    {t("Log out")}
                   </button>
                 )}
               </div>
@@ -840,9 +852,11 @@ export default function Home() {
         />
       ) : identity?.mode === "accounts" && !identity.team_id ? (
         <section className="accessCard">
-          <h1>Your account is ready</h1>
+          <h1>{t("Your account is ready")}</h1>
           <p>
-            You don’t have a team membership yet. Contact your maintainer for access to the library.
+            {t(
+              "You don’t have a team membership yet. Contact your maintainer for access to the library.",
+            )}
           </p>
         </section>
       ) : screen === "library" ? (
@@ -937,7 +951,7 @@ export default function Home() {
                       initialize().catch((e) => setError(e.message));
                     }}
                   >
-                    Refresh library
+                    {t("Refresh library")}
                   </button>
                 </div>
               )}
@@ -986,12 +1000,12 @@ export default function Home() {
               )}
               <div className="libraryFilters">
                 <label className="srOnly" htmlFor="library-search">
-                  Search library
+                  {t("Search library")}
                 </label>
                 <input
                   id="library-search"
                   type="search"
-                  placeholder="Search sessions"
+                  placeholder={t("Search sessions")}
                   value={libraryQuery}
                   onChange={(event) => setLibraryQuery(event.target.value)}
                 />
@@ -1000,28 +1014,29 @@ export default function Home() {
                   aria-expanded={libraryFiltersOpen}
                   onClick={() => setLibraryFiltersOpen(!libraryFiltersOpen)}
                 >
-                  Filters{typeFilter || seasonFilter || tagFilters.length ? " •" : ""}
+                  {t("Filters")}
+                  {typeFilter || seasonFilter || tagFilters.length ? " •" : ""}
                 </button>
               </div>
               {libraryFiltersOpen && (
                 <div className="sessionFilters">
                   {" "}
                   <label className="srOnly" htmlFor="library-sort">
-                    Sort library
+                    {t("Sort library")}
                   </label>
                   <select
                     id="library-sort"
                     value={librarySort}
                     onChange={(event) => setLibrarySort(event.target.value)}
                   >
-                    <option value="recent">Recent</option>
-                    <option value="oldest">Oldest first</option>
-                    <option value="title">Title A–Z</option>
+                    <option value="recent">{t("Recent")}</option>
+                    <option value="oldest">{t("Oldest first")}</option>
+                    <option value="title">{t("Title A–Z")}</option>
                   </select>
                   <label>
-                    Season
+                    {t("Season")}
                     <select value={seasonFilter} onChange={(e) => setSeasonFilter(e.target.value)}>
-                      <option value="">All seasons</option>
+                      <option value="">{t("All seasons")}</option>
                       {[...new Set(games.map((game) => game.season).filter(Boolean))]
                         .sort()
                         .map((season) => (
@@ -1029,20 +1044,20 @@ export default function Home() {
                         ))}
                     </select>
                   </label>
-                  <label htmlFor="session-type-filter">Session type</label>
+                  <label htmlFor="session-type-filter">{t("Session type")}</label>
                   <select
                     id="session-type-filter"
                     value={typeFilter}
                     onChange={(e) => setTypeFilter(e.target.value)}
                   >
-                    <option value="">All types</option>
+                    <option value="">{t("All types")}</option>
                     {sessionTypes.map((item) => (
                       <option key={item.value} value={item.value}>
-                        {item.label}
+                        {t(item.label as TranslationKey)}
                       </option>
                     ))}
                   </select>
-                  <span>Tags</span>
+                  <span>{t("Tags")}</span>
                   <div className="sessionTags">
                     {tagSuggestions.map((tag) => (
                       <button
@@ -1061,7 +1076,7 @@ export default function Home() {
                         {tag}
                       </button>
                     ))}
-                    {!tagSuggestions.length && <small>No tags yet</small>}
+                    {!tagSuggestions.length && <small>{t("No tags yet")}</small>}
                   </div>
                   {(typeFilter || seasonFilter || tagFilters.length > 0) && (
                     <button
@@ -1073,13 +1088,13 @@ export default function Home() {
                         setTagFilters([]);
                       }}
                     >
-                      Clear filters
+                      {t("Clear filters")}
                     </button>
                   )}
                 </div>
               )}
               {loading ? (
-                <p role="status">Loading library…</p>
+                <p role="status">{t("Loading library…")}</p>
               ) : (
                 <nav className="gameList" aria-label={t("Sessions")}>
                   {entries.map((item) => {
@@ -1107,20 +1122,39 @@ export default function Home() {
                             {item.played_on
                               ? sessionDate(item.played_on)
                               : item.id
-                                ? "Date not set"
-                                : "Assign to a session"}
+                                ? t("Date not set")
+                                : t("Assign to a session")}
                             {item.opponent && item.opponent !== item.title
                               ? ` · ${item.opponent}`
                               : ""}
                           </small>
                         </span>
                         <span className="gameRowKindSlot">
-                          {item.id && kindLabel && <span className="gameRowKind">{kindLabel}</span>}
+                          {item.id && kindLabel && (
+                            <span className="gameRowKind">{t(kindLabel as TranslationKey)}</span>
+                          )}
                         </span>
                         <span className="gameRowCount">
-                          {item.count} {item.count === 1 ? "clip" : "clips"}
-                          {failed > 0 && <small>{failed} failed</small>}
-                          {pending > 0 && <small>{pending} processing</small>}
+                          {item.count}{" "}
+                          {locale === "de"
+                            ? item.count === 1
+                              ? "Clip"
+                              : "Clips"
+                            : item.count === 1
+                              ? "clip"
+                              : "clips"}
+                          {failed > 0 && (
+                            <small>
+                              {locale === "de" ? `${failed} fehlgeschlagen` : `${failed} failed`}
+                            </small>
+                          )}
+                          {pending > 0 && (
+                            <small>
+                              {locale === "de"
+                                ? `${pending} in Bearbeitung`
+                                : `${pending} processing`}
+                            </small>
+                          )}
                         </span>
                         <span aria-hidden="true">›</span>
                       </button>
@@ -1128,9 +1162,11 @@ export default function Home() {
                   })}
                   {entries.length === 0 && (
                     <p className="empty">
-                      {games.length || films.length
-                        ? "No sessions match your search or filters."
-                        : "No sessions yet."}
+                      {t(
+                        games.length || films.length
+                          ? "No sessions match your search or filters."
+                          : "No sessions yet.",
+                      )}
                     </p>
                   )}
                 </nav>
@@ -1307,13 +1343,13 @@ export default function Home() {
             />
           )}
           {loading ? (
-            <p role="status">Loading clips…</p>
+            <p role="status">{t("Loading clips…")}</p>
           ) : missingSession ? (
             <div className="empty">
-              <strong>Session unavailable.</strong>
-              <p>This session may have been removed or may not be available to your team.</p>
+              <strong>{t("Session unavailable.")}</strong>
+              <p>{t("This session may have been removed or may not be available to your team.")}</p>
               <button className="secondary" onClick={showLibrary}>
-                Return to library
+                {t("Return to library")}
               </button>
             </div>
           ) : gameView === "breakdown" && game && coach ? (
@@ -1556,8 +1592,10 @@ export default function Home() {
               )}
               <section className="clipBrowser" aria-label={t("Session clips")}>
                 <div className="clipBrowserHeading">
-                  <h2>Clips</h2>
-                  <span>{plays.length} clips</span>
+                  <h2>{t("Clips")}</h2>
+                  <span>
+                    {plays.length} {locale === "de" ? "Clips" : "clips"}
+                  </span>
                   <button
                     className="secondary reviewFilter"
                     aria-pressed={reviewOnly}
@@ -1623,7 +1661,7 @@ export default function Home() {
                   />
                   {(clipQuery || activeClipFilters > 0) && (
                     <p className="muted">
-                      {statFilter ? statLabel(statFilter) + " · " : ""}
+                      {statFilter ? statDisplay(statFilter) + " · " : ""}
                       {locale === "de"
                         ? `${visiblePlays.length} von ${plays.length} Clips angezeigt.`
                         : `Showing ${visiblePlays.length} of ${plays.length} clips.`}{" "}

@@ -36,7 +36,7 @@ export default function SessionForm({
   onBusyChange: (busy: boolean) => void;
   onCancel?: () => void;
 }) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const [tags, setTags] = useState<string[]>(session?.tags || []);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState("");
@@ -65,7 +65,7 @@ export default function SessionForm({
       if (!result.some((item) => item.toLowerCase() === value.toLowerCase())) result.push(value);
     }
     if (result.length > 20 || result.some((item) => item.length > 40))
-      throw new Error("Use up to 20 tags, each no longer than 40 characters.");
+      throw new Error(t("Use up to 20 tags, each no longer than 40 characters."));
     return result;
   }
   function addTag() {
@@ -122,7 +122,7 @@ export default function SessionForm({
       setDraft("");
       onSaved(saved);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not save session.");
+      setError(e instanceof Error ? e.message : t("Could not save session."));
     } finally {
       setSaving(false);
       onBusyChange(false);
@@ -167,7 +167,7 @@ export default function SessionForm({
               value={participants}
               onChange={(e) => setParticipants(e.target.value)}
               maxLength={240}
-              placeholder="Vienna vs Graz, or your team"
+              placeholder={t("Vienna vs Graz, or your team")}
             />
           </div>
           <div className="sessionDateField">
@@ -188,7 +188,7 @@ export default function SessionForm({
                 onChange={(e) => setDraft(e.target.value)}
                 onKeyDown={tagKey}
                 list={`tag-suggestions-${id}`}
-                placeholder="Women, Men, U16…"
+                placeholder={t("Women, Men, U16…")}
               />
               <button type="button" className="secondary" onClick={addTag}>
                 {t("Add tag")}
@@ -200,7 +200,7 @@ export default function SessionForm({
                   {tag}
                   <button
                     type="button"
-                    aria-label={`Remove tag ${tag}`}
+                    aria-label={locale === "de" ? `Tag ${tag} entfernen` : `Remove tag ${tag}`}
                     onClick={() => setTags((items) => items.filter((item) => item !== tag))}
                   >
                     ×
@@ -228,7 +228,7 @@ export default function SessionForm({
               value={event}
               onChange={(e) => setEvent(e.target.value)}
               maxLength={120}
-              placeholder="FLA2026 or Summer Camp"
+              placeholder={t("FLA2026 or Summer Camp")}
             />
           </div>
           <div className="sessionNotesField">

@@ -52,3 +52,7 @@ The semantic GUI palette lives in the `html[data-theme="light"]` and
 background, surface, input, text, muted, border, accent, selected, focus and
 primary tokens there for the library, account header, session dialog and
 All plays. Video content and specialized status colors are intentionally separate.
+
+Appearance mode and palette preferences are initialized before paint in
+`frontend/app/layout.tsx` and controlled by `frontend/app/theme-toggle.tsx`;
+the Football Play mark and app icons live alongside them in `frontend/app/`.

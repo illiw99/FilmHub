@@ -2198,7 +2198,7 @@ test('compact German session dialog and header controls remain aligned', async t
   await page.keyboard.press('Escape');
   assert.equal(await dialog.count(), 0);
   assert.equal(await page.getByLabel('Sprache').inputValue(), 'de');
-  assert.equal(await page.locator('.themeToggle').getAttribute('title'), await page.locator('.themeToggle').getAttribute('aria-label'));
+  assert.equal(await page.locator('.teamMenu summary').getAttribute('aria-label'), 'Teammenü');
 });
 
 test('all plays filter tracks, palette and brand follow semantic tokens', async t => {
@@ -2235,7 +2235,7 @@ test('all plays filter tracks, palette and brand follow semantic tokens', async 
       const color = (selector, property) => getComputedStyle(document.querySelector(selector))[property];
       return { bg: color('body', 'backgroundColor'), surface: color('.allPlays .clipFilterRegister', 'backgroundColor'), border: color('.allPlaysFilters fieldset', 'borderTopColor'), brand: color('.brandMark', 'color') };
     }, theme);
-    assert.deepEqual(colors, { bg: 'rgb(11, 22, 33)', surface: 'rgb(44, 55, 66)', border: 'rgb(77, 88, 99)', brand: 'rgb(111, 122, 133)' });
+    assert.deepEqual(colors, { bg: 'rgb(11, 22, 33)', surface: 'rgb(44, 55, 66)', border: 'rgb(77, 88, 99)', brand: theme === 'light' ? 'rgb(20, 20, 20)' : 'rgb(244, 243, 239)' });
   }
 });
 
@@ -2254,10 +2254,10 @@ test('header and session actions have equal tracks in German on desktop and phon
     const menu = page.locator('.teamMenu summary');
     assert.equal(await menu.getAttribute('aria-label'), 'Teammenü');
     assert.equal(await menu.getAttribute('title'), 'Teammenü');
-    const controls = await page.locator('.accountActions select, .accountActions .themeToggle, .accountActions summary').evaluateAll(elements => elements.map(element => {
+    const controls = await page.locator('.accountActions > .localeSwitch select, .accountActions > .teamMenu > summary').evaluateAll(elements => elements.map(element => {
       const rect = element.getBoundingClientRect(); return [rect.width, rect.height, rect.top];
     }));
-    assert.deepEqual(controls.map(rect => rect.slice(0, 2)), [[44,44], [44,44], [44,44]]);
+    assert.deepEqual(controls.map(rect => rect.slice(0, 2)), [[44,44], [44,44]]);
     assert.equal(new Set(controls.map(rect => rect[2])).size, 1);
     await page.getByRole('button', { name: 'Neue Einheit', exact: true }).click();
     const actions = await page.locator('.sessionDialog footer button').evaluateAll(elements => elements.map(element => {
@@ -2628,5 +2628,39 @@ test('all plays surfaces stay aligned with long names across viewports and theme
     assert.ok(Math.abs(layout.list.right - layout.shell.right) < 1 && Math.abs(layout.viewer.left - layout.shell.left) < 1, JSON.stringify({width, locale, theme, layout}));
     assert.equal(layout.border, '1px');
     if (process.env.FILMHUB_RENDER_DIR) await page.screenshot({path:`${process.env.FILMHUB_RENDER_DIR}/allplays-${width}-${locale}-${theme}.png`, fullPage:true});
+  }
+});
+
+
+test('appearance preferences work independently in both account states and languages', async t => {
+  for (const signedIn of [true, false]) {
+    const { page } = await fixture(t, signedIn);
+    await page.setViewportSize({width:320,height:900});
+    await page.emulateMedia({colorScheme:'dark'});
+    await page.goto(base);
+    await page.locator('.teamMenu summary').waitFor();
+    assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
+    for (const [locale, modeLabel, paletteLabel] of [['en','Mode','Palette'], ['de','Modus','Farbpalette']]) {
+      await page.getByLabel(/^(Language|Sprache)$/).selectOption(locale);
+      const summary = page.locator('.teamMenu summary');
+      await summary.focus();
+      await page.keyboard.press('Enter');
+      await page.getByLabel(modeLabel).selectOption('light');
+      await page.getByLabel(paletteLabel).selectOption('orange');
+      assert.equal(await page.locator('html').getAttribute('data-theme'), 'light');
+      assert.equal(await page.locator('html').getAttribute('data-palette'), 'orange');
+      if (process.env.FILMHUB_RENDER_DIR) await page.screenshot({path:`${process.env.FILMHUB_RENDER_DIR}/appearance-${signedIn}-${locale}-light.png`,fullPage:true});
+      await page.reload();
+      assert.equal(await page.locator('html').getAttribute('data-theme'), 'light');
+      assert.equal(await page.locator('html').getAttribute('data-palette'), 'orange');
+      await page.locator('.teamMenu summary').click();
+      await page.getByLabel(modeLabel).selectOption('dark');
+      assert.equal(await page.locator('html').getAttribute('data-palette'), 'orange');
+      await page.getByLabel(paletteLabel).selectOption('charcoal');
+      assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      if (process.env.FILMHUB_RENDER_DIR) await page.screenshot({path:`${process.env.FILMHUB_RENDER_DIR}/appearance-${signedIn}-${locale}-dark.png`,fullPage:true});
+      await page.locator('.teamMenu summary').click();
+    }
   }
 });

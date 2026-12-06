@@ -1,15 +1,8 @@
 export default function BrandMark() {
   return (
-    <svg className="brandMark" viewBox="0 0 40 40" aria-hidden="true">
-      <rect x="1" y="1" width="38" height="38" rx="10" fill="currentColor" />
-      <path
-        d="M9.5 13h3m-3 7h3m-3 7h3M27.5 13h3m-3 7h3m-3 7h3"
-        stroke="var(--theme-bg)"
-        strokeWidth="2.4"
-        strokeLinecap="round"
-        fill="none"
-      />
-      <path d="M16 13 27 20 16 27z" fill="var(--theme-bg)" />
+    <svg className="brandMark" viewBox="0 0 1254 1254" aria-hidden="true" fill="currentColor">
+      <path d="M 1058,479 C 952,347 795,290 651,290 C 438,290 259,416 138,605 Q 131,615 140,627 C 263,828 444,938 648,938 C 811,938 967,853 1058,740 C 950,831 830,880 703,880 C 518,880 341,782 223,612 Q 222,610 224,607 C 351,436 513,345 698,345 C 828,345 956,399 1058,479 Z" />
+      <path d="M 559,511 C 559,493 577,481 593,490 L 772,594 C 789,604 789,621 772,631 L 593,737 C 577,747 559,735 559,717 Z" />
     </svg>
   );
 }

@@ -3,44 +3,72 @@ import { useEffect, useState } from "react";
 import { useLocale } from "./locale";
 
 type Theme = "light" | "dark";
-export default function ThemeToggle() {
+type Palette = "indigo" | "charcoal" | "orange";
+export default function ThemeToggle({ standalone = false }: { standalone?: boolean }) {
   const { t } = useLocale();
   const [theme, setTheme] = useState<Theme>("light");
+  const [palette, setPalette] = useState<Palette>("indigo");
   useEffect(() => {
-    setTheme(document.documentElement.dataset.theme === "dark" ? "dark" : "light");
+    const root = document.documentElement;
+    setTheme(root.dataset.theme === "dark" ? "dark" : "light");
+    setPalette(
+      root.dataset.palette === "charcoal" || root.dataset.palette === "orange"
+        ? root.dataset.palette
+        : "indigo",
+    );
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     function followSystem() {
       try {
-        if (localStorage.getItem("filmhub-theme")) return;
+        const saved = localStorage.getItem("filmhub-theme");
+        if (saved === "light" || saved === "dark") return;
       } catch {
-        /* Use system preference without storage. */
+        /* Follow the system when storage is unavailable. */
       }
       const next = media.matches ? "dark" : "light";
-      document.documentElement.dataset.theme = next;
+      root.dataset.theme = next;
       setTheme(next);
     }
     media.addEventListener("change", followSystem);
     return () => media.removeEventListener("change", followSystem);
   }, []);
-  function toggle() {
-    const next = theme === "dark" ? "light" : "dark";
-    document.documentElement.dataset.theme = next;
-    setTheme(next);
+  function update(key: "theme" | "palette", value: string) {
+    document.documentElement.dataset[key] = value;
+    if (key === "theme") setTheme(value as Theme);
+    else setPalette(value as Palette);
     try {
-      localStorage.setItem("filmhub-theme", next);
+      localStorage.setItem(`filmhub-${key}`, value);
     } catch {
-      /* Switching still works when storage is unavailable. */
+      /* Still apply for this visit. */
     }
   }
-  return (
-    <button
-      type="button"
-      className="themeToggle"
-      onClick={toggle}
-      aria-label={t(theme === "dark" ? "Switch to light mode" : "Switch to dark mode")}
-      title={t(theme === "dark" ? "Switch to light mode" : "Switch to dark mode")}
-    >
-      <span aria-hidden="true">{theme === "dark" ? "☀" : "☾"}</span>
-    </button>
+  const controls = (
+    <div className="appearanceControls">
+      <strong>{t("Appearance")}</strong>
+      <label>
+        {t("Mode")}
+        <select value={theme} onChange={(event) => update("theme", event.target.value)}>
+          <option value="light">{t("Light")}</option>
+          <option value="dark">{t("Dark")}</option>
+        </select>
+      </label>
+      <label>
+        {t("Palette")}
+        <select value={palette} onChange={(event) => update("palette", event.target.value)}>
+          <option value="indigo">{t("Indigo")}</option>
+          <option value="charcoal">{t("Charcoal")}</option>
+          <option value="orange">{t("Stadium Orange")}</option>
+        </select>
+      </label>
+    </div>
+  );
+  return standalone ? (
+    <details className="teamMenu appearanceMenu">
+      <summary aria-label={t("Appearance")} title={t("Appearance")}>
+        ◐
+      </summary>
+      <div>{controls}</div>
+    </details>
+  ) : (
+    controls
   );
 }

@@ -4941,3 +4941,71 @@ html[data-theme] .filmApp .themeToggle {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Appearance palette overrides only semantic GUI tokens, never video or status colors. */
+html[data-theme="light"][data-palette="charcoal"] {
+  --theme-art: #e7e7e5;
+  --theme-art-ink: #3e4243;
+  --theme-accent: #373d40;
+  --theme-selected: #e7e9e9;
+  --theme-focus: #526873;
+  --theme-hero: #e9ebea;
+  --theme-primary: #303638;
+  --theme-primary-border: #707b7e;
+}
+html[data-theme="dark"][data-palette="charcoal"] {
+  --theme-art: #303433;
+  --theme-art-ink: #d1d8d5;
+  --theme-accent: #cbd6d1;
+  --theme-selected: #343c39;
+  --theme-focus: #a7c7ba;
+  --theme-hero: #252b29;
+  --theme-primary: #343e3a;
+  --theme-primary-border: #859990;
+}
+html[data-theme="light"][data-palette="orange"] {
+  --theme-art: #f9e9da;
+  --theme-art-ink: #713907;
+  --theme-accent: #8a3c00;
+  --theme-selected: #fff0e2;
+  --theme-focus: #a34800;
+  --theme-hero: #faebdc;
+  --theme-primary: #873a00;
+  --theme-primary-border: #aa5a1c;
+}
+html[data-theme="dark"][data-palette="orange"] {
+  --theme-art: #3b2e25;
+  --theme-art-ink: #ffceaa;
+  --theme-accent: #ffbe89;
+  --theme-selected: #493328;
+  --theme-focus: #ffc294;
+  --theme-hero: #30251f;
+  --theme-primary: #803800;
+  --theme-primary-border: #d28c55;
+}
+html[data-theme="light"] .brandMark {
+  color: #141414;
+}
+html[data-theme="dark"] .brandMark {
+  color: #f4f3ef;
+}
+.appearanceControls {
+  display: grid;
+  gap: 8px;
+  min-width: 180px;
+}
+.appearanceControls label {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  font-size: 12px;
+}
+html[data-theme] .filmApp .appearanceControls select {
+  width: 100%;
+  margin: 0;
+  min-height: 36px;
+}
+.teamMenu summary:focus-visible {
+  outline: 2px solid var(--theme-focus);
+  outline-offset: 2px;
+}

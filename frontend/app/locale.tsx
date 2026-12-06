@@ -2,6 +2,14 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
 const german = {
+  Appearance: "Erscheinungsbild",
+  Mode: "Modus",
+  Light: "Hell",
+  Dark: "Dunkel",
+  Palette: "Farbpalette",
+  Indigo: "Indigo",
+  Charcoal: "Anthrazit",
+  "Stadium Orange": "Stadion-Orange",
   "Saved views": "Gespeicherte Ansichten",
   "Choose view": "Ansicht wählen",
   "View name": "Name der Ansicht",

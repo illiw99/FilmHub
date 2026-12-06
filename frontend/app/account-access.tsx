@@ -96,7 +96,7 @@ export default function AccountAccess({
         </div>
         <div className="accountActions">
           <LocaleSwitch />
-          <ThemeToggle />
+          <ThemeToggle standalone />
         </div>
       </div>
       <section className="accessCard" aria-labelledby="access-title">

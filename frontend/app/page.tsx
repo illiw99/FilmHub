@@ -818,7 +818,7 @@ export default function Home() {
         </div>
         <div className="accountActions">
           <LocaleSwitch />
-          <ThemeToggle />
+          {!identity && <ThemeToggle standalone />}
           {identity && (
             <details className="teamMenu">
               <summary aria-label={t("Team menu")} title={t("Team menu")}>
@@ -831,6 +831,7 @@ export default function Home() {
                     ? t(identity.role === "coach" ? "Coach" : "Player")
                     : identity.role}
                 </span>
+                <ThemeToggle />
                 {identity.is_maintainer && (
                   <button
                     className="secondary"

@@ -506,22 +506,24 @@ export default function PlayMetadata({
                   ))}
                 </div>
               </div>
-              <label>
-                {t("Down")}
-                <select
-                  name="down"
-                  value={values.down}
-                  onChange={(e) => changeField("down", e.target.value)}
-                >
-                  <option value="">—</option>
-                  {[1, 2, 3, 4].map((down) => (
-                    <option key={down} value={down}>
-                      {down}
-                    </option>
-                  ))}
-                  <option value={0}>PAT</option>
-                </select>
-              </label>
+              <div className="playToggleField downToggle">
+                <span>{t("Down")}</span>
+                <div role="group" aria-label={t("Down")} className="playToggle">
+                  {(["1st", "2nd", "3rd", "4th", "PAT"] as const).map((label, index) => {
+                    const value = index === 4 ? "0" : String(index + 1);
+                    return (
+                      <button
+                        key={value}
+                        type="button"
+                        aria-pressed={values.down === value}
+                        onClick={() => changeField("down", values.down === value ? "" : value)}
+                      >
+                        {label === "PAT" ? label : t(label)}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
               <label>
                 {t("Distance")}
                 <input

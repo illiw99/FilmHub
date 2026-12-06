@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useLocale, type TranslationKey } from "./locale";
 import type { Film, Game, PassOutcome, ScoutData } from "./types";
 
 export const passLabels: Record<PassOutcome, string> = {
@@ -130,6 +131,13 @@ export default function GameStats({
   onSelect: (gameId: string, selection: StatSelection) => void;
 }) {
   const [field, setField] = useState<Field>("formation");
+  const { t, locale } = useLocale();
+  const displayStat = (selection: Pick<StatSelection, "field" | "value">) => {
+    const label = statLabel(selection);
+    if (!selection.value || selection.field === "pass_outcome" || selection.field === "unit")
+      return t(label as TranslationKey);
+    return label;
+  };
   const [unit, setUnit] = useState<Unit>("");
   const [compareId, setCompareId] = useState("");
   const [allGames, setAllGames] = useState(false);
@@ -198,7 +206,7 @@ export default function GameStats({
   const attempts =
     complete + (passing.get("incomplete")?.count ?? 0) + (passing.get("intercepted")?.count ?? 0);
   return (
-    <section className="gameStats" aria-label="Game statistics">
+    <section className="gameStats" aria-label={t("Game statistics")}>
       <div className="statHighlights">
         {(["O", "D"] as const).map((value) => (
           <button
@@ -206,7 +214,7 @@ export default function GameStats({
             onClick={() => onSelect(game.id, { field: "unit", value, unit: "" })}
             disabled={!current.some((film) => film.scout?.unit === value)}
           >
-            <span>{value === "O" ? "Offensive snaps" : "Defensive snaps"}</span>
+            <span>{t(value === "O" ? "Offensive snaps" : "Defensive snaps")}</span>
             <strong>{current.filter((film) => film.scout?.unit === value).length}</strong>
           </button>
         ))}
@@ -217,36 +225,36 @@ export default function GameStats({
             setField("pass_outcome");
           }}
         >
-          <span>Pass completions</span>
+          <span>{t("Pass completions")}</span>
           <strong>
             {attempts
               ? `${complete}/${attempts} (${Math.round((complete / attempts) * 100)}%)`
-              : "No recorded attempts"}
+              : t("No recorded attempts")}
           </strong>
         </button>
       </div>
       <div className="reportControls">
         <label>
-          Breakdown
+          {t("Breakdown")}
           <select value={field} onChange={(e) => setField(e.target.value as Field)}>
             {Object.entries(reportFields).map(([key, name]) => (
               <option key={key} value={key}>
-                {name}
+                {t(name as TranslationKey)}
               </option>
             ))}
           </select>
         </label>
         <label>
-          Unit
+          {t("Unit")}
           <select value={unit} onChange={(e) => setUnit(e.target.value as Unit)}>
-            <option value="">All snaps</option>
-            <option value="O">Offense</option>
-            <option value="D">Defense</option>
+            <option value="">{t("All snaps")}</option>
+            <option value="O">{t("Offense")}</option>
+            <option value="D">{t("Defense")}</option>
           </select>
         </label>
         {games.length > 1 && (
           <label>
-            Compare game
+            {t("Compare game")}
             <select
               value={allGames ? "*" : compareId}
               onChange={(e) => {
@@ -254,8 +262,8 @@ export default function GameStats({
                 setCompareId(e.target.value === "*" ? "" : e.target.value);
               }}
             >
-              <option value="">This game only</option>
-              <option value="*">All games</option>
+              <option value="">{t("This game only")}</option>
+              <option value="*">{t("All games")}</option>
               {games
                 .filter((item) => item.id !== game.id)
                 .map((item) => (
@@ -268,43 +276,45 @@ export default function GameStats({
           </label>
         )}
         <label>
-          Show
+          {t("Show")}
           <select
             value={percent ? "share" : "count"}
             onChange={(e) => setPercent(e.target.value === "share")}
           >
-            <option value="count">Clip count</option>
-            <option value="share">Count and % of column</option>
+            <option value="count">{t("Clip count")}</option>
+            <option value="share">{t("Count and % of column")}</option>
           </select>
         </label>
         <button className="secondary" onClick={exportReport}>
-          Export CSV
+          {t("Export CSV")}
         </button>
       </div>
       <div className="reportScroll">
         <table className="scoutReport">
-          <caption className="srOnly">{reportFields[field]} by game</caption>
+          <caption className="srOnly">
+            {t(reportFields[field] as TranslationKey)} {locale === "de" ? "nach Spiel" : "by game"}
+          </caption>
           <thead>
             <tr>
-              <th scope="col">{reportFields[field]}</th>
+              <th scope="col">{t(reportFields[field] as TranslationKey)}</th>
               {columns.map((item) => (
                 <th key={item.id} scope="col">
                   {item.title}
                   {columns.length > 1 && item.played_on && <small>{item.played_on}</small>}
                 </th>
               ))}
-              {columns.length > 1 && <th scope="col">Total</th>}
+              {columns.length > 1 && <th scope="col">{t("Total")}</th>}
             </tr>
           </thead>
           <tbody>
             {rows.map(({ key, label, values }) => (
               <tr key={key}>
-                <th scope="row">{statLabel({ field, value: label })}</th>
+                <th scope="row">{displayStat({ field, value: label })}</th>
                 {values.map((count, index) => (
                   <td key={columns[index].id}>
                     {count ? (
                       <button
-                        aria-label={`${reportFields[field]}: ${statLabel({ field, value: label })}, ${count} clips in ${columns[index].title}`}
+                        aria-label={`${t(reportFields[field] as TranslationKey)}: ${displayStat({ field, value: label })}, ${count} ${locale === "de" ? (count === 1 ? "Clip in" : "Clips in") : count === 1 ? "clip in" : "clips in"} ${columns[index].title}`}
                         onClick={() => onSelect(columns[index].id, { field, value: label, unit })}
                       >
                         {display(count, totals[index])} <span aria-hidden="true">›</span>
@@ -320,7 +330,7 @@ export default function GameStats({
           </tbody>
           <tfoot>
             <tr>
-              <th scope="row">Total</th>
+              <th scope="row">{t("Total")}</th>
               {totals.map((n, i) => (
                 <td key={columns[i].id}>{n}</td>
               ))}
@@ -329,7 +339,7 @@ export default function GameStats({
           </tfoot>
         </table>
       </div>
-      {!rows.length && <p className="muted">No clips in this breakdown.</p>}
+      {!rows.length && <p className="muted">{t("No clips in this breakdown.")}</p>}
     </section>
   );
 }

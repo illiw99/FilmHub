@@ -50,7 +50,8 @@ export default function AllPlays({
   selectedId: string | null;
   setSelectedId: (id: string | null) => void;
 }) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
+  const [sessionSearch, setSessionSearch] = useState("");
   const [mediaErrorId, setMediaErrorId] = useState<string | null>(null);
   const [playIntent, setPlayIntent] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -71,6 +72,14 @@ export default function AllPlays({
     );
   const sessionTags = [...new Set(games.flatMap((game) => game.tags))].sort();
   const playTags = [...new Set(films.flatMap((film) => film.tags))].sort();
+  const sessionQuery = sessionSearch.trim().toLocaleLowerCase();
+  const matchingGames = games.filter((game) =>
+    game.title.toLocaleLowerCase().includes(sessionQuery),
+  );
+  const showUngrouped =
+    films.some((film) => !film.game_id) &&
+    t("Ungrouped").toLocaleLowerCase().includes(sessionQuery);
+  const matchCount = matchingGames.length + Number(showUngrouped);
   const visible = films.filter((film) => {
     const game = games.find((item) => item.id === film.game_id);
     return (
@@ -127,8 +136,28 @@ export default function AllPlays({
         <div className="allPlaysFilters">
           <fieldset>
             <legend>{t("Sessions")}</legend>
+            <label className="sessionSearch">
+              {t("Find session")}
+              <input
+                type="search"
+                value={sessionSearch}
+                onChange={(event) => setSessionSearch(event.target.value)}
+              />
+            </label>
+            {sessionSearch && (
+              <button type="button" className="secondary" onClick={() => setSessionSearch("")}>
+                {t("Clear session search")}
+              </button>
+            )}
+            <p className="sessionSearchCount" role="status">
+              {matchCount
+                ? locale === "de"
+                  ? `${matchCount} passende ${matchCount === 1 ? "Einheit" : "Einheiten"}`
+                  : `${matchCount} matching ${matchCount === 1 ? "session" : "sessions"}`
+                : t("No sessions match.")}
+            </p>
             <div className="allPlaysFilterChoices">
-              {games.map((game) => (
+              {matchingGames.map((game) => (
                 <label key={game.id}>
                   <input
                     type="checkbox"
@@ -138,7 +167,7 @@ export default function AllPlays({
                   {game.title}
                 </label>
               ))}
-              {films.some((film) => !film.game_id) && (
+              {showUngrouped && (
                 <label>
                   <input
                     type="checkbox"

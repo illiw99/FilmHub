@@ -1081,7 +1081,7 @@ export default function Home() {
               {loading ? (
                 <p role="status">Loading library…</p>
               ) : (
-                <nav className="gameList" aria-label="Sessions">
+                <nav className="gameList" aria-label={t("Sessions")}>
                   {entries.map((item) => {
                     const clips = films.filter((film) => (film.game_id || "") === item.id);
                     const failed = clips.filter((film) => film.status === "failed").length;

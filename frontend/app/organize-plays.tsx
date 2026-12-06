@@ -56,7 +56,7 @@ export default function OrganizePlays({
       setSelected([]);
       setMessage(
         locale === "de"
-          ? `${moved.length} Spielzüge der Einheit zugeordnet.`
+          ? `${moved.length} ${moved.length === 1 ? "Spielzug" : "Spielzüge"} der Einheit zugeordnet.`
           : `${moved.length} plays assigned to the session.`,
       );
     } catch (e) {
@@ -144,7 +144,7 @@ export default function OrganizePlays({
           onClick={assign}
         >
           {locale === "de"
-            ? `${chosen.length || "Ausgewählte"} Spielzüge zuordnen`
+            ? `${chosen.length || "Ausgewählte"} ${chosen.length === 1 ? "Spielzug" : "Spielzüge"} zuordnen`
             : `Assign ${chosen.length || "selected"} plays`}
         </button>
       </fieldset>

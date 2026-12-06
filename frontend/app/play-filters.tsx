@@ -140,6 +140,27 @@ export function PlayFilters({
                 .filter(Boolean),
             ),
           ].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+          if (field === "down")
+            return (
+              <div key={field} className="playToggleField downToggle">
+                <span>{t("Down")}</span>
+                <div role="group" aria-label={t("Down")} className="playToggle">
+                  {(["1st", "2nd", "3rd", "4th", "PAT"] as const).map((label, index) => {
+                    const value = index === 4 ? "0" : String(index + 1);
+                    return (
+                      <button
+                        key={value}
+                        type="button"
+                        aria-pressed={fields.down === value}
+                        onClick={() => change(fields.down === value ? "" : value)}
+                      >
+                        {label === "PAT" ? label : t(label)}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
           if (!["down", "unit", "line_to_gain", "side", "comment", "defense_note"].includes(field))
             return (
               <SearchableChoice
@@ -173,17 +194,15 @@ export function PlayFilters({
                   <option value="">{t("All")}</option>
                   {options.map((option) => (
                     <option key={option} value={option}>
-                      {field === "down" && option === "0"
-                        ? "PAT"
-                        : field === "unit" && option === "O"
-                          ? "Offense"
-                          : field === "unit" && option === "D"
-                            ? "Defense"
-                            : field === "line_to_gain" && option === "FD"
-                              ? t("First down")
-                              : field === "line_to_gain" && option === "GL"
-                                ? t("Goal")
-                                : option}
+                      {field === "unit" && option === "O"
+                        ? "Offense"
+                        : field === "unit" && option === "D"
+                          ? "Defense"
+                          : field === "line_to_gain" && option === "FD"
+                            ? t("First down")
+                            : field === "line_to_gain" && option === "GL"
+                              ? t("Goal")
+                              : option}
                     </option>
                   ))}
                 </select>

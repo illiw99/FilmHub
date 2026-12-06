@@ -1068,15 +1068,15 @@ test('scout logging, game comparisons and stat drill-down use the matching clips
   await page.getByRole('button',{name:'Stats',exact:true}).click();
   await page.getByText('2/3 (67%)',{exact:true}).waitFor();
   await page.getByRole('combobox',{name:'Breakdown',exact:true}).selectOption('side');
-  await page.getByRole('button',{name:'Sides: Right, 1 clips in Practice Fixture'}).click();
+  await page.getByRole('button',{name:'Sides: Right, 1 clip in Practice Fixture'}).click();
   await selected(page,1);
   assert.equal(await page.locator('.playPosition').textContent(), '1 / 1');
   await page.getByRole('button',{name:'Stats',exact:true}).click();
   await page.getByRole('combobox',{name:'Breakdown',exact:true}).selectOption('receiver');
   await page.getByRole("combobox",{name:"Unit",exact:true}).selectOption('O');
   await page.getByLabel('Compare game').selectOption('comparison');
-  await page.getByRole('button',{name:'Receivers: Slot A, 1 clips in Practice Fixture'}).waitFor();
-  await page.getByRole('button',{name:'Receivers: Slot B, 1 clips in Comparison Game'}).click();
+  await page.getByRole('button',{name:'Receivers: Slot A, 1 clip in Practice Fixture'}).waitFor();
+  await page.getByRole('button',{name:'Receivers: Slot B, 1 clip in Comparison Game'}).click();
   await page.waitForURL(base + '/sessions/comparison?play=compare-1');
   assert.equal(await page.locator('.playPosition').textContent(),'1 / 1');
   await page.reload();
@@ -1161,7 +1161,7 @@ test('workbook rows retain drafts on replay and failure and merge scouting field
   await button('Stats').click();
   await page.getByLabel('Compare game').selectOption('*');
   await page.getByRole('combobox',{name:'Show',exact:true}).selectOption('share');
-  await page.getByRole('button',{name:'Formations / motions: Singleback, 1 clips in Practice Fixture'}).getByText(/33%/).waitFor();
+  await page.getByRole('button',{name:'Formations / motions: Singleback, 1 clip in Practice Fixture'}).getByText(/33%/).waitFor();
   const download=page.waitForEvent('download');
   await button('Export CSV').click();
   const csv=require('node:fs').readFileSync(await (await download).path(),'utf8');
@@ -2214,4 +2214,61 @@ test('long session choices scroll below a stationary legend and the last is sele
   assert.ok(bounds.top >= bounds.containerTop && bounds.bottom <= bounds.containerBottom);
   await last.check();
   assert.equal(await last.isChecked(), true);
+});
+
+test('session search retains hidden selections with many sessions at 320px', async t => {
+  const {page, games} = await fixture(t);
+  for (let i=0;i<100;i++) games.push({...games[0], id:`extra-${i}`, title:`Extra session ${i}`});
+  await page.setViewportSize({width:320,height:800});
+  await page.goto(base);
+  await page.getByRole('button',{name:'All plays',exact:true}).click();
+  const sessions = page.locator('.allPlaysFilters fieldset').first();
+  await sessions.getByLabel('Practice Fixture').check();
+  await sessions.getByLabel('Find session').fill('EXTRA SESSION 9');
+  assert.equal(await sessions.locator('input[type=checkbox]').count(),11);
+  assert.ok(await sessions.locator('.allPlaysFilterChoices').evaluate(el=>el.clientHeight<=140));
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await page.getByLabel('Language').selectOption('de');
+  await sessions.getByLabel('Einheit suchen').fill('does not exist');
+  await sessions.getByText('Keine passenden Einheiten.').waitFor();
+  await sessions.getByRole('button',{name:'Einheitssuche löschen'}).click();
+  assert.equal(await sessions.getByLabel('Practice Fixture').isChecked(),true);
+});
+
+test('localized statistics drill down with canonical values', async t => {
+  const {page} = await fixture(t);
+  await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');
+  await selected(page,1);
+  await page.getByRole('button',{name:'Stats',exact:true}).click();
+  await page.getByLabel('Language').selectOption('de');
+  await page.getByRole('combobox',{name:'Auswertung'}).selectOption('pass_outcome');
+  await page.getByRole('button',{name:'Offensivpässe: Gefangen, 1 Clip in Practice Fixture'}).click();
+  await page.waitForURL(base+'/sessions/fixture-session?play=fixture-play-1');
+  assert.equal(await page.locator('.playPosition').textContent(),'1 / 1');
+});
+
+test('down buttons toggle PAT and replace selections in logger and filters', async t => {
+  const {page, films} = await fixture(t);
+  await page.setViewportSize({width:320,height:800});
+  await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');
+  await selected(page,1);
+  const logger = page.locator('.playMetadata').getByRole('group',{name:'Down',exact:true});
+  await logger.getByRole('button',{name:'PAT'}).click();
+  await page.waitForFunction(()=>document.querySelector('.playMetadata [role=status]')?.textContent === 'Saved');
+  assert.equal(films[0].down,0);
+  await logger.getByRole('button',{name:'PAT'}).click();
+  await page.waitForFunction(()=>document.querySelector('.playMetadata [role=status]')?.textContent === 'Saved');
+  assert.equal(films[0].down,null);
+  await logger.getByRole('button',{name:'1st'}).click();
+  await logger.getByRole('button',{name:'2nd'}).click();
+  await page.waitForFunction(()=>document.querySelector('.playMetadata [role=status]')?.textContent === 'Saved');
+  assert.equal(films[0].down,2);
+  await page.getByRole('button',{name:'← Library'}).click();
+  await page.getByRole('button',{name:'All plays',exact:true}).click();
+  const filter = page.getByRole('group',{name:'Down',exact:true});
+  await filter.getByRole('button',{name:'PAT'}).click();
+  assert.equal(await filter.getByRole('button',{name:'PAT'}).getAttribute('aria-pressed'),'true');
+  await filter.getByRole('button',{name:'PAT'}).click();
+  assert.equal(await filter.getByRole('button',{name:'PAT'}).getAttribute('aria-pressed'),'false');
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
 });

@@ -4511,6 +4511,7 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
 }
 .playMetadataFields .distanceToggle,
 .playMetadataFields .unitToggle,
+.playMetadataFields .downToggle,
 .playMetadataFields .playCommentField {
   grid-column: 1 / -1;
 }
@@ -4799,7 +4800,7 @@ html[data-theme] .filmApp .themeToggle {
   margin: 0;
 }
 .allPlaysFilters fieldset {
-  max-height: 180px;
+  max-height: none;
   overflow: visible;
   padding: 8px 10px;
   border-radius: 8px;
@@ -4827,6 +4828,19 @@ html[data-theme] .filmApp .themeToggle {
   flex: none;
   width: auto;
   margin: 2px 0 0;
+}
+.allPlaysFilters fieldset .sessionSearch {
+  display: block;
+}
+.allPlaysFilters fieldset .sessionSearch input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  margin: 4px 0;
+}
+.sessionSearchCount {
+  margin: 4px 0;
+  font-size: 12px;
 }
 .allPlaysFilters fieldset select {
   display: block;

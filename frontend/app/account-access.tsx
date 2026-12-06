@@ -3,6 +3,7 @@ import { useState, type FormEvent } from "react";
 import { apiJson } from "./api-client";
 import ThemeToggle from "./theme-toggle";
 import LocaleSwitch from "./locale-switch";
+import BrandMark from "./brand-mark";
 import { useLocale, type TranslationKey } from "./locale";
 import type { Identity } from "./types";
 
@@ -89,7 +90,10 @@ export default function AccountAccess({
   return (
     <main className="filmApp accessScreen">
       <div className="appTopbar">
-        <span>Film Hub</span>
+        <div className="teamBrand">
+          <BrandMark />
+          <strong>Film Hub</strong>
+        </div>
         <div className="accountActions">
           <LocaleSwitch />
           <ThemeToggle />

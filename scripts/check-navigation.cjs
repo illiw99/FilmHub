@@ -83,7 +83,7 @@ async function fixture(t, signedIn = true, role = 'coach', hasTouch = false) {
     return route.fulfill({ status: 404, json: { detail: 'Unknown fixture endpoint' } });
   });
   t.after(async () => { await context.close(); assert.deepEqual(errors, []); });
-  return { page, counts, films };
+  return { page, counts, films, games };
 }
 
 async function selected(page, number) {
@@ -163,7 +163,7 @@ test('German session filters, logger, drawing controls and detached entry keep c
   const { page, films } = await fixture(t);
   await page.goto(`${base}/sessions/fixture-session?play=fixture-play-1`);
   await selected(page, 1);
-  await page.getByLabel('Language / Sprache').selectOption('de');
+  await page.getByLabel(/^(Language|Sprache)$/).selectOption('de');
   await page.getByRole('button', {name:'← Bibliothek'}).waitFor();
   const filters = page.getByRole('region', {name:'Clip-Filter'});
   const filterTabs = filters.getByRole('tablist', {name:'Clip-Filterbereiche'});
@@ -612,7 +612,7 @@ test('login stays on the library without repeated document reloads', async t => 
 test('signed-out language switch persists through login and keeps account data intact', async t => {
   const { page } = await fixture(t, false);
   await page.goto(base);
-  await page.getByLabel('Language / Sprache').selectOption('de');
+  await page.getByLabel(/^(Language|Sprache)$/).selectOption('de');
   await page.getByRole('heading', {name:'Willkommen zurück'}).waitFor();
   assert.equal(await page.locator('html').getAttribute('lang'), 'de');
   for (const width of [1440,768,390,320]) {
@@ -626,13 +626,13 @@ test('signed-out language switch persists through login and keeps account data i
   await page.getByRole('button', {name:'Anmelden', exact:true}).click();
   await page.getByRole('heading', {name:'Einheiten'}).waitFor();
   await page.getByRole('button', {name:/Practice Fixture/}).waitFor();
-  assert.equal(await page.getByLabel('Language / Sprache').inputValue(), 'de');
+  assert.equal(await page.getByLabel(/^(Language|Sprache)$/).inputValue(), 'de');
 });
 
 test('German invitation and reset validation preserve drafts', async t => {
   const { page } = await fixture(t, false);
   await page.goto(`${base}/#invite=fixture-token`);
-  await page.getByLabel('Language / Sprache').selectOption('de');
+  await page.getByLabel(/^(Language|Sprache)$/).selectOption('de');
   await page.getByRole('heading', {name:'Team beitreten'}).waitFor();
   await page.getByLabel('Dein Name').fill('Fixture Teammate');
   await page.getByLabel('Neues Passwort', {exact:true}).fill('synthetic password one');
@@ -640,9 +640,9 @@ test('German invitation and reset validation preserve drafts', async t => {
   await page.getByRole('button', {name:'Einladung annehmen'}).click();
   await page.getByRole('alert').getByText('Die Passwörter stimmen nicht überein.').waitFor();
   assert.equal(await page.getByLabel('Dein Name').inputValue(), 'Fixture Teammate');
-  await page.getByLabel('Language / Sprache').selectOption('en');
+  await page.getByLabel(/^(Language|Sprache)$/).selectOption('en');
   await page.getByRole('alert').getByText('The passwords do not match.').waitFor();
-  await page.getByLabel('Language / Sprache').selectOption('de');
+  await page.getByLabel(/^(Language|Sprache)$/).selectOption('de');
   await page.goto(`${base}/#reset=fixture-token`);
   await page.getByRole('heading', {name:'Neues Passwort wählen'}).waitFor();
   await page.getByLabel('Neues Passwort', {exact:true}).fill('synthetic password one');
@@ -659,20 +659,20 @@ test('known login errors follow locale without losing credentials or unknown det
     return route.fulfill({status:401, json:{detail:rejectUnknown ? 'Fixture-specific error' : 'Invalid email or password.'}});
   });
   await page.goto(base);
-  await page.getByLabel('Language / Sprache').selectOption('de');
+  await page.getByLabel(/^(Language|Sprache)$/).selectOption('de');
   await page.getByLabel('E-Mail').fill('coach@example.com');
   await page.getByLabel('Passwort', {exact:true}).fill('fixture-password');
   await page.getByRole('button', {name:'Anmelden', exact:true}).click();
   await page.getByRole('alert').getByText('E-Mail-Adresse oder Passwort ist falsch.').waitFor();
   assert.deepEqual(submitted, {email:'coach@example.com', password:'fixture-password'});
-  await page.getByLabel('Language / Sprache').selectOption('en');
+  await page.getByLabel(/^(Language|Sprache)$/).selectOption('en');
   await page.getByRole('alert').getByText('Invalid email or password.').waitFor();
   assert.equal(await page.getByLabel('Email').inputValue(), 'coach@example.com');
   assert.equal(await page.getByLabel('Password', {exact:true}).inputValue(), 'fixture-password');
   rejectUnknown = true;
   await page.getByRole('button', {name:'Sign in', exact:true}).click();
   await page.getByRole('alert').getByText('Fixture-specific error').waitFor();
-  await page.getByLabel('Language / Sprache').selectOption('de');
+  await page.getByLabel(/^(Language|Sprache)$/).selectOption('de');
   await page.getByRole('alert').getByText('Fixture-specific error').waitFor();
 });
 
@@ -685,7 +685,7 @@ for (const action of ['invite', 'reset']) {
       return route.fulfill({status:400, json:{detail:'This link is invalid or expired.'}});
     });
     await page.goto(`${base}/#${action}=fixture-token`);
-    await page.getByLabel('Language / Sprache').selectOption('de');
+    await page.getByLabel(/^(Language|Sprache)$/).selectOption('de');
     await page.getByLabel('Neues Passwort', {exact:true}).fill('fixture password value');
     await page.getByLabel('Passwort bestätigen').fill('fixture password value');
     if (action === 'invite') await page.getByLabel('Dein Name').fill('Fixture Teammate');
@@ -694,10 +694,10 @@ for (const action of ['invite', 'reset']) {
     assert.equal(submitted.token, 'fixture-token');
     assert.equal(submitted.password, 'fixture password value');
     if (action === 'invite') assert.equal(submitted.name, 'Fixture Teammate');
-    await page.getByLabel('Language / Sprache').selectOption('en');
+    await page.getByLabel(/^(Language|Sprache)$/).selectOption('en');
     await page.getByRole('alert').getByText('This link is invalid or expired.').waitFor();
     assert.equal(await page.getByLabel('New password', {exact:true}).inputValue(), 'fixture password value');
-    await page.getByLabel('Language / Sprache').selectOption('de');
+    await page.getByLabel(/^(Language|Sprache)$/).selectOption('de');
     await page.getByRole('alert').getByText('Dieser Link ist ungültig oder abgelaufen.').waitFor();
   });
 }
@@ -1576,13 +1576,13 @@ test('locale persists while session names remain user content', async t => {
   const { page } = await fixture(t);
   await page.goto(base);
   await page.getByRole('button', { name: /Practice Fixture/ }).waitFor();
-  await page.getByLabel('Language / Sprache').selectOption('de');
+  await page.getByLabel(/^(Language|Sprache)$/).selectOption('de');
   await page.getByRole('heading', { name: 'Einheiten' }).waitFor();
   assert.equal(await page.locator('html').getAttribute('lang'), 'de');
   await page.getByRole('button', { name: /Practice Fixture/ }).waitFor();
   await page.reload();
   await page.getByRole('heading', { name: 'Einheiten' }).waitFor();
-  assert.equal(await page.getByLabel('Language / Sprache').inputValue(), 'de');
+  assert.equal(await page.getByLabel(/^(Language|Sprache)$/).inputValue(), 'de');
   await page.getByRole('button', { name: 'Neue Einheit' }).click();
   await page.getByRole('dialog', { name: 'Neue Einheit' }).getByLabel('Gegner oder Name der Einheit').waitFor();
 });
@@ -1695,7 +1695,7 @@ test('session dialog fields share desktop rows and stack without overflow in bot
   await page.goto(base);
   await page.getByRole('button', {name:'New session', exact:true}).waitFor();
   for (const locale of ['en', 'de']) {
-    await page.getByLabel('Language / Sprache').selectOption(locale);
+    await page.getByLabel(/^(Language|Sprache)$/).selectOption(locale);
     for (const width of [1440, 390, 320]) {
       await page.setViewportSize({width, height:800});
       await page.getByRole('button', {name: locale === 'en' ? 'New session' : 'Neue Einheit', exact:true}).click();
@@ -1729,7 +1729,7 @@ test('session dialog keyboard order follows visible fields and German validation
   const { page } = await fixture(t);
   await page.setViewportSize({width:390, height:800});
   await page.goto(base);
-  await page.getByLabel('Language / Sprache').selectOption('de');
+  await page.getByLabel(/^(Language|Sprache)$/).selectOption('de');
   await page.getByRole('button', {name:'Neue Einheit', exact:true}).click();
   const dialog = page.getByRole('dialog', {name:'Neue Einheit'});
   const title = dialog.getByLabel('Gegner oder Name der Einheit');
@@ -1779,7 +1779,7 @@ test('all plays reports unavailable and HTTP media errors and recovers with actu
   assert.equal(await library.locator('video').count(), 0);
   await library.getByRole('button', {name:/Second play/}).click();
   await library.getByRole('status').getByText('Preview unavailable.').waitFor();
-  await page.getByLabel('Language / Sprache').selectOption('de');
+  await page.getByLabel(/^(Language|Sprache)$/).selectOption('de');
   await library.getByRole('status').getByText('Vorschau nicht verfügbar.').waitFor();
   await library.getByRole('button', {name:/Third play/}).click();
   const video = library.locator('video');
@@ -1851,7 +1851,7 @@ test('all plays viewer advances across filtered sessions and respects boundaries
     else assert.ok(rects.by > rects.ay);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   }
-  await page.getByLabel('Language / Sprache').selectOption('de');
+  await page.getByLabel(/^(Language|Sprache)$/).selectOption('de');
   await library.getByRole('region', {name:'Ausgewählter Spielzug'}).getByRole('button', {name:'Nächster Spielzug'}).waitFor();
   await library.getByRole('button', {name:/Second play/}).waitFor();
 });
@@ -1991,7 +1991,7 @@ test('coach video manager reuses upload and clip actions with recovery and sessi
   await dialog.getByRole('button', {name:'Delete clip'}).click();
   await manager.getByText('deleting', {exact:true}).waitFor();
   assert.equal(films[0].status, 'deleting');
-  await page.getByLabel('Language / Sprache').selectOption('de');
+  await page.getByLabel(/^(Language|Sprache)$/).selectOption('de');
   await page.getByRole('heading', {name:'Videos verwalten'}).waitFor();
   for (const width of [1440,768,390,320]) {
     await page.setViewportSize({width,height:800});
@@ -2090,4 +2090,128 @@ test('session type filter includes Scout and filters rows by kind', async t => {
   assert.equal(await page.getByRole('button', { name: /Comparison Game/ }).locator('.gameRowKind').textContent(), 'Scout');
   await page.getByRole('button', { name: 'Clear filters', exact: true }).click();
   assert.equal(await page.getByRole('button', { name: /Practice Fixture/ }).count(), 1);
+});
+
+test('compact German session dialog and header controls remain aligned', async t => {
+  const { page } = await fixture(t);
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.goto(base);
+  await page.getByLabel('Language').selectOption('de');
+  await page.getByRole('button', { name: 'Neue Einheit', exact: true }).click();
+  const dialog = page.locator('.sessionDialog');
+  const geometry = await dialog.evaluate(element => {
+    const header = element.querySelector('header');
+    const buttons = [...element.querySelectorAll('footer button')].map(button => {
+      const rect = button.getBoundingClientRect();
+      return { top: rect.top, height: rect.height, right: rect.right };
+    });
+    return { border: getComputedStyle(header).borderBottomWidth, buttons };
+  });
+  assert.equal(geometry.border, '0px');
+  assert.equal(geometry.buttons[0].top, geometry.buttons[1].top);
+  assert.equal(geometry.buttons[0].height, geometry.buttons[1].height);
+  await page.keyboard.press('Escape');
+  assert.equal(await dialog.count(), 0);
+  assert.equal(await page.getByLabel('Sprache').inputValue(), 'de');
+  assert.equal(await page.locator('.themeToggle').getAttribute('title'), await page.locator('.themeToggle').getAttribute('aria-label'));
+});
+
+test('all plays filter tracks, palette and brand follow semantic tokens', async t => {
+  const { page } = await fixture(t);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(base);
+  await page.locator('.teamMenu').waitFor();
+  assert.equal(await page.locator('.teamBrand .brandMark').count(), 1);
+  const icon = await page.locator('link[rel="icon"]').getAttribute('href');
+  const response = await page.request.get(new URL(icon, base).href);
+  assert.equal(response.status(), 200);
+  assert.match(response.headers()['content-type'], /image\/svg\+xml/);
+  assert.match(await response.text(), /<svg/);
+  await page.getByRole('button', { name: 'All plays', exact: true }).click();
+  const tracks = await page.locator('.allPlaysFilters fieldset').evaluateAll(elements => elements.map(element => {
+    const rect = element.getBoundingClientRect();
+    const legend = element.querySelector('legend').getBoundingClientRect();
+    return { top: rect.top, bottom: rect.bottom, legend: legend.top };
+  }));
+  assert.equal(tracks.length, 4);
+  for (const track of tracks) {
+    assert.equal(track.top, tracks[0].top);
+    assert.equal(track.bottom, tracks[0].bottom);
+    assert.equal(track.legend, tracks[0].legend);
+  }
+  for (const theme of ['light', 'dark']) {
+    const colors = await page.evaluate(theme => {
+      const root = document.documentElement;
+      root.dataset.theme = theme;
+      root.style.setProperty('--theme-bg', 'rgb(11, 22, 33)');
+      root.style.setProperty('--theme-surface', 'rgb(44, 55, 66)');
+      root.style.setProperty('--theme-border', 'rgb(77, 88, 99)');
+      root.style.setProperty('--theme-accent', 'rgb(111, 122, 133)');
+      const color = (selector, property) => getComputedStyle(document.querySelector(selector))[property];
+      return { bg: color('body', 'backgroundColor'), surface: color('.allPlays .clipFilterRegister', 'backgroundColor'), border: color('.allPlaysFilters fieldset', 'borderTopColor'), brand: color('.brandMark', 'color') };
+    }, theme);
+    assert.deepEqual(colors, { bg: 'rgb(11, 22, 33)', surface: 'rgb(44, 55, 66)', border: 'rgb(77, 88, 99)', brand: 'rgb(111, 122, 133)' });
+  }
+});
+
+test('header and session actions have equal tracks in German on desktop and phone', async t => {
+  const { page } = await fixture(t);
+  for (const width of [320, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(base);
+    const language = page.getByLabel(/^(Language|Sprache)$/);
+    await language.selectOption('de');
+    await language.focus();
+    await page.keyboard.press('Home');
+    assert.equal(await language.inputValue(), 'en');
+    await page.keyboard.press('End');
+    assert.equal(await language.inputValue(), 'de');
+    const menu = page.locator('.teamMenu summary');
+    assert.equal(await menu.getAttribute('aria-label'), 'Teammenü');
+    assert.equal(await menu.getAttribute('title'), 'Teammenü');
+    const controls = await page.locator('.accountActions select, .accountActions .themeToggle, .accountActions summary').evaluateAll(elements => elements.map(element => {
+      const rect = element.getBoundingClientRect(); return [rect.width, rect.height, rect.top];
+    }));
+    assert.deepEqual(controls.map(rect => rect.slice(0, 2)), [[44,44], [44,44], [44,44]]);
+    assert.equal(new Set(controls.map(rect => rect[2])).size, 1);
+    await page.getByRole('button', { name: 'Neue Einheit', exact: true }).click();
+    const actions = await page.locator('.sessionDialog footer button').evaluateAll(elements => elements.map(element => {
+      const rect = element.getBoundingClientRect(); return { x: rect.x, right: rect.right, y: rect.y, width: rect.width, height: rect.height };
+    }));
+    assert.equal(actions[0].width, actions[1].width);
+    assert.equal(actions[0].height, actions[1].height);
+    assert.equal(actions[0].y, actions[1].y);
+    assert.equal(actions[1].x - actions[0].right, 8);
+    const dialog = await page.locator('.sessionDialog').boundingBox();
+    assert.ok(actions[1].right <= dialog.x + dialog.width && actions[0].x >= dialog.x);
+    await page.keyboard.press('Escape');
+  }
+});
+
+test('long session choices scroll below a stationary legend and the last is selectable', async t => {
+  const { page, games } = await fixture(t);
+  games.splice(0, games.length, ...Array.from({ length: 100 }, (_, index) => ({
+    id: `long-${index}`, title: `Session ${String(index + 1).padStart(3, '0')} with an exceptionally long descriptive title`,
+    opponent: '', created_at: '2026-01-01', session_type: 'training', event: '', participants: '', played_on: null, notes: '', tags: [],
+  })));
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.goto(base);
+  await page.getByRole('button', { name: 'All plays', exact: true }).click();
+  const group = page.getByRole('group', { name: 'Sessions', exact: true });
+  const scroll = group.locator('.allPlaysFilterChoices');
+  const legend = group.locator('legend');
+  const before = await legend.boundingBox();
+  const dimensions = await scroll.evaluate(element => ({ height: element.clientHeight, total: element.scrollHeight }));
+  assert.ok(dimensions.height <= 140 && dimensions.total > dimensions.height);
+  await scroll.evaluate(element => { element.scrollTop = element.scrollHeight; });
+  const after = await legend.boundingBox();
+  assert.equal(after.y, before.y);
+  const last = group.getByRole('checkbox', { name: 'Session 100 with an exceptionally long descriptive title' });
+  const bounds = await last.locator('..').evaluate(element => {
+    const label = element.getBoundingClientRect(), container = element.parentElement.getBoundingClientRect();
+    return { top: label.top, bottom: label.bottom, containerTop: container.top, containerBottom: container.bottom };
+  });
+  assert.ok(bounds.top >= bounds.containerTop && bounds.bottom <= bounds.containerBottom);
+  await last.check();
+  assert.equal(await last.isChecked(), true);
 });

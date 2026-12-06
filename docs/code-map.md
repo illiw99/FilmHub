@@ -46,3 +46,9 @@ Browser -> Next.js `/config` -> direct FastAPI upload/library/media requests.
 FastAPI -> SQLAlchemy/PostgreSQL metadata + video storage volume.
 Backend checks use disposable SQLite databases and temporary media directories.
 Read README only for setup, host Docker commands, and operational details.
+
+The semantic GUI palette lives in the `html[data-theme="light"]` and
+`html[data-theme="dark"]` blocks in `frontend/app/globals.css`. Adjust the
+background, surface, input, text, muted, border, accent, selected, focus and
+primary tokens there for the library, account header, session dialog and
+All plays. Video content and specialized status colors are intentionally separate.

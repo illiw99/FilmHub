@@ -20,6 +20,7 @@ import type { DrawingDraft, DrawingDrafts } from "./video-drawings";
 import FilmReview, { ControlIcon } from "./film-review";
 import ConversionProgress from "./conversion-progress";
 import ThemeToggle from "./theme-toggle";
+import BrandMark from "./brand-mark";
 import PlaybookManager from "./playbook-manager";
 import PlayMetadata, { type PlayDraft } from "./play-metadata";
 import UploadPlays from "./upload-plays";
@@ -792,9 +793,7 @@ export default function Home() {
       )}
       <div className="appTopbar">
         <div className="teamBrand">
-          <span className="brandMark" aria-hidden="true">
-            ▶
-          </span>
+          <BrandMark />
           <strong>Film Hub</strong>
           {identity && <span>{identity.team_name || "Team library"}</span>}
         </div>
@@ -803,7 +802,7 @@ export default function Home() {
           <ThemeToggle />
           {identity && (
             <details className="teamMenu">
-              <summary aria-label="Team menu" title="Team menu">
+              <summary aria-label={t("Team menu")} title={t("Team menu")}>
                 ⋯
               </summary>
               <div>

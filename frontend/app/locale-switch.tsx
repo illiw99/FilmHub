@@ -3,12 +3,12 @@
 import { useLocale } from "./locale";
 
 export default function LocaleSwitch() {
-  const { locale, setLocale } = useLocale();
+  const { locale, setLocale, t } = useLocale();
   return (
     <label className="localeSwitch">
-      Language / Sprache
       <select
-        aria-label="Language / Sprache"
+        aria-label={t("Language")}
+        title={t("Language")}
         value={locale}
         onChange={(event) => setLocale(event.target.value as "en" | "de")}
       >

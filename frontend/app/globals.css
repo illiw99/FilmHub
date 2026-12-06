@@ -1871,7 +1871,8 @@ body:has(.filmApp) {
   border-color: #424950;
 }
 
-/* One shared theme for the library, player controls, reel and coaching tools. */
+/* Semantic palette: change these tokens to recolor both library and coaching UI.
+   Video content and status-specific colors intentionally remain independent. */
 html[data-theme="light"] {
   color-scheme: light;
   --theme-bg: #f5f6f8;
@@ -1888,6 +1889,9 @@ html[data-theme="light"] {
   --theme-focus: #6978c5;
   --theme-hero: #e9ecf7;
   --theme-danger: #a73732;
+  --theme-primary: #040040;
+  --theme-primary-text: #fff;
+  --theme-primary-border: #7377a4;
 }
 html[data-theme="dark"] {
   color-scheme: dark;
@@ -1905,6 +1909,9 @@ html[data-theme="dark"] {
   --theme-focus: #93a8f0;
   --theme-hero: #1c202c;
   --theme-danger: #f2aaa1;
+  --theme-primary: #040040;
+  --theme-primary-text: #fff;
+  --theme-primary-border: #7377a4;
 }
 html[data-theme] body:has(.filmApp),
 html[data-theme] .filmApp {
@@ -1981,9 +1988,9 @@ html[data-theme] .filmApp .themeToggle {
   color: var(--theme-text);
 }
 html[data-theme] .filmApp .primary {
-  background: var(--saints-blue);
-  color: #fff;
-  border: 1px solid #7377a4;
+  background: var(--theme-primary);
+  color: var(--theme-primary-text);
+  border: 1px solid var(--theme-primary-border);
 }
 html[data-theme] .filmApp input,
 html[data-theme] .filmApp textarea,
@@ -2119,9 +2126,9 @@ html[data-theme] .selectedClipCard .reelInfo .statusLabel {
   color: var(--theme-accent);
 }
 html[data-theme] .filmApp .commentsDrawer .secondary {
-  background: var(--saints-blue);
-  border-color: #7377a4;
-  color: #fff;
+  background: var(--theme-primary);
+  border-color: var(--theme-primary-border);
+  color: var(--theme-primary-text);
 }
 html[data-theme] .filmApp .inlineError,
 html[data-theme] .reelInfo .status-failed {
@@ -4687,4 +4694,188 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
 }
 .clipFilterRegister .filterCount {
   width: 1.8em;
+}
+
+/* Header controls share a single touch-sized track on signed-in and access pages. */
+.filmApp .accountActions {
+  width: auto;
+  flex-wrap: nowrap;
+}
+.filmApp .localeSwitch {
+  margin: 0;
+}
+html[data-theme] .filmApp .localeSwitch select,
+html[data-theme] .filmApp .themeToggle,
+.teamMenu summary {
+  height: 44px;
+  min-width: 44px;
+  margin: 0;
+  border: 1px solid var(--theme-border);
+  border-radius: 8px;
+  background: var(--theme-raised);
+  color: var(--theme-text);
+}
+html[data-theme] .filmApp .localeSwitch select {
+  width: 44px;
+  appearance: none;
+  padding: 0 13px 0 5px;
+  background-image:
+    linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position:
+    right 7px center,
+    right 4px center;
+  background-size: 3px 3px;
+  background-repeat: no-repeat;
+  font-size: 12px;
+  font-weight: 600;
+}
+html[data-theme] .filmApp .themeToggle {
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+.teamMenu summary {
+  list-style: none;
+}
+.teamMenu summary::-webkit-details-marker {
+  display: none;
+}
+.brandMark {
+  display: block;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  color: var(--theme-accent);
+}
+.filmApp > .appTopbar {
+  flex-wrap: nowrap;
+}
+
+/* Dialog headers must not inherit the page-level header divider and spacing. */
+.sessionDialog .dialogHeading {
+  margin: 0 0 16px;
+  padding: 0;
+  border: 0;
+}
+.sessionDialog .sessionForm {
+  padding: 0;
+}
+.sessionDialog .sessionKindLabel {
+  margin-top: 0;
+}
+.sessionDialog .sessionFormActions {
+  align-items: center;
+}
+.sessionDialog .sessionFormActions button {
+  width: min(150px, calc((100% - 8px) / 2));
+  min-height: 44px;
+  margin: 0;
+  padding: 10px 4px;
+  white-space: nowrap;
+}
+
+/* All-plays only: the Clips register intentionally retains its existing layout. */
+.allPlays .playMetadataFields {
+  align-items: end;
+}
+.allPlays .allPlaysSearch {
+  display: block;
+  margin: 16px 0 0;
+}
+.allPlays .allPlaysSearch input {
+  display: block;
+  width: 100%;
+  height: 44px;
+  margin: 6px 0 0;
+}
+.allPlaysFilters {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 12px;
+}
+.allPlaysFilters fieldset {
+  min-width: 0;
+  margin: 0;
+}
+.allPlaysFilters fieldset {
+  max-height: 180px;
+  overflow: visible;
+  padding: 8px 10px;
+  border-radius: 8px;
+}
+.allPlaysFilterChoices {
+  max-height: 140px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.allPlaysFilters legend {
+  font-size: 13px;
+  font-weight: 600;
+}
+.allPlaysFilters fieldset label {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 4px 0;
+  font-size: 13px;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.allPlaysFilters fieldset input {
+  flex: none;
+  width: auto;
+  margin: 2px 0 0;
+}
+.allPlaysFilters fieldset select {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  margin: 6px 0 0;
+}
+.allPlays .allPlaysClear {
+  display: block;
+  width: auto;
+  min-height: 44px;
+  margin: 0 0 0 auto;
+}
+@media (max-width: 900px) {
+  .allPlaysFilters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 420px) {
+  .sessionDialog {
+    padding: 16px;
+  }
+  .gameRow {
+    grid-template-columns: 28px minmax(0, 1fr) 58px 10px;
+    gap: 6px 10px;
+  }
+  .gameRowTitle {
+    grid-column: 2 / 4;
+  }
+  .gameRowKindSlot {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  .gameRowCount {
+    grid-column: 3;
+    grid-row: 2;
+  }
+  .gameRow > span:last-child {
+    grid-column: 4;
+    grid-row: 1 / 3;
+  }
+  .sessionDialog .sessionFormActions {
+    bottom: -16px;
+  }
+  .sessionDialog .sessionFormActions button {
+    padding-inline: 4px;
+    white-space: nowrap;
+  }
+  .allPlaysFilters {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

@@ -115,7 +115,7 @@ export default function AllPlays({
           group={f.group}
           setGroup={(value) => set("group", value)}
         />
-        <label>
+        <label className="allPlaysSearch">
           {t("Search plays")}
           <input
             type="search"
@@ -127,30 +127,36 @@ export default function AllPlays({
         <div className="allPlaysFilters">
           <fieldset>
             <legend>{t("Sessions")}</legend>
-            {games.map((game) => (
-              <label key={game.id}>
-                <input
-                  type="checkbox"
-                  checked={f.sessions.includes(game.id)}
-                  onChange={() => toggle("sessions", game.id)}
-                />{" "}
-                {game.title}
-              </label>
-            ))}
-            {films.some((film) => !film.game_id) && (
-              <label>
-                <input
-                  type="checkbox"
-                  checked={f.sessions.includes("")}
-                  onChange={() => toggle("sessions", "")}
-                />{" "}
-                {t("Ungrouped")}
-              </label>
-            )}
+            <div className="allPlaysFilterChoices">
+              {games.map((game) => (
+                <label key={game.id}>
+                  <input
+                    type="checkbox"
+                    checked={f.sessions.includes(game.id)}
+                    onChange={() => toggle("sessions", game.id)}
+                  />{" "}
+                  {game.title}
+                </label>
+              ))}
+              {films.some((film) => !film.game_id) && (
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={f.sessions.includes("")}
+                    onChange={() => toggle("sessions", "")}
+                  />{" "}
+                  {t("Ungrouped")}
+                </label>
+              )}
+            </div>
           </fieldset>
-          <label>
-            {t("Session type")}
-            <select value={f.type} onChange={(event) => set("type", event.target.value)}>
+          <fieldset>
+            <legend>{t("Session type")}</legend>
+            <select
+              aria-label={t("Session type")}
+              value={f.type}
+              onChange={(event) => set("type", event.target.value)}
+            >
               <option value="">{t("All types")}</option>
               {sessionTypes.map((type) => (
                 <option key={type.value} value={type.value}>
@@ -158,37 +164,41 @@ export default function AllPlays({
                 </option>
               ))}
             </select>
-          </label>
+          </fieldset>
           <fieldset>
             <legend>{t("Session tags")}</legend>
-            {sessionTags.map((tag) => (
-              <label key={tag}>
-                <input
-                  type="checkbox"
-                  checked={f.sessionTags.includes(tag)}
-                  onChange={() => toggle("sessionTags", tag)}
-                />{" "}
-                {tag}
-              </label>
-            ))}
+            <div className="allPlaysFilterChoices">
+              {sessionTags.map((tag) => (
+                <label key={tag}>
+                  <input
+                    type="checkbox"
+                    checked={f.sessionTags.includes(tag)}
+                    onChange={() => toggle("sessionTags", tag)}
+                  />{" "}
+                  {tag}
+                </label>
+              ))}
+            </div>
           </fieldset>
           <fieldset>
             <legend>{t("Play tags")}</legend>
-            {playTags.map((tag) => (
-              <label key={tag}>
-                <input
-                  type="checkbox"
-                  checked={f.playTags.includes(tag)}
-                  onChange={() => toggle("playTags", tag)}
-                />{" "}
-                {tag}
-              </label>
-            ))}
+            <div className="allPlaysFilterChoices">
+              {playTags.map((tag) => (
+                <label key={tag}>
+                  <input
+                    type="checkbox"
+                    checked={f.playTags.includes(tag)}
+                    onChange={() => toggle("playTags", tag)}
+                  />{" "}
+                  {tag}
+                </label>
+              ))}
+            </div>
           </fieldset>
         </div>
         <button
           type="button"
-          className="secondary"
+          className="secondary allPlaysClear"
           onClick={() => setFilters(emptyLibraryPlayFilters())}
         >
           {t("Clear filters")}

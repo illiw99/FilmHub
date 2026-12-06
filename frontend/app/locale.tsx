@@ -2,6 +2,8 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
 const german = {
+  Language: "Sprache",
+  "Team menu": "Teammenü",
   "Switch to light mode": "Helles Design einschalten",
   "Switch to dark mode": "Dunkles Design einschalten",
   "Light mode": "Helles Design",

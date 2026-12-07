@@ -1196,6 +1196,195 @@ test('players can replay a filtered pair and never advance into another clip', a
   assert.equal(await page.locator('.playPosition').textContent(),'3 / 3');
 });
 
+test('stat percentages keep their sample size visible in cells and column totals', async t => {
+  const {page} = await fixture(t);
+  await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');
+  await page.getByRole('button',{name:'Stats',exact:true}).click();
+  // Pass completions already show the fraction with its denominator.
+  await page.getByText('1/2 (50%)',{exact:true}).waitFor();
+  // Count mode keeps plain counts.
+  assert.equal(
+    await page.getByRole('button',{name:'Formations / motions: Trips, 2 clips in Practice Fixture'}).textContent(),
+    '2 ›',
+  );
+  // Share mode shows the column denominator beside every percentage.
+  await page.getByRole('combobox',{name:'Show',exact:true}).selectOption('share');
+  const trips = page.getByRole('button',{name:'Formations / motions: Trips, 2 of 3 clips in Practice Fixture'});
+  await trips.waitFor();
+  assert.equal(await trips.textContent(),'2 (67% of 3) ›');
+  const bunch = page.getByRole('button',{name:'Formations / motions: Bunch, 1 of 3 clips in Practice Fixture'});
+  await bunch.waitFor();
+  assert.equal(await bunch.textContent(),'1 (33% of 3) ›');
+  // The total row still shows the raw sample size of the column.
+  assert.equal(await page.locator('.scoutReport tfoot').textContent(),'Total3');
+});
+
+test('side-by-side game comparison keeps per-column sample sizes and honest totals', async t => {
+  const {page} = await fixture(t);
+  await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');
+  await page.getByRole('button',{name:'Stats',exact:true}).click();
+  await page.getByLabel('Compare game').selectOption('comparison');
+  // Wait for the compared column to render before reading headers and cells.
+  const compareTrips = page.getByRole('button',{name:'Formations / motions: Trips, 1 clip in Comparison Game'});
+  await compareTrips.waitFor();
+  const head = page.locator('.scoutReport thead tr');
+  assert.equal(await head.locator('th').nth(1).textContent(),'Practice Fixture3 clips');
+  assert.equal(await head.locator('th').nth(2).textContent(),'Comparison Game1 clip');
+  assert.equal(await head.locator('th').nth(3).textContent(),'Total4 clips');
+  // Count mode keeps per-column counts and the combined total column.
+  assert.equal(
+    await page.getByRole('button',{name:'Formations / motions: Trips, 2 clips in Practice Fixture'}).textContent(),
+    '2 ›',
+  );
+  assert.equal(await compareTrips.textContent(),'1 ›');
+  assert.equal(await page.locator('.scoutReport tbody tr').first().locator('td').nth(2).textContent(),'3');
+  // Share mode keeps each column's own denominator and a combined one for the total.
+  await page.getByRole('combobox',{name:'Show',exact:true}).selectOption('share');
+  const shareTrips = page.getByRole('button',{name:'Formations / motions: Trips, 2 of 3 clips in Practice Fixture'});
+  await shareTrips.waitFor();
+  const shareCompareTrips = page.getByRole('button',{name:'Formations / motions: Trips, 1 of 1 clip in Comparison Game'});
+  await shareCompareTrips.waitFor();
+  assert.equal(await shareTrips.textContent(),'2 (67% of 3) ›');
+  assert.equal(await shareCompareTrips.textContent(),'1 (100% of 1) ›');
+  assert.equal(await page.locator('.scoutReport tbody tr').first().locator('td').nth(2).textContent(),'3 (75% of 4)');
+  // Drill-down from the compared game still replays that game's clips.
+  await shareCompareTrips.click();
+  await page.waitForURL(base+'/sessions/comparison?play=compare-1');
+  assert.equal(await page.locator('.playPosition').textContent(),'1 / 1');
+});
+
+test('trend markers cluster downs, situations and sequences with honest support', async t => {
+  const {page,films} = await fixture(t);
+  films[0].down = 3; films[1].down = 3; films[2].down = 1;
+  films[0].scout.situation = 'Red zone'; films[1].scout.situation = 'Red zone';
+  // Four extra clips: positions 1,1,1,2 -> ranks 2,3,4,6 of 7 -> thirds 1,1,2,3.
+  for (const [index,down] of [[4,1],[5,1],[6,2],[7,1]]) {
+    films.push({
+      id:`trend-play-${index}`, game_id:'fixture-session', position:index===7?2:1,
+      title:`Extra play ${index}`, opponent:'', notes:'', size_bytes:100,
+      created_at:`2026-01-01T00:00:0${index}`, status:'original', processing_error:'',
+      processing_progress:null, down, distance:null, scout:{unit:'O'},
+      formation:'Spread', offense_call:'', defense_call:'', pass_outcome:null,
+      result:'', tags:[], comment:'',
+    });
+  }
+  await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');
+  await page.getByRole('button',{name:'Stats',exact:true}).click();
+  await page.getByRole('combobox',{name:'Breakdown',exact:true}).selectOption('unit');
+  const offense = page.getByRole('button',{name:'Units: Offense, 7 clips in Practice Fixture'});
+  await offense.waitFor();
+  // Rows stay intact: one row per unit value, no extra rows.
+  assert.equal(await page.locator('.scoutReport tbody tr').count(),1);
+  assert.equal(await offense.textContent(),'7 ›');
+  // Downs 3,3,1,1,1,2,1 -> Down 1 with 4 of 7 clips.
+  assert.equal(await page.getByRole('img',{name:'Down 1 · 4 of 7 clips'}).count(),1);
+  // Situations 2x Red zone -> marker with its support, 2 of 7.
+  assert.equal(await page.getByRole('img',{name:'Situation: Red zone · 2 of 7 clips'}).count(),1);
+  // Sequence thirds are 1,1,1,2,2,3,3 -> early third with 3 of 7 clips.
+  assert.equal(await page.getByRole('img',{name:'Early in the game · 3 of 7 clips'}).count(),1);
+  // The same row also clusters per value: formation rows reuse the same ranks.
+  await page.getByRole('combobox',{name:'Breakdown',exact:true}).selectOption('formation');
+  await page.getByRole('button',{name:'Formations / motions: Trips, 2 clips in Practice Fixture'}).waitFor();
+  assert.equal(await page.locator('.scoutReport tbody tr').count(),3);
+  // Spread: thirds 1,1,2,3 (early, 2 of 4) and downs 1,1,2,1 (Down 1, 3 of 4).
+  assert.equal(await page.getByRole('img',{name:'Early in the game · 2 of 4 clips'}).count(),1);
+  assert.equal(await page.getByRole('img',{name:'Down 1 · 3 of 4 clips'}).count(),1);
+  // Trips: downs 3 and 1 tie -> no down marker, but the lone logged situation is kept honest.
+  assert.equal(await page.getByRole('img',{name:'Situation: Red zone · 1 of 2 clips'}).count(),1);
+  assert.equal(await page.locator('.scoutReport tbody tr', {hasText:'Trips'}).locator('img[aria-label^="Down"]').count(),0);
+  // Bunch: a single clip still describes itself (1 of 1) instead of being hidden.
+  assert.equal(await page.getByRole('img',{name:'Mid-game · 1 of 1 clip'}).count(),1);
+  // Switching to German localizes every marker label.
+  await page.getByLabel('Language').selectOption('de');
+  assert.equal(await page.getByRole('img',{name:'Down 1 · 3 von 4 Clips'}).count(),1);
+  assert.equal(await page.getByRole('img',{name:'Mittlere Spielphase · 1 von 1 Clip'}).count(),1);
+  assert.equal(await page.getByRole('img',{name:'Frühe Spielphase · 2 von 4 Clips'}).count(),1);
+  assert.equal(await page.getByRole('img',{name:'Situation: Red zone · 1 von 2 Clips'}).count(),1);
+});
+
+test('stat report keeps sample sizes and markers compact on small screens in both locales', async t => {
+  const {page,films} = await fixture(t);
+  await page.setViewportSize({width:390,height:844});
+  films[0].down = 3; films[1].down = 3; films[2].down = 3;
+  films[0].scout.situation = 'Red zone';
+  await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');
+  await page.getByRole('button',{name:'Stats',exact:true}).click();
+  await page.getByRole('combobox',{name:'Show',exact:true}).selectOption('share');
+  const trips = page.getByRole('button',{name:'Formations / motions: Trips, 2 of 3 clips in Practice Fixture'});
+  await trips.waitFor();
+  assert.equal(await trips.textContent(),'2 (67% of 3) ›');
+  assert.equal(await page.getByRole('img',{name:'Down 3 · 2 of 2 clips'}).count(),1);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
+  await page.getByLabel('Language').selectOption('de');
+  const tripsDe = page.getByRole('button',{name:'Formationen / Motions: Trips, 2 von 3 Clips in Practice Fixture'});
+  await tripsDe.waitFor();
+  assert.equal(await tripsDe.textContent(),'2 (67% von 3) ›');
+  assert.equal(await page.getByRole('img',{name:'Down 3 · 2 von 2 Clips'}).count(),1);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
+});
+
+test('stat report cells stay keyboard reachable and trend markers never capture focus', async t => {
+  const {page,films} = await fixture(t);
+  films[0].down = 3; films[1].down = 3;
+  await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');
+  await page.getByRole('button',{name:'Stats',exact:true}).click();
+  assert.ok(await page.getByRole('img',{name:'Down 3 · 2 of 2 clips'}).count() >= 1);
+  const focusableInBadges = await page.evaluate(() =>
+    Array.from(document.querySelectorAll('.statTrends'))
+      .flatMap(el=>Array.from(el.querySelectorAll('button, a, input, select, [tabindex]'))).length,
+  );
+  assert.equal(focusableInBadges,0);
+  // Tab through the page controls until a report cell is reached.
+  let reached = false;
+  for (let i=0;i<60;i++) {
+    await page.keyboard.press('Tab');
+    reached = await page.evaluate(()=>document.activeElement?.closest('.scoutReport td') !== null);
+    if (reached) break;
+  }
+  assert.ok(reached,'a stat cell button is reachable by Tab');
+  await page.keyboard.press('Enter');
+  await selected(page,1);
+  assert.equal(await page.locator('.playPosition').textContent(),'1 / 2');
+  await page.getByRole('button',{name:'Clear filters',exact:true}).click();
+  assert.equal(await page.locator('.playPosition').textContent(),'1 / 3');
+});
+
+test('CSV export keeps its canonical format while on-screen sample sizes change', async t => {
+  const {page} = await fixture(t);
+  await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');
+  await page.getByRole('button',{name:'Stats',exact:true}).click();
+  await page.getByLabel('Compare game').selectOption('*');
+  await page.getByRole('combobox',{name:'Show',exact:true}).selectOption('share');
+  const download=page.waitForEvent('download');
+  await page.getByRole('button',{name:'Export CSV',exact:true}).click();
+  const csv=require('node:fs').readFileSync(await (await download).path(),'utf8');
+  const expected=[
+    '"Formations / motions","Practice Fixture","Comparison Game","Total"',
+    '"Trips","2 (67%)","1 (100%)","3 (75%)"',
+    '"Bunch","1 (33%)","0 (0%)","1 (25%)"',
+    '"Total","3 (100%)","1 (100%)","4 (100%)"',
+  ].join('\r\n');
+  assert.equal(csv,'\uFEFF'+expected);
+});
+
+test('players see stat sample sizes and trend markers without editing controls', async t => {
+  const {page,films} = await fixture(t,true,'player');
+  films[0].down = 3; films[1].down = 3;
+  await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');
+  assert.equal(await page.getByRole('button',{name:'Breakdown',exact:true}).count(),0);
+  await page.getByRole('button',{name:'Stats',exact:true}).click();
+  await page.getByRole('combobox',{name:'Show',exact:true}).selectOption('share');
+  const trips = page.getByRole('button',{name:'Formations / motions: Trips, 2 of 3 clips in Practice Fixture'});
+  await trips.waitFor();
+  assert.equal(await trips.textContent(),'2 (67% of 3) ›');
+  assert.equal(await page.getByRole('img',{name:'Down 3 · 2 of 2 clips'}).count(),1);
+  await page.getByText('1/2 (50%)',{exact:true}).waitFor();
+  await trips.click();
+  await selected(page,1);
+  assert.equal(await page.getByRole('button',{name:'Save and next'}).count(),0);
+  assert.equal(await page.locator('.playPosition').textContent(),'1 / 2');
+});
+
 test('a formation draft preserves scouting fields changed by another coach during a refresh', async t => {
   const {page} = await fixture(t);
   let refresh = false, formation = '';
@@ -1254,7 +1443,7 @@ test('workbook rows retain drafts on replay and failure and merge scouting field
   await button('Stats').click();
   await page.getByLabel('Compare game').selectOption('*');
   await page.getByRole('combobox',{name:'Show',exact:true}).selectOption('share');
-  await page.getByRole('button',{name:'Formations / motions: Singleback, 1 clip in Practice Fixture'}).getByText(/33%/).waitFor();
+  await page.getByRole('button',{name:'Formations / motions: Singleback, 1 of 3 clips in Practice Fixture'}).getByText(/33%/).waitFor();
   const download=page.waitForEvent('download');
   await button('Export CSV').click();
   const csv=require('node:fs').readFileSync(await (await download).path(),'utf8');

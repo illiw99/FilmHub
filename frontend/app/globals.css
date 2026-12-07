@@ -4442,6 +4442,52 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
 .scoutReport tfoot {
   font-weight: 700;
 }
+.scoutReport .statColumnCount {
+  font-weight: 400;
+}
+.scoutReport .statTrends {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-left: 6px;
+  vertical-align: middle;
+}
+.scoutReport .statTrends > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  border: 1px solid var(--theme-border);
+  border-radius: 999px;
+  background: var(--theme-raised);
+  color: var(--theme-muted);
+  font-size: 0.72rem;
+  line-height: 1.5;
+  max-width: 100%;
+}
+.scoutReport .statThirds {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+}
+.scoutReport .statThirds i {
+  width: 3px;
+  border-radius: 1px;
+  background: var(--theme-border);
+}
+.scoutReport .statThirds i:nth-child(1) {
+  height: 5px;
+}
+.scoutReport .statThirds i:nth-child(2) {
+  height: 7px;
+}
+.scoutReport .statThirds i:nth-child(3) {
+  height: 9px;
+}
+.scoutReport .statThirds i.on {
+  background: var(--theme-accent);
+}
 
 .playLogSection {
   display: none;

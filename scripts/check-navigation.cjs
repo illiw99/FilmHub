@@ -99,7 +99,7 @@ async function fixture(t, signedIn = true, role = 'coach', hasTouch = false) {
 test('saved views restore, rename, delete and stay isolated by team', async t => {
   const { page, identity } = await fixture(t);
   await page.goto(base);
-  await page.getByRole('button', {name:'All plays', exact:true}).click();
+  await page.getByRole('tab', {name:'All plays', exact:true}).click();
   await page.getByRole('searchbox', {name:'Search plays', exact:true}).fill('Second');
   await page.getByRole('textbox', {name:'View name'}).fill('Second only');
   await page.getByRole('button', {name:'Save view'}).click();
@@ -111,11 +111,11 @@ test('saved views restore, rename, delete and stay isolated by team', async t =>
   assert.equal(await page.locator('select[aria-label="Saved views"] option:checked').textContent(), 'Renamed');
   identity.team_id = 'other-team';
   await page.reload();
-  await page.getByRole('button', {name:'All plays', exact:true}).click();
+  await page.getByRole('tab', {name:'All plays', exact:true}).click();
   assert.equal(await page.locator('select[aria-label="Saved views"] option').count(), 1);
   identity.team_id = 'fixture-team';
   await page.reload();
-  await page.getByRole('button', {name:'All plays', exact:true}).click();
+  await page.getByRole('tab', {name:'All plays', exact:true}).click();
   await page.getByLabel('Saved views').selectOption({label:'Renamed'});
   await page.getByRole('button', {name:'Load view'}).click();
   assert.equal(await page.getByRole('searchbox', {name:'Search plays', exact:true}).inputValue(), 'Second');
@@ -127,7 +127,7 @@ test('players can load local saved views and missing choices remain removable', 
   const { page, identity, games, films } = await fixture(t);
   games[0].tags = ['Practice'];
   await page.goto(base);
-  await page.getByRole('button', {name:'All plays', exact:true}).click();
+  await page.getByRole('tab', {name:'All plays', exact:true}).click();
   await page.getByLabel('Practice Fixture', {exact:true}).check();
   await page.getByLabel('Practice', {exact:true}).check();
   await page.getByLabel('Review', {exact:true}).check();
@@ -137,7 +137,7 @@ test('players can load local saved views and missing choices remain removable', 
   films.forEach(film => { film.tags = []; });
   identity.role = 'player';
   await page.reload();
-  await page.getByRole('button', {name:'All plays', exact:true}).click();
+  await page.getByRole('tab', {name:'All plays', exact:true}).click();
   await page.getByLabel('Saved views').selectOption({label:'Missing choices'});
   await page.getByRole('button', {name:'Load view'}).click();
   assert.equal(await page.getByRole('button', {name:'Save view'}).count(), 0);
@@ -151,14 +151,14 @@ test('saved views from two open tabs survive both writes and reload', async t =>
   const { page } = await fixture(t);
   const second = await page.context().newPage();
   await Promise.all([page.goto(base), second.goto(base)]);
-  await Promise.all([page, second].map(p => p.getByRole('button', {name:'All plays', exact:true}).click()));
+  await Promise.all([page, second].map(p => p.getByRole('tab', {name:'All plays', exact:true}).click()));
   await page.getByLabel('View name').fill('First tab');
   await second.getByLabel('View name').fill('Second tab');
   await page.getByRole('button', {name:'Save view'}).click();
   await second.getByRole('button', {name:'Save view'}).click();
   await Promise.all([page.reload(), second.reload()]);
   for (const p of [page, second]) {
-    await p.getByRole('button', {name:'All plays', exact:true}).click();
+    await p.getByRole('tab', {name:'All plays', exact:true}).click();
     await p.getByLabel('Saved views').selectOption({label:'First tab'});
     await p.getByLabel('Saved views').selectOption({label:'Second tab'});
   }
@@ -167,7 +167,7 @@ test('saved views from two open tabs survive both writes and reload', async t =>
 test('saved view controls localize and stay within the filter register', async t => {
   const { page } = await fixture(t);
   await page.goto(base);
-  await page.getByRole('button', {name:'All plays', exact:true}).click();
+  await page.getByRole('tab', {name:'All plays', exact:true}).click();
   for (const width of [320, 390, 1440]) {
     await page.setViewportSize({width, height: 900});
     for (const locale of ['en', 'de']) {
@@ -1693,37 +1693,102 @@ test('return to same film with old response held',async t=>{
  release();await page.waitForTimeout(1000); assert.equal(await field.inputValue(),'Final');
 });
 
-test('library hides Playbook and aligns All plays for coaches and players', async t => {
+test('session load errors use theme colors and remain until refresh succeeds', async t => {
+  const {page, games} = await fixture(t);
+  let failing = true;
+  await page.route('**/mock-api/api/games', route => failing
+    ? route.fulfill({status: 503, json: {detail: 'Unavailable'}})
+    : route.fulfill({json: games}));
+  await page.goto(base);
+  const alert = page.locator('#library-panel-games > .notice.error');
+  await alert.waitFor();
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
+    const styles = await alert.evaluate(el => {
+      const style = getComputedStyle(el);
+      const probe = document.createElement('span');
+      probe.style.cssText = 'color:var(--theme-danger);background:var(--theme-surface)';
+      el.appendChild(probe);
+      const expected = getComputedStyle(probe);
+      const result = {background:style.backgroundColor, color:style.color, border:style.borderTopColor,
+        borderWidth:style.borderTopWidth, borderStyle:style.borderTopStyle,
+        expectedBackground:expected.backgroundColor, expectedColor:expected.color};
+      probe.remove();
+      return result;
+    });
+    assert.equal(styles.background, styles.expectedBackground, theme);
+    assert.equal(styles.color, styles.expectedColor, theme);
+    assert.equal(styles.border, styles.expectedColor, theme);
+    assert.equal(styles.borderWidth, '1px', theme);
+    assert.equal(styles.borderStyle, 'solid', theme);
+  }
+  await page.getByRole('tab', {name:'All plays', exact:true}).click();
+  await page.getByRole('tab', {name:'Sessions', exact:true}).click();
+  assert.equal(await alert.isVisible(), true);
+  failing = false;
+  await alert.getByRole('button', {name:'Refresh library'}).click();
+  await alert.waitFor({state:'hidden'});
+  await page.getByRole('button', {name:/Practice Fixture/}).waitFor();
+});
+
+test('library tabs preserve order, selection and geometry for coaches and players', async t => {
   for (const role of ['coach', 'player']) {
     const {page} = await fixture(t, true, role);
-    await page.setViewportSize({width:320,height:800});
     await page.goto(base);
-    await page.getByRole('button',{name:role === 'coach' ? 'Manage videos' : 'All plays',exact:true}).waitFor();
+    const nav = page.getByRole('tablist', {name:'Library sections'});
+    await nav.waitFor();
+    await page.getByLabel('Team menu').waitFor();
+    if (role === 'coach') await page.locator('.manageVideosTab').waitFor();
     for (const locale of ['en','de']) {
       if (locale === 'de') await page.getByLabel('Language').selectOption('de');
-      const nav = page.locator('.libraryTabs');
-      const plays = nav.getByRole('button',{name:locale === 'de' ? 'Alle Spielzüge' : 'All plays',exact:true});
-      const videos = nav.getByRole('button',{name:locale === 'de' ? 'Videos verwalten' : 'Manage videos',exact:true});
-      assert.equal(await nav.getByRole('button',{name:'Playbook',exact:true}).count(), 0);
+      const tabs = page.locator('.libraryTabs').getByRole('tab');
+      const plays = page.locator('.allPlaysTab');
+      const videos = page.locator('.manageVideosTab');
+      assert.equal(await page.locator('.libraryTabs').getByRole('tab',{name:'Playbook'}).count(), 0);
+      assert.equal(await tabs.count(), role === 'coach' ? 3 : 2);
       assert.equal(await videos.count(), role === 'coach' ? 1 : 0);
-      for (const width of [320,1440]) {
-        await page.setViewportSize({width,height:800});
-        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-        const bounds = await nav.evaluate(el => {
-          const nav = el.getBoundingClientRect(), plays = el.querySelector('.allPlaysTab').getBoundingClientRect();
-          const videos = el.querySelector('.manageVideosTab')?.getBoundingClientRect();
-          return {right:nav.right-plays.right, top:plays.top-nav.top, videosBefore:!videos || videos.right <= plays.left,
-            videoWidth:videos?.width, videoHeight:videos?.height};
-        });
-        assert.ok(Math.abs(bounds.right)<1 && Math.abs(bounds.top)<1 && bounds.videosBefore, JSON.stringify(bounds));
-        if (role === 'coach') assert.ok(bounds.videoWidth >= 44 && bounds.videoHeight >= 44, JSON.stringify(bounds));
+      for (const theme of ['light','dark']) {
+        await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
+        for (const width of [320,360,390,768,1440]) {
+          await page.setViewportSize({width,height:800});
+          let initialTracks;
+          for (let i=0; i<await tabs.count(); i++) {
+            await tabs.nth(i).click();
+            assert.equal(await tabs.nth(i).getAttribute('aria-selected'), 'true');
+            for (let j=0; j<await tabs.count(); j++) {
+              const tab = tabs.nth(j);
+              assert.equal(await tab.getAttribute('tabindex'), j === i ? '0' : '-1');
+              assert.equal(await tab.getAttribute('aria-selected'), j === i ? 'true' : 'false');
+              const panelId = await tab.getAttribute('aria-controls');
+              const panel = page.locator(`[id="${panelId}"]`);
+              assert.equal(await panel.count(), 1);
+              assert.equal(await panel.getAttribute('role'), 'tabpanel');
+              assert.equal(await panel.getAttribute('aria-labelledby'), await tab.getAttribute('id'));
+              assert.equal(await panel.isVisible(), j === i);
+            }
+            const bounds = await page.locator('.libraryTabs').evaluate(el => {
+              const nav = el.getBoundingClientRect(), tabs = [...el.querySelectorAll('[role=tab]')].map(tab => tab.getBoundingClientRect());
+              return {overflow:document.documentElement.scrollWidth > innerWidth, nav: {left:nav.left,right:nav.right}, tabs:tabs.map(r => ({left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height}))};
+            });
+            assert.equal(bounds.overflow, false, JSON.stringify(bounds));
+            assert.ok(bounds.tabs.every(r => r.top === bounds.tabs[0].top && r.bottom === bounds.tabs[0].bottom), JSON.stringify(bounds));
+            assert.ok(bounds.tabs[0].right <= bounds.tabs[1].left, JSON.stringify(bounds));
+            const tracks = bounds.tabs.map(({left,width}) => ({left,width}));
+            if (!initialTracks) initialTracks = tracks;
+            else assert.deepEqual(tracks, initialTracks, 'selection must not shift tab tracks');
+            assert.ok(bounds.tabs.every(r => r.width >= 44 && r.height >= 44), JSON.stringify(bounds));
+            const last = bounds.tabs.at(-1);
+            assert.ok(Math.abs(bounds.nav.right - last.right - 8) < 1, JSON.stringify(bounds));
+            if (role === 'coach') assert.ok(last.width >= 44 && last.height >= 44, JSON.stringify(bounds));
+          }
+        }
       }
-      if (role === 'coach') {
-        await videos.click();
-        assert.equal(await videos.getAttribute('aria-current'),'page');
-      }
-      await plays.click();
-      assert.equal(await plays.getAttribute('aria-current'),'page');
+      await tabs.nth(0).focus();
+      await page.keyboard.press('ArrowRight');
+      assert.equal(await plays.getAttribute('aria-selected'), 'true');
+      assert.equal(await plays.evaluate(el => el === document.activeElement), true);
+      await page.keyboard.press('ArrowLeft');
+      assert.equal(await tabs.nth(0).getAttribute('aria-selected'), 'true');
     }
   }
 });
@@ -1746,7 +1811,7 @@ managerTest('team presets prepared in the library supply logger suggestions', as
   await page.getByLabel('Preset name').fill('Trips Mesh');
   await page.getByRole('button', { name: 'Save preset' }).click();
   await page.getByText('Trips Mesh', { exact: true }).waitFor();
-  await page.getByRole('button', { name: 'Sessions', exact: true }).click();
+  await page.getByRole('tab', { name: 'Sessions', exact: true }).click();
   await page.getByRole('button', { name: /Practice Fixture/ }).click();
   await selected(page, 1);
   await page.getByRole('tablist', { name: 'Play log sections' }).getByRole('tab', { name: 'Offense', exact: true }).click();
@@ -1891,7 +1956,7 @@ managerTest('logout combines pending upload and playbook warnings and resets the
     if (accept) await dialog.accept(); else await dialog.dismiss();
   });
   await page.goto(base);
-  await page.getByRole('button', {name:'Manage videos'}).click();
+  await page.getByRole('tab', {name:'Manage videos'}).click();
   const manager = page.getByRole('region', {name:'Video management'});
   await manager.getByText('Upload videos').click();
   await manager.locator('input[type=file]').setInputFiles({name:'pending.webm', mimeType:'video/webm', buffer:Buffer.from('fixture')});
@@ -1920,7 +1985,7 @@ managerTest('logout combines pending upload and playbook warnings in German', as
   const dialogs = [];
   page.on('dialog', async dialog => { dialogs.push(dialog.message()); await dialog.dismiss(); });
   await page.goto(base);
-  await page.getByRole('button', {name:'Manage videos'}).click();
+  await page.getByRole('tab', {name:'Manage videos'}).click();
   const manager = page.getByRole('region', {name:'Video management'});
   await manager.getByText('Upload videos').click();
   await manager.locator('input[type=file]').setInputFiles({name:'pending.webm', mimeType:'video/webm', buffer:Buffer.from('fixture')});
@@ -1954,7 +2019,7 @@ managerTest('playbook drafts survive cancelled tab exits and browser history, an
   await page.getByRole('button', {name:'Playbook', exact:true}).click();
   await page.getByLabel('Preset name').fill('Draft');
   await page.getByLabel('Formation', {exact:true}).fill('Trips');
-  const sessions = page.getByRole('button', {name:'Sessions', exact:true});
+  const sessions = page.getByRole('tab', {name:'Sessions', exact:true});
   await sessions.focus();
   await page.keyboard.press('Enter');
   assert.equal(dialogs.pop(), 'Discard unsaved preset changes?');
@@ -2272,7 +2337,7 @@ test('all plays filters intersect and return from the selected session without l
   ];
   await page.route('**/mock-api/api/games', route => route.fulfill({ json: games }));
   await page.goto(base);
-  await page.getByRole('button', {name:'All plays', exact:true}).click();
+  await page.getByRole('tab', {name:'All plays', exact:true}).click();
   const library = page.locator('.allPlays');
   await library.getByLabel('Practice Fixture').check();
   await library.locator('.segments[aria-label="Session type"]').getByRole('button',{name:'Training'}).click();
@@ -2453,7 +2518,7 @@ test('all plays reports unavailable and HTTP media errors and recovers with actu
     if (route.request().url().includes('fixture-play-2')) return route.fulfill({status:409, body:'Not ready'});
     return route.fulfill({status:200, contentType:'video/webm', body:Buffer.from(bytes)});
   });
-  await page.getByRole('button', {name:'All plays', exact:true}).click();
+  await page.getByRole('tab', {name:'All plays', exact:true}).click();
   const library = page.locator('.allPlays');
   await library.getByRole('button', {name:/First play Practice Fixture/}).click();
   await library.getByRole('status').getByText('Preview unavailable.').waitFor();
@@ -2495,7 +2560,7 @@ test('all plays viewer advances across filtered sessions and respects boundaries
     requested.push(route.request().url());
     return route.fulfill({status:200, contentType:'video/webm', body:Buffer.from(bytes)});
   });
-  await page.getByRole('button', {name:'All plays', exact:true}).click();
+  await page.getByRole('tab', {name:'All plays', exact:true}).click();
   const library = page.locator('.allPlays');
   await library.getByLabel('Search plays').fill('First');
   const first = library.getByRole('button', {name:/First play.*Practice Fixture/});
@@ -2552,7 +2617,7 @@ test('all plays long unbroken titles stay inside playlist and unavailable viewer
     await route.fulfill({status:204});
   });
   await page.goto(base);
-  await page.getByRole('button', {name:'All plays', exact:true}).click();
+  await page.getByRole('tab', {name:'All plays', exact:true}).click();
   const library = page.locator('.allPlays');
   const row = library.getByRole('button', {name:new RegExp(title)});
   await row.click();
@@ -2635,7 +2700,7 @@ test('coach video manager reuses upload and clip actions with recovery and sessi
     return route.fulfill({json:films[0]});
   });
   await page.goto(base);
-  await page.getByRole('button', {name:'Manage videos'}).click();
+  await page.getByRole('tab', {name:'Manage videos'}).click();
   const manager = page.getByRole('region', {name:'Video management'});
   await manager.getByRole('button', {name:'Video actions: First play · Practice Fixture'}).waitFor();
   await manager.getByText('Upload videos').click();
@@ -2683,8 +2748,8 @@ test('coach video manager reuses upload and clip actions with recovery and sessi
 test('players cannot access video management', async t => {
   const { page } = await fixture(t, true, 'player');
   await page.goto(base);
-  await page.getByRole('button', {name:'All plays', exact:true}).waitFor();
-  assert.equal(await page.getByRole('button', {name:'Manage videos'}).count(), 0);
+  await page.getByRole('tab', {name:'All plays', exact:true}).waitFor();
+  assert.equal(await page.getByRole('tab', {name:'Manage videos'}).count(), 0);
   assert.equal(await page.locator('.videoManager').count(), 0);
 });
 
@@ -2706,7 +2771,7 @@ test('manager queue and one in-flight upload survive history and paired selectio
   await page.getByRole('button', {name:/Practice Fixture/}).click();
   await page.waitForURL(/\/sessions\/fixture-session/);
   await page.goBack();
-  await page.getByRole('button', {name:'Manage videos'}).click();
+  await page.getByRole('tab', {name:'Manage videos'}).click();
   const manager = page.getByRole('region', {name:'Video management'});
   await manager.getByText('Upload videos').click();
   await manager.getByLabel('Upload destination').selectOption('fixture-session');
@@ -2737,7 +2802,7 @@ test('manager queue and one in-flight upload survive history and paired selectio
 test('paired selection preserves a manager queue before upload begins', async t => {
   const { page } = await fixture(t);
   await page.goto(base + '/?entryPair=manager-pending-fixture');
-  await page.getByRole('button', {name:'Manage videos'}).click();
+  await page.getByRole('tab', {name:'Manage videos'}).click();
   const manager = page.getByRole('region', {name:'Video management'});
   await manager.getByText('Upload videos').click();
   await manager.locator('input[type=file]').setInputFiles({name:'pending.webm', mimeType:'video/webm', buffer:Buffer.from('fixture')});
@@ -2808,7 +2873,7 @@ test('all plays filter tracks, palette and brand follow semantic tokens', async 
   assert.equal(response.status(), 200);
   assert.match(response.headers()['content-type'], /image\/svg\+xml/);
   assert.match(await response.text(), /<svg/);
-  await page.getByRole('button', { name: 'All plays', exact: true }).click();
+  await page.getByRole('tab', { name: 'All plays', exact: true }).click();
   const tracks = await page.locator('.allPlaysFilters fieldset').evaluateAll(elements => elements.map(element => {
     const rect = element.getBoundingClientRect();
     const legend = element.querySelector('legend').getBoundingClientRect();
@@ -2877,7 +2942,7 @@ test('long session choices scroll below a stationary legend and the last is sele
   })));
   await page.setViewportSize({ width: 390, height: 900 });
   await page.goto(base);
-  await page.getByRole('button', { name: 'All plays', exact: true }).click();
+  await page.getByRole('tab', { name: 'All plays', exact: true }).click();
   const group = page.getByRole('group', { name: 'Sessions', exact: true });
   const scroll = group.locator('.allPlaysFilterChoices');
   const legend = group.locator('legend');
@@ -2902,7 +2967,7 @@ test('session search retains hidden selections with many sessions at 320px', asy
   for (let i=0;i<100;i++) games.push({...games[0], id:`extra-${i}`, title:`Extra session ${i}`});
   await page.setViewportSize({width:320,height:800});
   await page.goto(base);
-  await page.getByRole('button',{name:'All plays',exact:true}).click();
+  await page.getByRole('tab',{name:'All plays',exact:true}).click();
   const sessions = page.locator('.allPlaysFilters fieldset').first();
   await sessions.getByLabel('Practice Fixture').check();
   await sessions.getByLabel('Find session').fill('EXTRA SESSION 9');
@@ -2945,7 +3010,7 @@ test('down buttons toggle PAT and replace selections in logger and filters', asy
   await page.waitForFunction(()=>document.querySelector('.playMetadata [role=status]')?.textContent === 'Saved');
   assert.equal(films[0].down,2);
   await page.getByRole('button',{name:'← Library'}).click();
-  await page.getByRole('button',{name:'All plays',exact:true}).click();
+  await page.getByRole('tab',{name:'All plays',exact:true}).click();
   const filter = page.getByRole('group',{name:'Down',exact:true});
   await filter.getByRole('button',{name:'PAT'}).click();
   assert.equal(await filter.getByRole('button',{name:'PAT'}).getAttribute('aria-pressed'),'true');

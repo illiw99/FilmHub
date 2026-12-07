@@ -2134,11 +2134,13 @@ html[data-theme] .filmApp .inlineError,
 html[data-theme] .reelInfo .status-failed {
   color: var(--theme-danger);
 }
-html[data-theme] .filmApp > .notice {
+html[data-theme] .filmApp > .notice,
+html[data-theme] .filmApp #library-panel-games > .notice {
   background: var(--theme-selected);
   color: var(--theme-text);
 }
-html[data-theme] .filmApp > .notice.error {
+html[data-theme] .filmApp > .notice.error,
+html[data-theme] .filmApp #library-panel-games > .notice.error {
   background: var(--theme-surface);
   border: 1px solid var(--theme-danger);
   color: var(--theme-danger);
@@ -3004,26 +3006,23 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
   border-radius: 8px;
 }
 .libraryTabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--theme-border, #434950);
+  background: var(--theme-surface, #202428);
 }
-.libraryTabs .allPlaysTab {
+.libraryTabs.playLogTabs .manageVideosTab {
   margin-inline-start: auto;
-}
-.libraryTabs .manageVideosTab {
   min-width: 44px;
   min-height: 44px;
 }
-@media (max-width: 420px) {
-  html[data-theme] .filmApp .libraryTabs button {
-    padding-inline: 5px;
-    font-size: 13px;
-    min-width: 0;
-  }
-  html[data-theme] .filmApp .libraryTabs .manageVideosTab {
-    min-width: 44px;
-  }
+.libraryTabs.playLogTabs [role="tab"] {
+  min-width: 44px;
+  min-height: 44px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.libraryTabs .allPlaysTab:last-child {
+  margin-inline-start: auto;
 }
 .videoManagerList {
   padding: 0;

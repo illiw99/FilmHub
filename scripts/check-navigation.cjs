@@ -7,10 +7,12 @@ const { chromium } = require('playwright');
 const base = process.env.NAVIGATION_BASE_URL || 'http://127.0.0.1:3100';
 // The standalone manager is intentionally absent from production navigation.
 // To exercise its retained regressions, build a disposable copy of frontend with
-// page.tsx from commit acc94c4 (e.g. `git show acc94c4:frontend/app/page.tsx >
-// COPY/app/page.tsx`), start that copy on localhost, and run only manager tests:
+// a test-only Playbook button inserted before the Sessions button in page.tsx.
+// Its onClick must call chooseLibraryTab("playbook"); do not replace page.tsx
+// with an older revision, as that would omit the current draft guard. Start
+// that copy on localhost, and run only manager tests:
 // FILMHUB_MANAGER_BUILD=1 NAVIGATION_BASE_URL=http://127.0.0.1:PORT \
-// node --test --test-name-pattern='team presets prepared|playbook suggestions follow|playbook locale switches|playbook player access|playbook localizes only|field choice errors retain provenance|field choice GET errors follow locale' scripts/check-navigation.cjs
+// node --test --test-name-pattern='team presets prepared|playbook suggestions follow|playbook guards materially|playbook drafts survive|logout combines pending upload|playbook locale switches|playbook player access|playbook localizes only|field choice errors retain provenance|field choice GET errors follow locale' scripts/check-navigation.cjs
 // Never expose that test build as a production route or navigation bypass.
 const managerTest = process.env.FILMHUB_MANAGER_BUILD === '1' ? test : test.skip;
 let browser;
@@ -1788,11 +1790,194 @@ managerTest('playbook suggestions follow parents and deleting an edited preset c
   await page.getByRole('button', { name: 'Playbook', exact: true }).click();
   await page.getByLabel('Formation', { exact: true }).fill('Trips');
   assert.deepEqual(await page.locator('#manager-O-offense_call option').evaluateAll(options => options.map(o => o.value)), ['Mesh']);
+  page.once('dialog', dialog => dialog.accept());
   await page.getByRole('button', { name: 'Edit Trips Mesh' }).click();
   await page.getByRole('button', { name: 'Delete Trips Mesh' }).click();
   await page.getByRole('heading', { name: 'Add preset' }).waitFor();
   assert.equal(await page.getByLabel('Preset name').inputValue(), '');
   assert.equal(await page.getByLabel('Formation', { exact: true }).inputValue(), '');
+});
+
+managerTest('playbook guards materially dirty presets without prompting for clean drafts or locale changes', async t => {
+  const { page } = await fixture(t);
+  const presets = [
+    {id:'one', unit:'O', name:'Trips Mesh', position:0, fields:{formation:'Trips', offense_call:'Mesh'}},
+    {id:'two', unit:'O', name:'Bunch Flood', position:1, fields:{formation:'Bunch'}},
+  ];
+  let releaseSave;
+  const saveGate = new Promise(resolve => { releaseSave = resolve; });
+  let saving = false;
+  await page.route('**/mock-api/api/playbook**', async route => {
+    const method = route.request().method();
+    if (method === 'POST' || method === 'PUT') {
+      saving = true;
+      await saveGate;
+      const body = route.request().postDataJSON();
+      return route.fulfill({json:{id:'saved', ...body}});
+    }
+    if (method === 'DELETE') return route.fulfill({status:204});
+    return route.fulfill({json:presets});
+  });
+  let dialogs = [];
+  let accept = false;
+  page.on('dialog', async dialog => {
+    dialogs.push(dialog.message());
+    if (accept) await dialog.accept(); else await dialog.dismiss();
+  });
+  await page.goto(base);
+  await page.getByRole('button', {name:'Playbook', exact:true}).click();
+  const unit = page.getByRole('group', {name:'Unit'});
+  const defense = unit.getByRole('button', {name:'Defense'});
+  const offense = unit.getByRole('button', {name:'Offense'});
+  const formation = page.getByLabel('Formation', {exact:true});
+  const name = page.getByLabel('Preset name');
+  await formation.fill('temporary');
+  await formation.fill('');
+  await defense.click();
+  await offense.click();
+  assert.equal(dialogs.length, 0);
+  await name.fill('Draft');
+  await formation.fill('Trips');
+  await defense.focus();
+  await page.keyboard.press('Enter');
+  assert.equal(dialogs.pop(), 'Discard unsaved preset changes?');
+  assert.equal(await offense.getAttribute('aria-pressed'), 'true');
+  assert.equal(await name.inputValue(), 'Draft');
+  assert.equal(await defense.evaluate(el => document.activeElement === el), true);
+  await page.getByRole('button', {name:'Edit Trips Mesh'}).click();
+  assert.equal(dialogs.pop(), 'Discard unsaved preset changes?');
+  assert.equal(await name.inputValue(), 'Draft');
+  await page.getByLabel('Language').selectOption('de');
+  assert.equal(dialogs.length, 0);
+  await page.getByRole('group', {name:'Einheit'}).getByRole('button', {name:'Defense'}).click();
+  assert.equal(dialogs.pop(), 'Ungespeicherte Änderungen an der Vorlage verwerfen?');
+  assert.equal(await page.getByLabel('Vorlagenname').inputValue(), 'Draft');
+  await page.getByLabel('Sprache').selectOption('en');
+  accept = true;
+  await page.getByRole('button', {name:'Edit Trips Mesh'}).click();
+  assert.equal(dialogs.pop(), 'Discard unsaved preset changes?');
+  await formation.fill('Changed');
+  accept = false;
+  await page.getByRole('button', {name:'Edit Bunch Flood'}).click();
+  assert.equal(dialogs.pop(), 'Discard unsaved preset changes?');
+  await page.getByRole('button', {name:'Cancel edit'}).click();
+  assert.equal(dialogs.pop(), 'Discard unsaved preset changes?');
+  await page.getByRole('button', {name:'Delete Trips Mesh'}).click();
+  assert.equal(dialogs.pop(), 'Discard unsaved preset changes?');
+  assert.equal(await formation.inputValue(), 'Changed');
+  await formation.fill('Trips');
+  await name.fill('  Trips Mesh  ');
+  await formation.fill('  Trips  ');
+  await page.getByRole('button', {name:'Cancel edit'}).click();
+  assert.equal(dialogs.length, 0);
+  await name.fill('Saved play');
+  await formation.fill('Trips');
+  await page.getByRole('button', {name:'Save preset'}).click();
+  await page.waitForFunction(() => document.querySelector('.playbookSave input[aria-label="Preset name"]')?.disabled);
+  assert.equal(saving, true);
+  assert.equal(await defense.isDisabled(), true);
+  releaseSave();
+  await page.waitForFunction(() => !document.querySelector('.playbookSave input[aria-label="Preset name"]')?.disabled);
+  await defense.click();
+  assert.equal(dialogs.length, 0);
+});
+
+managerTest('logout combines pending upload and playbook warnings and resets the hidden tab on sign-in', async t => {
+  const { page } = await fixture(t);
+  let accept = false;
+  const dialogs = [];
+  page.on('dialog', async dialog => {
+    dialogs.push(dialog.message());
+    if (accept) await dialog.accept(); else await dialog.dismiss();
+  });
+  await page.goto(base);
+  await page.getByRole('button', {name:'Manage videos'}).click();
+  const manager = page.getByRole('region', {name:'Video management'});
+  await manager.getByText('Upload videos').click();
+  await manager.locator('input[type=file]').setInputFiles({name:'pending.webm', mimeType:'video/webm', buffer:Buffer.from('fixture')});
+  await page.getByRole('button', {name:'Playbook', exact:true}).click();
+  await page.getByLabel('Preset name').fill('Draft');
+  await page.getByLabel('Team menu').click();
+  await page.getByRole('button', {name:'Log out', exact:true}).click();
+  assert.equal(dialogs.length, 1);
+  assert.match(dialogs[0], /pending uploads/);
+  assert.match(dialogs[0], /unsaved preset changes/);
+  assert.equal(await page.getByLabel('Preset name').inputValue(), 'Draft');
+  accept = true;
+  await page.getByRole('button', {name:'Log out', exact:true}).click();
+  assert.equal(dialogs.length, 2);
+  await page.locator('#account-email').fill('fixture@example.test');
+  await page.locator('#account-password').fill('synthetic fixture password');
+  await page.getByRole('button', {name:'Sign in', exact:true}).click();
+  await page.getByRole('heading', {name:'Sessions', exact:true}).waitFor();
+  await page.getByRole('button', {name:'Playbook', exact:true}).click();
+  await page.getByRole('heading', {name:'Team playbook'}).waitFor();
+  assert.equal(await page.getByLabel('Preset name').inputValue(), '');
+});
+
+managerTest('logout combines pending upload and playbook warnings in German', async t => {
+  const { page } = await fixture(t);
+  const dialogs = [];
+  page.on('dialog', async dialog => { dialogs.push(dialog.message()); await dialog.dismiss(); });
+  await page.goto(base);
+  await page.getByRole('button', {name:'Manage videos'}).click();
+  const manager = page.getByRole('region', {name:'Video management'});
+  await manager.getByText('Upload videos').click();
+  await manager.locator('input[type=file]').setInputFiles({name:'pending.webm', mimeType:'video/webm', buffer:Buffer.from('fixture')});
+  await page.getByRole('button', {name:'Playbook', exact:true}).click();
+  await page.getByLabel('Preset name').fill('Draft');
+  await page.getByLabel('Language').selectOption('de');
+  await page.getByLabel('Teammenü').click();
+  await page.getByRole('button', {name:'Abmelden', exact:true}).click();
+  assert.equal(dialogs.length, 1);
+  assert.match(dialogs[0], /ausstehende Uploads/);
+  assert.match(dialogs[0], /Ungespeicherte Änderungen an der Vorlage/);
+  assert.equal(await page.getByLabel('Vorlagenname').inputValue(), 'Draft');
+});
+
+managerTest('playbook drafts survive cancelled tab exits and browser history, and confirmed exits discard', async t => {
+  const { page } = await fixture(t);
+  let dialogs = [];
+  let accept = false;
+  page.on('dialog', async dialog => {
+    dialogs.push(dialog.message());
+    if (accept) await dialog.accept(); else await dialog.dismiss();
+  });
+  await page.route('**/mock-api/api/playbook', route => {
+    if (route.request().method() === 'POST')
+      return route.fulfill({json:{id:'saved', ...route.request().postDataJSON()}});
+    return route.fulfill({json:[]});
+  });
+  await page.goto(base);
+  await page.getByRole('button', {name:/Practice Fixture/}).click();
+  await page.goBack();
+  await page.getByRole('button', {name:'Playbook', exact:true}).click();
+  await page.getByLabel('Preset name').fill('Draft');
+  await page.getByLabel('Formation', {exact:true}).fill('Trips');
+  const sessions = page.getByRole('button', {name:'Sessions', exact:true});
+  await sessions.focus();
+  await page.keyboard.press('Enter');
+  assert.equal(dialogs.pop(), 'Discard unsaved preset changes?');
+  assert.equal(await sessions.evaluate(el => document.activeElement === el), true);
+  assert.equal(await page.getByLabel('Preset name').inputValue(), 'Draft');
+  await page.goForward();
+  await page.goBack();
+  assert.equal(dialogs.length, 0);
+  assert.equal(await page.getByLabel('Preset name').inputValue(), 'Draft');
+  accept = true;
+  await sessions.click();
+  assert.equal(dialogs.pop(), 'Discard unsaved preset changes?');
+  await page.getByRole('button', {name:'Playbook', exact:true}).click();
+  assert.equal(await page.getByLabel('Preset name').inputValue(), '');
+  await sessions.click();
+  assert.equal(dialogs.length, 0);
+  await page.getByRole('button', {name:'Playbook', exact:true}).click();
+  await page.getByLabel('Preset name').fill('Saved');
+  await page.getByLabel('Formation', {exact:true}).fill('Trips');
+  await page.getByRole('button', {name:'Save preset'}).click();
+  await page.waitForFunction(() => document.querySelector('input[aria-label="Preset name"]')?.value === '');
+  await sessions.click();
+  assert.equal(dialogs.length, 0);
 });
 
 test('scout controls, reusable choices and wide detached entry work together', async t => {

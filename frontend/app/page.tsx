@@ -65,8 +65,23 @@ export default function Home() {
   latestGameId.current = gameId;
   latestSelectedId.current = selectedId;
   const [playbookBusy, setPlaybookBusy] = useState(false);
+  const [playbookDirty, setPlaybookDirty] = useState(false);
+  const [playbookMounted, setPlaybookMounted] = useState(false);
   const [managerPending, setManagerPending] = useState(0);
   const [libraryTab, setLibraryTab] = useState<"games" | "plays" | "playbook" | "videos">("games");
+  function leavePlaybook() {
+    if (playbookBusy) return false;
+    if (playbookDirty && !window.confirm(t("Discard unsaved preset changes?"))) return false;
+    setPlaybookDirty(false);
+    setPlaybookMounted(false);
+    return true;
+  }
+  function chooseLibraryTab(next: typeof libraryTab) {
+    if (next === libraryTab) return;
+    if (libraryTab === "playbook" && !leavePlaybook()) return;
+    if (next === "playbook") setPlaybookMounted(true);
+    setLibraryTab(next);
+  }
   const [libraryPlayFilters, setLibraryPlayFilters] = useState(emptyLibraryPlayFilters);
   const [librarySelectedId, setLibrarySelectedId] = useState<string | null>(null);
   const libraryFilterTeam = useRef<string | null>(null);
@@ -669,21 +684,30 @@ export default function Home() {
   }
 
   async function signOut() {
-    if (
-      (Object.keys(drafts).length || Object.keys(drawingDrafts).length || managerPending) &&
-      !window.confirm(
-        locale === "de"
+    if (playbookBusy) return;
+    const otherPending = !!(
+      Object.keys(drafts).length ||
+      Object.keys(drawingDrafts).length ||
+      managerPending
+    );
+    if (otherPending || playbookDirty) {
+      const message = otherPending
+        ? locale === "de"
           ? "Ungespeicherte Eingaben und ausstehende Uploads verwerfen und abmelden?"
-          : "Discard unsaved edits and pending uploads and sign out?",
-      )
-    )
-      return;
+          : "Discard unsaved edits and pending uploads and sign out?"
+        : "";
+      const presetMessage = playbookDirty ? t("Discard unsaved preset changes?") : "";
+      if (!window.confirm([message, presetMessage].filter(Boolean).join("\n\n"))) return;
+    }
     setBusy(true);
     setError("");
     try {
       await apiJson(`${api}/auth/logout`, { method: "POST" });
       revision.current += 1;
       setIdentity(null);
+      setPlaybookDirty(false);
+      setPlaybookMounted(false);
+      setLibraryTab("games");
       setFilms([]);
       setGames([]);
       setDrafts({});
@@ -836,7 +860,10 @@ export default function Home() {
                 {identity.is_maintainer && (
                   <button
                     className="secondary"
+                    disabled={playbookBusy}
                     onClick={(e) => {
+                      if (!adminOpen && playbookMounted && !leavePlaybook()) return;
+                      if (adminOpen && libraryTab === "playbook") setPlaybookMounted(true);
                       e.currentTarget.closest("details")?.removeAttribute("open");
                       setAdminOpen(!adminOpen);
                     }}
@@ -845,7 +872,7 @@ export default function Home() {
                   </button>
                 )}
                 {identity.mode === "accounts" && (
-                  <button className="secondary" disabled={busy} onClick={signOut}>
+                  <button className="secondary" disabled={busy || playbookBusy} onClick={signOut}>
                     {t("Log out")}
                   </button>
                 )}
@@ -857,7 +884,10 @@ export default function Home() {
       {adminOpen && identity?.is_maintainer ? (
         <AdminConsole
           api={api}
-          onClose={() => setAdminOpen(false)}
+          onClose={() => {
+            if (libraryTab === "playbook") setPlaybookMounted(true);
+            setAdminOpen(false);
+          }}
           onChanged={() => {
             void load().catch((e) => setError(e.message));
           }}
@@ -878,7 +908,7 @@ export default function Home() {
               type="button"
               disabled={playbookBusy || busy}
               aria-current={libraryTab === "games" ? "page" : undefined}
-              onClick={() => setLibraryTab("games")}
+              onClick={() => chooseLibraryTab("games")}
             >
               {t("Sessions")}
             </button>
@@ -890,7 +920,7 @@ export default function Home() {
                 aria-current={libraryTab === "videos" ? "page" : undefined}
                 aria-label={t("Manage videos")}
                 title={t("Manage videos")}
-                onClick={() => setLibraryTab("videos")}
+                onClick={() => chooseLibraryTab("videos")}
               >
                 ▤
               </button>
@@ -900,7 +930,7 @@ export default function Home() {
               className="allPlaysTab"
               disabled={playbookBusy || busy}
               aria-current={libraryTab === "plays" ? "page" : undefined}
-              onClick={() => setLibraryTab("plays")}
+              onClick={() => chooseLibraryTab("plays")}
             >
               {t("All plays")}
             </button>
@@ -930,9 +960,7 @@ export default function Home() {
                 window.scrollTo({ top: 0 });
               }}
             />
-          ) : libraryTab === "playbook" ? (
-            <PlaybookManager api={api} canEdit={coach} onBusyChange={setPlaybookBusy} />
-          ) : (
+          ) : libraryTab === "playbook" ? null : (
             <>
               <header className="libraryHeading">
                 <h1>{t("Sessions")}</h1>
@@ -1830,6 +1858,23 @@ export default function Home() {
             </>
           )}
         </>
+      )}
+      {playbookMounted && (
+        <div
+          hidden={
+            screen !== "library" ||
+            libraryTab !== "playbook" ||
+            adminOpen ||
+            (identity?.mode === "accounts" && !identity.team_id)
+          }
+        >
+          <PlaybookManager
+            api={api}
+            canEdit={coach}
+            onBusyChange={setPlaybookBusy}
+            onDirtyChange={setPlaybookDirty}
+          />
+        </div>
       )}
       {coach && (
         <div

@@ -37,10 +37,12 @@ export default function PlaybookManager({
   api,
   canEdit,
   onBusyChange,
+  onDirtyChange,
 }: {
   api: string;
   canEdit: boolean;
   onBusyChange: (busy: boolean) => void;
+  onDirtyChange: (dirty: boolean) => void;
 }) {
   const { t, locale } = useLocale();
   const errorLabel = (message: string | ApiResponseFallbackError) => {
@@ -107,6 +109,26 @@ export default function PlaybookManager({
     };
   }, [api, reload]);
   const available = presets.filter((preset) => preset.unit === unit);
+  // Empty fields are omitted from the saved payload, so adding and clearing a
+  // field must not leave the editor permanently dirty.
+  const meaningfulFields = (draft: Record<string, string>) =>
+    Object.fromEntries(
+      Object.entries(draft)
+        .map(([key, value]) => [key, value.trim()])
+        .filter(([, value]) => value),
+    );
+  const baseline = editing?.fields ?? {};
+  const currentFields = meaningfulFields(values);
+  const baselineFields = meaningfulFields(baseline);
+  const dirty =
+    name.trim() !== (editing?.name.trim() ?? "") ||
+    [...new Set([...Object.keys(currentFields), ...Object.keys(baselineFields)])].some(
+      (key) => currentFields[key] !== baselineFields[key],
+    );
+  useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange]);
+  function mayDiscard() {
+    return !dirty || window.confirm(t("Discard unsaved preset changes?"));
+  }
   async function save() {
     setBusy(true);
     onBusyChange(true);
@@ -237,6 +259,7 @@ export default function PlaybookManager({
         required
         disabled={busy}
         onChange={(next) => {
+          if (!mayDiscard()) return;
           setUnit(next as "O" | "D");
           setValues({});
           setName("");
@@ -270,6 +293,7 @@ export default function PlaybookManager({
                   disabled={busy}
                   aria-label={locale === "de" ? `${preset.name} bearbeiten` : `Edit ${preset.name}`}
                   onClick={() => {
+                    if (editing?.id === preset.id || !mayDiscard()) return;
                     setEditing(preset);
                     setName(preset.name);
                     setValues({ ...preset.fields });
@@ -282,7 +306,9 @@ export default function PlaybookManager({
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={() => void remove(preset.id)}
+                  onClick={() => {
+                    if (editing?.id !== preset.id || mayDiscard()) void remove(preset.id);
+                  }}
                   aria-label={locale === "de" ? `${preset.name} löschen` : `Delete ${preset.name}`}
                 >
                   {t("Delete")}
@@ -352,6 +378,7 @@ export default function PlaybookManager({
                 type="button"
                 disabled={busy}
                 onClick={() => {
+                  if (!mayDiscard()) return;
                   setEditing(null);
                   setName("");
                   setValues({});

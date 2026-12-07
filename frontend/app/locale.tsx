@@ -59,6 +59,7 @@ const german = {
   "Update preset": "Vorlage aktualisieren",
   "Save preset": "Vorlage speichern",
   "Cancel edit": "Bearbeitung abbrechen",
+  "Discard unsaved preset changes?": "Ungespeicherte Änderungen an der Vorlage verwerfen?",
   "Could not load playbook.": "Playbook konnte nicht geladen werden.",
   "Could not save preset.": "Vorlage konnte nicht gespeichert werden.",
   "Could not remove preset.": "Vorlage konnte nicht entfernt werden.",

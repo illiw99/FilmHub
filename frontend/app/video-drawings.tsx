@@ -188,10 +188,18 @@ export default function VideoDrawings({
     const observer = new ResizeObserver(resize);
     observer.observe(video);
     video.addEventListener("loadedmetadata", resize);
+    // A decoded frame callback can arrive before the queued seeking event.
+    // Keep that newly displayed frame if it already belongs to this seek.
+    let presentedAtTime: number | null = null;
     const invalidateFrame = () => {
+      if (presentedAtTime !== video.currentTime) presentedTime.current = null;
+    };
+    const clearFrame = () => {
+      presentedAtTime = null;
       presentedTime.current = null;
     };
     video.addEventListener("seeking", invalidateFrame);
+    video.addEventListener("emptied", clearFrame);
     let nativeFullscreen = Boolean(
       (video as HTMLVideoElement & { webkitDisplayingFullscreen?: boolean })
         .webkitDisplayingFullscreen,
@@ -213,6 +221,7 @@ export default function VideoDrawings({
     let frame = 0;
     function observeFrame(_now: number, metadata: VideoFrameCallbackMetadata) {
       presentedTime.current = Math.round(metadata.mediaTime * 1000000);
+      presentedAtTime = video!.currentTime;
       tick(metadata.mediaTime, true);
       frame = video!.requestVideoFrameCallback(observeFrame);
     }
@@ -283,6 +292,7 @@ export default function VideoDrawings({
       observer.disconnect();
       video.removeEventListener("loadedmetadata", resize);
       video.removeEventListener("seeking", invalidateFrame);
+      video.removeEventListener("emptied", clearFrame);
       video.removeEventListener("webkitbeginfullscreen", nativeFullscreenStart);
       video.removeEventListener("webkitendfullscreen", nativeFullscreenEnd);
       window.removeEventListener("resize", resize);

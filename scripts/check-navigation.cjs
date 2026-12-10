@@ -978,6 +978,34 @@ test('same-frame scenes each pause once and timeline dot cycles selected scenes'
   assert.equal(await page.locator('.drawingSurface g').getAttribute('data-shape'),'stroke-2');
 });
 
+for (const scenario of ['late seeking event', 'new seek target', 'media source change']) {
+test(`decoded frame tracking handles ${scenario}`, async t => {
+  const { page } = await fixture(t);
+  await page.addInitScript(() => {
+    let callbacks = new Map(), nextId = 0;
+    HTMLVideoElement.prototype.requestVideoFrameCallback = function (callback) {
+      const id = ++nextId; callbacks.set(id, callback); return id;
+    };
+    HTMLVideoElement.prototype.cancelVideoFrameCallback = id => callbacks.delete(id);
+    window.presentFixtureFrame = mediaTime => {
+      const pending = [...callbacks.values()]; callbacks.clear();
+      for (const callback of pending) callback(performance.now(), {mediaTime});
+    };
+  });
+  await page.goto(base + '/sessions/fixture-session?play=fixture-play-1');
+  await selected(page, 1);
+  await mockDrawingVideo(page, .35);
+  await page.locator('video').evaluate((video, scenario) => {
+    window.presentFixtureFrame(.302);
+    if (scenario === 'new seek target') video.currentTime = .7;
+    video.dispatchEvent(new Event(scenario === 'media source change' ? 'emptied' : 'seeking'));
+  }, scenario);
+  const saved = page.waitForRequest(request => request.method() === 'POST' && request.url().endsWith('/drawings'));
+  await drawStroke(page);
+  assert.equal((await saved).postDataJSON().time_us, scenario === 'late seeking event' ? 302000 : scenario === 'new seek target' ? 700000 : 350000);
+});
+}
+
 test('real decoded frame anchors and letterbox geometry use the video image', async t => {
   const { page } = await fixture(t);
   await page.goto(base + '/sessions/fixture-session?play=fixture-play-1');

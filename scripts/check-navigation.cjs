@@ -1974,7 +1974,7 @@ managerTest('logout combines pending upload and playbook warnings and resets the
   await page.locator('#account-email').fill('fixture@example.test');
   await page.locator('#account-password').fill('synthetic fixture password');
   await page.getByRole('button', {name:'Sign in', exact:true}).click();
-  await page.getByRole('heading', {name:'Sessions', exact:true}).waitFor();
+  await page.getByRole('tab', {name:'Sessions', exact:true}).waitFor();
   await page.getByRole('button', {name:'Playbook', exact:true}).click();
   await page.getByRole('heading', {name:'Team playbook'}).waitFor();
   assert.equal(await page.getByLabel('Preset name').inputValue(), '');
@@ -2738,7 +2738,7 @@ test('coach video manager reuses upload and clip actions with recovery and sessi
   await manager.getByText('deleting', {exact:true}).waitFor();
   assert.equal(films[0].status, 'deleting');
   await page.getByLabel(/^(Language|Sprache)$/).selectOption('de');
-  await page.getByRole('heading', {name:'Videos verwalten'}).waitFor();
+  await page.getByRole('tab', {name:'Videos verwalten'}).waitFor();
   for (const width of [1440,768,390,320]) {
     await page.setViewportSize({width,height:800});
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, JSON.stringify(await page.evaluate(() => ({width:innerWidth, scroll:document.documentElement.scrollWidth, overflowing:[...document.querySelectorAll('body *')].filter(el=>el.getBoundingClientRect().right>innerWidth+1).slice(0,8).map(el=>[el.tagName,el.className,el.getBoundingClientRect().right])}))));
@@ -3524,3 +3524,115 @@ test('all plays playlist follows the viewer frame, not the number of plays', asy
     await search.fill('');
   }
 });
+
+test('video manager selects ranges and applies bulk actions safely', async t => {
+  const {page, films} = await fixture(t);
+  let moved, deletes = [];
+  films[2].status = 'processing';
+  await page.route('**/mock-api/api/films/assign-session', route => {
+    moved = route.request().postDataJSON();
+    const updated = moved.film_ids.map(id => {
+      const film = films.find(item => item.id === id);
+      film.game_id = moved.game_id;
+      return film;
+    });
+    return route.fulfill({json:updated});
+  });
+  await page.route('**/mock-api/api/films/fixture-play-*', route => {
+    if (route.request().method() !== 'DELETE') return route.fallback();
+    const id = new URL(route.request().url()).pathname.split('/').pop();
+    deletes.push(id);
+    if (id === 'fixture-play-2') return route.fulfill({status:409,json:{detail:'fixture failure'}});
+    const film = films.find(item => item.id === id);
+    film.status = 'deleting';
+    return route.fulfill({status:202,json:film});
+  });
+  await page.goto(base);
+  assert.equal(await page.getByRole('heading', {name:'Sessions',exact:true}).count(), 0);
+  await page.getByRole('tab', {name:'All plays',exact:true}).click();
+  assert.equal(await page.getByRole('heading', {name:'All plays',exact:true}).count(), 0);
+  await page.getByRole('tab', {name:'Manage videos'}).click();
+  const manager = page.getByRole('region', {name:'Video management'});
+  assert.equal(await manager.getByRole('heading', {name:'Manage videos'}).count(), 0);
+  const rows = manager.locator('.videoManagerList li');
+  const row = title => rows.filter({has:page.getByRole('checkbox', {name:new RegExp(`^Select video: ${title} · Practice Fixture$`)})});
+  const first = row('First play'), second = row('Second play'), third = row('Third play');
+  const checked = () => manager.locator('.videoManagerList input:checked').count();
+  await first.locator('strong').click();
+  await third.locator('strong').click({modifiers:['Shift']});
+  assert.equal(await checked(), 3);
+  assert.equal(await manager.getByRole('button', {name:'Delete selected videos'}).isDisabled(), true);
+  await first.getByRole('checkbox').click({modifiers:['Shift']});
+  assert.equal(await checked(), 1);
+  await third.click({modifiers:['Control']});
+  assert.equal(await checked(), 2);
+  await second.getByRole('checkbox').check();
+  assert.equal(await checked(), 3);
+  await first.getByRole('button', {name:/Video actions/}).click();
+  assert.equal(await checked(), 3);
+  await page.getByRole('button', {name:'Close clip actions'}).click();
+  await manager.getByLabel('Destination session').selectOption('comparison');
+  await manager.getByRole('button', {name:'Move selected videos'}).click();
+  await manager.getByText('3 videos moved.').waitFor();
+  assert.deepEqual(new Set(moved.film_ids), new Set(['fixture-play-1','fixture-play-2','fixture-play-3']));
+  assert.equal(await checked(), 0);
+  await manager.locator(':scope > label select').selectOption('comparison');
+  await manager.getByRole('checkbox', {name:'Select video: Second play · Comparison Game'}).locator('..').click({modifiers:['Shift']});
+  assert.equal(await checked(), 1);
+  await manager.locator(':scope > label select').selectOption('*');
+  assert.equal(await checked(), 0);
+  await manager.getByRole('checkbox', {name:'Select video: First play · Comparison Game'}).last().check();
+  await manager.getByRole('checkbox', {name:'Select video: Second play · Comparison Game'}).check();
+  page.once('dialog', d => d.dismiss());
+  await manager.getByRole('button', {name:'Delete selected videos'}).click();
+  assert.deepEqual(deletes, []);
+  page.once('dialog', d => d.accept());
+  await manager.getByRole('button', {name:'Delete selected videos'}).click();
+  await manager.getByRole('alert').getByText('1 videos queued for deletion; 1 failed. Please try again.').waitFor();
+  assert.deepEqual(deletes, ['fixture-play-1','fixture-play-2']);
+  assert.equal(await checked(), 1);
+  assert.equal(await manager.getByRole('checkbox', {name:'Select video: Second play · Comparison Game'}).isChecked(), true);
+});
+
+for (const mode of ['unauthorized', 'forbidden', 'session-expired']) {
+  test(`bulk deletion stops on ${mode} and never resumes`, async t => {
+    const {page} = await fixture(t);
+    const calls = [];
+    let release, started;
+    const startedPromise = new Promise(resolve => { started = resolve; });
+    const held = new Promise(resolve => { release = resolve; });
+    await page.route('**/mock-api/api/films/**', async route => {
+      if (route.request().method() !== 'DELETE') return route.fallback();
+      calls.push(route.request().url());
+      started();
+      if (mode === 'session-expired') {
+        await held;
+        return route.fulfill({status:202,json:{id:'fixture-play-1',status:'deleting'}}).catch(() => {});
+      }
+      return route.fulfill({status:mode === 'unauthorized' ? 401 : 403,json:{detail:'Access denied'}});
+    });
+    await page.goto(base);
+    await page.getByRole('tab', {name:'Manage videos'}).click();
+    const manager = page.getByRole('region', {name:'Video management'});
+    await manager.getByRole('button', {name:'Select all',exact:true}).click();
+    page.once('dialog', d => d.accept());
+    await manager.getByRole('button', {name:'Delete selected videos'}).click();
+    await startedPromise;
+    if (mode === 'session-expired') {
+      await page.evaluate(() => window.dispatchEvent(new Event('filmhub-session-expired')));
+      release();
+    }
+    if (mode !== 'forbidden') await page.getByRole('button', {name:'Sign in',exact:true}).waitFor();
+    else await manager.getByRole('alert').getByText(/operation stopped; 5 videos remain selected/).waitFor();
+    await page.waitForTimeout(300);
+    assert.equal(calls.length, 1);
+    if (mode !== 'forbidden') {
+      await page.locator('#account-email').fill('fixture@example.test');
+      await page.locator('#account-password').fill('synthetic fixture password');
+      await page.getByRole('button', {name:'Sign in',exact:true}).click();
+      await page.getByRole('tab', {name:'Manage videos'}).waitFor();
+      await page.waitForTimeout(300);
+      assert.equal(calls.length, 1);
+    }
+  });
+}

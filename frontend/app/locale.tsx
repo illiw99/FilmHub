@@ -237,6 +237,16 @@ const german = {
   "All sessions": "Alle Einheiten",
   "Video management": "Videoverwaltung",
   "Video actions": "Videoaktionen",
+  "Selected videos": "Ausgewählte Videos",
+  selected: "ausgewählt",
+  "Select video": "Video auswählen",
+  "Click a video to select it. Shift-click selects a range; Ctrl or Command-click adds or removes a video.":
+    "Klicke auf ein Video, um es auszuwählen. Mit Umschalt-Klick wählst du einen Bereich; mit Strg- oder Befehl-Klick fügst du Videos hinzu oder entfernst sie.",
+  "Move selected videos": "Ausgewählte Videos verschieben",
+  "Delete selected videos": "Ausgewählte Videos löschen",
+  "Could not move videos.": "Videos konnten nicht verschoben werden.",
+  "Wait for processing to finish before deleting selected videos.":
+    "Warte, bis die Verarbeitung abgeschlossen ist, bevor du ausgewählte Videos löschst.",
   "No videos.": "Keine Videos.",
   "Close clip actions": "Clipaktionen schließen",
   "Clip name": "Clipname",

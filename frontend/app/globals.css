@@ -5352,3 +5352,67 @@ html[data-theme] .filmApp .appearanceControls select {
     grid-column: auto;
   }
 }
+
+/* Bulk video selection */
+.libraryScreen .libraryHeading {
+  justify-content: flex-end;
+  margin: 16px 0;
+}
+.videoBulk {
+  margin: 1rem 0;
+  padding: 1rem;
+  border: 1px solid var(--theme-border);
+  border-radius: 8px;
+  background: var(--theme-surface);
+}
+.videoBulk p {
+  margin: 0 0 0.75rem;
+  color: var(--theme-muted);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+.videoBulkControls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+.videoBulkControls label {
+  display: grid;
+  min-width: 0;
+  gap: 0.2rem;
+}
+.videoBulkControls select {
+  margin: 0;
+  min-width: 12rem;
+}
+.videoBulkControls button {
+  min-height: 40px;
+}
+.videoBulkControls span {
+  align-self: center;
+}
+.videoManagerList li {
+  grid-template-columns: 24px minmax(0, 1fr) 100px 44px;
+  cursor: pointer;
+  padding: 8px;
+  border-radius: 6px;
+}
+.videoManagerList li.selected {
+  background: var(--theme-selected);
+}
+.videoManagerList input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
+@media (max-width: 420px) {
+  .videoManagerList li {
+    grid-template-columns: 20px minmax(0, 1fr) 65px 44px;
+  }
+  .videoBulkControls label,
+  .videoBulkControls select {
+    width: 100%;
+  }
+}

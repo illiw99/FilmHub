@@ -1009,9 +1009,8 @@ export default function Home() {
           >
             {libraryTab === "games" && (
               <>
-                <header className="libraryHeading">
-                  <h1>{t("Sessions")}</h1>
-                  {coach && (
+                {coach && (
+                  <header className="libraryHeading">
                     <button
                       className="primary"
                       aria-expanded={creating}
@@ -1022,8 +1021,8 @@ export default function Home() {
                     >
                       <span aria-hidden="true">+</span> {t("New session")}
                     </button>
-                  )}
-                </header>
+                  </header>
+                )}
                 {error && (
                   <div className="notice error" role="alert">
                     {error}{" "}
@@ -1950,6 +1949,11 @@ export default function Home() {
             onBusyChange={setBusy}
             onPendingChange={setManagerPending}
             onChanged={assignedPlays}
+            onDeleted={(film) => {
+              updateDraft(film.id);
+              updateDrawingDraft(film.id);
+              assignedPlays([film]);
+            }}
             onDelete={(film) => void deletePlay(film)}
             onUploaded={(film) => {
               revision.current += 1;

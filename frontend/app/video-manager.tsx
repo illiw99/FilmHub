@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { apiJson, ApiResponseError } from "./api-client";
 import ClipActions from "./clip-actions";
 import UploadPlays from "./upload-plays";
 import { useLocale } from "./locale";
@@ -18,6 +19,7 @@ export default function VideoManager({
   onUploaded,
   onChanged,
   onDelete,
+  onDeleted,
   onPendingChange,
 }: {
   api: string;
@@ -31,12 +33,30 @@ export default function VideoManager({
   onUploaded: (film: Film) => void;
   onChanged: (films: Film[]) => void;
   onDelete: (film: Film) => void;
+  onDeleted: (film: Film) => void;
   onPendingChange: (count: number) => void;
 }) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const [destination, setDestination] = useState("");
   const [filter, setFilter] = useState("*");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selection, setSelection] = useState<string[]>([]);
+  const [target, setTarget] = useState("");
+  const [bulkError, setBulkError] = useState("");
+  const [bulkMessage, setBulkMessage] = useState("");
+  const anchor = useRef<string | null>(null);
+  const mounted = useRef(false);
+  const operation = useRef<AbortController | null>(null);
+  useEffect(() => {
+    mounted.current = true;
+    const stop = () => operation.current?.abort();
+    window.addEventListener("filmhub-session-expired", stop);
+    return () => {
+      mounted.current = false;
+      window.removeEventListener("filmhub-session-expired", stop);
+      stop();
+    };
+  }, []);
   const selected = films.find((film) => film.id === selectedId);
   const ordered = [...films].sort(
     (a, b) =>
@@ -45,9 +65,146 @@ export default function VideoManager({
       a.id.localeCompare(b.id),
   );
   const visible = ordered.filter((film) => filter === "*" || (film.game_id || "") === filter);
+  const selectable = visible.filter((film) => film.status !== "deleting");
+  const selectableIds = selectable.map((film) => film.id);
+  const chosen = selection.filter((id) => selectableIds.includes(id));
+  const selectionKey = selectableIds.join("|");
+  useEffect(() => {
+    const valid = new Set(selectionKey ? selectionKey.split("|") : []);
+    setSelection((current) => current.filter((id) => valid.has(id)));
+    if (anchor.current && !valid.has(anchor.current)) anchor.current = null;
+  }, [selectionKey]);
+  function selectRow(id: string, shift: boolean, additive: boolean) {
+    if (busy || loading || !selectableIds.includes(id)) return;
+    if (shift && anchor.current && selectableIds.includes(anchor.current)) {
+      const a = selectableIds.indexOf(anchor.current),
+        b = selectableIds.indexOf(id);
+      const range = selectableIds.slice(Math.min(a, b), Math.max(a, b) + 1);
+      setSelection((current) =>
+        additive ? [...new Set([...current, ...range])].slice(0, 1000) : range.slice(0, 1000),
+      );
+    } else {
+      anchor.current = id;
+      setSelection((current) =>
+        additive
+          ? current.includes(id)
+            ? current.filter((item) => item !== id)
+            : [...current, id].slice(0, 1000)
+          : [id],
+      );
+    }
+  }
+  function clickRow(event: MouseEvent<HTMLLIElement>, id: string) {
+    if (window.getSelection()?.toString()) return;
+    selectRow(id, event.shiftKey, event.ctrlKey || event.metaKey);
+  }
+  async function moveSelected() {
+    if (!target || !chosen.length || busy) return;
+    onBusyChange(true);
+    setBulkError("");
+    setBulkMessage("");
+    try {
+      const moved = await apiJson<Film[]>(`${api}/api/films/assign-session`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ game_id: target, film_ids: chosen }),
+      });
+      onChanged(moved);
+      setSelection([]);
+      anchor.current = null;
+      setBulkMessage(
+        locale === "de" ? `${moved.length} Videos verschoben.` : `${moved.length} videos moved.`,
+      );
+    } catch (e) {
+      setBulkError(e instanceof Error ? e.message : t("Could not move videos."));
+    } finally {
+      onBusyChange(false);
+    }
+  }
+  async function deleteSelected() {
+    if (
+      !chosen.length ||
+      busy ||
+      selectable.some((film) => chosen.includes(film.id) && film.status === "processing")
+    )
+      return;
+    const prompt =
+      locale === "de"
+        ? `${chosen.length} ${chosen.length === 1 ? "Video" : "Videos"} dauerhaft löschen? Originalvideos, bearbeitete Kopien, Segmente und Kommentare werden entfernt. Dies kann nicht rückgängig gemacht werden.`
+        : `Permanently delete ${chosen.length} ${chosen.length === 1 ? "video" : "videos"}? Original videos, processed copies, saved segments and comments will be removed. This cannot be undone.`;
+    if (!window.confirm(prompt)) return;
+    onBusyChange(true);
+    setBulkError("");
+    setBulkMessage("");
+    const failed: string[] = [];
+    let completed = 0;
+    let stopped = false;
+    const controller = new AbortController();
+    operation.current = controller;
+    try {
+      for (let index = 0; index < chosen.length; index++) {
+        if (!mounted.current || controller.signal.aborted) {
+          failed.push(...chosen.slice(index));
+          stopped = true;
+          break;
+        }
+        const id = chosen[index];
+        try {
+          const updated = await apiJson<Film>(`${api}/api/films/${id}`, {
+            method: "DELETE",
+            signal: controller.signal,
+          });
+          if (!mounted.current || controller.signal.aborted) {
+            failed.push(...chosen.slice(index));
+            stopped = true;
+            break;
+          }
+          onDeleted(updated);
+          completed++;
+        } catch (e) {
+          if (
+            !mounted.current ||
+            controller.signal.aborted ||
+            (e instanceof ApiResponseError && (e.status === 401 || e.status === 403))
+          ) {
+            failed.push(...chosen.slice(index));
+            stopped = true;
+            break;
+          }
+          failed.push(id);
+        }
+      }
+      if (!mounted.current) return;
+      setSelection(failed);
+      anchor.current = failed[0] || null;
+      if (stopped)
+        setBulkError(
+          locale === "de"
+            ? `${completed} Videos zur Löschung vorgemerkt. Der Vorgang wurde gestoppt; ${failed.length} Videos bleiben ausgewählt.`
+            : `${completed} videos queued for deletion. The operation stopped; ${failed.length} videos remain selected.`,
+        );
+      else if (failed.length)
+        setBulkError(
+          locale === "de"
+            ? `${completed} Videos zur Löschung vorgemerkt; ${failed.length} konnten nicht gelöscht werden. Bitte erneut versuchen.`
+            : `${completed} videos queued for deletion; ${failed.length} failed. Please try again.`,
+        );
+      else
+        setBulkMessage(
+          locale === "de"
+            ? `${completed} Videos zur Löschung vorgemerkt.`
+            : `${completed} videos queued for deletion.`,
+        );
+    } finally {
+      if (operation.current === controller) operation.current = null;
+      onBusyChange(false);
+    }
+  }
+  const processingSelected = selectable.some(
+    (film) => chosen.includes(film.id) && film.status === "processing",
+  );
   return (
     <section className="videoManager" aria-label={t("Video management")}>
-      <h1>{t("Manage videos")}</h1>
       <details className="libraryDetails">
         <summary>{t("Upload videos")}</summary>
         <label>
@@ -76,7 +233,15 @@ export default function VideoManager({
       </details>
       <label>
         {t("Sessions")}
-        <select value={filter} onChange={(event) => setFilter(event.target.value)}>
+        <select
+          value={filter}
+          disabled={busy || loading}
+          onChange={(event) => {
+            setFilter(event.target.value);
+            setSelection([]);
+            anchor.current = null;
+          }}
+        >
           <option value="*">{t("All sessions")}</option>
           <option value="">{t("Ungrouped")}</option>
           {games.map((game) => (
@@ -96,6 +261,91 @@ export default function VideoManager({
           {message}
         </p>
       )}
+      {bulkError && (
+        <p className="notice error" role="alert">
+          {bulkError}
+        </p>
+      )}
+      {bulkMessage && (
+        <p className="notice" role="status">
+          {bulkMessage}
+        </p>
+      )}
+      <div className="videoBulk" aria-label={t("Selected videos")}>
+        <p>
+          {t(
+            "Click a video to select it. Shift-click selects a range; Ctrl or Command-click adds or removes a video.",
+          )}
+        </p>
+        <div className="videoBulkControls">
+          <button
+            type="button"
+            className="secondary"
+            disabled={busy || loading || !selectable.length}
+            onClick={() => {
+              setSelection(selectableIds.slice(0, 1000));
+              anchor.current = selectableIds[0] || null;
+            }}
+          >
+            {t("Select all")}
+            {selectable.length > 1000
+              ? locale === "de"
+                ? " (erste 1.000)"
+                : " (first 1,000)"
+              : ""}
+          </button>
+          <button
+            type="button"
+            className="secondary"
+            disabled={busy || !chosen.length}
+            onClick={() => {
+              setSelection([]);
+              anchor.current = null;
+            }}
+          >
+            {t("Clear selection")}
+          </button>
+          <span role="status">
+            {chosen.length} {t("selected")}
+          </span>
+        </div>
+        <div className="videoBulkControls">
+          <label>
+            {t("Destination session")}
+            <select
+              value={target}
+              disabled={busy || loading}
+              onChange={(event) => setTarget(event.target.value)}
+            >
+              <option value="">{t("Choose a session")}</option>
+              {games.map((game) => (
+                <option key={game.id} value={game.id}>
+                  {game.title}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            type="button"
+            className="secondary"
+            disabled={busy || !target || !chosen.length}
+            onClick={() => void moveSelected()}
+          >
+            {t("Move selected videos")}
+          </button>
+          <button
+            type="button"
+            className="secondary"
+            disabled={busy || !chosen.length || processingSelected}
+            onClick={() => void deleteSelected()}
+          >
+            {t("Delete selected videos")}
+          </button>
+        </div>
+        {processingSelected && (
+          <p>{t("Wait for processing to finish before deleting selected videos.")}</p>
+        )}
+      </div>
       {loading ? (
         <p role="status">{t("Loading plays…")}</p>
       ) : !visible.length ? (
@@ -103,7 +353,34 @@ export default function VideoManager({
       ) : (
         <ul className="videoManagerList">
           {visible.map((film) => (
-            <li key={film.id}>
+            <li
+              key={film.id}
+              className={chosen.includes(film.id) ? "selected" : ""}
+              onMouseDown={(event) => {
+                if (event.shiftKey && !(event.target as HTMLElement).closest("input, button"))
+                  event.preventDefault();
+              }}
+              onClick={(event) => clickRow(event, film.id)}
+            >
+              <input
+                type="checkbox"
+                aria-label={`${t("Select video")}: ${film.title} · ${games.find((game) => game.id === film.game_id)?.title || t("Ungrouped")}`}
+                checked={chosen.includes(film.id)}
+                disabled={
+                  busy ||
+                  film.status === "deleting" ||
+                  (!chosen.includes(film.id) && chosen.length >= 1000)
+                }
+                onClick={(event) => event.stopPropagation()}
+                onChange={(event) => {
+                  const native = event.nativeEvent as globalThis.MouseEvent;
+                  selectRow(
+                    film.id,
+                    native.shiftKey,
+                    native.shiftKey ? native.ctrlKey || native.metaKey : true,
+                  );
+                }}
+              />
               <span className="videoManagerTitle">
                 <strong>{film.title}</strong>
                 <small>
@@ -117,7 +394,10 @@ export default function VideoManager({
                 disabled={busy || film.status === "deleting"}
                 aria-label={`${t("Video actions")}: ${film.title} · ${games.find((game) => game.id === film.game_id)?.title || t("Ungrouped")}`}
                 title={t("Video actions")}
-                onClick={() => setSelectedId(film.id)}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  setSelectedId(film.id);
+                }}
               >
                 ⋯
               </button>

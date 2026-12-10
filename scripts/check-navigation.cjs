@@ -719,7 +719,7 @@ test('signed-out language switch persists through login and keeps account data i
   await page.getByLabel('Benutzername oder E-Mail', {exact:true}).fill('coach@example.com');
   await page.getByLabel('Passwort', {exact:true}).fill('fixture-password');
   await page.getByRole('button', {name:'Anmelden', exact:true}).click();
-  await page.getByRole('heading', {name:'Einheiten'}).waitFor();
+  await page.getByRole('tab', {name:'Einheiten', exact:true}).waitFor();
   await page.getByRole('button', {name:/Practice Fixture/}).waitFor();
   assert.equal(await page.getByLabel(/^(Language|Sprache)$/).inputValue(), 'de');
 });
@@ -2319,11 +2319,11 @@ test('locale persists while session names remain user content', async t => {
   await page.goto(base);
   await page.getByRole('button', { name: /Practice Fixture/ }).waitFor();
   await page.getByLabel(/^(Language|Sprache)$/).selectOption('de');
-  await page.getByRole('heading', { name: 'Einheiten' }).waitFor();
+  await page.getByRole('tab', { name: 'Einheiten', exact: true }).waitFor();
   assert.equal(await page.locator('html').getAttribute('lang'), 'de');
   await page.getByRole('button', { name: /Practice Fixture/ }).waitFor();
   await page.reload();
-  await page.getByRole('heading', { name: 'Einheiten' }).waitFor();
+  await page.getByRole('tab', { name: 'Einheiten', exact: true }).waitFor();
   assert.equal(await page.getByLabel(/^(Language|Sprache)$/).inputValue(), 'de');
   await page.getByRole('button', { name: 'Neue Einheit' }).click();
   await page.getByRole('dialog', { name: 'Neue Einheit' }).getByLabel('Gegner oder Name der Einheit').waitFor();
@@ -3145,7 +3145,7 @@ test('German session upload feedback, unavailable session and end-of-clips messa
   await page.getByText('Diese Einheit wurde möglicherweise entfernt oder ist für dein Team nicht verfügbar.').waitFor();
   await page.getByRole('button', {name:'Zurück zur Bibliothek', exact:true}).click();
   await page.locator('.libraryScreen').waitFor();
-  await page.getByRole('heading', {name:'Einheiten', exact:true}).waitFor();
+  await page.getByRole('tab', {name:'Einheiten', exact:true}).waitFor();
   await page.getByRole('button', {name:/Nicht zugeordnete Uploads/}).waitFor();
 });
 

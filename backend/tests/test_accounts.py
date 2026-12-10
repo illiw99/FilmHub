@@ -19,7 +19,7 @@ from app.account_models import (
 )
 from app.db import Base, get_db
 from app.main import app
-from app.models import Film, Game
+from app.models import Film, Game, PlayPreset, PlaybookOption
 
 ORIGIN = {"Origin": "http://localhost:3000"}
 
@@ -892,3 +892,184 @@ def test_playbook_options_are_team_scoped_and_coach_managed(accounts):
     login(client, "other")
     assert client.get("/api/playbook-options").json() == []
     assert client.delete("/api/playbook-options/" + option["id"], headers=ORIGIN).status_code == 404
+
+
+def test_maintainer_creates_username_member_without_invitation(accounts, monkeypatch):
+    client, sessions = accounts
+    payload = {
+        "username": "New.Member",
+        "password": "a secure password",
+        "team_id": "other",
+        "role": "coach",
+    }
+    assert client.post("/admin/users", json=payload, headers=ORIGIN).status_code == 401
+    login(client, "player")
+    assert client.post("/admin/users", json=payload, headers=ORIGIN).status_code == 403
+    client.post("/auth/logout", headers=ORIGIN)
+    login(client)
+    for field, value, status in [
+        ("username", "bad name", 422),
+        ("username", "broken@example", 422),
+        ("password", "short", 422),
+        ("role", "maintainer", 422),
+        ("team_id", "missing", 404),
+    ]:
+        invalid = {**payload, field: value}
+        assert client.post("/admin/users", json=invalid, headers=ORIGIN).status_code == status
+    invalid_secret = "short"
+    validation = client.post(
+        "/admin/users", json={**payload, "password": invalid_secret}, headers=ORIGIN
+    )
+    assert validation.status_code == 422 and invalid_secret not in validation.text
+    created = client.post("/admin/users", json=payload, headers=ORIGIN)
+    assert created.status_code == 201
+    user = created.json()
+    assert user["email"] == "new.member"
+    assert user["team_id"] == "other" and user["role"] == "coach"
+    assert not user["is_maintainer"]
+    assert client.get("/api/me").json()["is_maintainer"]
+    assert client.post("/admin/users", json=payload, headers=ORIGIN).status_code == 409
+    assert (
+        client.post(
+            "/admin/users", json={**payload, "username": "NEW.MEMBER"}, headers=ORIGIN
+        ).status_code
+        == 409
+    )
+    with sessions() as db:
+        stored = db.get(User, user["id"])
+        assert stored.password_hash != payload["password"]
+        assert not db.scalars(select(AccountToken)).all()
+        events = db.scalars(select(Audit).where(Audit.action == "user.create")).all()
+        assert len(events) == 1
+        assert events[0].target == user["id"] and events[0].team_id == "other"
+        assert payload["password"] not in str(events[0].details)
+
+    # Username-only reset links are issued for private sharing, never sent as email.
+    def no_email(*args):
+        raise AssertionError("username account should not receive email")
+
+    monkeypatch.setattr("app.accounts.deliver", no_email)
+    assert (
+        client.post(f"/admin/users/{user['id']}/reset-password", headers=ORIGIN).status_code == 200
+    )
+    client.post("/auth/logout", headers=ORIGIN)
+    response = client.post(
+        "/auth/login",
+        json={"email": "NEW.MEMBER", "password": payload["password"]},
+        headers=ORIGIN,
+    )
+    assert response.status_code == 200
+    assert response.json()["team_id"] == "other"
+    assert response.json()["role"] == "coach"
+    assert client.get("/admin/users").status_code == 403
+
+
+def test_delete_team_transfers_library_members_and_invalidates_invites(accounts):
+    client, sessions = accounts
+    login(client)
+    with sessions() as db:
+        db.connection().exec_driver_sql("PRAGMA foreign_keys=ON")
+        db.add(PlayPreset(id="preset", team_id="other", unit="O", name="Run", fields={}))
+        db.add(PlaybookOption(id="option", team_id="other", field="motion", value="Orbit"))
+        db.get(Membership, "other").tags = ["A"]
+        db.commit()
+    invitation = client.post(
+        "/admin/invitations",
+        json={"email": "new@example.com", "team_id": "other", "role": "player"},
+        headers=ORIGIN,
+    ).json()
+    assert (
+        client.post(
+            "/admin/teams/other/delete",
+            json={"destination_team_id": "other"},
+            headers=ORIGIN,
+        ).status_code
+        == 422
+    )
+    assert (
+        client.post(
+            "/admin/teams/other/delete",
+            json={"destination_team_id": "missing"},
+            headers=ORIGIN,
+        ).status_code
+        == 404
+    )
+    response = client.post(
+        "/admin/teams/other/delete",
+        json={"destination_team_id": INITIAL_TEAM},
+        headers=ORIGIN,
+    )
+    assert response.status_code == 200
+    with sessions() as db:
+        assert db.get(Team, "other") is None
+        assert db.get(Film, "other-film").team_id == INITIAL_TEAM
+        assert db.get(Film, "other-film").filename == "other.mp4"
+        assert db.get(Film, "other-film").game_id == "other-game"
+        assert db.get(Game, "other-game").team_id == INITIAL_TEAM
+        assert db.get(Membership, "other").team_id == INITIAL_TEAM
+        assert db.get(Membership, "other").role == "coach"
+        assert db.get(Membership, "other").tags == ["A"]
+        assert db.get(PlayPreset, "preset").team_id == INITIAL_TEAM
+        assert db.get(PlaybookOption, "option").team_id == INITIAL_TEAM
+        assert db.get(AccountToken, invitation["id"]) is None
+        event = db.scalar(select(Audit).where(Audit.action == "team.delete"))
+        assert event.target == "other" and event.team_id == "other"
+        assert event.details["destination_team_id"] == INITIAL_TEAM
+    client.post("/auth/logout", headers=ORIGIN)
+    assert login(client, "other").status_code == 200
+    assert client.get("/api/me").json()["team_id"] == INITIAL_TEAM
+    assert (
+        client.post(
+            "/admin/teams/other/delete",
+            json={"destination_team_id": INITIAL_TEAM},
+            headers=ORIGIN,
+        ).status_code
+        == 403
+    )
+
+
+def test_delete_team_merges_matching_playbook_choices(accounts):
+    client, sessions = accounts
+    login(client)
+    with sessions() as db:
+        db.add(PlaybookOption(id="a", team_id="other", field="motion", value="Orbit"))
+        db.add(PlaybookOption(id="b", team_id=INITIAL_TEAM, field="motion", value="orbit"))
+        db.commit()
+    response = client.post(
+        "/admin/teams/other/delete",
+        json={"destination_team_id": INITIAL_TEAM},
+        headers=ORIGIN,
+    )
+    assert response.status_code == 200
+    with sessions() as db:
+        assert db.get(Team, "other") is None
+        assert db.get(PlaybookOption, "a") is None
+        assert db.get(PlaybookOption, "b").team_id == INITIAL_TEAM
+
+
+def test_initial_team_can_transfer_and_default_account_operations_continue(accounts):
+    client, sessions = accounts
+    login(client)
+    response = client.post(
+        f"/admin/teams/{INITIAL_TEAM}/delete",
+        json={"destination_team_id": "other"},
+        headers=ORIGIN,
+    )
+    assert response.status_code == 200
+    assert client.get("/api/me").json()["team_id"] == "other"
+    assert client.post("/admin/users/player/reset-password", headers=ORIGIN).status_code == 200
+    assert (
+        client.post("/admin/invitations", json={"email": "new@example.com"}, headers=ORIGIN).json()[
+            "team_id"
+        ]
+        == "other"
+    )
+    assert (
+        client.post(
+            "/admin/teams/other/delete", json={"destination_team_id": "other"}, headers=ORIGIN
+        ).status_code
+        == 422
+    )
+    with sessions() as db:
+        assert db.get(Team, INITIAL_TEAM) is None
+        assert db.get(Membership, "admin").team_id == "other"

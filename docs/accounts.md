@@ -1,4 +1,4 @@
-# Invitation-only accounts and maintainer administration
+# Accounts and maintainer administration
 
 Application accounts are available with `AUTH_MODE=accounts`. Existing development
 and trusted-proxy modes remain supported; application login does not automatically
@@ -18,9 +18,15 @@ Maintainers can open **Admin console** to invite people, change team roles,
 grant/revoke maintainer access, disable accounts, revoke sessions and issue reset
 links. The last active maintainer cannot be disabled or demoted. Only maintainers
 can invite users in this first version. Coaches manage film, not accounts.
-The account roster can be searched by name or email and filtered by team, role
-and account status. Its invitation button opens the existing private-link flow;
-it does not create an account or password directly.
+The account roster can be searched by name or login identifier and filtered by team, role
+and account status. **Create member** creates an account directly with a username,
+password, team and role. Usernames are case-insensitive and use letters, numbers,
+dots, underscores or hyphens; passwords require at least 12 characters. The member
+can sign in immediately using the username and password. Share credentials privately.
+Username-only members cannot request email resets; a maintainer can issue a reset
+link and share it privately. Existing email accounts and invitation links continue to
+work. The database stores both email addresses and direct usernames in the existing
+unique login identifier column; no schema migration is required.
 Maintainers can assign up to 20 comma-separated member tags (1–40 characters
 each, unique ignoring case) and filter the roster by tag. Tags belong to the
 displayed team membership, not the user globally. Transferring a membership clears
@@ -32,6 +38,14 @@ whether to replace them. Another intervening edit is rejected again. A draft for
 a transferred or removed membership is kept for reference but cannot be applied
 to another membership. Coaches and players cannot read the admin roster or edit tags.
 Migration `0018` initializes existing memberships with an empty tag list.
+
+## Deleting a team
+
+In **Teams**, choose a different destination team and confirm deletion. The source
+team’s members (including roles and tags), games, videos, and playbook entries move
+to the destination; stored video files stay in place. Existing source-team invitations
+are invalidated. Transfers are rejected if a member already belongs to both teams; resolve that conflict before retrying.
+Matching playbook choices are combined. The transfer and deletion are recorded in the audit history.
 
 ## Invitations without email
 

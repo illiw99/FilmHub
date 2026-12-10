@@ -2,6 +2,23 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
 const german = {
+  "Created member": "Mitglied erstellt",
+  "Deleted team": "Team gelöscht",
+  "Transferred to": "Übertragen an",
+  "Delete a team after transferring its members and videos to another team.":
+    "Lösche ein Team, nachdem seine Mitglieder und Videos an ein anderes Team übertragen wurden.",
+  "Transfer to team": "Zum Team übertragen",
+  "Choose a destination team first.": "Wähle zuerst ein Zielteam.",
+  "Delete team": "Team löschen",
+  "Create member": "Mitglied erstellen",
+  Username: "Benutzername",
+  "Username or email": "Benutzername oder E-Mail",
+  "Create an account with a username and password for a team member.":
+    "Erstelle ein Konto mit Benutzername und Passwort für ein Teammitglied.",
+  "Use letters, numbers, dots, underscores or hyphens.":
+    "Verwende Buchstaben, Zahlen, Punkte, Unterstriche oder Bindestriche.",
+  "Member created. They can sign in now.": "Mitglied erstellt. Die Anmeldung ist jetzt möglich.",
+  "Sign in to review film with your team.": "Melde dich an, um mit deinem Team Videos anzusehen.",
   "Search accounts": "Konten suchen",
   "All teams": "Alle Teams",
   "All roles": "Alle Rollen",

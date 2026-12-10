@@ -110,7 +110,7 @@ export default function AccountAccess({
                 ? "Your invitation gives you access to your team’s private film room."
                 : mode === "reset"
                   ? "Use a unique password with at least 12 characters."
-                  : "Sign in to review film with your team. New accounts are by invitation only.",
+                  : "Sign in to review film with your team.",
           )}
         </p>
         {(error || validationError) && (
@@ -133,11 +133,11 @@ export default function AccountAccess({
           <fieldset disabled={busy || !api}>
             {(forgot || mode === "login") && (
               <>
-                <label htmlFor="account-email">{t("Email")}</label>
+                <label htmlFor="account-email">{t(forgot ? "Email" : "Username or email")}</label>
                 <input
                   id="account-email"
                   name="email"
-                  type="email"
+                  type={forgot ? "email" : "text"}
                   autoComplete="username"
                   maxLength={254}
                   required

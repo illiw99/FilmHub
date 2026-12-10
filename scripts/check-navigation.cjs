@@ -693,7 +693,7 @@ test('login stays on the library without repeated document reloads', async t => 
   const { page, counts } = await fixture(t, false);
   await page.goto(base);
   await page.locator('.accessScreen').waitFor();
-  await page.getByLabel('Email', { exact: true }).fill('coach@example.com');
+  await page.getByLabel('Username or email', { exact: true }).fill('coach@example.com');
   await page.getByLabel('Password', { exact: true }).fill('fixture-password');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await page.getByRole('button', { name: /Practice Fixture/ }).waitFor();
@@ -716,7 +716,7 @@ test('signed-out language switch persists through login and keeps account data i
   }
   await page.reload();
   await page.getByRole('heading', {name:'Willkommen zurück'}).waitFor();
-  await page.getByLabel('E-Mail', {exact:true}).fill('coach@example.com');
+  await page.getByLabel('Benutzername oder E-Mail', {exact:true}).fill('coach@example.com');
   await page.getByLabel('Passwort', {exact:true}).fill('fixture-password');
   await page.getByRole('button', {name:'Anmelden', exact:true}).click();
   await page.getByRole('heading', {name:'Einheiten'}).waitFor();
@@ -755,14 +755,14 @@ test('known login errors follow locale without losing credentials or unknown det
   });
   await page.goto(base);
   await page.getByLabel(/^(Language|Sprache)$/).selectOption('de');
-  await page.getByLabel('E-Mail').fill('coach@example.com');
+  await page.getByLabel('Benutzername oder E-Mail', {exact:true}).fill('coach@example.com');
   await page.getByLabel('Passwort', {exact:true}).fill('fixture-password');
   await page.getByRole('button', {name:'Anmelden', exact:true}).click();
   await page.getByRole('alert').getByText('E-Mail-Adresse oder Passwort ist falsch.').waitFor();
   assert.deepEqual(submitted, {email:'coach@example.com', password:'fixture-password'});
   await page.getByLabel(/^(Language|Sprache)$/).selectOption('en');
   await page.getByRole('alert').getByText('Invalid email or password.').waitFor();
-  assert.equal(await page.getByLabel('Email').inputValue(), 'coach@example.com');
+  assert.equal(await page.getByLabel('Username or email', { exact: true }).inputValue(), 'coach@example.com');
   assert.equal(await page.getByLabel('Password', {exact:true}).inputValue(), 'fixture-password');
   rejectUnknown = true;
   await page.getByRole('button', {name:'Sign in', exact:true}).click();
@@ -1656,20 +1656,20 @@ test('maintainer can create and rename a team, choose it for an invite and assig
   await page.goto(base);
   await page.getByLabel('Team menu',{exact:true}).click();
   await button('Admin console').click();
-  await button('Teams').click();
+  await page.getByRole('tab',{name:'Teams',exact:true}).click();
   await page.getByLabel('New team name').fill('Varsity');
   await button('Create team').click();
   const rename=page.locator('form').filter({has:page.locator('input[value="Varsity"]')});
   await rename.getByLabel('Team name').fill('U18');
   await rename.getByRole('button',{name:'Rename team'}).click();
   await page.locator('input[value="U18"]').waitFor();
-  await button('Invitations').click();
+  await page.getByRole('tab',{name:'Invitations',exact:true}).click();
   await page.getByLabel('Team',{exact:true}).selectOption('away');
   await page.getByLabel('Email',{exact:true}).fill('new@example.test');
   await button('Create invitation').click();
   await page.getByRole('status').filter({hasText:'Changes saved.'}).waitFor();
   assert.equal(invitation.team_id,'away');
-  await button('Users').click();
+  await page.getByRole('tab',{name:'Users',exact:true}).click();
   page.once('dialog',d=>d.accept());
   await page.getByLabel('Team for player@example.test').selectOption('away');
   await page.waitForFunction(()=>document.querySelector('[aria-label="Team for player@example.test"]')?.value==='away');
@@ -3081,7 +3081,7 @@ test('German maintainer console localizes teams, role access, invites and audit'
   await button('Admin-Konsole').click();
   await page.getByRole('heading', {name:'Admin-Konsole', exact:true}).waitFor();
   assert.equal(await page.locator('html').getAttribute('lang'), 'de');
-  await button('Teams').click();
+  await page.getByRole('tab',{name:'Teams',exact:true}).click();
   await page.getByLabel('Name des neuen Teams').fill('Nachwuchs');
   await button('Team erstellen').click();
   await page.getByRole('status').filter({hasText:'Änderungen gespeichert.'}).waitFor();
@@ -3089,7 +3089,7 @@ test('German maintainer console localizes teams, role access, invites and audit'
   await rename.getByLabel('Teamname').fill('U18');
   await rename.getByRole('button', {name:'Team umbenennen'}).click();
   await page.locator('input[value="U18"]').waitFor();
-  await button('Einladungen').click();
+  await page.getByRole('tab', {name:'Einladungen', exact:true}).click();
   await page.getByLabel('Team', {exact:true}).selectOption('away');
   await page.getByLabel('E-Mail', {exact:true}).fill('neu@example.test');
   await page.getByLabel('Teamrolle', {exact:true}).selectOption('coach');
@@ -3097,7 +3097,7 @@ test('German maintainer console localizes teams, role access, invites and audit'
   await page.getByRole('status').filter({hasText:'Änderungen gespeichert.'}).waitFor();
   assert.equal(invitation.team_id, 'away');
   assert.equal(invitation.role, 'coach');
-  await button('Nutzer').click();
+  await page.getByRole('tab', {name:'Nutzer', exact:true}).click();
   await page.getByRole('columnheader', {name:'Admin', exact:true}).waitFor();
   page.once('dialog', d => d.accept());
   await page.getByLabel('Team für spieler@example.test').selectOption('away');
@@ -3107,10 +3107,10 @@ test('German maintainer console localizes teams, role access, invites and audit'
   await page.getByLabel('Teamrolle für spieler@example.test').selectOption('coach');
   assert.deepEqual(userPatch, {role:'coach'});
   await page.getByRole('status').filter({hasText:'Änderungen gespeichert.'}).waitFor();
-  await button('Audit-Verlauf').click();
+  await page.getByRole('tab', {name:'Audit-Verlauf', exact:true}).click();
   await page.getByRole('cell', {name:'Spielzug hochgeladen'}).waitFor();
   await page.getByRole('cell', {name:/1.0 MB/}).waitFor();
-  await button('Betrieb').click();
+  await page.getByRole('tab', {name:'Betrieb', exact:true}).click();
   await page.getByRole('heading', {name:'Betrieb', exact:true}).waitFor();
   await page.getByText('E-Mail-Versand:').waitFor();
   assert.equal(users[0].role, 'coach');

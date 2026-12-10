@@ -55,6 +55,7 @@ type Audit = {
   created_at: string;
   details?: {
     title?: string;
+    destination_team_id?: string;
     original_filename?: string;
     filename?: string;
     size_bytes?: number;
@@ -62,6 +63,8 @@ type Audit = {
   };
 };
 const auditActions: Record<string, string> = {
+  "user.create": "Created member",
+  "team.delete": "Deleted team",
   "film.upload": "Uploaded play",
   "film.delete": "Requested play deletion",
   "film.metadata.update": "Updated play information",
@@ -81,6 +84,7 @@ const auditFields: Record<string, string> = {
 };
 const adminTabs = [
   ["users", "Users"],
+  ["create", "Create member"],
   ["teams", "Teams"],
   ["invitations", "Invitations"],
   ["audit", "Audit history"],
@@ -244,6 +248,35 @@ export default function AdminConsole({
       setBusy(false);
     }
   }
+  async function createMember(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    setBusy(true);
+    setError("");
+    setMessage("");
+    setLink(null);
+    try {
+      await apiJson(`${api}/admin/users`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          username: data.get("username"),
+          password: data.get("password"),
+          team_id: data.get("team"),
+          role: data.get("role"),
+        }),
+      });
+      form.reset();
+      await refresh();
+      setMessage(t("Member created. They can sign in now."));
+      onChanged();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : t("Could not save changes."));
+    } finally {
+      setBusy(false);
+    }
+  }
   async function invite(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget,
@@ -266,13 +299,35 @@ export default function AdminConsole({
           {t("Back to Film Hub")}
         </button>
       </header>
-      <nav className="adminTabs" aria-label={t("Administration sections")}>
+      <nav
+        className="adminTabs playLogTabs"
+        role="tablist"
+        aria-label={t("Administration sections")}
+      >
         {adminTabs.map(([item, label]) => (
           <button
-            className="secondary"
+            type="button"
+            role="tab"
             key={item}
-            aria-pressed={tab === item}
+            id={`admin-tab-${item}`}
+            aria-controls="admin-panel"
+            aria-selected={tab === item}
+            tabIndex={tab === item ? 0 : -1}
             onClick={() => setTab(item)}
+            onKeyDown={(event) => {
+              if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+              event.preventDefault();
+              const index = adminTabs.findIndex(([name]) => name === item);
+              const next =
+                event.key === "Home"
+                  ? 0
+                  : event.key === "End"
+                    ? adminTabs.length - 1
+                    : (index + (event.key === "ArrowRight" ? 1 : -1) + adminTabs.length) %
+                      adminTabs.length;
+              setTab(adminTabs[next][0]);
+              document.getElementById(`admin-tab-${adminTabs[next][0]}`)?.focus();
+            }}
           >
             {t(label)}
           </button>
@@ -324,10 +379,64 @@ export default function AdminConsole({
       {loading ? (
         <p role="status">{t("Loading administration…")}</p>
       ) : (
-        <>
-          {tab === "teams" && (
+        <div
+          id="admin-panel"
+          role="tabpanel"
+          aria-labelledby={`admin-tab-${tab}`}
+          className="adminPanel"
+        >
+          {tab === "create" && (
             <section>
+              <h2>{t("Create member")}</h2>
+              <p>{t("Create an account with a username and password for a team member.")}</p>
+              <form className="adminForm" onSubmit={createMember}>
+                <fieldset disabled={busy}>
+                  <label htmlFor="member-username">{t("Username")}</label>
+                  <input
+                    id="member-username"
+                    name="username"
+                    required
+                    maxLength={120}
+                    pattern={"[A-Za-z0-9][A-Za-z0-9_.\\-]*"}
+                    autoComplete="off"
+                  />
+                  <small>{t("Use letters, numbers, dots, underscores or hyphens.")}</small>
+                  <label htmlFor="member-password">{t("Password")}</label>
+                  <input
+                    id="member-password"
+                    name="password"
+                    type="password"
+                    required
+                    minLength={12}
+                    maxLength={1024}
+                    autoComplete="new-password"
+                  />
+                  <small>{t("Use a unique password with at least 12 characters.")}</small>
+                  <label htmlFor="member-team">{t("Team")}</label>
+                  <select id="member-team" name="team" required defaultValue="">
+                    <option value="" disabled>
+                      {t("Choose team")}
+                    </option>
+                    {teams.map((team) => (
+                      <option key={team.id} value={team.id}>
+                        {team.name}
+                      </option>
+                    ))}
+                  </select>
+                  <label htmlFor="member-role">{t("Team role")}</label>
+                  <select id="member-role" name="role">
+                    <option value="player">{t("Player")}</option>
+                    <option value="coach">{t("Coach")}</option>
+                  </select>
+                  <button className="primary">{t("Create member")}</button>
+                </fieldset>
+              </form>
+            </section>
+          )}
+          {tab === "teams" && (
+            <section className="adminTeams">
               <h2>{t("Teams")}</h2>
+              <p>{t("Delete a team after transferring its members and videos to another team.")}</p>
               <form
                 onSubmit={(event) => {
                   event.preventDefault();
@@ -339,7 +448,9 @@ export default function AdminConsole({
                   {t("New team name")}
                   <input name="name" required maxLength={120} />
                 </label>
-                <button disabled={busy}>{t("Create team")}</button>
+                <button className="secondary" disabled={busy}>
+                  {t("Create team")}
+                </button>
               </form>
               {teams.map((team) => (
                 <form
@@ -355,7 +466,53 @@ export default function AdminConsole({
                     {t("Team name")}
                     <input name="name" required maxLength={120} defaultValue={team.name} />
                   </label>
-                  <button disabled={busy}>{t("Rename team")}</button>
+                  <button className="secondary" disabled={busy}>
+                    {t("Rename team")}
+                  </button>
+                  <div className="adminTeamTransfer">
+                    <label htmlFor={`destination-${team.id}`}>{t("Transfer to team")}</label>
+                    <select
+                      id={`destination-${team.id}`}
+                      name="destination"
+                      defaultValue=""
+                      disabled={busy}
+                    >
+                      <option value="" disabled>
+                        {t("Choose team")}
+                      </option>
+                      {teams
+                        .filter((destination) => destination.id !== team.id)
+                        .map((destination) => (
+                          <option key={destination.id} value={destination.id}>
+                            {destination.name}
+                          </option>
+                        ))}
+                    </select>
+                    <button
+                      type="button"
+                      className="secondary"
+                      disabled={busy || teams.length < 2}
+                      onClick={(event) => {
+                        const form = event.currentTarget.form;
+                        const destination = form && new FormData(form).get("destination");
+                        if (!destination) {
+                          setError(t("Choose a destination team first."));
+                          return;
+                        }
+                        const destinationName = teams.find((item) => item.id === destination)?.name;
+                        const prompt =
+                          locale === "de"
+                            ? `Team ${team.name} löschen und alle Mitglieder und Videos zu ${destinationName} übertragen? Einladungen werden ungültig.`
+                            : `Delete ${team.name} and transfer all members and videos to ${destinationName}? Invitations will be invalidated.`;
+                        if (window.confirm(prompt))
+                          void mutate(`teams/${team.id}/delete`, "POST", {
+                            destination_team_id: destination,
+                          });
+                      }}
+                    >
+                      {t("Delete team")}
+                    </button>
+                  </div>
                 </form>
               ))}
             </section>
@@ -886,7 +1043,15 @@ export default function AdminConsole({
                               <small>{item.target || item.target_id || "—"}</small>
                             </td>
                             <td className="auditDetails">
-                              {item.details?.changes ? (
+                              {item.action === "team.delete" &&
+                              item.details?.destination_team_id ? (
+                                <span>
+                                  {t("Transferred to")}:{" "}
+                                  {teams.find(
+                                    (team) => team.id === item.details?.destination_team_id,
+                                  )?.name || item.details.destination_team_id}
+                                </span>
+                              ) : item.details?.changes ? (
                                 <ul>
                                   {Object.entries(item.details.changes).map(([field, change]) => (
                                     <li key={field}>
@@ -960,7 +1125,7 @@ export default function AdminConsole({
               )}
             </>
           )}
-        </>
+        </div>
       )}
       <button
         className="secondary"

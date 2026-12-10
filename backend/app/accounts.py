@@ -1,17 +1,23 @@
-"""Invitation-only accounts. Raw credentials and tokens never enter audit records."""
+"""Accounts and administration. Raw credentials and tokens never enter audit records."""
 
 import hashlib
 import hmac
+import re
 import secrets
 from datetime import timedelta, timezone
 from typing import Literal
 from uuid import uuid4
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from fastapi.routing import APIRoute
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
+from sqlalchemy.exc import IntegrityError
 from . import config
 from .db import get_db
+from .models import Film, Game, PlayPreset, PlaybookOption
 from .account_models import (
     INITIAL_TEAM,
     AccountToken,
@@ -152,6 +158,13 @@ def account_identity(request, db):
     )
 
 
+def default_team(db):
+    team = db.get(Team, INITIAL_TEAM) or db.scalar(select(Team).order_by(Team.id).limit(1))
+    if not team:
+        raise HTTPException(409, "No team is available.")
+    return team.id
+
+
 def identity(request: Request, db: Session = Depends(get_db)):
     csrf(request)
     if config.AUTH_MODE == "accounts":
@@ -201,8 +214,33 @@ class Email(BaseModel):
         return value
 
 
-class Login(Email):
+class Login(BaseModel):
+    # The historical email field is also the login identifier for direct accounts.
+    email: str = Field(min_length=1, max_length=254)
     password: str = Field(max_length=1024)
+
+    @field_validator("email")
+    @classmethod
+    def normalize_identifier(cls, value):
+        value = value.strip().lower()
+        if not value or any(c.isspace() for c in value):
+            raise ValueError("Enter a valid username or email.")
+        return value
+
+
+class DirectMember(BaseModel):
+    username: str = Field(min_length=1, max_length=120)
+    password: str = Field(min_length=12, max_length=1024)
+    team_id: str = Field(min_length=1, max_length=36)
+    role: Literal["coach", "player"] = "player"
+
+    @field_validator("username")
+    @classmethod
+    def normalize_username(cls, value):
+        value = value.strip().lower()
+        if not re.fullmatch(r"[a-z0-9][a-z0-9_.-]{0,119}", value):
+            raise ValueError("Use letters, numbers, dots, underscores or hyphens for the username.")
+        return value
 
 
 class Password(BaseModel):
@@ -215,7 +253,7 @@ class Accept(Password):
 
 
 class Invite(Email):
-    team_id: str = INITIAL_TEAM
+    team_id: str | None = None
     role: Literal["coach", "player"] = "player"
 
 
@@ -276,7 +314,8 @@ def session_status(request: Request, db: Session = Depends(get_db)):
     return {"mode": "accounts", "authenticated": valid}
 
 
-def token_link(db, email, kind, role="player", team_id=INITIAL_TEAM):
+def token_link(db, email, kind, role="player", team_id=None):
+    team_id = team_id or default_team(db)
     db.execute(
         update(AccountToken)
         .where(
@@ -466,6 +505,88 @@ def rename_team(
     return dict(id=team.id, name=team.name)
 
 
+class TeamTransfer(BaseModel):
+    destination_team_id: str = Field(min_length=1, max_length=36)
+
+
+@router.post("/admin/teams/{team_id}/delete")
+def delete_team(
+    team_id: str,
+    payload: TeamTransfer,
+    actor: Identity = Depends(maintainer),
+    db: Session = Depends(get_db),
+):
+    if team_id == payload.destination_team_id:
+        raise HTTPException(422, "Choose a different destination team.")
+    teams = db.scalars(
+        select(Team)
+        .where(Team.id.in_([team_id, payload.destination_team_id]))
+        .order_by(Team.id)
+        .with_for_update()
+    ).all()
+    if len(teams) != 2:
+        raise HTTPException(404, "Team not found.")
+
+    source_members = db.scalars(
+        select(Membership).where(Membership.team_id == team_id).with_for_update()
+    ).all()
+    member_ids = [member.user_id for member in source_members]
+    if member_ids and db.scalar(
+        select(Membership.id)
+        .where(
+            Membership.team_id == payload.destination_team_id, Membership.user_id.in_(member_ids)
+        )
+        .limit(1)
+    ):
+        raise HTTPException(409, "A member already belongs to the destination team.")
+    source_options = db.scalars(
+        select(PlaybookOption).where(PlaybookOption.team_id == team_id)
+    ).all()
+    destination_options = {
+        (option.field, option.value.casefold())
+        for option in db.scalars(
+            select(PlaybookOption).where(PlaybookOption.team_id == payload.destination_team_id)
+        )
+    }
+    try:
+        # Choices have no metadata beyond field and value; retain destination duplicates.
+        for option in source_options:
+            if (option.field, option.value.casefold()) in destination_options:
+                db.delete(option)
+        db.flush()
+        # Existing invitation links must not silently grant access to another team.
+        db.execute(
+            delete(AccountToken).where(
+                AccountToken.team_id == team_id, AccountToken.kind == "invite"
+            )
+        )
+        db.execute(
+            update(AccountToken)
+            .where(AccountToken.team_id == team_id)
+            .values(team_id=payload.destination_team_id)
+        )
+        for model in (Game, Film, PlayPreset, PlaybookOption, Membership):
+            db.execute(
+                update(model)
+                .where(model.team_id == team_id)
+                .values(team_id=payload.destination_team_id)
+            )
+        audit(
+            db,
+            actor.user_id,
+            "team.delete",
+            team_id,
+            team_id,
+            details={"destination_team_id": payload.destination_team_id},
+        )
+        db.delete(next(team for team in teams if team.id == team_id))
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "The team changed during transfer. Refresh and try again.")
+    return {"ok": True}
+
+
 def user_out(db, user):
     membership = db.scalar(
         select(Membership).where(Membership.user_id == user.id).order_by(Membership.team_id)
@@ -482,6 +603,55 @@ def user_out(db, user):
         tags=membership.tags if membership else [],
         tags_version=membership.tags_version if membership else None,
     )
+
+
+class PrivateValidationRoute(APIRoute):
+    def get_route_handler(self):
+        handler = super().get_route_handler()
+
+        async def safe_handler(request):
+            try:
+                return await handler(request)
+            except RequestValidationError:
+                return JSONResponse(status_code=422, content={"detail": "Invalid member details."})
+
+        return safe_handler
+
+
+member_creation_router = APIRouter(route_class=PrivateValidationRoute)
+
+
+@member_creation_router.post("/admin/users", status_code=201)
+def create_member(
+    payload: DirectMember, actor: Identity = Depends(maintainer), db: Session = Depends(get_db)
+):
+    if not db.get(Team, payload.team_id):
+        raise HTTPException(404, "Team not found.")
+    if db.scalar(select(User).where(User.email == payload.username)):
+        raise HTTPException(409, "This username is already in use.")
+    user = User(
+        id=str(uuid4()),
+        email=payload.username,
+        name=payload.username,
+        password_hash=password_hash(payload.password),
+        disabled=False,
+        is_maintainer=False,
+    )
+    db.add(user)
+    try:
+        db.flush()
+        db.add(
+            Membership(id=str(uuid4()), user_id=user.id, team_id=payload.team_id, role=payload.role)
+        )
+        audit(db, actor.user_id, "user.create", user.id, payload.team_id)
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "This username is already in use.")
+    return user_out(db, user)
+
+
+router.include_router(member_creation_router)
 
 
 @router.get("/admin/users")
@@ -591,7 +761,7 @@ def change_user(
         ).all()
         membership = memberships[0] if memberships else None
         old_team = membership.team_id if membership else None
-        team_id = payload.team_id if payload.team_id is not None else old_team or INITIAL_TEAM
+        team_id = payload.team_id if payload.team_id is not None else old_team or default_team(db)
         if not db.get(Team, team_id):
             raise HTTPException(404, "Team not found.")
         if len(memberships) > 1 and team_id != old_team:
@@ -645,7 +815,7 @@ def issue_reset(user_id: str, actor: Identity = Depends(maintainer), db: Session
     token, link = token_link(db, user.email, "reset")
     audit(db, actor.user_id, "reset.issue", user_id)
     db.commit()
-    delivered = deliver(user.email, link, "Password reset")
+    delivered = deliver(user.email, link, "Password reset") if "@" in user.email else False
     return dict(link=link, expires_at=token.expires_at, delivered=delivered)
 
 
@@ -671,10 +841,11 @@ def invitations(actor: Identity = Depends(maintainer), db: Session = Depends(get
 def invite(payload: Invite, actor: Identity = Depends(maintainer), db: Session = Depends(get_db)):
     if db.scalar(select(User).where(User.email == payload.email)):
         raise HTTPException(409, "Account already exists; edit its membership instead.")
-    if not db.get(Team, payload.team_id):
+    team_id = payload.team_id or actor.team_id or default_team(db)
+    if not db.get(Team, team_id):
         raise HTTPException(404, "Team not found.")
-    token, link = token_link(db, payload.email, "invite", payload.role, payload.team_id)
-    audit(db, actor.user_id, "invitation.issue", token.id, payload.team_id)
+    token, link = token_link(db, payload.email, "invite", payload.role, team_id)
+    audit(db, actor.user_id, "invitation.issue", token.id, team_id)
     db.commit()
     return {
         **invite_out(token),

@@ -46,6 +46,7 @@ for (const locale of ["en", "de"]) {
       },
     ];
     let sentInvite,
+      createdMember,
       writes = 0;
     await context.route("**/config", (route) =>
       route.fulfill({ json: { apiUrl: `${base}/mock-api` } }),
@@ -83,6 +84,10 @@ for (const locale of ["en", "de"]) {
             { id: "two", name: "Two" },
           ],
         });
+      if (path === "/admin/users" && request.method() === "POST") {
+        createdMember = request.postDataJSON();
+        return route.fulfill({ status: 201, json: {} });
+      }
       if (path === "/admin/users") return route.fulfill({ json: users });
       if (path === "/admin/diagnostics")
         return route.fulfill({
@@ -377,8 +382,44 @@ for (const locale of ["en", "de"]) {
         })
         .click();
       await page
-        .getByRole("button", {
-          name: locale === "de" ? "Teammitglied einladen" : "Invite a teammate",
+        .getByRole("tab", {
+          name: locale === "de" ? "Mitglied erstellen" : "Create member",
+        })
+        .click();
+      await page.locator("#member-username").fill("invalid username");
+      assert.equal(
+        await page
+          .locator("#member-username")
+          .evaluate((input) => input.validity.patternMismatch),
+        true,
+      );
+      await page.locator("#member-username").fill("new-member");
+      assert.equal(
+        await page
+          .locator("#member-username")
+          .evaluate((input) => input.validity.valid),
+        true,
+      );
+      await page.locator("#member-password").fill("a secure password");
+      await page.locator("#member-team").selectOption("one");
+      await page.locator("#member-role").selectOption("coach");
+      await page.locator(".adminForm button").click();
+      await page
+        .getByRole("status")
+        .filter({
+          hasText: locale === "de" ? "Mitglied erstellt" : "Member created",
+        })
+        .waitFor();
+      assert.deepEqual(createdMember, {
+        username: "new-member",
+        password: "a secure password",
+        team_id: "one",
+        role: "coach",
+      });
+      assert.equal(await page.locator("#member-password").inputValue(), "");
+      await page
+        .getByRole("tab", {
+          name: locale === "de" ? "Einladungen" : "Invitations",
         })
         .click();
       await page.locator("#invite-email").fill("new@example.com");

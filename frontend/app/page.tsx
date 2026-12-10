@@ -1009,20 +1009,6 @@ export default function Home() {
           >
             {libraryTab === "games" && (
               <>
-                {coach && (
-                  <header className="libraryHeading">
-                    <button
-                      className="primary"
-                      aria-expanded={creating}
-                      onClick={(event) => {
-                        sessionOpener.current = event.currentTarget;
-                        setCreating(true);
-                      }}
-                    >
-                      <span aria-hidden="true">+</span> {t("New session")}
-                    </button>
-                  </header>
-                )}
                 {error && (
                   <div className="notice error" role="alert">
                     {error}{" "}
@@ -1093,16 +1079,47 @@ export default function Home() {
                     onChange={(event) => setLibraryQuery(event.target.value)}
                   />
                   <button
-                    className="secondary"
+                    type="button"
+                    className="secondary libraryFilterButton"
+                    aria-label={t("Filters")}
+                    title={t("Filters")}
                     aria-expanded={libraryFiltersOpen}
+                    aria-controls="session-filters"
                     onClick={() => setLibraryFiltersOpen(!libraryFiltersOpen)}
                   >
-                    {t("Filters")}
-                    {typeFilter || seasonFilter || tagFilters.length ? " •" : ""}
+                    <svg
+                      aria-hidden="true"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <path d="M4 5h16l-6.5 7.5V19l-3 1v-7.5L4 5Z" />
+                    </svg>
+                    {(typeFilter || seasonFilter || tagFilters.length > 0) && (
+                      <span className="libraryFilterActive" aria-hidden="true" />
+                    )}
                   </button>
+                  {coach && (
+                    <button
+                      type="button"
+                      className="primary libraryNewSession"
+                      aria-label={t("New session")}
+                      title={t("New session")}
+                      aria-expanded={creating}
+                      onClick={(event) => {
+                        sessionOpener.current = event.currentTarget;
+                        setCreating(true);
+                      }}
+                    >
+                      <span aria-hidden="true">+</span>
+                    </button>
+                  )}
                 </div>
                 {libraryFiltersOpen && (
-                  <div className="sessionFilters">
+                  <div className="sessionFilters" id="session-filters">
                     {" "}
                     <label className="srOnly" htmlFor="library-sort">
                       {t("Sort library")}

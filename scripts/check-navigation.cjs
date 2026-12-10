@@ -2390,7 +2390,7 @@ test('session dialog closes with Escape and restores focus at narrow viewports',
     assert.equal(await dialog.getByLabel('Notes (optional)').isVisible(), true);
     await page.keyboard.press('Escape');
     assert.equal(await dialog.count(), 0);
-    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-expanded') === 'false' && document.activeElement?.textContent.includes('New session'));
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-expanded') === 'false' && document.activeElement?.getAttribute('aria-label') === 'New session');
   }
 });
 

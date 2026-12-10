@@ -142,6 +142,31 @@ for (const locale of ["en", "de"]) {
           name: locale === "de" ? "Admin-Konsole" : "Admin console",
         })
         .click();
+      const sectionSelect = page.getByRole("combobox", {
+        name:
+          locale === "de" ? "Verwaltungsbereiche" : "Administration sections",
+        exact: true,
+      });
+      await sectionSelect.waitFor();
+      for (const section of [
+        "users",
+        "create",
+        "teams",
+        "invitations",
+        "audit",
+        "diagnostics",
+      ]) {
+        await sectionSelect.selectOption(section);
+        assert.equal(await sectionSelect.inputValue(), section);
+        assert.equal(await page.locator("#admin-panel").isVisible(), true);
+      }
+      await sectionSelect.selectOption("users");
+      assert.equal(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+        true,
+      );
       const roster = page.locator(".adminTable tbody");
       const search = page.getByLabel(
         locale === "de" ? "Konten suchen" : "Search accounts",
@@ -382,10 +407,11 @@ for (const locale of ["en", "de"]) {
         })
         .click();
       await page
-        .getByRole("tab", {
-          name: locale === "de" ? "Mitglied erstellen" : "Create member",
+        .getByRole("combobox", {
+          name:
+            locale === "de" ? "Verwaltungsbereiche" : "Administration sections",
         })
-        .click();
+        .selectOption("create");
       await page.locator("#member-username").fill("invalid username");
       assert.equal(
         await page
@@ -418,10 +444,11 @@ for (const locale of ["en", "de"]) {
       });
       assert.equal(await page.locator("#member-password").inputValue(), "");
       await page
-        .getByRole("tab", {
-          name: locale === "de" ? "Einladungen" : "Invitations",
+        .getByRole("combobox", {
+          name:
+            locale === "de" ? "Verwaltungsbereiche" : "Administration sections",
         })
-        .click();
+        .selectOption("invitations");
       await page.locator("#invite-email").fill("new@example.com");
       await page.locator("#invite-team").selectOption("one");
       await page.locator("#invite-role").selectOption("player");

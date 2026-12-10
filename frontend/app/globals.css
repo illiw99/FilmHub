@@ -5451,3 +5451,28 @@ html[data-theme] .filmApp .appearanceControls select {
   border-radius: 50%;
   background: var(--theme-accent);
 }
+.adminTabs {
+  overflow: visible;
+}
+.adminMobileNavigation {
+  display: none;
+}
+@media (max-width: 800px) {
+  .adminConsole .adminTabs {
+    display: none;
+  }
+  .adminMobileNavigation {
+    display: block;
+    margin-bottom: 24px;
+  }
+  .adminMobileNavigation select {
+    width: 100%;
+    min-height: 44px;
+    padding: 0.6rem 0.75rem;
+    border: 1px solid var(--theme-border);
+    border-radius: 8px;
+    background: var(--theme-input);
+    color: var(--theme-text);
+    font: inherit;
+  }
+}

@@ -299,6 +299,22 @@ export default function AdminConsole({
           {t("Back to Film Hub")}
         </button>
       </header>
+      <div className="adminMobileNavigation">
+        <label className="srOnly" htmlFor="admin-section-select">
+          {t("Administration sections")}
+        </label>
+        <select
+          id="admin-section-select"
+          value={tab}
+          onChange={(event) => setTab(event.target.value)}
+        >
+          {adminTabs.map(([item, label]) => (
+            <option key={item} value={item}>
+              {t(label)}
+            </option>
+          ))}
+        </select>
+      </div>
       <nav
         className="adminTabs playLogTabs"
         role="tablist"
@@ -382,7 +398,7 @@ export default function AdminConsole({
         <div
           id="admin-panel"
           role="tabpanel"
-          aria-labelledby={`admin-tab-${tab}`}
+          aria-label={t(adminTabs.find(([item]) => item === tab)?.[1] || "Users")}
           className="adminPanel"
         >
           {tab === "create" && (

@@ -99,7 +99,7 @@ type Diagnostics = {
   email_delivery_failed: boolean;
   processing_failures: { id: string; team_id: string; error: string }[];
 };
-type LinkResult = { link: string; expires_at: string };
+type LinkResult = { link: string; expires_at: string; delivered?: boolean };
 
 export default function AdminConsole({
   api,
@@ -238,7 +238,15 @@ export default function AdminConsole({
       if (result.link && result.expires_at)
         setLink({ link: result.link, expires_at: result.expires_at });
       setMessage(
-        result.link ? t("Access link created. Share it privately below.") : t("Changes saved."),
+        result.link
+          ? path === "invitations"
+            ? t(
+                result.delivered
+                  ? "Invitation email sent."
+                  : "Email was not sent. Share the link privately.",
+              )
+            : t("Access link created. Share it privately below.")
+          : t("Changes saved."),
       );
       await refresh();
       onChanged();
@@ -261,7 +269,7 @@ export default function AdminConsole({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          username: data.get("username"),
+          email: data.get("email"),
           password: data.get("password"),
           team_id: data.get("team"),
           role: data.get("role"),
@@ -404,19 +412,18 @@ export default function AdminConsole({
           {tab === "create" && (
             <section>
               <h2>{t("Create member")}</h2>
-              <p>{t("Create an account with a username and password for a team member.")}</p>
+              <p>{t("Create an account with an email and password for a team member.")}</p>
               <form className="adminForm" onSubmit={createMember}>
                 <fieldset disabled={busy}>
-                  <label htmlFor="member-username">{t("Username")}</label>
+                  <label htmlFor="member-email">{t("Email")}</label>
                   <input
-                    id="member-username"
-                    name="username"
+                    id="member-email"
+                    name="email"
+                    type="email"
                     required
-                    maxLength={120}
-                    pattern={"[A-Za-z0-9][A-Za-z0-9_.\\-]*"}
+                    maxLength={254}
                     autoComplete="off"
                   />
-                  <small>{t("Use letters, numbers, dots, underscores or hyphens.")}</small>
                   <label htmlFor="member-password">{t("Password")}</label>
                   <input
                     id="member-password"
@@ -885,6 +892,28 @@ export default function AdminConsole({
                           <details>
                             <summary>{t("Actions")}</summary>
                             <div className="adminRowActions">
+                              {!user.email.includes("@") && (
+                                <form
+                                  onSubmit={(event) => {
+                                    event.preventDefault();
+                                    const email = new FormData(event.currentTarget).get("email");
+                                    if (
+                                      window.confirm(
+                                        t("Update the email and sign this member out?"),
+                                      )
+                                    )
+                                      void mutate(`users/${user.id}/email`, "PUT", { email });
+                                  }}
+                                >
+                                  <label>
+                                    {t("Email")}
+                                    <input type="email" name="email" required maxLength={254} />
+                                  </label>
+                                  <button className="secondary" disabled={busy}>
+                                    {t("Set email")}
+                                  </button>
+                                </form>
+                              )}
                               <button
                                 className="secondary"
                                 disabled={busy}
@@ -941,7 +970,7 @@ export default function AdminConsole({
           {tab === "invitations" && (
             <>
               <h2>{t("Invite a teammate")}</h2>
-              <p>{t("Send a private link. Your teammate chooses their own password.")}</p>
+              <p>{t("Send an email invitation. Your teammate chooses their own password.")}</p>
               <form onSubmit={invite} className="inviteForm">
                 <fieldset disabled={busy}>
                   <label htmlFor="invite-email">{t("Email")}</label>
@@ -962,7 +991,7 @@ export default function AdminConsole({
                     <option value="player">{t("Player")}</option>
                     <option value="coach">{t("Coach")}</option>
                   </select>
-                  <button className="primary">{t("Create invitation")}</button>
+                  <button className="primary">{t("Send invitation")}</button>
                 </fieldset>
               </form>
               <h2>{t("Invitations")}</h2>
@@ -998,7 +1027,11 @@ export default function AdminConsole({
                         className="secondary"
                         disabled={busy}
                         onClick={() =>
-                          void mutate("invitations", "POST", { email: item.email, role: item.role })
+                          void mutate("invitations", "POST", {
+                            email: item.email,
+                            role: item.role,
+                            team_id: item.team_id,
+                          })
                         }
                       >
                         {t("Reissue link")}

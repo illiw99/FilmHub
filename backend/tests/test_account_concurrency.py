@@ -1,0 +1,436 @@
+"""Disposable PostgreSQL integration test for onboarding races."""
+
+import os
+from uuid import uuid4
+from urllib.parse import urlparse
+import threading
+from concurrent.futures import ThreadPoolExecutor
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, event, select, text
+from sqlalchemy.orm import sessionmaker
+
+from test_accounts import ORIGIN, token
+from app import accounts, config
+from app.account_models import AccountToken, Membership, Team, User
+from app.accounts import password_hash
+from app.db import Base, get_db
+from app.main import app
+
+INITIAL_TEAM = "00000000-0000-0000-0000-000000000001"
+LOOPBACK = "127.0.0.1"
+TEST_PASSWORD = "dummy-test-password"
+pytestmark = pytest.mark.skipif(
+    not os.environ.get("FILMHUB_CONCURRENCY_TEST_DATABASE_URL"),
+    reason="Set FILMHUB_CONCURRENCY_TEST_DATABASE_URL to an isolated loopback PostgreSQL test database",
+)
+
+
+@pytest.fixture
+def app_clients(monkeypatch, tmp_path):
+    from app.accounts import _attempts
+
+    _attempts.clear()
+    url = os.environ["FILMHUB_CONCURRENCY_TEST_DATABASE_URL"]
+    parsed = urlparse(url)
+    assert parsed.hostname == LOOPBACK and parsed.path.rsplit("/", 1)[-1].startswith("email_review")
+    schema = "filmhub_test_" + uuid4().hex
+    admin_engine = create_engine(url)
+    with admin_engine.begin() as conn:
+        conn.execute(text(f'CREATE SCHEMA "{schema}"'))
+    engine = create_engine(url, connect_args={"options": f"-csearch_path={schema}"})
+    Base.metadata.create_all(engine)
+    sessions = sessionmaker(bind=engine)
+    monkeypatch.setattr(config, "AUTH_MODE", "accounts")
+    monkeypatch.setattr(config, "AUTH_COOKIE_SECURE", False)
+    monkeypatch.setattr(config, "MEDIA_ROOT", tmp_path)
+    monkeypatch.setattr(config, "SMTP_HOST", "")
+
+    def db_override():
+        with sessions() as db:
+            yield db
+
+    app.dependency_overrides[get_db] = db_override
+    with sessions.begin() as db:
+        db.add_all(
+            [Team(id=INITIAL_TEAM, name="Fixture team A"), Team(id="other", name="Fixture team B")]
+        )
+        db.flush()
+        for uid, team, admin in [
+            ("owner", INITIAL_TEAM, True),
+            ("coach1", INITIAL_TEAM, False),
+            ("coach2", "other", False),
+        ]:
+            db.add(
+                User(
+                    id=uid,
+                    email=f"{uid}@example.test",
+                    name=uid,
+                    password_hash=password_hash(TEST_PASSWORD),
+                    is_maintainer=admin,
+                    disabled=False,
+                )
+            )
+            db.flush()
+            db.add(Membership(id=uid, user_id=uid, team_id=team, role="coach"))
+    try:
+        with (
+            TestClient(app, raise_server_exceptions=False) as admin,
+            TestClient(app, raise_server_exceptions=False) as coach1,
+            TestClient(app, raise_server_exceptions=False) as coach2,
+            TestClient(app, raise_server_exceptions=False) as invitee,
+        ):
+            for name, client in [("owner", admin), ("coach1", coach1), ("coach2", coach2)]:
+                assert (
+                    client.post(
+                        "/auth/login",
+                        json={"email": f"{name}@example.test", "password": TEST_PASSWORD},
+                        headers=ORIGIN,
+                    ).status_code
+                    == 200
+                )
+            yield engine, sessions, admin, coach1, coach2, invitee
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+        engine.dispose()
+        with admin_engine.begin() as conn:
+            conn.execute(text(f'DROP SCHEMA "{schema}" CASCADE'))
+        admin_engine.dispose()
+
+
+def test_direct_creation_concurrent_with_invite_acceptance(app_clients):
+    engine, sessions, admin, coach1, coach2, invitee = app_clients
+    email = "invitee@example.test"
+    invited = admin.post(
+        "/admin/invitations", json={"email": email, "team_id": INITIAL_TEAM}, headers=ORIGIN
+    )
+    assert invited.status_code == 201
+    token_locked = threading.Event()
+    new_user_flushed = threading.Event()
+
+    @event.listens_for(engine, "after_cursor_execute")
+    def synchronize(conn, cursor, statement, params, context, many):
+        normalized = " ".join(statement.lower().split())
+        if normalized.startswith("update account_tokens") and "account_tokens.id =" in normalized:
+            token_locked.set()
+            new_user_flushed.wait(2)
+        elif normalized.startswith("insert into users"):
+            new_user_flushed.set()
+
+    with ThreadPoolExecutor(2) as pool:
+        accept = pool.submit(
+            invitee.post,
+            "/auth/accept-invite",
+            json={"token": token(invited), "name": "Invitee", "password": TEST_PASSWORD},
+            headers=ORIGIN,
+        )
+        assert token_locked.wait(5)
+        direct = pool.submit(
+            admin.post,
+            "/admin/users",
+            json={"email": email, "team_id": INITIAL_TEAM, "password": TEST_PASSWORD},
+            headers=ORIGIN,
+        )
+        results = [accept.result(15).status_code, direct.result(15).status_code]
+    assert set(results) in ({200, 409}, {201, 400}, {201, 409}), results
+    with sessions() as db:
+        assert len(db.scalars(select(User).where(User.email == email)).all()) == 1
+
+
+def test_concurrent_same_email_invite_acceptance(app_clients, monkeypatch):
+    engine, sessions, admin, coach1, coach2, invitee = app_clients
+    email = "shared@example.test"
+    invitations = [
+        client.post("/api/team/invitations", json={"email": email, "team_id": team}, headers=ORIGIN)
+        for client, team in [(coach1, INITIAL_TEAM), (coach2, "other")]
+    ]
+    assert all(inv.status_code == 201 for inv in invitations)
+    assert invitations[0].json()["id"] != invitations[1].json()["id"]
+    ready = threading.Barrier(2)
+
+    def synchronized_hash(password):
+        # Both endpoints have passed the preexisting-user check when hashing begins.
+        try:
+            ready.wait(timeout=2)
+        except threading.BrokenBarrierError:
+            pass
+        return password_hash(password)
+
+    monkeypatch.setattr("app.accounts.password_hash", synchronized_hash)
+    with ThreadPoolExecutor(2) as pool, TestClient(app, raise_server_exceptions=False) as second:
+        futures = [
+            pool.submit(
+                client.post,
+                "/auth/accept-invite",
+                json={"token": token(inv), "name": "Invitee", "password": TEST_PASSWORD},
+                headers=ORIGIN,
+            )
+            for client, inv in zip([invitee, second], invitations)
+        ]
+        results = sorted(future.result(15).status_code for future in futures)
+    assert results == [200, 409], results
+    with sessions() as db:
+        assert len(db.scalars(select(User).where(User.email == email)).all()) == 1
+
+
+def test_concurrent_reset_and_legacy_conversion(app_clients):
+    engine, sessions, admin, coach1, coach2, invitee = app_clients
+    with sessions.begin() as db:
+        db.add(
+            User(
+                id="legacy",
+                email="legacy-name",
+                name="Legacy",
+                password_hash=password_hash(TEST_PASSWORD),
+                is_maintainer=False,
+                disabled=False,
+            )
+        )
+        db.flush()
+        db.add(
+            Membership(
+                id="legacy", user_id="legacy", team_id="other", role="player", tags=["Fixture"]
+            )
+        )
+    reset = admin.post("/admin/users/legacy/reset-password", headers=ORIGIN)
+    assert reset.status_code == 200
+    token_locked = threading.Event()
+    account_locked = threading.Event()
+
+    @event.listens_for(engine, "after_cursor_execute")
+    def synchronize(conn, cursor, statement, params, context, many):
+        normalized = " ".join(statement.lower().split())
+        if normalized.startswith("update account_tokens") and "account_tokens.id =" in normalized:
+            token_locked.set()
+            account_locked.wait(2)
+        elif (
+            normalized.startswith("select users.")
+            and "users.id =" in normalized
+            and "for update" in normalized
+        ):
+            account_locked.set()
+
+    with ThreadPoolExecutor(2) as pool:
+        resetting = pool.submit(
+            invitee.post,
+            "/auth/reset-password",
+            json={"token": token(reset), "password": "new-fixture-password"},
+            headers=ORIGIN,
+        )
+        assert token_locked.wait(5)
+        converting = pool.submit(
+            admin.put,
+            "/admin/users/legacy/email",
+            json={"email": "legacy@example.test"},
+            headers=ORIGIN,
+        )
+        assert converting.result(15).status_code == 200
+        assert resetting.result(15).status_code in (200, 400)
+    with sessions() as db:
+        assert db.get(User, "legacy").email == "legacy@example.test"
+        assert db.get(Membership, "legacy").tags == ["Fixture"]
+
+
+def test_concurrent_coach_onboarding_and_team_transfer(app_clients):
+    engine, sessions, admin, coach1, coach2, invitee = app_clients
+    membership_locked = threading.Event()
+    teams_locked = threading.Event()
+
+    @event.listens_for(engine, "after_cursor_execute")
+    def synchronize(conn, cursor, statement, params, context, many):
+        normalized = " ".join(statement.lower().split())
+        if (
+            normalized.startswith("select memberships.")
+            and "memberships.user_id =" in normalized
+            and "for update" in normalized
+        ):
+            membership_locked.set()
+            teams_locked.wait(2)
+        elif (
+            normalized.startswith("select teams.")
+            and "teams.id in" in normalized
+            and "for update" in normalized
+        ):
+            teams_locked.set()
+
+    with ThreadPoolExecutor(2) as pool:
+        invite = pool.submit(
+            coach2.post,
+            "/api/team/invitations",
+            json={"email": "new@example.test", "team_id": "other"},
+            headers=ORIGIN,
+        )
+        assert membership_locked.wait(5)
+        transfer = pool.submit(
+            admin.post,
+            "/admin/teams/other/delete",
+            json={"destination_team_id": INITIAL_TEAM},
+            headers=ORIGIN,
+        )
+        assert invite.result(15).status_code in (201, 403, 409)
+        assert transfer.result(15).status_code == 200
+    with sessions() as db:
+        assert db.get(Team, "other") is None
+        assert not db.scalars(select(AccountToken).where(AccountToken.team_id == "other")).all()
+
+
+@pytest.mark.parametrize("operation", ["direct", "invite", "accept"])
+def test_maintainer_onboarding_and_invite_acceptance_do_not_deadlock_team_transfer(
+    app_clients, operation
+):
+    engine, sessions, admin, coach1, coach2, invitee = app_clients
+    email = f"{operation}@example.test"
+    previous = admin.post(
+        "/admin/invitations", json={"email": email, "team_id": "other"}, headers=ORIGIN
+    )
+    assert previous.status_code == 201
+    token_locked = threading.Event()
+    teams_locked = threading.Event()
+
+    @event.listens_for(engine, "after_cursor_execute")
+    def synchronize(conn, cursor, statement, params, context, many):
+        normalized = " ".join(statement.lower().split())
+        if (
+            (normalized.startswith("select account_tokens.id") and "for update" in normalized)
+            or (
+                normalized.startswith("update account_tokens")
+                and "account_tokens.id =" in normalized
+            )
+            or (operation == "invite" and normalized.startswith("update account_tokens"))
+        ):
+            token_locked.set()
+            teams_locked.wait(2)
+        elif (
+            normalized.startswith("select teams.")
+            and "teams.id in" in normalized
+            and "for update" in normalized
+        ):
+            teams_locked.set()
+
+    with ThreadPoolExecutor(2) as pool:
+        if operation == "direct":
+            onboarding = pool.submit(
+                admin.post,
+                "/admin/users",
+                json={"email": email, "team_id": "other", "password": TEST_PASSWORD},
+                headers=ORIGIN,
+            )
+        elif operation == "invite":
+            onboarding = pool.submit(
+                admin.post,
+                "/admin/invitations",
+                json={"email": email, "team_id": "other"},
+                headers=ORIGIN,
+            )
+        else:
+            onboarding = pool.submit(
+                invitee.post,
+                "/auth/accept-invite",
+                json={"token": token(previous), "name": "Invitee", "password": TEST_PASSWORD},
+                headers=ORIGIN,
+            )
+        assert token_locked.wait(5)
+        transfer = pool.submit(
+            admin.post,
+            "/admin/teams/other/delete",
+            json={"destination_team_id": INITIAL_TEAM},
+            headers=ORIGIN,
+        )
+        assert onboarding.result(15).status_code in (200, 201, 400, 403, 404, 409)
+        assert transfer.result(15).status_code == 200
+    with sessions() as db:
+        assert db.get(Team, "other") is None
+        assert not db.scalars(select(AccountToken).where(AccountToken.team_id == "other")).all()
+
+
+def test_foreign_pending_invite_and_direct_creation_are_consistent(app_clients, monkeypatch):
+    engine, sessions, admin, coach1, coach2, invitee = app_clients
+    email = "shared-concurrent@example.test"
+    passed_initial_checks = threading.Event()
+    invitation_finished = threading.Event()
+
+    def hold_password_hash(password):
+        passed_initial_checks.set()
+        invitation_finished.wait(2)
+        return password_hash(password)
+
+    monkeypatch.setattr("app.accounts.password_hash", hold_password_hash)
+    with ThreadPoolExecutor(2) as pool:
+        direct = pool.submit(
+            coach2.post,
+            "/api/team/members",
+            json={"email": email, "team_id": "other", "password": TEST_PASSWORD},
+            headers=ORIGIN,
+        )
+        assert passed_initial_checks.wait(5)
+        invitation = pool.submit(
+            coach1.post,
+            "/api/team/invitations",
+            json={"email": email, "team_id": INITIAL_TEAM},
+            headers=ORIGIN,
+        )
+        try:
+            invited = invitation.result(1)
+        except TimeoutError:
+            invitation_finished.set()
+            invited = invitation.result(10)
+        finally:
+            invitation_finished.set()
+        created = direct.result(10)
+    assert sorted([invited.status_code, created.status_code]) == [201, 409], (
+        invited.status_code,
+        created.status_code,
+    )
+
+
+def test_legacy_login_cannot_outlive_identifier_conversion(app_clients, monkeypatch):
+    _, sessions, admin, _, _, invitee = app_clients
+    with sessions.begin() as db:
+        db.add(
+            User(
+                id="legacy",
+                email="legacy-name",
+                name="Legacy",
+                password_hash=password_hash(TEST_PASSWORD),
+                is_maintainer=False,
+                disabled=False,
+            )
+        )
+        db.flush()
+        db.add(Membership(id="legacy", user_id="legacy", team_id="other", role="player"))
+    verifying = threading.Event()
+    conversion_finished = threading.Event()
+    real_verify = accounts.verify
+
+    def verify_after_conversion(password, encoded):
+        verifying.set()
+        conversion_finished.wait(2)
+        return real_verify(password, encoded)
+
+    monkeypatch.setattr(accounts, "verify", verify_after_conversion)
+    with ThreadPoolExecutor(2) as pool:
+        login = pool.submit(
+            invitee.post,
+            "/auth/login",
+            json={"email": "legacy-name", "password": TEST_PASSWORD},
+            headers=ORIGIN,
+        )
+        assert verifying.wait(5)
+        convert = pool.submit(
+            admin.put,
+            "/admin/users/legacy/email",
+            json={"email": "member@example.test"},
+            headers=ORIGIN,
+        )
+        try:
+            conversion = convert.result(1)
+        except TimeoutError:
+            conversion_finished.set()
+            conversion = convert.result(10)
+        finally:
+            conversion_finished.set()
+        assert conversion.status_code == 200
+        login_result = login.result(10)
+        me = invitee.get("/api/me")
+        assert me.status_code == 401, (login_result.status_code, me.status_code)

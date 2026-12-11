@@ -3,6 +3,7 @@ import SegmentedChoice from "./segmented-choice";
 import AccountAccess from "./account-access";
 import { PlayFilters, matchesPlay, type FilterField, filterGroups } from "./play-filters";
 import AdminConsole from "./admin-console";
+import TeamMembers from "./team-members";
 import { apiFetch, apiJson } from "./api-client";
 import { normalizeApiUrl } from "./api-url";
 import { useEffect, useRef, useState } from "react";
@@ -857,7 +858,10 @@ export default function Home() {
                     : identity.role}
                 </span>
                 <ThemeToggle />
-                {identity.is_maintainer && (
+                {(identity.is_maintainer ||
+                  (identity.mode === "accounts" &&
+                    identity.role === "coach" &&
+                    identity.team_id)) && (
                   <button
                     className="secondary"
                     disabled={playbookBusy}
@@ -868,7 +872,13 @@ export default function Home() {
                       setAdminOpen(!adminOpen);
                     }}
                   >
-                    {t(adminOpen ? "Back to film" : "Admin console")}
+                    {t(
+                      adminOpen
+                        ? "Back to film"
+                        : identity.is_maintainer
+                          ? "Admin console"
+                          : "Team members",
+                    )}
                   </button>
                 )}
                 {identity.mode === "accounts" && (
@@ -890,6 +900,20 @@ export default function Home() {
           }}
           onChanged={() => {
             void load().catch((e) => setError(e.message));
+          }}
+        />
+      ) : adminOpen &&
+        identity?.mode === "accounts" &&
+        identity.role === "coach" &&
+        identity.team_id ? (
+        <TeamMembers
+          key={identity.team_id}
+          api={api}
+          teamId={identity.team_id}
+          teamName={identity.team_name || t("Team library")}
+          onClose={() => {
+            if (libraryTab === "playbook") setPlaybookMounted(true);
+            setAdminOpen(false);
           }}
         />
       ) : identity?.mode === "accounts" && !identity.team_id ? (

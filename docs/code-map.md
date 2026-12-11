@@ -23,7 +23,7 @@ when moving responsibilities; read only the paths needed for a task.
 | Runtime browser API address | `frontend/app/config/route.ts` |
 | Frontend liveness | `frontend/app/health/route.ts` |
 | Login, invitation acceptance, password reset | `frontend/app/account-access.tsx`, `frontend/app/api-client.ts` |
-| Maintainer team, user and invitation console | `frontend/app/admin-console.tsx` |
+| Maintainer team, user and invitation console and coach team onboarding | `frontend/app/admin-console.tsx`, `frontend/app/team-members.tsx` |
 | Accounts, sessions, invitations, audit and bootstrap | `backend/app/accounts.py`, `backend/app/account_models.py` |
 | Upload/deletion-request/play-information audit history and display | `backend/app/main.py`, `backend/app/accounts.py`, `frontend/app/admin-console.tsx`, `docs/accounts.md` |
 | Request-scoped team isolation | `backend/app/team_access.py` |

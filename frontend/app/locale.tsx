@@ -11,6 +11,19 @@ const german = {
   "Choose a destination team first.": "Wähle zuerst ein Zielteam.",
   "Delete team": "Team löschen",
   "Create member": "Mitglied erstellen",
+  "Team members": "Teammitglieder",
+  "Member registration": "Mitgliederregistrierung",
+  "Create an account with an email and password for a team member.":
+    "Erstelle ein Konto mit E-Mail-Adresse und Passwort für ein Teammitglied.",
+  "Send an email invitation. Your teammate chooses their own password.":
+    "Sende eine Einladung per E-Mail. Das Teammitglied wählt sein Passwort selbst.",
+  "Send invitation": "Einladung senden",
+  "Invitation email sent.": "Einladung per E-Mail gesendet.",
+  "Email was not sent. Share the link privately.":
+    "E-Mail wurde nicht gesendet. Teile den Link vertraulich.",
+  "Set email": "E-Mail festlegen",
+  "Update the email and sign this member out?":
+    "E-Mail aktualisieren und dieses Mitglied abmelden?",
   Username: "Benutzername",
   "Username or email": "Benutzername oder E-Mail",
   "Create an account with a username and password for a team member.":

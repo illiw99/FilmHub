@@ -314,3 +314,17 @@ PostgreSQL deliberately, or reset disposable development data as above.
 - **Failed dependency setup:** rerun `bash scripts/setup-workspace.sh` in the
   editor container after restoring network access.
 
+
+### Account concurrency regression checks
+
+The account concurrency tests are skipped unless an isolated PostgreSQL test
+server is supplied. They require a loopback host and a database name beginning
+with `email_review`; each test creates and removes its own temporary schema.
+For a disposable local test database, run from `backend/`:
+
+```bash
+FILMHUB_CONCURRENCY_TEST_DATABASE_URL='postgresql+psycopg://test_user@127.0.0.1:55437/email_review' \
+  python -m pytest -q tests/test_account_concurrency.py
+```
+
+Do not point this setting at a live application database.

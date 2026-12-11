@@ -376,6 +376,18 @@ def test_invitation_single_use_expiry_cancel_and_secrets(accounts):
         ).status_code
         == 400
     )
+    invalid_legacy = c.post(
+        "/admin/invitations", json={"email": "valid@example.com"}, headers=ORIGIN
+    )
+    with s() as db:
+        db.get(AccountToken, invalid_legacy.json()["id"]).email = "bad@legacy"
+        db.commit()
+    assert (
+        c.post(
+            "/auth/accept-invite", json={**payload, "token": token(invalid_legacy)}, headers=ORIGIN
+        ).status_code
+        == 400
+    )
     expired = c.post("/admin/invitations", json={"email": "expire@example.com"}, headers=ORIGIN)
     with s() as db:
         db.get(AccountToken, expired.json()["id"]).expires_at = now() - timedelta(seconds=1)
@@ -894,22 +906,31 @@ def test_playbook_options_are_team_scoped_and_coach_managed(accounts):
     assert client.delete("/api/playbook-options/" + option["id"], headers=ORIGIN).status_code == 404
 
 
-def test_maintainer_creates_username_member_without_invitation(accounts, monkeypatch):
+def test_maintainer_creates_email_member_without_invitation(accounts):
     client, sessions = accounts
     payload = {
-        "username": "New.Member",
+        "email": "New.Member@Example.com",
         "password": "a secure password",
         "team_id": "other",
         "role": "coach",
     }
     assert client.post("/admin/users", json=payload, headers=ORIGIN).status_code == 401
-    login(client, "player")
-    assert client.post("/admin/users", json=payload, headers=ORIGIN).status_code == 403
-    client.post("/auth/logout", headers=ORIGIN)
+    for existing in ("player", "other"):
+        login(client, existing)
+        assert client.post("/admin/users", json=payload, headers=ORIGIN).status_code == 403
+        client.post("/auth/logout", headers=ORIGIN)
     login(client)
+    assert client.post("/admin/users", json=payload).status_code == 403
+    pending = client.post(
+        "/admin/invitations", json={"email": payload["email"], "team_id": "other"}, headers=ORIGIN
+    )
+    assert pending.status_code == 201
     for field, value, status in [
-        ("username", "bad name", 422),
-        ("username", "broken@example", 422),
+        ("email", "bad name", 422),
+        ("email", "broken@example", 422),
+        ("email", "@example.com", 422),
+        ("email", "broken@@example.com", 422),
+        ("email", "broken@example..com", 422),
         ("password", "short", 422),
         ("role", "maintainer", 422),
         ("team_id", "missing", 404),
@@ -924,44 +945,151 @@ def test_maintainer_creates_username_member_without_invitation(accounts, monkeyp
     created = client.post("/admin/users", json=payload, headers=ORIGIN)
     assert created.status_code == 201
     user = created.json()
-    assert user["email"] == "new.member"
+    assert user["email"] == "new.member@example.com"
     assert user["team_id"] == "other" and user["role"] == "coach"
     assert not user["is_maintainer"]
     assert client.get("/api/me").json()["is_maintainer"]
     assert client.post("/admin/users", json=payload, headers=ORIGIN).status_code == 409
     assert (
         client.post(
-            "/admin/users", json={**payload, "username": "NEW.MEMBER"}, headers=ORIGIN
+            "/admin/users", json={**payload, "email": "NEW.MEMBER@EXAMPLE.COM"}, headers=ORIGIN
         ).status_code
         == 409
     )
     with sessions() as db:
         stored = db.get(User, user["id"])
         assert stored.password_hash != payload["password"]
-        assert not db.scalars(select(AccountToken)).all()
+        assert db.get(AccountToken, pending.json()["id"]).used
         events = db.scalars(select(Audit).where(Audit.action == "user.create")).all()
         assert len(events) == 1
         assert events[0].target == user["id"] and events[0].team_id == "other"
         assert payload["password"] not in str(events[0].details)
-
-    # Username-only reset links are issued for private sharing, never sent as email.
-    def no_email(*args):
-        raise AssertionError("username account should not receive email")
-
-    monkeypatch.setattr("app.accounts.deliver", no_email)
     assert (
-        client.post(f"/admin/users/{user['id']}/reset-password", headers=ORIGIN).status_code == 200
+        client.post(
+            "/auth/accept-invite",
+            json={"token": token(pending), "name": "New", "password": "another password"},
+            headers=ORIGIN,
+        ).status_code
+        == 400
     )
     client.post("/auth/logout", headers=ORIGIN)
     response = client.post(
         "/auth/login",
-        json={"email": "NEW.MEMBER", "password": payload["password"]},
+        json={"email": "NEW.MEMBER@EXAMPLE.COM", "password": payload["password"]},
         headers=ORIGIN,
     )
     assert response.status_code == 200
     assert response.json()["team_id"] == "other"
     assert response.json()["role"] == "coach"
     assert client.get("/admin/users").status_code == 403
+
+
+def test_legacy_username_converts_to_email_without_losing_membership(accounts):
+    client, sessions = accounts
+    with sessions() as db:
+        db.add(
+            User(
+                id="legacy",
+                email="oldname",
+                name="Member",
+                password_hash=password_hash("correct password"),
+                disabled=False,
+                is_maintainer=False,
+            )
+        )
+        db.flush()
+        db.add(
+            Membership(
+                id="legacy-membership",
+                user_id="legacy",
+                team_id="other",
+                role="player",
+                tags=["Captain"],
+            )
+        )
+        db.commit()
+    login(client)
+    reset = client.post("/admin/users/legacy/reset-password", headers=ORIGIN)
+    assert (
+        client.put(
+            "/admin/users/legacy/email", json={"email": "admin@example.com"}, headers=ORIGIN
+        ).status_code
+        == 409
+    )
+    response = client.put(
+        "/admin/users/legacy/email", json={"email": "Real@Example.com"}, headers=ORIGIN
+    )
+    assert response.status_code == 200
+    assert response.json()["email"] == "real@example.com"
+    assert response.json()["membership_id"] == "legacy-membership"
+    assert response.json()["tags"] == ["Captain"]
+    assert (
+        client.put(
+            "/admin/users/legacy/email", json={"email": "other@example.com"}, headers=ORIGIN
+        ).status_code
+        == 409
+    )
+    assert (
+        client.post(
+            "/auth/reset-password",
+            json={"token": token(reset), "password": "replacement password"},
+            headers=ORIGIN,
+        ).status_code
+        == 400
+    )
+    client.post("/auth/logout", headers=ORIGIN)
+    assert (
+        client.post(
+            "/auth/login", json={"email": "oldname", "password": "correct password"}, headers=ORIGIN
+        ).status_code
+        == 401
+    )
+    assert (
+        client.post(
+            "/auth/login",
+            json={"email": "real@example.com", "password": "correct password"},
+            headers=ORIGIN,
+        ).status_code
+        == 200
+    )
+
+
+def test_invitation_email_delivery_and_manual_fallback(accounts, monkeypatch):
+    client, sessions = accounts
+    login(client)
+    deliveries = []
+
+    def deliver(email, link, subject):
+        deliveries.append((email, link, subject))
+        return email == "sent@example.com"
+
+    monkeypatch.setattr("app.accounts.deliver", deliver)
+    sent = client.post(
+        "/admin/invitations", json={"email": "sent@example.com", "team_id": "other"}, headers=ORIGIN
+    )
+    assert sent.status_code == 201 and sent.json()["delivered"] is True
+    assert deliveries[-1][0] == "sent@example.com"
+    assert deliveries[-1][1] == sent.json()["link"]
+    fallback = client.post(
+        "/admin/invitations",
+        json={"email": "manual@example.com", "team_id": "other"},
+        headers=ORIGIN,
+    )
+    assert fallback.status_code == 201 and fallback.json()["delivered"] is False
+    accepted = client.post(
+        "/auth/accept-invite",
+        json={"token": token(sent), "name": "Member", "password": "a secure password"},
+        headers=ORIGIN,
+    )
+    assert accepted.status_code == 200 and accepted.json()["email"] == "sent@example.com"
+    assert (
+        client.post(
+            "/auth/accept-invite",
+            json={"token": token(sent), "name": "Member", "password": "a secure password"},
+            headers=ORIGIN,
+        ).status_code
+        == 400
+    )
 
 
 def test_delete_team_transfers_library_members_and_invalidates_invites(accounts):
@@ -1073,3 +1201,169 @@ def test_initial_team_can_transfer_and_default_account_operations_continue(accou
     with sessions() as db:
         assert db.get(Team, INITIAL_TEAM) is None
         assert db.get(Membership, "admin").team_id == "other"
+
+
+def test_coach_team_account_creation_and_invitation_are_team_scoped(accounts, monkeypatch):
+    client, sessions = accounts
+    monkeypatch.setattr("app.accounts.deliver", lambda *args: False)
+    login(client, "other")
+    payload = {
+        "email": "member@example.com",
+        "password": "a secure password",
+        "team_id": "other",
+        "role": "coach",
+    }
+    assert client.post("/api/team/members", json=payload).status_code == 403
+    assert (
+        client.post(
+            "/api/team/invitations", json={"email": "invite@example.com", "team_id": "other"}
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            "/api/team/members", json={**payload, "role": "maintainer"}, headers=ORIGIN
+        ).status_code
+        == 422
+    )
+    assert (
+        client.post(
+            "/api/team/members", json={**payload, "team_id": INITIAL_TEAM}, headers=ORIGIN
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            "/api/team/invitations",
+            json={"email": "invite@example.com", "team_id": INITIAL_TEAM},
+            headers=ORIGIN,
+        ).status_code
+        == 403
+    )
+    assert client.get("/admin/users").status_code == 403
+    assert client.get("/admin/audit").status_code == 403
+    assert (
+        client.post(
+            "/api/team/members", json={**payload, "email": "player@example.com"}, headers=ORIGIN
+        ).status_code
+        == 409
+    )
+    created = client.post(
+        "/api/team/members", json={**payload, "is_maintainer": True}, headers=ORIGIN
+    )
+    assert created.status_code == 201
+    assert created.json()["team_id"] == "other" and created.json()["role"] == "coach"
+    assert created.json()["is_maintainer"] is False
+    assert client.get("/api/me").json()["username"] == "other"
+    invitation = client.post(
+        "/api/team/invitations",
+        json={"email": "invite@example.com", "team_id": "other", "role": "player"},
+        headers=ORIGIN,
+    )
+    assert invitation.status_code == 201 and invitation.json()["delivered"] is False
+    assert invitation.json()["team_id"] == "other"
+    client.post("/auth/logout", headers=ORIGIN)
+    assert (
+        client.post(
+            "/auth/login",
+            json={"email": payload["email"], "password": payload["password"]},
+            headers=ORIGIN,
+        ).status_code
+        == 200
+    )
+    assert client.get("/api/me").json()["team_id"] == "other"
+    client.post("/auth/logout", headers=ORIGIN)
+    assert (
+        client.post(
+            "/auth/accept-invite",
+            json={"token": token(invitation), "name": "Invited", "password": "a secure password"},
+            headers=ORIGIN,
+        ).status_code
+        == 200
+    )
+    assert client.get("/api/me").json()["team_id"] == "other"
+    assert client.post("/api/team/members", json=payload, headers=ORIGIN).status_code == 403
+    assert (
+        client.post(
+            "/api/team/invitations",
+            json={"email": "another@example.com", "team_id": "other"},
+            headers=ORIGIN,
+        ).status_code
+        == 403
+    )
+
+
+def test_coach_invites_never_cancel_other_teams_invites(accounts, monkeypatch):
+    client, sessions = accounts
+    monkeypatch.setattr("app.accounts.deliver", lambda *args: False)
+    login(client)
+    first = client.post(
+        "/admin/invitations",
+        json={"email": "shared@example.com", "team_id": INITIAL_TEAM},
+        headers=ORIGIN,
+    )
+    expired = client.post(
+        "/admin/invitations",
+        json={"email": "expired@example.com", "team_id": INITIAL_TEAM},
+        headers=ORIGIN,
+    )
+    with sessions() as db:
+        db.get(AccountToken, expired.json()["id"]).expires_at = now() - timedelta(seconds=1)
+        db.commit()
+    client.post("/auth/logout", headers=ORIGIN)
+    login(client, "other")
+    expired_creation = client.post(
+        "/api/team/members",
+        json={"email": "expired@example.com", "password": "a secure password", "team_id": "other"},
+        headers=ORIGIN,
+    )
+    assert expired_creation.status_code == 201
+    second = client.post(
+        "/api/team/invitations",
+        json={"email": "shared@example.com", "team_id": "other"},
+        headers=ORIGIN,
+    )
+    assert second.status_code == 201
+    with sessions() as db:
+        assert db.get(AccountToken, first.json()["id"]).used is False
+        assert db.get(AccountToken, second.json()["id"]).used is False
+    assert (
+        client.post(
+            "/api/team/members",
+            json={
+                "email": "shared@example.com",
+                "password": "a secure password",
+                "team_id": "other",
+                "role": "player",
+            },
+            headers=ORIGIN,
+        ).status_code
+        == 409
+    )
+    assert client.get("/api/team/invitations").status_code == 405
+    assert (
+        client.delete("/admin/invitations/" + first.json()["id"], headers=ORIGIN).status_code == 403
+    )
+    assert (
+        client.delete("/api/team/invitations/" + first.json()["id"], headers=ORIGIN).status_code
+        == 404
+    )
+    client.post("/auth/logout", headers=ORIGIN)
+    assert (
+        client.post(
+            "/auth/accept-invite",
+            json={"token": token(first), "name": "Member", "password": "a secure password"},
+            headers=ORIGIN,
+        ).status_code
+        == 200
+    )
+    assert client.get("/api/me").json()["team_id"] == INITIAL_TEAM
+    monkeypatch.setattr(config, "AUTH_MODE", "development")
+    assert (
+        client.post(
+            "/api/team/invitations",
+            json={"email": "dev@example.com", "team_id": INITIAL_TEAM},
+            headers=ORIGIN,
+        ).status_code
+        == 403
+    )

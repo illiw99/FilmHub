@@ -47,6 +47,7 @@ for (const locale of ["en", "de"]) {
     ];
     let sentInvite,
       createdMember,
+      emailDelivered = false,
       writes = 0;
     await context.route("**/config", (route) =>
       route.fulfill({ json: { apiUrl: `${base}/mock-api` } }),
@@ -98,13 +99,24 @@ for (const locale of ["en", "de"]) {
           },
         });
       if (path === "/admin/invitations" && request.method() === "GET")
-        return route.fulfill({ json: [] });
+        return route.fulfill({
+          json: [
+            {
+              id: "old-invite",
+              email: "old@example.com",
+              team_id: "two",
+              role: "coach",
+              expires_at: "2030-01-01T00:00:00Z",
+            },
+          ],
+        });
       if (path === "/admin/invitations") {
         sentInvite = request.postDataJSON();
         return route.fulfill({
           json: {
             link: "https://example.test/#invite=secret",
             expires_at: "2030-01-01T00:00:00Z",
+            delivered: emailDelivered,
           },
         });
       }
@@ -412,17 +424,17 @@ for (const locale of ["en", "de"]) {
             locale === "de" ? "Verwaltungsbereiche" : "Administration sections",
         })
         .selectOption("create");
-      await page.locator("#member-username").fill("invalid username");
+      await page.locator("#member-email").fill("invalid-email");
       assert.equal(
         await page
-          .locator("#member-username")
-          .evaluate((input) => input.validity.patternMismatch),
+          .locator("#member-email")
+          .evaluate((input) => input.validity.typeMismatch),
         true,
       );
-      await page.locator("#member-username").fill("new-member");
+      await page.locator("#member-email").fill("new-member@example.com");
       assert.equal(
         await page
-          .locator("#member-username")
+          .locator("#member-email")
           .evaluate((input) => input.validity.valid),
         true,
       );
@@ -437,7 +449,7 @@ for (const locale of ["en", "de"]) {
         })
         .waitFor();
       assert.deepEqual(createdMember, {
-        username: "new-member",
+        email: "new-member@example.com",
         password: "a secure password",
         team_id: "one",
         role: "coach",
@@ -462,6 +474,36 @@ for (const locale of ["en", "de"]) {
         email: "new@example.com",
         role: "player",
         team_id: "one",
+      });
+      await page
+        .getByRole("status")
+        .filter({
+          hasText:
+            locale === "de"
+              ? "E-Mail wurde nicht gesendet"
+              : "Email was not sent",
+        })
+        .waitFor();
+      emailDelivered = true;
+      await page.locator(".inviteForm button").click();
+      await page
+        .getByRole("status")
+        .filter({
+          hasText:
+            locale === "de"
+              ? "Einladung per E-Mail gesendet"
+              : "Invitation email sent",
+        })
+        .waitFor();
+      await page
+        .getByRole("button", {
+          name: locale === "de" ? "Link neu ausstellen" : "Reissue link",
+        })
+        .click();
+      assert.deepEqual(sentInvite, {
+        email: "old@example.com",
+        role: "coach",
+        team_id: "two",
       });
     } finally {
       await context.close();

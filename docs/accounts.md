@@ -17,16 +17,20 @@ coach membership during bootstrap. In the maintainer console, **Teams** creates 
 Maintainers can open **Admin console** to invite people, change team roles,
 grant/revoke maintainer access, disable accounts, revoke sessions and issue reset
 links. The last active maintainer cannot be disabled or demoted. Only maintainers
-can invite users in this first version. Coaches manage film, not accounts.
-The account roster can be searched by name or login identifier and filtered by team, role
-and account status. **Create member** creates an account directly with a username,
-password, team and role. Usernames are case-insensitive and use letters, numbers,
-dots, underscores or hyphens; passwords require at least 12 characters. The member
-can sign in immediately using the username and password. Share credentials privately.
-Username-only members cannot request email resets; a maintainer can issue a reset
-link and share it privately. Existing email accounts and invitation links continue to
-work. The database stores both email addresses and direct usernames in the existing
-unique login identifier column; no schema migration is required.
+can manage accounts globally. A coach in account mode can invite or directly create members for their own team using **Team members** in the team menu. Players cannot create or invite accounts. A coach cannot access the maintainer console or change existing members through this screen.
+The account roster can be searched by name or email and filtered by team, role
+and account status. **Create member** creates an account directly with an email,
+password, team and role. Passwords require at least 12 characters. The member
+can sign in immediately using the email and password. Share credentials privately.
+Alternatively, use **Invitations** to email an invitation so the recipient chooses
+their own password. SMTP must be configured for automatic delivery; otherwise copy
+and share the single-use invitation link privately.
+
+Previously created username-only accounts continue to work until converted. In
+**Users**, open their actions and use **Set email** to assign a real email address.
+This preserves their membership, role, tags and content, invalidates outstanding
+links and signs them out. The existing password remains valid with the new email.
+No database migration or fabricated email addresses are needed.
 Maintainers can assign up to 20 comma-separated member tags (1–40 characters
 each, unique ignoring case) and filter the roster by tag. Tags belong to the
 displayed team membership, not the user globally. Transferring a membership clears
@@ -47,14 +51,25 @@ to the destination; stored video files stay in place. Existing source-team invit
 are invalidated. Transfers are rejected if a member already belongs to both teams; resolve that conflict before retrying.
 Matching playbook choices are combined. The transfer and deletion are recorded in the audit history.
 
-## Invitations without email
+A player or coach is a team role; maintainer is a separate application-wide flag.
+The first maintainer is bootstrapped with a configured email and prompted password.
+An invited member chooses their own name and password using their single-use link;
+a directly created member receives the chosen password privately. Coaches may create
+players or other coaches for their own team only. Existing accounts cannot be moved
+or attached by a coach; contact a maintainer instead.
 
-In the console, select Invitations, choose a team and enter the recipient's email and role, and
-create an invitation. Copy the link and send it privately yourself. The recipient
+## Invitations and email delivery
+
+In the maintainer console, select Invitations and choose a team, or in the coach
+team menu select Team members. Enter the recipient's email and role, and
+send an invitation. When SMTP is configured and delivery succeeds, the recipient
+receives it by email. If delivery is unavailable or fails, copy the link and send
+it privately yourself. The recipient
 enters their own name and password; there is no public account registration or
 need to distribute passwords. Links are single-use and expire after 48 hours.
-Creating a replacement invitation invalidates the earlier link for that email.
-Cancel invitations in the console. A link is displayed only when issued and is
+A coach's replacement invitation invalidates earlier invitations for that email
+in the same team; invitations belonging to other teams remain valid. Maintainers
+can cancel invitations in the maintainer console. A link is displayed only when issued and is
 not recoverable from the invitation list.
 
 Use **Reset link** next to an account when someone forgets their password. Send

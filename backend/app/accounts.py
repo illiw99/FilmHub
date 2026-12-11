@@ -11,8 +11,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
-from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import delete, select, update
+from pydantic import BaseModel, Field, ValidationError, field_validator
+from sqlalchemy import delete, select, text, update
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 from . import config
@@ -209,7 +209,26 @@ class Email(BaseModel):
     @classmethod
     def normalized(cls, value):
         value = value.strip().lower()
-        if "@" not in value or any(c.isspace() for c in value):
+        local, separator, domain = value.rpartition("@")
+        if (
+            not separator
+            or not local
+            or len(local) > 64
+            or not re.fullmatch(r"[a-z0-9.!#$%&'*+/=?^_`{|}~-]+", local)
+            or local.startswith(".")
+            or local.endswith(".")
+            or ".." in local
+            or len(domain) > 253
+            or "." not in domain
+            or any(
+                not label
+                or len(label) > 63
+                or label.startswith("-")
+                or label.endswith("-")
+                or not re.fullmatch(r"[a-z0-9-]+", label)
+                for label in domain.split(".")
+            )
+        ):
             raise ValueError("Enter a valid email address.")
         return value
 
@@ -228,19 +247,10 @@ class Login(BaseModel):
         return value
 
 
-class DirectMember(BaseModel):
-    username: str = Field(min_length=1, max_length=120)
+class DirectMember(Email):
     password: str = Field(min_length=12, max_length=1024)
     team_id: str = Field(min_length=1, max_length=36)
     role: Literal["coach", "player"] = "player"
-
-    @field_validator("username")
-    @classmethod
-    def normalize_username(cls, value):
-        value = value.strip().lower()
-        if not re.fullmatch(r"[a-z0-9][a-z0-9_.-]{0,119}", value):
-            raise ValueError("Use letters, numbers, dots, underscores or hyphens for the username.")
-        return value
 
 
 class Password(BaseModel):
@@ -314,16 +324,40 @@ def session_status(request: Request, db: Session = Depends(get_db)):
     return {"mode": "accounts", "authenticated": valid}
 
 
-def token_link(db, email, kind, role="player", team_id=None):
-    team_id = team_id or default_team(db)
-    db.execute(
-        update(AccountToken)
-        .where(
-            AccountToken.email == email,
-            AccountToken.kind == kind,
-        )
-        .values(used=True)
+def lock_team_for_reference(db, team_id):
+    # Transfers lock Team rows before tokens/memberships; FK writers must do the same.
+    return db.scalar(
+        select(Team).where(Team.id == team_id).with_for_update(read=True, key_share=True)
     )
+
+
+def lock_registration_emails(db, *emails):
+    """Serialize claims to an identifier across teams and registration paths."""
+    if db.get_bind().dialect.name != "postgresql":
+        return
+    keys = sorted(
+        {
+            int.from_bytes(
+                hashlib.sha256(("filmhub:account:" + email.strip().lower()).encode()).digest()[:8],
+                "big",
+                signed=True,
+            )
+            for email in emails
+        }
+    )
+    for key in keys:
+        db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": key})
+
+
+def token_link(db, email, kind, role="player", team_id=None, scoped_invites=False):
+    team_id = team_id or default_team(db)
+    if not lock_team_for_reference(db, team_id):
+        raise HTTPException(404, "Team not found.")
+    lock_registration_emails(db, email)
+    conditions = [AccountToken.email == email, AccountToken.kind == kind]
+    if scoped_invites and kind == "invite":
+        conditions.append(AccountToken.team_id == team_id)
+    db.execute(update(AccountToken).where(*conditions).values(used=True))
     raw = secrets.token_urlsafe(32)
     token = AccountToken(
         id=str(uuid4()),
@@ -361,6 +395,10 @@ def consume(db, raw, kind):
 def login(payload: Login, response: Response, request: Request, db: Session = Depends(get_db)):
     account_key = ("login-failure", digest(payload.email))
     rate_limit(account_key, 10, increment=False)
+    # Legacy identifier conversion revokes sessions while holding this same lock.
+    # Serialize legacy sign-in so no old-identifier session can appear afterward.
+    if "@" not in payload.email:
+        lock_registration_emails(db, payload.email)
     user = db.scalar(select(User).where(User.email == payload.email))
     valid = verify(payload.password, user.password_hash if user else DUMMY)
     if not user or not valid or user.disabled:
@@ -406,12 +444,29 @@ def logout(request: Request, response: Response, db: Session = Depends(get_db)):
 
 @router.post("/auth/accept-invite", dependencies=[Depends(account_mode)])
 def accept(payload: Accept, response: Response, db: Session = Depends(get_db)):
+    # Team, email claim, token, user: the same lock order as registration and transfer.
+    candidate = db.execute(
+        select(AccountToken.team_id, AccountToken.email).where(
+            AccountToken.digest == digest(payload.token), AccountToken.kind == "invite"
+        )
+    ).first()
+    if not candidate or not lock_team_for_reference(db, candidate.team_id):
+        raise HTTPException(400, "This link is invalid or expired.")
+    try:
+        email = Email(email=candidate.email).email
+    except ValidationError:
+        raise HTTPException(
+            400, "This invitation has an invalid email address. Ask for a new invitation."
+        )
+    lock_registration_emails(db, email)
     token = consume(db, payload.token, "invite")
-    if db.scalar(select(User).where(User.email == token.email)):
+    if token.team_id != candidate.team_id or token.email != candidate.email:
+        raise HTTPException(400, "This link is invalid or expired.")
+    if db.scalar(select(User).where(User.email == email)):
         raise HTTPException(409, "This account already exists. Ask a maintainer for access.")
     user = User(
         id=str(uuid4()),
-        email=token.email,
+        email=email,
         name=payload.name.strip(),
         password_hash=password_hash(payload.password),
         disabled=False,
@@ -419,12 +474,16 @@ def accept(payload: Accept, response: Response, db: Session = Depends(get_db)):
     )
     if not user.name:
         raise HTTPException(422, "Please enter a name.")
-    db.add(user)
-    db.flush()
-    db.add(Membership(id=str(uuid4()), user_id=user.id, team_id=token.team_id, role=token.role))
-    start_session(db, response, user)
-    audit(db, user.id, "invitation.accept", token.id, token.team_id)
-    db.commit()
+    try:
+        db.add(user)
+        db.flush()
+        db.add(Membership(id=str(uuid4()), user_id=user.id, team_id=token.team_id, role=token.role))
+        start_session(db, response, user)
+        audit(db, user.id, "invitation.accept", token.id, token.team_id)
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "This account already exists. Ask a maintainer for access.")
     return Identity(
         username=user.name,
         email=user.email,
@@ -625,20 +684,33 @@ member_creation_router = APIRouter(route_class=PrivateValidationRoute)
 def create_member(
     payload: DirectMember, actor: Identity = Depends(maintainer), db: Session = Depends(get_db)
 ):
-    if not db.get(Team, payload.team_id):
+    return create_member_for_team(payload, actor, db)
+
+
+def create_member_for_team(payload, actor, db, *, scoped_invites=False):
+    if not lock_team_for_reference(db, payload.team_id):
         raise HTTPException(404, "Team not found.")
-    if db.scalar(select(User).where(User.email == payload.username)):
-        raise HTTPException(409, "This username is already in use.")
+    lock_registration_emails(db, payload.email)
+    if db.scalar(select(User).where(User.email == payload.email)):
+        raise HTTPException(409, "This email is already in use.")
     user = User(
         id=str(uuid4()),
-        email=payload.username,
-        name=payload.username,
+        email=payload.email,
+        name=payload.email[:120],
         password_hash=password_hash(payload.password),
         disabled=False,
         is_maintainer=False,
     )
-    db.add(user)
     try:
+        conditions = [AccountToken.email == payload.email, AccountToken.kind == "invite"]
+        if scoped_invites:
+            conditions.append(AccountToken.team_id == payload.team_id)
+        token_ids = db.scalars(
+            select(AccountToken.id).where(*conditions).order_by(AccountToken.id).with_for_update()
+        ).all()
+        if token_ids:
+            db.execute(update(AccountToken).where(AccountToken.id.in_(token_ids)).values(used=True))
+        db.add(user)
         db.flush()
         db.add(
             Membership(id=str(uuid4()), user_id=user.id, team_id=payload.team_id, role=payload.role)
@@ -647,11 +719,61 @@ def create_member(
         db.commit()
     except IntegrityError:
         db.rollback()
-        raise HTTPException(409, "This username is already in use.")
+        raise HTTPException(409, "This email is already in use.")
     return user_out(db, user)
 
 
-router.include_router(member_creation_router)
+@router.put("/admin/users/{user_id}/email")
+def convert_legacy_email(
+    user_id: str,
+    payload: Email,
+    actor: Identity = Depends(maintainer),
+    db: Session = Depends(get_db),
+):
+    # Reset consumes the token before locking the user; preserve the same order.
+    previous = db.scalar(select(User.email).where(User.id == user_id))
+    if previous is None:
+        raise HTTPException(404, "User not found.")
+    if "@" in previous:
+        raise HTTPException(409, "This account already has an email address.")
+    lock_registration_emails(db, previous, payload.email)
+    if db.scalar(select(User.email).where(User.id == user_id)) != previous:
+        raise HTTPException(409, "This account changed. Refresh and try again.")
+    token_ids = db.scalars(
+        select(AccountToken.id)
+        .where(AccountToken.email.in_([previous, payload.email]))
+        .order_by(AccountToken.id)
+        .with_for_update()
+    ).all()
+    user = db.scalar(
+        select(User)
+        .where(User.id == user_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if not user:
+        raise HTTPException(404, "User not found.")
+    if user.email != previous or "@" in user.email:
+        raise HTTPException(409, "This account changed. Refresh and try again.")
+    if db.scalar(select(User).where(User.email == payload.email)):
+        raise HTTPException(409, "This email is already in use.")
+    try:
+        if token_ids:
+            db.execute(update(AccountToken).where(AccountToken.id.in_(token_ids)).values(used=True))
+        user.email = payload.email
+        db.execute(delete(LoginSession).where(LoginSession.user_id == user_id))
+        audit(
+            db,
+            actor.user_id,
+            "user.email.update",
+            user.id,
+            details={"previous_identifier": previous, "email": payload.email},
+        )
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "This email is already in use.")
+    return user_out(db, user)
 
 
 @router.get("/admin/users")
@@ -839,11 +961,12 @@ def invitations(actor: Identity = Depends(maintainer), db: Session = Depends(get
 
 @router.post("/admin/invitations", status_code=201)
 def invite(payload: Invite, actor: Identity = Depends(maintainer), db: Session = Depends(get_db)):
+    team_id = payload.team_id or actor.team_id or default_team(db)
+    if not lock_team_for_reference(db, team_id):
+        raise HTTPException(404, "Team not found.")
+    lock_registration_emails(db, payload.email)
     if db.scalar(select(User).where(User.email == payload.email)):
         raise HTTPException(409, "Account already exists; edit its membership instead.")
-    team_id = payload.team_id or actor.team_id or default_team(db)
-    if not db.get(Team, team_id):
-        raise HTTPException(404, "Team not found.")
     token, link = token_link(db, payload.email, "invite", payload.role, team_id)
     audit(db, actor.user_id, "invitation.issue", token.id, team_id)
     db.commit()
@@ -852,6 +975,85 @@ def invite(payload: Invite, actor: Identity = Depends(maintainer), db: Session =
         "link": link,
         "delivered": deliver(payload.email, link, "Team invitation"),
     }
+
+
+def team_coach(actor: Identity = Depends(identity), db: Session = Depends(get_db)):
+    if actor.mode != "accounts" or actor.role != "coach" or not actor.team_id or not actor.user_id:
+        raise HTTPException(403, "Team coach access required.")
+    # Team deletion locks teams before memberships. Take a compatible team lock
+    # first so an in-flight transfer cannot deadlock the membership and FK locks.
+    team = lock_team_for_reference(db, actor.team_id)
+    if not team:
+        raise HTTPException(403, "Team coach access required.")
+    return actor
+
+
+def lock_coach_membership(db, actor):
+    membership = db.scalar(
+        select(Membership)
+        .where(Membership.user_id == actor.user_id, Membership.team_id == actor.team_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if not membership or membership.role != "coach":
+        raise HTTPException(403, "Team coach access required.")
+
+
+def prevent_cross_team_invite(db, email, team_id):
+    if db.scalar(
+        select(AccountToken.id)
+        .where(
+            AccountToken.email == email,
+            AccountToken.kind == "invite",
+            AccountToken.used.is_(False),
+            AccountToken.expires_at > now(),
+            AccountToken.team_id != team_id,
+        )
+        .limit(1)
+    ):
+        raise HTTPException(409, "Unable to create account. Contact a maintainer.")
+
+
+@member_creation_router.post("/api/team/members", status_code=201)
+def create_team_member(
+    payload: DirectMember, actor: Identity = Depends(team_coach), db: Session = Depends(get_db)
+):
+    if payload.team_id != actor.team_id:
+        raise HTTPException(403, "Team coach access required.")
+    lock_registration_emails(db, payload.email)
+    lock_coach_membership(db, actor)
+    prevent_cross_team_invite(db, payload.email, actor.team_id)
+    try:
+        return create_member_for_team(payload, actor, db, scoped_invites=True)
+    except HTTPException as error:
+        if error.status_code == 409:
+            raise HTTPException(409, "Unable to create account. Contact a maintainer.")
+        raise
+
+
+@router.post("/api/team/invitations", status_code=201)
+def invite_team_member(
+    payload: Invite, actor: Identity = Depends(team_coach), db: Session = Depends(get_db)
+):
+    if payload.team_id != actor.team_id:
+        raise HTTPException(403, "Team coach access required.")
+    lock_registration_emails(db, payload.email)
+    lock_coach_membership(db, actor)
+    if db.scalar(select(User).where(User.email == payload.email)):
+        raise HTTPException(409, "Unable to issue invitation. Contact a maintainer.")
+    token, link = token_link(
+        db, payload.email, "invite", payload.role, actor.team_id, scoped_invites=True
+    )
+    audit(db, actor.user_id, "invitation.issue", token.id, actor.team_id)
+    db.commit()
+    return {
+        **invite_out(token),
+        "link": link,
+        "delivered": deliver(payload.email, link, "Team invitation"),
+    }
+
+
+router.include_router(member_creation_router)
 
 
 @router.delete("/admin/invitations/{token_id}")

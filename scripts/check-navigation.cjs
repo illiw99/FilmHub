@@ -693,7 +693,7 @@ test('login stays on the library without repeated document reloads', async t => 
   const { page, counts } = await fixture(t, false);
   await page.goto(base);
   await page.locator('.accessScreen').waitFor();
-  await page.getByLabel('Username or email', { exact: true }).fill('coach@example.com');
+  await page.getByLabel('Email', { exact: true }).fill('coach@example.com');
   await page.getByLabel('Password', { exact: true }).fill('fixture-password');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await page.getByRole('button', { name: /Practice Fixture/ }).waitFor();
@@ -716,7 +716,7 @@ test('signed-out language switch persists through login and keeps account data i
   }
   await page.reload();
   await page.getByRole('heading', {name:'Willkommen zurück'}).waitFor();
-  await page.getByLabel('Benutzername oder E-Mail', {exact:true}).fill('coach@example.com');
+  await page.getByLabel('E-Mail', {exact:true}).fill('coach@example.com');
   await page.getByLabel('Passwort', {exact:true}).fill('fixture-password');
   await page.getByRole('button', {name:'Anmelden', exact:true}).click();
   await page.getByRole('tab', {name:'Einheiten', exact:true}).waitFor();
@@ -755,14 +755,14 @@ test('known login errors follow locale without losing credentials or unknown det
   });
   await page.goto(base);
   await page.getByLabel(/^(Language|Sprache)$/).selectOption('de');
-  await page.getByLabel('Benutzername oder E-Mail', {exact:true}).fill('coach@example.com');
+  await page.getByLabel('E-Mail', {exact:true}).fill('coach@example.com');
   await page.getByLabel('Passwort', {exact:true}).fill('fixture-password');
   await page.getByRole('button', {name:'Anmelden', exact:true}).click();
   await page.getByRole('alert').getByText('E-Mail-Adresse oder Passwort ist falsch.').waitFor();
   assert.deepEqual(submitted, {email:'coach@example.com', password:'fixture-password'});
   await page.getByLabel(/^(Language|Sprache)$/).selectOption('en');
   await page.getByRole('alert').getByText('Invalid email or password.').waitFor();
-  assert.equal(await page.getByLabel('Username or email', { exact: true }).inputValue(), 'coach@example.com');
+  assert.equal(await page.getByLabel('Email', { exact: true }).inputValue(), 'coach@example.com');
   assert.equal(await page.getByLabel('Password', {exact:true}).inputValue(), 'fixture-password');
   rejectUnknown = true;
   await page.getByRole('button', {name:'Sign in', exact:true}).click();
@@ -1694,7 +1694,7 @@ test('maintainer can create and rename a team, choose it for an invite and assig
   await page.getByRole('tab',{name:'Invitations',exact:true}).click();
   await page.getByLabel('Team',{exact:true}).selectOption('away');
   await page.getByLabel('Email',{exact:true}).fill('new@example.test');
-  await button('Create invitation').click();
+  await button('Send invitation').click();
   await page.getByRole('status').filter({hasText:'Changes saved.'}).waitFor();
   assert.equal(invitation.team_id,'away');
   await page.getByRole('tab',{name:'Users',exact:true}).click();
@@ -3121,7 +3121,7 @@ test('German maintainer console localizes teams, role access, invites and audit'
   await page.getByLabel('Team', {exact:true}).selectOption('away');
   await page.getByLabel('E-Mail', {exact:true}).fill('neu@example.test');
   await page.getByLabel('Teamrolle', {exact:true}).selectOption('coach');
-  await button('Einladung erstellen').click();
+  await button('Einladung senden').click();
   await page.getByRole('status').filter({hasText:'Änderungen gespeichert.'}).waitFor();
   assert.equal(invitation.team_id, 'away');
   assert.equal(invitation.role, 'coach');
@@ -3664,3 +3664,56 @@ for (const mode of ['unauthorized', 'forbidden', 'session-expired']) {
     }
   });
 }
+
+test('account coach can invite and directly create team members by email', async t => {
+  const {page} = await fixture(t);
+  let created, invited, delivered = false;
+  await page.route('**/mock-api/api/team/members', route => {
+    created = route.request().postDataJSON();
+    return route.fulfill({status:201, json:{id:'new-member'}});
+  });
+  await page.route('**/mock-api/api/team/invitations', route => {
+    invited = route.request().postDataJSON();
+    return route.fulfill({status:201, json:{link:'https://example.test/#invite=secret', expires_at:'2030-01-01T00:00:00Z', delivered}});
+  });
+  await page.goto(base);
+  await page.getByLabel('Team menu', {exact:true}).click();
+  await page.getByRole('button', {name:'Team members', exact:true}).click();
+  await page.getByRole('heading', {name:'Team members'}).waitFor();
+  await page.getByLabel('Email', {exact:true}).fill('invite@example.com');
+  await page.getByLabel('Team role', {exact:true}).selectOption('player');
+  await page.getByRole('button', {name:'Send invitation'}).click();
+  await page.getByRole('status').filter({hasText:'Email was not sent'}).waitFor();
+  assert.deepEqual(invited, {email:'invite@example.com', role:'player', team_id:'fixture-team'});
+  delivered = true;
+  await page.getByLabel('Email', {exact:true}).fill('sent@example.com');
+  await page.getByRole('button', {name:'Send invitation'}).click();
+  await page.getByRole('status').filter({hasText:'Invitation email sent'}).waitFor();
+  await page.getByRole('group', {name:'Member registration'}).getByRole('button', {name:'Create member', exact:true}).click();
+  await page.getByLabel('Email', {exact:true}).fill('direct@example.com');
+  await page.getByLabel('Password', {exact:true}).fill('a secure password');
+  await page.getByLabel('Team role', {exact:true}).selectOption('coach');
+  await page.locator('.adminForm').getByRole('button', {name:'Create member', exact:true}).click();
+  await page.getByRole('status').filter({hasText:'Member created'}).waitFor();
+  assert.deepEqual(created, {email:'direct@example.com', role:'coach', team_id:'fixture-team', password:'a secure password'});
+  assert.equal(await page.getByLabel('Password', {exact:true}).inputValue(), '');
+  await page.setViewportSize({width:320,height:900});
+  await page.getByLabel('Language').selectOption('de');
+  await page.getByRole('status').filter({hasText:'Mitglied erstellt'}).waitFor();
+  await page.getByRole('button', {name:'Teammitglied einladen', exact:true}).waitFor();
+  await page.getByRole('group', {name:'Mitgliederregistrierung'}).getByRole('button', {name:'Mitglied erstellen', exact:true}).waitFor();
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await page.getByLabel('Sprache').selectOption('en');
+  await page.getByRole('button', {name:'Back to Film Hub'}).click();
+  await page.getByRole('tab', {name:'Sessions', exact:true}).waitFor();
+});
+
+test('players and non-account coaches cannot access team member creation', async t => {
+  for (const role of ['player', 'coach']) {
+    const {page} = await fixture(t, true, role);
+    if (role === 'coach') await page.route('**/mock-api/api/me', r => r.fulfill({json:{username:'Proxy coach', role:'coach', mode:'proxy', team_id:'fixture-team'}}));
+    await page.goto(base);
+    await page.getByLabel('Team menu', {exact:true}).click();
+    assert.equal(await page.getByRole('button', {name:'Team members', exact:true}).count(), 0);
+  }
+});

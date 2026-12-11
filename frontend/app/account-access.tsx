@@ -133,12 +133,13 @@ export default function AccountAccess({
           <fieldset disabled={busy || !api}>
             {(forgot || mode === "login") && (
               <>
-                <label htmlFor="account-email">{t(forgot ? "Email" : "Username or email")}</label>
+                <label htmlFor="account-email">{t("Email")}</label>
                 <input
                   id="account-email"
                   name="email"
                   type={forgot ? "email" : "text"}
                   autoComplete="username"
+                  inputMode="email"
                   maxLength={254}
                   required
                 />

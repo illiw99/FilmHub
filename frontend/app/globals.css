@@ -5476,3 +5476,12 @@ html[data-theme] .filmApp .appearanceControls select {
     font: inherit;
   }
 }
+
+.teamMemberModes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.teamMemberModes [aria-pressed="true"] {
+  outline: 2px solid var(--theme-focus);
+}

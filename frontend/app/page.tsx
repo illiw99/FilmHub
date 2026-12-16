@@ -1319,7 +1319,7 @@ export default function Home() {
                   aria-label={t("Add clips")}
                   title={t("Add clips")}
                   aria-controls="add-plays-panel"
-                  onClick={() => uploadInputRef.current?.click()}
+                  onClick={() => setShowUpload(true)}
                 >
                   <svg
                     width="18"

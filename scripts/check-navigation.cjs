@@ -375,12 +375,19 @@ test('ungrouped clips have shareable URLs', async t => {
   assert.equal(new URL(page.url()).searchParams.get('play'), 'fixture-play-4');
 });
 
-test('the upload icon still opens the chooser directly and clip changes retain its queue', async t => {
+test('the upload panel exposes pCloud and retains its queue across clip changes', async t => {
   const { page } = await fixture(t);
   await page.goto(`${base}/sessions/fixture-session?play=fixture-play-1`);
   await selected(page, 1);
-  const chooser = page.waitForEvent('filechooser');
+  await page.route('**/mock-api/api/pcloud/resolve', route => route.fulfill({ json: { url: 'https://example.com/video.mp4', filename: 'video.mp4' } }));
   await page.getByRole('button', { name: 'Add clips', exact: true }).click();
+  const panel = page.locator('#add-plays-panel');
+  await panel.getByText('Import from pCloud').click();
+  await panel.getByLabel('Public pCloud video link').fill('https://u.pcloud.link/publink/show?code=test');
+  await panel.getByRole('button', { name: 'Get video download' }).click();
+  await panel.getByRole('link', { name: 'Download video.mp4' }).waitFor();
+  const chooser = page.waitForEvent('filechooser');
+  await page.locator('#add-plays-panel input[type=file]').click();
   await (await chooser).setFiles({ name: 'synthetic.mp4', mimeType: 'video/mp4', buffer: Buffer.from('fixture') });
   await page.locator('.queueFile strong').filter({ hasText: 'synthetic.mp4' }).waitFor();
   await page.getByRole('button', { name: 'Play 2: Second play', exact: true }).click();
@@ -565,6 +572,15 @@ test('timeline fullscreen placement, compact time labels and smooth progress', a
     video.dispatchEvent(new Event('playing'));
   });
   await page.waitForFunction(() => document.querySelector('[aria-label="Playback position"]').value === '30');
+  const slider = page.getByRole('slider', { name: 'Playback position', exact: true });
+  await slider.click();
+  const scrollY = await page.evaluate(() => window.scrollY);
+  await slider.press('Space');
+  assert.equal(await page.locator('video').evaluate(video => video.paused), true);
+  assert.equal(await page.evaluate(() => window.scrollY), scrollY);
+  await slider.press('Space');
+  assert.equal(await page.locator('video').evaluate(video => video.paused), false);
+  await page.locator('video').evaluate(video => { video.currentTime = 30; video.dispatchEvent(new Event('timeupdate')); });
   assert.equal(await page.locator('.replayTimeline output').textContent(), '0:30');
   assert.equal(await page.locator('.replayTimeline input').evaluate(input => input.style.getPropertyValue('--play-progress')), '25%');
   for (const width of [1280, 393, 320]) {
@@ -3157,8 +3173,9 @@ test('German session upload feedback, unavailable session and end-of-clips messa
   await page.goto(`${base}/sessions/fixture-session?play=fixture-play-1`);
   await page.locator('.playListSelect[aria-current="true"]').waitFor();
   await page.getByLabel(/^(Language|Sprache)$/).selectOption('de');
-  const chooser = page.waitForEvent('filechooser');
   await page.getByRole('button', {name:'Clips hinzufügen', exact:true}).click();
+  const chooser = page.waitForEvent('filechooser');
+  await page.locator('#add-plays-panel input[type=file]').click();
   await (await chooser).setFiles({name:'de-clip.webm', mimeType:'video/webm', buffer:Buffer.from('fixture')});
   await page.getByRole('heading', {name:'Clips hinzufügen zu Practice Fixture'}).waitFor();
   await page.getByRole('button', {name:'1 Clip hochladen', exact:true}).click();

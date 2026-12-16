@@ -195,7 +195,7 @@ export default function UploadPlays({
         {pcloudError && <p role="alert">{pcloudError}</p>}
         {pcloudDownload && (
           <p>
-            {t("Download the video, then choose it above to add it to this game.")}{" "}
+            {t("Download the video, then choose it below to add it to this game.")}{" "}
             <a href={pcloudDownload.url} download={pcloudDownload.filename}>
               {t("Download")} {pcloudDownload.filename}
             </a>

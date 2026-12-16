@@ -286,8 +286,8 @@ const german = {
   "Public pCloud video link": "Öffentlicher pCloud-Videolink",
   "Checking link…": "Link wird geprüft…",
   "Get video download": "Video-Download abrufen",
-  "Download the video, then choose it above to add it to this game.":
-    "Video herunterladen und oben für diese Einheit auswählen.",
+  "Download the video, then choose it below to add it to this game.":
+    "Video herunterladen und unten für diese Einheit auswählen.",
   Download: "Herunterladen",
   "Drop videos here or choose files": "Videos hier ablegen oder Dateien auswählen",
   pending: "Wartet",

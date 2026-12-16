@@ -611,6 +611,11 @@ export default function FilmReview({
                 onPointerCancel={finishScrub}
                 onLostPointerCapture={finishScrub}
                 onKeyDown={(event) => {
+                  if (event.code === "Space" && !event.altKey && !event.ctrlKey && !event.metaKey) {
+                    event.preventDefault();
+                    if (!event.repeat) togglePlayback();
+                    return;
+                  }
                   if (
                     [
                       "ArrowLeft",

@@ -382,10 +382,11 @@ test('the upload panel exposes pCloud and retains its queue across clip changes'
   await page.route('**/mock-api/api/pcloud/resolve', route => route.fulfill({ json: { url: 'https://example.com/video.mp4', filename: 'video.mp4' } }));
   await page.getByRole('button', { name: 'Add clips', exact: true }).click();
   const panel = page.locator('#add-plays-panel');
-  await panel.getByText('Import from pCloud').click();
+  await panel.getByRole('button', { name: /pCloud/ }).click();
   await panel.getByLabel('Public pCloud video link').fill('https://u.pcloud.link/publink/show?code=test');
   await panel.getByRole('button', { name: 'Get video download' }).click();
   await panel.getByRole('link', { name: 'Download video.mp4' }).waitFor();
+  await panel.getByRole('button', { name: /Local files/ }).click();
   const chooser = page.waitForEvent('filechooser');
   await page.locator('#add-plays-panel input[type=file]').click();
   await (await chooser).setFiles({ name: 'synthetic.mp4', mimeType: 'video/mp4', buffer: Buffer.from('fixture') });
@@ -393,7 +394,7 @@ test('the upload panel exposes pCloud and retains its queue across clip changes'
   await page.getByRole('button', { name: 'Play 2: Second play', exact: true }).click();
   await selected(page, 2);
   assert.equal(await page.locator('.queueFile strong').textContent(), 'synthetic.mp4');
-  await page.getByRole('heading', { name: 'Add clips to Practice Fixture' }).waitFor();
+  await page.locator('#add-plays-heading').getByText('Practice Fixture').waitFor();
 });
 
 test('grouped clip filters intersect and set playback; clearing retains the clip', async t => {
@@ -3177,7 +3178,7 @@ test('German session upload feedback, unavailable session and end-of-clips messa
   const chooser = page.waitForEvent('filechooser');
   await page.locator('#add-plays-panel input[type=file]').click();
   await (await chooser).setFiles({name:'de-clip.webm', mimeType:'video/webm', buffer:Buffer.from('fixture')});
-  await page.getByRole('heading', {name:'Clips hinzufügen zu Practice Fixture'}).waitFor();
+  await page.locator('#add-plays-heading').getByText('Practice Fixture').waitFor();
   await page.getByRole('button', {name:'1 Clip hochladen', exact:true}).click();
   await page.getByRole('status').filter({hasText:'1 hochgeladen.'}).waitFor();
   assert.match(uploadBody, /name="game_id"\r\n\r\nfixture-session/);

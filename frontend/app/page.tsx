@@ -1333,12 +1333,30 @@ export default function Home() {
                     aria-hidden="true"
                   >
                     <path d="M12 16V3m-5 5 5-5 5 5M4 16v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4" />
-                  </svg>{" "}
-                  {t("Add clips")}
+                  </svg>
                 </button>
               )}
-              <button className="secondary" disabled={busy} onClick={showLibrary}>
-                {t("← Library")}
+              <button
+                className="secondary uploadIconButton"
+                disabled={busy}
+                onClick={showLibrary}
+                aria-label={t("← Library")}
+                title={t("← Library")}
+              >
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="m15 18-6-6 6-6" />
+                  <path d="M9 12h11" />
+                </svg>
               </button>
             </div>
           </header>
@@ -1414,10 +1432,7 @@ export default function Home() {
               aria-labelledby="add-plays-heading"
             >
               <div className="dialogHeading">
-                <h2 id="add-plays-heading">
-                  {locale === "de" ? "Clips hinzufügen zu" : "Add clips to"}{" "}
-                  {game?.title || t("Ungrouped uploads")}
-                </h2>
+                <h2 id="add-plays-heading">{game?.title || t("Ungrouped uploads")}</h2>
                 <button
                   className="secondary"
                   aria-label={t("Close upload panel")}

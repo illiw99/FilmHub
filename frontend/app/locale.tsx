@@ -283,6 +283,12 @@ const german = {
   deleting: "Wird gelöscht",
   "Upload plays": "Spielzüge hochladen",
   "Import from pCloud": "Aus pCloud importieren",
+  "Video source": "Videoquelle",
+  "Local files": "Lokale Dateien",
+  "Choose videos from this device": "Videos von diesem Gerät auswählen",
+  "Use a public video link": "Öffentlichen Videolink verwenden",
+  "Download the video, then choose Local files to add it to this game.":
+    "Video herunterladen und anschließend unter Lokale Dateien für diese Einheit auswählen.",
   "Public pCloud video link": "Öffentlicher pCloud-Videolink",
   "Checking link…": "Link wird geprüft…",
   "Get video download": "Video-Download abrufen",

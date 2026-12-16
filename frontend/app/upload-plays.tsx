@@ -42,6 +42,7 @@ export default function UploadPlays({
   const [busy, setBusy] = useState(false);
   const stop = useRef(false);
   const [message, setMessage] = useState("");
+  const [source, setSource] = useState<"local" | "pcloud">("local");
   const [pcloudLink, setPcloudLink] = useState("");
   const [pcloudDownload, setPcloudDownload] = useState<{ url: string; filename: string } | null>(
     null,
@@ -173,37 +174,86 @@ export default function UploadPlays({
   const remaining = items.filter((item) => item.status !== "uploaded").length;
   return (
     <section aria-label={t("Upload plays")} className="uploadQueue">
-      <details className="pcloudImport">
-        <summary>{t("Import from pCloud")}</summary>
-        <label>
-          {t("Public pCloud video link")}
-          <input
-            type="url"
-            value={pcloudLink}
-            onChange={(event) => setPcloudLink(event.target.value)}
-            placeholder="https://u.pcloud.link/publink/show?code=…"
-          />
-        </label>
+      <div className="uploadSources" role="group" aria-label={t("Video source")}>
         <button
           type="button"
-          className="secondary"
-          disabled={pcloudBusy || !pcloudLink.trim()}
-          onClick={resolvePcloud}
+          className="uploadSource"
+          aria-pressed={source === "local"}
+          onClick={() => setSource("local")}
         >
-          {t(pcloudBusy ? "Checking link…" : "Get video download")}
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.7"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M12 16V3m-5 5 5-5 5 5M4 16v4h16v-4" />
+          </svg>
+          <span>
+            <strong>{t("Local files")}</strong>
+            <small>{t("Choose videos from this device")}</small>
+          </span>
         </button>
-        {pcloudError && <p role="alert">{pcloudError}</p>}
-        {pcloudDownload && (
-          <p>
-            {t("Download the video, then choose it below to add it to this game.")}{" "}
-            <a href={pcloudDownload.url} download={pcloudDownload.filename}>
-              {t("Download")} {pcloudDownload.filename}
-            </a>
-          </p>
-        )}
-      </details>
+        <button
+          type="button"
+          className="uploadSource"
+          aria-pressed={source === "pcloud"}
+          onClick={() => setSource("pcloud")}
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.7"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M7 18h10.5a3.5 3.5 0 0 0 .4-7A6.2 6.2 0 0 0 6 9.5 4.3 4.3 0 0 0 7 18Z" />
+            <path d="M12 17v-6m-2.5 2.5L12 11l2.5 2.5" />
+          </svg>
+          <span>
+            <strong>pCloud</strong>
+            <small>{t("Use a public video link")}</small>
+          </span>
+        </button>
+      </div>
+      {source === "pcloud" && (
+        <div className="pcloudImport">
+          <label>
+            {t("Public pCloud video link")}
+            <input
+              type="url"
+              value={pcloudLink}
+              onChange={(event) => setPcloudLink(event.target.value)}
+              placeholder="https://u.pcloud.link/publink/show?code=…"
+            />
+          </label>
+          <button
+            type="button"
+            className="secondary"
+            disabled={disabled || pcloudBusy || !pcloudLink.trim()}
+            onClick={resolvePcloud}
+          >
+            {t(pcloudBusy ? "Checking link…" : "Get video download")}
+          </button>
+          {pcloudError && <p role="alert">{pcloudError}</p>}
+          {pcloudDownload && (
+            <p>
+              {t("Download the video, then choose Local files to add it to this game.")}{" "}
+              <a href={pcloudDownload.url} download={pcloudDownload.filename}>
+                {t("Download")} {pcloudDownload.filename}
+              </a>
+            </p>
+          )}
+        </div>
+      )}
       <div
         className="dropClips"
+        hidden={source !== "local"}
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
           e.preventDefault();

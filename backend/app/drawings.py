@@ -113,7 +113,16 @@ def parent(db, film_id, *, mutation=False):
     return film
 
 
-def record(db, user, action, film, scene):
+def snapshot(scene):
+    return {
+        "time_us": scene.time_us,
+        "schema_version": scene.schema_version,
+        "shapes": scene.shapes,
+        "revision": scene.revision,
+    }
+
+
+def record(db, user, action, film, scene, before=None):
     audit(
         db,
         user.user_id or user.username,
@@ -126,6 +135,10 @@ def record(db, user, action, film, scene):
             "time_us": scene.time_us,
             "revision": scene.revision,
             "shape_count": len(scene.shapes),
+            "before": before
+            if action == "update"
+            else (snapshot(scene) if action == "delete" else None),
+            "after": None if action == "delete" else snapshot(scene),
         },
     )
 
@@ -177,6 +190,7 @@ def update_drawing(
 ):
     film = parent(db, film_id, mutation=True)
     scene = existing(db, film_id, scene_id)
+    before = snapshot(scene)
     result = db.execute(
         update(DrawingScene)
         .where(
@@ -194,7 +208,7 @@ def update_drawing(
     if result.rowcount != 1:
         raise HTTPException(409, "Drawing changed. Reload before saving.")
     db.refresh(scene)
-    record(db, user, "update", film, scene)
+    record(db, user, "update", film, scene, before)
     db.commit()
     db.refresh(scene)
     return scene

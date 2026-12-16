@@ -788,9 +788,15 @@ def remove_clip(film_id: str, clip_id: str, db: Session = Depends(get_db)):
 
 
 @api.post("/api/films/{film_id}/retry", response_model=FilmOut, dependencies=[Depends(coach)])
-def retry_processing(film_id: str, db: Session = Depends(get_db)):
-    if db.get(Film, film_id) is None:
+def retry_processing(film_id: str, db: Session = Depends(get_db), user: Identity = Depends(coach)):
+    film = db.get(Film, film_id)
+    if film is None:
         raise HTTPException(404, "Film not found.")
+    before = {
+        "status": film.status,
+        "processing_error": film.processing_error,
+        "processing_progress": film.processing_progress,
+    }
     changed = db.execute(
         update(Film)
         .where(Film.id == film_id, Film.status.in_(["failed", "original"]))
@@ -799,6 +805,18 @@ def retry_processing(film_id: str, db: Session = Depends(get_db)):
     if changed.rowcount != 1:
         db.rollback()
         raise HTTPException(409, "This video is already queued, processing, or ready.")
+    audit(
+        db,
+        user.user_id or user.username,
+        "film.retry",
+        film_id,
+        film.team_id,
+        actor_name=user.username,
+        details={
+            "before": before,
+            "after": {"status": "queued", "processing_error": "", "processing_progress": None},
+        },
+    )
     db.commit()
     return db.get(Film, film_id)
 

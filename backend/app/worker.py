@@ -9,10 +9,19 @@ from pathlib import Path
 import subprocess
 import time
 
-from sqlalchemy import case, delete, select, update
+from sqlalchemy import case, delete, func, select
 from . import config
 from .db import SessionLocal
 from .models import Clip, Comment, DrawingScene, Film
+from .accounts import Identity, audit
+from . import team_access  # noqa: F401 - register transactional audit hooks in worker processes.
+
+SYSTEM = Identity(username="worker", role="coach", mode="system", team_id=None)
+
+
+def worker_session(db):
+    db.info["audit_identity"] = SYSTEM
+
 
 logger = logging.getLogger(__name__)
 
@@ -161,11 +170,10 @@ def transcode(source: Path, destination: Path, on_progress=None):
 def recover_interrupted(sessions=SessionLocal):
     # Called only while holding the shared-volume singleton lock.
     with sessions() as db:
-        db.execute(
-            update(Film)
-            .where(Film.status == "processing")
-            .values(status="queued", processing_progress=None)
-        )
+        worker_session(db)
+        for film in db.scalars(select(Film).where(Film.status == "processing")):
+            film.status = "queued"
+            film.processing_progress = None
         db.commit()
 
 
@@ -176,6 +184,7 @@ def process_next(sessions=SessionLocal, deletion_cooldowns=None):
         if cooldowns[film_id] <= now:
             del cooldowns[film_id]
     with sessions() as db:
+        worker_session(db)
         film = db.scalar(
             select(Film)
             .where(Film.status.in_(["queued", "deleting"]), Film.id.not_in(list(cooldowns)))
@@ -201,6 +210,34 @@ def process_next(sessions=SessionLocal, deletion_cooldowns=None):
                 # Missing files are harmless on a retry after partial cleanup.
                 for path in paths:
                     path.unlink(missing_ok=True)
+                audit(
+                    db,
+                    "system:worker",
+                    "film.cleanup",
+                    film.id,
+                    film.team_id,
+                    actor_name="worker",
+                    details={
+                        "film_id": film.id,
+                        "deleted_children": {
+                            "drawings": db.scalar(
+                                select(func.count())
+                                .select_from(DrawingScene)
+                                .where(DrawingScene.film_id == film.id)
+                            ),
+                            "comments": db.scalar(
+                                select(func.count())
+                                .select_from(Comment)
+                                .where(Comment.film_id == film.id)
+                            ),
+                            "clips": db.scalar(
+                                select(func.count())
+                                .select_from(Clip)
+                                .where(Clip.film_id == film.id)
+                            ),
+                        },
+                    },
+                )
                 db.execute(delete(DrawingScene).where(DrawingScene.film_id == film.id))
                 db.execute(delete(Comment).where(Comment.film_id == film.id))
                 db.execute(delete(Clip).where(Clip.film_id == film.id))
@@ -229,11 +266,10 @@ def process_next(sessions=SessionLocal, deletion_cooldowns=None):
                 return
             try:
                 with sessions() as progress_db:
-                    progress_db.execute(
-                        update(Film)
-                        .where(Film.id == film_id, Film.status == "processing")
-                        .values(processing_progress=percent)
-                    )
+                    worker_session(progress_db)
+                    progress_film = progress_db.get(Film, film_id)
+                    if progress_film and progress_film.status == "processing":
+                        progress_film.processing_progress = percent
                     progress_db.commit()
                 last_write = now
             except Exception:
@@ -242,6 +278,7 @@ def process_next(sessions=SessionLocal, deletion_cooldowns=None):
         transcode(config.MEDIA_ROOT / filename, temporary, on_progress=report_progress)
         os.replace(temporary, destination)  # Same volume: never serve partial output.
         with sessions() as db:
+            worker_session(db)
             film = db.get(Film, film_id)
             film.status = "ready"
             film.processing_progress = 100
@@ -249,6 +286,7 @@ def process_next(sessions=SessionLocal, deletion_cooldowns=None):
     except Exception:
         logger.exception("Transcoding failed for film %s", film_id)
         with sessions() as db:
+            worker_session(db)
             film = db.get(Film, film_id)
             film.status = "failed"
             film.processing_error = "Could not process this video. Check the source format or server storage, then retry."

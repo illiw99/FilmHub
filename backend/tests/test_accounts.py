@@ -364,6 +364,17 @@ def test_invitation_single_use_expiry_cancel_and_secrets(accounts):
         assert stored.digest == digest(raw) and stored.email == "new@example.com"
     payload = {"token": raw, "name": "New player", "password": "new secure password"}
     assert c.post("/auth/accept-invite", json=payload, headers=ORIGIN).status_code == 200
+    with s() as db:
+        created = db.scalar(select(User).where(User.email == "new@example.com"))
+        events = db.scalars(select(Audit).where(Audit.actor == created.id)).all()
+        assert {"users.create", "memberships.create", "invitation.accept"} <= {
+            event.action for event in events
+        }
+        assert all(event.actor_name == "New player" for event in events)
+        details = str([event.details for event in events])
+        assert (
+            raw not in details and digest(raw) not in details and "password" not in details.lower()
+        )
     assert c.post("/auth/accept-invite", json=payload, headers=ORIGIN).status_code == 400
     assert c.post("/api/games", json={"title": "No"}, headers=ORIGIN).status_code == 403
     assert c.get("/admin/users").status_code == 403
@@ -619,7 +630,12 @@ def test_film_audit_preserves_person_changes_and_deleted_play(accounts):
     with sessions() as db:
         db.get(User, "admin").name = "Renamed coach"
         db.commit()
-    events = [e for e in c.get("/admin/audit").json() if e["target"] == film["id"]]
+    events = [
+        e
+        for e in c.get("/admin/audit").json()
+        if e["target"] == film["id"]
+        and e["action"] in {"film.upload", "film.metadata.update", "film.delete"}
+    ]
     assert len(events) == 4
     assert all(
         e["actor"] == "admin"
@@ -1367,3 +1383,111 @@ def test_coach_invites_never_cancel_other_teams_invites(accounts, monkeypatch):
         ).status_code
         == 403
     )
+
+
+def test_audit_captures_transactional_team_changes(accounts):
+    c, sessions = accounts
+    assert login(c).status_code == 200
+    game = c.post("/api/games", json={"title": "First"}, headers=ORIGIN).json()
+    assert (
+        c.put("/api/games/" + game["id"], json={"title": "Second"}, headers=ORIGIN).status_code
+        == 200
+    )
+    option = c.post(
+        "/api/playbook-options", json={"field": "result", "value": "Catch"}, headers=ORIGIN
+    ).json()
+    assert c.delete("/api/playbook-options/" + option["id"], headers=ORIGIN).status_code == 204
+    with sessions() as db:
+        events = db.scalars(select(Audit).where(Audit.target.in_([game["id"], option["id"]]))).all()
+        by_action = {e.action: e for e in events}
+        assert by_action["games.create"].target == game["id"]
+        assert by_action["games.update"].details["changes"]["title"] == {
+            "before": "First",
+            "after": "Second",
+        }
+        assert by_action["playbook_options.delete"].details["changes"]["value"]["before"] == "Catch"
+        assert all(
+            e.actor == "admin"
+            and e.actor_name == "admin"
+            and e.team_id == INITIAL_TEAM
+            and e.created_at
+            for e in events
+        )
+
+
+def test_audit_records_roll_back_with_changes(accounts):
+    from app.accounts import Identity
+
+    c, sessions = accounts
+    with sessions() as db:
+        db.info["audit_identity"] = Identity(
+            username="admin", role="coach", mode="accounts", user_id="admin", team_id=INITIAL_TEAM
+        )
+        db.info["team_id"] = INITIAL_TEAM
+        db.add(Game(id="rollback-test", title="Discarded"))
+        db.flush()
+        db.rollback()
+    with sessions() as db:
+        assert db.get(Game, "rollback-test") is None
+        assert db.scalar(select(Audit).where(Audit.target == "rollback-test")) is None
+
+
+def test_audit_captures_expired_attribute_before_value(accounts):
+    from app.accounts import Identity
+
+    _, sessions = accounts
+    with sessions() as db:
+        db.info["audit_identity"] = Identity(
+            username="admin", role="coach", mode="accounts", user_id="admin", team_id=INITIAL_TEAM
+        )
+        db.info["team_id"] = INITIAL_TEAM
+        game = Game(id="expired-game", title="Original")
+        db.add(game)
+        db.commit()
+        game.title = "Updated"
+        db.commit()
+        event = db.scalar(
+            select(Audit).where(Audit.target == "expired-game", Audit.action == "games.update")
+        )
+        assert event.details["changes"]["title"] == {"before": "Original", "after": "Updated"}
+
+
+def test_bootstrap_cli_audits_creation_without_credentials(tmp_path):
+    import os
+    import subprocess
+    import sys
+
+    path = tmp_path / "bootstrap.db"
+    url = f"sqlite:///{path}"
+    engine = create_engine(url)
+    Base.metadata.create_all(engine)
+    with sessionmaker(bind=engine)() as db:
+        db.add(Team(id=INITIAL_TEAM, name="Initial"))
+        db.commit()
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "app.accounts",
+            "bootstrap",
+            "--email",
+            "boot@example.com",
+            "--name",
+            "Bootstrap",
+        ],
+        input="long secret password\n",
+        text=True,
+        capture_output=True,
+        env={**os.environ, "DATABASE_URL": url},
+    )
+    assert result.returncode == 0, result.stderr
+    with sessionmaker(bind=engine)() as db:
+        user = db.scalar(select(User).where(User.email == "boot@example.com"))
+        events = db.scalars(select(Audit).where(Audit.actor == user.id)).all()
+        assert {"users.create", "memberships.create", "maintainer.bootstrap"} <= {
+            e.action for e in events
+        }
+        assert all(e.actor_name == "Bootstrap" for e in events)
+        assert "password" not in str([e.details for e in events]).lower()
+        assert user.password_hash not in str([e.details for e in events])
+    engine.dispose()

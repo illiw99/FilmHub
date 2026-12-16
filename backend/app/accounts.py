@@ -99,6 +99,9 @@ def unexpired(value):
 
 
 def audit(db, actor, action, target, team_id=None, *, actor_name="", details=None):
+    identity = db.info.get("audit_identity")
+    if not actor_name and identity and identity.user_id == actor:
+        actor_name = identity.username
     db.add(
         Audit(
             id=str(uuid4()),
@@ -168,9 +171,13 @@ def default_team(db):
 def identity(request: Request, db: Session = Depends(get_db)):
     csrf(request)
     if config.AUTH_MODE == "accounts":
-        return account_identity(request, db)
+        user = account_identity(request, db)
+        db.info["audit_identity"] = user
+        return user
     if config.AUTH_MODE == "development":
-        return Identity(username="dev-coach", role="coach", mode="development")
+        user = Identity(username="dev-coach", role="coach", mode="development")
+        db.info["audit_identity"] = user
+        return user
     if config.AUTH_MODE != "proxy" or not config.FILMHUB_PROXY_KEY:
         raise HTTPException(503, "Authentication is not configured.")
     if not hmac.compare_digest(
@@ -182,11 +189,13 @@ def identity(request: Request, db: Session = Depends(get_db)):
     username = request.headers.get("X-Filmhub-User", "")
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.@-]{0,119}", username):
         raise HTTPException(401, "Invalid proxy identity.")
-    return Identity(
+    user = Identity(
         username=username,
         role="coach" if username in config.FILMHUB_COACH_USERS else "player",
         mode="proxy",
     )
+    db.info["audit_identity"] = user
+    return user
 
 
 def maintainer(user: Identity = Depends(identity)):
@@ -475,6 +484,13 @@ def accept(payload: Accept, response: Response, db: Session = Depends(get_db)):
     if not user.name:
         raise HTTPException(422, "Please enter a name.")
     try:
+        db.info["audit_identity"] = Identity(
+            username=user.name,
+            role=token.role,
+            mode="accounts",
+            team_id=token.team_id,
+            user_id=user.id,
+        )
         db.add(user)
         db.flush()
         db.add(Membership(id=str(uuid4()), user_id=user.id, team_id=token.team_id, role=token.role))
@@ -515,7 +531,7 @@ def reset(payload: Password, db: Session = Depends(get_db)):
         raise HTTPException(400, "This link is invalid or expired.")
     user.password_hash = password_hash(payload.password)
     db.execute(delete(LoginSession).where(LoginSession.user_id == user.id))
-    audit(db, user.id, "password.reset", user.id)
+    audit(db, user.id, "password.reset", user.id, actor_name=user.name)
     db.commit()
     return {"ok": True}
 
@@ -625,11 +641,8 @@ def delete_team(
             .values(team_id=payload.destination_team_id)
         )
         for model in (Game, Film, PlayPreset, PlaybookOption, Membership):
-            db.execute(
-                update(model)
-                .where(model.team_id == team_id)
-                .values(team_id=payload.destination_team_id)
-            )
+            for record in db.scalars(select(model).where(model.team_id == team_id)):
+                record.team_id = payload.destination_team_id
         audit(
             db,
             actor.user_id,
@@ -1162,9 +1175,45 @@ def bootstrap():
             is_maintainer=True,
             disabled=False,
         )
+        db.info["audit_identity"] = Identity(
+            username=user.name, role="coach", mode="accounts", team_id=INITIAL_TEAM, user_id=user.id
+        )
         db.add(user)
         db.flush()
-        db.add(Membership(id=str(uuid4()), user_id=user.id, team_id=INITIAL_TEAM, role="coach"))
+        membership = Membership(
+            id=str(uuid4()), user_id=user.id, team_id=INITIAL_TEAM, role="coach"
+        )
+        db.add(membership)
+        audit(
+            db,
+            user.id,
+            "users.create",
+            user.id,
+            actor_name=user.name,
+            details={
+                "changes": {
+                    "email": {"before": None, "after": user.email},
+                    "name": {"before": None, "after": user.name},
+                    "disabled": {"before": None, "after": False},
+                    "is_maintainer": {"before": None, "after": True},
+                }
+            },
+        )
+        audit(
+            db,
+            user.id,
+            "memberships.create",
+            membership.id,
+            INITIAL_TEAM,
+            actor_name=user.name,
+            details={
+                "changes": {
+                    "user_id": {"before": None, "after": user.id},
+                    "team_id": {"before": None, "after": INITIAL_TEAM},
+                    "role": {"before": None, "after": "coach"},
+                }
+            },
+        )
         audit(db, user.id, "maintainer.bootstrap", user.id, INITIAL_TEAM)
         db.commit()
     print("Initial maintainer and coach membership created.")

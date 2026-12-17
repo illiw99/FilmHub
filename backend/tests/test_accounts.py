@@ -1567,3 +1567,26 @@ def test_change_password_verifies_current_revokes_other_sessions_and_audits(acco
         ).status_code
         == 200
     )
+
+
+def test_team_comments_record_real_author_and_audit(accounts):
+    c, sessions = accounts
+    assert login(c, "other").status_code == 200
+    url = "/api/films/other-film/comments"
+    first = c.post(url, json={"body": "First", "author": "forged"}, headers=ORIGIN)
+    second = c.post(url, json={"body": "Second"}, headers=ORIGIN)
+    assert first.status_code == second.status_code == 201
+    assert first.json()["author"] == "other"
+    assert [row["body"] for row in c.get(url).json()] == ["First", "Second"]
+    with sessions() as db:
+        event = db.scalar(
+            select(Audit).where(
+                Audit.target == first.json()["id"], Audit.action == "comments.create"
+            )
+        )
+        assert event.actor == "other" and event.actor_name == "other" and event.team_id == "other"
+        assert event.details["changes"]["body"]["after"] == "First"
+    c.post("/auth/logout", headers=ORIGIN)
+    login(c, "admin")
+    assert c.get(url).status_code == 404
+    assert c.post(url, json={"body": "Not allowed"}, headers=ORIGIN).status_code == 404

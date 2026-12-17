@@ -3611,11 +3611,11 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
   margin: 16px 28px;
 }
 .reviewWorkspace > .cinemaPlayer,
-.reviewWorkspace > .playMetadata {
+.reviewWorkspace > .reviewDetails > .playMetadata {
   min-width: 0;
   margin: 0;
 }
-.reviewWorkspace > .playMetadata {
+.reviewWorkspace > .reviewDetails > .playMetadata {
   border-radius: 12px;
   box-shadow: 0 10px 40px #0003;
 }
@@ -3793,30 +3793,30 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
     grid-template-columns: minmax(0, 1fr) 320px;
     align-items: stretch;
   }
-  .reviewWorkspace > .playMetadata {
+  .reviewWorkspace > .reviewDetails > .playMetadata {
     display: flex;
     flex-direction: column;
   }
-  .reviewWorkspace > .playMetadata fieldset {
+  .reviewWorkspace > .reviewDetails > .playMetadata fieldset {
     display: flex;
     flex-direction: column;
     flex: 1;
   }
-  .reviewWorkspace > .playMetadata .playMetadataFields {
+  .reviewWorkspace > .reviewDetails > .playMetadata .playMetadataFields {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-template-rows: repeat(4, max-content) minmax(70px, 1fr);
     flex: 1;
     align-items: start;
   }
-  .reviewWorkspace > section.playMetadata .playMetadataFields {
+  .reviewWorkspace > .reviewDetails > section.playMetadata .playMetadataFields {
     grid-template-rows: repeat(3, max-content) minmax(70px, 1fr);
   }
-  .reviewWorkspace > .playMetadata .playCommentField {
+  .reviewWorkspace > .reviewDetails > .playMetadata .playCommentField {
     align-self: stretch;
     display: flex;
     flex-direction: column;
   }
-  .reviewWorkspace > .playMetadata .playCommentField textarea {
+  .reviewWorkspace > .reviewDetails > .playMetadata .playCommentField textarea {
     flex: 1;
     min-height: 70px;
     resize: none;
@@ -3826,7 +3826,7 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
   .reviewWorkspace {
     margin: 12px 10px;
   }
-  .reviewWorkspace > .playMetadata {
+  .reviewWorkspace > .reviewDetails > .playMetadata {
     border-radius: 8px;
   }
 }
@@ -3891,7 +3891,7 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
   grid-template-columns: minmax(0, 1fr);
   margin-inline: 0;
 }
-.reviewWorkspace.wideVideoView > .playMetadata {
+.reviewWorkspace.wideVideoView > .reviewDetails {
   display: none;
 }
 .reviewWorkspace.wideVideoView .cinemaPlayer video {
@@ -4561,7 +4561,7 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
 }
 
 /* Keep scout controls in predictable rows in both the panel and detached board. */
-.reviewWorkspace > .playMetadata .playMetadataFields {
+.reviewWorkspace > .reviewDetails > .playMetadata .playMetadataFields {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-template-rows: none;
@@ -4589,7 +4589,7 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
 .playMetadataFields .playCommentField {
   grid-column: 1 / -1;
 }
-.reviewWorkspace > .playMetadata .playCommentField textarea {
+.reviewWorkspace > .reviewDetails > .playMetadata .playCommentField textarea {
   height: auto;
   min-height: 64px;
   resize: vertical;
@@ -5598,4 +5598,48 @@ html[data-theme] .filmApp .appearanceControls select {
 }
 .watchUpload .dialogHeading {
   justify-content: flex-end;
+}
+.drawingTextInput {
+  display: grid;
+  gap: 3px;
+  max-width: min(220px, 42vw);
+  color: var(--theme-text);
+}
+.drawingTextInput label {
+  display: grid;
+  gap: 2px;
+  font-size: 11px;
+}
+.drawingTextInput textarea {
+  width: 100%;
+  resize: vertical;
+  font: inherit;
+}
+.drawingTextInput small {
+  font-size: 10px;
+}
+.drawingToolbar button[aria-pressed="true"] {
+  outline: 2px solid var(--theme-focus);
+}
+.playComments {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--theme-border);
+  border-radius: 8px;
+  background: var(--theme-surface);
+}
+.playComments form label {
+  display: grid;
+  gap: 4px;
+}
+.playComments textarea {
+  width: 100%;
+  resize: vertical;
+}
+.playComments form button {
+  margin-top: 6px;
+}
+
+.reviewWorkspace > .reviewDetails {
+  min-width: 0;
 }

@@ -13,11 +13,11 @@ when moving responsibilities; read only the paths needed for a task.
 | Film session metadata, modal and tags and bulk organization | `frontend/app/session-form.tsx`, `frontend/app/session-dialog.tsx`, `frontend/app/organize-plays.tsx` |
 | Locale context and language preference | `frontend/app/locale.tsx`, `frontend/app/locale-switch.tsx`, `frontend/app/layout.tsx` |
 | Coach video management, local/pCloud source selection, batch upload queue and pre-upload ordering | `frontend/app/video-manager.tsx`, `frontend/app/upload-plays.tsx`, `frontend/app/clip-actions.tsx` |
-| Stored per-play team discussion (component not shown in viewer) | `frontend/app/play-comments.tsx`, `backend/app/main.py` |
+| Stored per-play, author-attributed team discussion shown in viewer | `frontend/app/play-comments.tsx`, `backend/app/main.py` |
 | Compact clip list, column visibility and selected-play information with in-memory drafts (coach editing, player read-only) | `frontend/app/page.tsx`, `frontend/app/play-metadata.tsx`, `backend/app/main.py` |
 | Durable team playbook presets, General, Offense and Defense logging tabs and dependent play choices | `frontend/app/playbook-manager.tsx`, `frontend/app/playbook-options.tsx`, `frontend/app/play-metadata.tsx`, `backend/app/main.py`, `backend/app/models.py`, `backend/app/team_access.py` |
 | Shared Clips/All plays filter UI and matching, review stars (Review tag) | `frontend/app/play-filters.tsx`, `frontend/app/page.tsx`, `frontend/app/play-metadata.tsx` |
-| Frame-anchored video drawing scenes, editor and API | `frontend/app/video-drawings.tsx`, `frontend/app/use-drawing-autosave.ts`, `backend/app/drawings.py` |
+| Frame-anchored video drawing and text annotation scenes, editor and API | `frontend/app/video-drawings.tsx`, `frontend/app/use-drawing-autosave.ts`, `backend/app/drawings.py` |
 | Player, keyboard controls and end-of-play callback | `frontend/app/film-review.tsx` |
 | Styling and page shell | `frontend/app/globals.css`, `frontend/app/layout.tsx` |
 | Runtime browser API address | `frontend/app/config/route.ts` |

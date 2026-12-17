@@ -35,6 +35,7 @@ async function fixture(t, signedIn = true, role = 'coach', hasTouch = false) {
   });
   const identity = { username: 'Fixture Coach', role, mode: 'accounts', team_id: 'fixture-team', team_name: 'Harriers', is_maintainer: false };
   const drawings = [];
+  const comments = [];
   const games = [{ id: 'fixture-session', title: 'Practice Fixture', opponent: '', created_at: '2026-01-01', session_type: 'training', event: '', participants: '', played_on: null, notes: '', tags: [] }];
   const films = ['First play', 'Second play', 'Third play', 'Unassigned play'].map((title, index) => ({
     id: `fixture-play-${index + 1}`, game_id: index === 3 ? null : 'fixture-session', position: index + 1,
@@ -87,6 +88,13 @@ async function fixture(t, signedIn = true, role = 'coach', hasTouch = false) {
         return route.fulfill({ json: scene });
       }
       drawings.splice(drawings.indexOf(scene), 1); return route.fulfill({ status: 204 });
+    }
+    const commentPath = path.match(/^\/api\/films\/([^/]+)\/comments$/);
+    if (commentPath) {
+      const filmId = commentPath[1];
+      if (route.request().method() === 'GET') return route.fulfill({json:comments.filter(item => item.film_id === filmId)});
+      const item = {id:`comment-${comments.length + 1}`, film_id:filmId, author:identity.username, body:route.request().postDataJSON().body, created_at:new Date().toISOString()};
+      comments.push(item); return route.fulfill({status:201, json:item});
     }
     if (path.endsWith('/clips')) return route.fulfill({ json: [] });
     if (path.endsWith('/video')) return route.fulfill({ status: 204 });
@@ -3868,4 +3876,117 @@ test('down and distance sort keeps missing values last and clears when hidden', 
   await page.locator('.columnPicker').getByRole('checkbox', {name:'Down & Distance', exact:true}).uncheck();
   assert.match(await rows.nth(0).textContent(), /First play/);
   assert.equal(await page.locator('.clipMetadataTable th[aria-sort]').count(), 0);
+});
+
+test('text annotations autosave multiline safely and retain undo at frame', async t => {
+  const { page } = await fixture(t);
+  await page.goto(base + '/sessions/fixture-session?play=fixture-play-1');
+  await selected(page, 1); await mockDrawingVideo(page);
+  await page.getByRole('button', {name:'Draw', exact:true}).click();
+  await page.getByRole('button', {name:'Add text annotation'}).click();
+  await page.getByLabel('Annotation text').fill('Read this\n<script>safe</script>');
+  const saved = page.waitForRequest(request => request.method() === 'POST' && request.url().endsWith('/drawings'));
+  const bounds = await page.getByLabel('Video drawing surface').boundingBox();
+  await page.getByLabel('Video drawing surface').click({position:{x:bounds.width * .5,y:bounds.height * .8}});
+  const request = await saved;
+  const shape = request.postDataJSON().shapes[0];
+  assert.equal(shape.type, 'text');
+  assert.equal(shape.points.length, 1);
+  assert.equal(shape.text, 'Read this\n<script>safe</script>');
+  await page.waitForFunction(() => !document.querySelector('.drawingDirty'));
+  assert.equal(await page.locator('.drawingSurface tspan').count(), 2);
+  assert.equal(await page.locator('.drawingSurface script').count(), 0);
+  await page.getByRole('button', {name:'Undo', exact:true}).click();
+  assert.equal(await page.locator('.drawingSurface text').count(), 0);
+  await page.getByRole('button', {name:'Redo', exact:true}).click();
+  await page.waitForFunction(() => !document.querySelector('.drawingDirty'));
+  await page.reload(); await selected(page,1); await mockDrawingVideo(page);
+  await page.getByRole('button', {name:'Drawing at 2.000s'}).click();
+  assert.match(await page.locator('.drawingSurface text').textContent(), /<script>safe<\/script>/);
+  assert.equal(await page.locator('video').evaluate(video => video.paused), true);
+});
+
+test('team comments preserve authors and follow selected play for players', async t => {
+  const {page} = await fixture(t, true, 'player');
+  await page.goto(base + '/sessions/fixture-session?play=fixture-play-1');
+  await selected(page,1);
+  const comments = page.getByRole('complementary', {name:'Team comments'});
+  await comments.getByLabel('Your comment').fill('First note');
+  await comments.getByRole('button', {name:'Post comment'}).click();
+  await comments.getByText('First note').waitFor();
+  await comments.getByLabel('Your comment').fill('Second note');
+  await comments.getByRole('button', {name:'Post comment'}).click();
+  await comments.getByText('Second note').waitFor();
+  assert.deepEqual(await comments.locator('article p').allTextContents(), ['First note','Second note']);
+  assert.deepEqual(await comments.locator('article strong').allTextContents(), ['Fixture Coach','Fixture Coach']);
+  await page.getByRole('button', {name:'Play 2: Second play'}).click();
+  await selected(page,2);
+  await comments.getByText('No comments on this play yet.').waitFor();
+  await page.getByRole('button', {name:'Play 1: First play'}).click();
+  await selected(page,1);
+  await comments.getByText('Second note').waitFor();
+});
+
+test('text placement preserves short right-side anchors and fits long text', async t => {
+  const {page} = await fixture(t);
+  await page.setViewportSize({width:320,height:800});
+  await page.goto(base + '/sessions/fixture-session?play=fixture-play-1');
+  await selected(page,1); await mockDrawingVideo(page);
+  await page.getByRole('button', {name:'Draw', exact:true}).click();
+  await page.getByRole('button', {name:'Add text annotation'}).click();
+  await page.getByLabel('Annotation text').fill('QB');
+  let surface = page.getByLabel('Video drawing surface');
+  let bounds = await surface.boundingBox();
+  await surface.click({position:{x:bounds.width * .8,y:bounds.height * .8}});
+  const short = page.locator('.drawingSurface text').first();
+  await short.waitFor();
+  const point = await short.evaluate(el => ({x:Number(el.getAttribute('x')), transform:el.getAttribute('transform')}));
+  assert.ok(point.x > 790 && point.x < 810);
+  assert.match(point.transform, /^translate\(0 /);
+  await page.getByLabel('Annotation text').fill('W'.repeat(120));
+  bounds = await surface.boundingBox();
+  await surface.click({position:{x:bounds.width * .85,y:bounds.height * .8}});
+  const long = page.locator('.drawingSurface text').last();
+  await page.waitForFunction(() => document.querySelectorAll('.drawingSurface text').length === 2);
+  const textBox = await long.boundingBox();
+  const svgBox = await surface.boundingBox();
+  assert.ok(textBox.x >= svgBox.x - 1 && textBox.x + textBox.width <= svgBox.x + svgBox.width + 1);
+});
+
+test('changing language during a comment post does not reload or lose it', async t => {
+  const {page} = await fixture(t);
+  let release, started;
+  const wait = new Promise(resolve => {release = resolve;});
+  const postStarted = new Promise(resolve => {started = resolve;});
+  let gets = 0;
+  await page.route('**/mock-api/api/films/fixture-play-1/comments', async route => {
+    if (route.request().method() === 'GET') { gets++; return route.fulfill({json:[]}); }
+    started(); await wait;
+    return route.fulfill({status:201, json:{id:'held-comment', film_id:'fixture-play-1', author:'Fixture Coach', body:'Saved through switch', created_at:'2026-01-01T00:00:00Z'}});
+  });
+  await page.goto(base + '/sessions/fixture-session?play=fixture-play-1'); await selected(page,1);
+  const comments = page.getByRole('complementary', {name:'Team comments'});
+  await comments.getByLabel('Your comment').fill('Saved through switch');
+  await comments.getByRole('button', {name:'Post comment'}).click();
+  await postStarted;
+  await page.getByLabel('Language').selectOption('de');
+  release();
+  await page.getByText('Saved through switch').waitFor();
+  assert.equal(gets, 1);
+});
+
+test('comments remain below metadata and hide with wide video without losing draft', async t => {
+  const {page} = await fixture(t);
+  await page.setViewportSize({width:1440,height:900});
+  await page.goto(base + '/sessions/fixture-session?play=fixture-play-1'); await selected(page,1);
+  const comments = page.getByRole('complementary', {name:'Team comments'});
+  await comments.getByLabel('Your comment').fill('Unsent draft');
+  const metadataBox = await page.locator('.reviewDetails .playMetadata').boundingBox();
+  const commentBox = await comments.boundingBox();
+  assert.ok(commentBox.y >= metadataBox.y + metadataBox.height - 1);
+  assert.ok(Math.abs(commentBox.x - metadataBox.x) < 2);
+  await page.getByRole('button', {name:'Expand video to browser width'}).click();
+  assert.equal(await comments.isVisible(), false);
+  await page.getByRole('button', {name:'Restore video and play information'}).click();
+  assert.equal(await comments.getByLabel('Your comment').inputValue(), 'Unsent draft');
 });

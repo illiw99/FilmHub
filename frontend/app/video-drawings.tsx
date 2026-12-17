@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import type { DrawingUpdate } from "./use-drawing-autosave";
 import { apiJson } from "./api-client";
@@ -38,6 +38,39 @@ export type DrawingDrafts = Record<string, DrawingDraft>;
 
 const timestamp = (us: number) => (us / 1000000).toFixed(3) + "s";
 const same = (a: Shape[], b: Shape[]) => JSON.stringify(a) === JSON.stringify(b);
+
+function DrawingText({ shape }: { shape: Shape }) {
+  const element = useRef<SVGTextElement>(null);
+  const [offset, setOffset] = useState({ x: 0, y: 0 });
+  const point = shape.points[0];
+  const lines = (shape.text || "").split("\n").flatMap((line) => line.match(/.{1,24}/gu) || [""]);
+  const fontSize = Math.min(28, 900 / Math.max(1, lines.length) / 1.25);
+  const step = fontSize * 1.25;
+  useLayoutEffect(() => {
+    const node = element.current;
+    if (!node) return;
+    const box = node.getBBox();
+    const shiftX = box.x < 0 ? -box.x : box.x + box.width > 1000 ? 1000 - box.x - box.width : 0;
+    const shiftY = box.y < 0 ? -box.y : box.y + box.height > 1000 ? 1000 - box.y - box.height : 0;
+    setOffset({ x: shiftX, y: shiftY });
+  }, [shape.text, point.x, point.y, fontSize]);
+  return (
+    <text
+      ref={element}
+      x={point.x * 1000}
+      y={point.y * 1000}
+      transform={`translate(${offset.x} ${offset.y})`}
+      fill={shape.color}
+      fontSize={fontSize}
+    >
+      {lines.map((line, index) => (
+        <tspan key={index} x={point.x * 1000} dy={index ? step : 0}>
+          {line}
+        </tspan>
+      ))}
+    </text>
+  );
+}
 
 export default function VideoDrawings({
   api,
@@ -80,7 +113,8 @@ export default function VideoDrawings({
   const [editing, setEditing] = useState(false);
   const [active, setActive] = useState<DrawingScene | null>(null);
   const [anchor, setAnchor] = useState(0);
-  const tool: Tool = "freehand";
+  const [tool, setTool] = useState<Tool>("freehand");
+  const [textValue, setTextValue] = useState("");
   const [color, setColor] = useState("#ffcc00");
   const [width, setWidth] = useState(0.004);
   const [style, setStyle] = useState<"solid" | "dashed" | "dash-dotted">("solid");
@@ -580,6 +614,26 @@ export default function VideoDrawings({
                     setError(t("Drawing limit reached."));
                     return;
                   }
+                  if (tool === "text") {
+                    if (!textValue.trim()) {
+                      setError(t("Enter annotation text first."));
+                      return;
+                    }
+                    setError("");
+                    replace([
+                      ...working.current,
+                      {
+                        id: crypto.randomUUID(),
+                        type: "text",
+                        color,
+                        width,
+                        style,
+                        points: [start],
+                        text: textValue.trim(),
+                      },
+                    ]);
+                    return;
+                  }
                   const shape: Shape = {
                     id: crypto.randomUUID(),
                     type: tool,
@@ -695,9 +749,7 @@ export default function VideoDrawings({
                           ry={Math.abs(b.y - a.y) * 500}
                         />
                       ) : shape.type === "text" ? (
-                        <text x={a.x * 1000} y={a.y * 1000} fill={shape.color} fontSize="28">
-                          {shape.text}
-                        </text>
+                        <DrawingText shape={shape} />
                       ) : (
                         <>
                           <line
@@ -752,6 +804,40 @@ export default function VideoDrawings({
                 >
                   <DrawingIcon name="pen" />
                 </button>
+                <button
+                  type="button"
+                  aria-label={t("Draw freehand")}
+                  title={t("Draw freehand")}
+                  aria-pressed={tool === "freehand"}
+                  onClick={() => setTool("freehand")}
+                >
+                  <DrawingIcon name="pen" />
+                </button>
+                <button
+                  type="button"
+                  aria-label={t("Add text annotation")}
+                  title={t("Add text annotation")}
+                  aria-pressed={tool === "text"}
+                  onClick={() => setTool("text")}
+                >
+                  <strong aria-hidden="true">T</strong>
+                </button>
+                {tool === "text" && (
+                  <div className="drawingTextInput">
+                    <label>
+                      {t("Annotation text")}
+                      <textarea
+                        value={textValue}
+                        maxLength={240}
+                        rows={2}
+                        onChange={(event) => setTextValue(event.target.value)}
+                      />
+                    </label>
+                    <small>
+                      {textValue.length}/240 · {t("Click the video to place text.")}
+                    </small>
+                  </div>
+                )}
                 {settings && (
                   <div className="drawingPenSettings">
                     <label>

@@ -1,15 +1,18 @@
 "use client";
 import { apiFetch } from "./api-client";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useLocale, type TranslationKey } from "./locale";
 
 type Comment = { id: string; film_id: string; author: string; body: string; created_at: string };
 export default function PlayComments({ api, filmId }: { api: string; filmId: string }) {
+  const { t, locale } = useLocale();
   const [comments, setComments] = useState<Comment[]>([]);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [reload, setReload] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const pending = useRef<AbortController | null>(null);
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
@@ -36,6 +39,7 @@ export default function PlayComments({ api, filmId }: { api: string; filmId: str
       });
     return () => controller.abort();
   }, [api, filmId, reload]);
+  useEffect(() => () => pending.current?.abort(), []);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (saving) return;
@@ -45,6 +49,8 @@ export default function PlayComments({ api, filmId }: { api: string; filmId: str
       setError("Write a comment first.");
       return;
     }
+    const controller = new AbortController();
+    pending.current = controller;
     setSaving(true);
     setError("");
     try {
@@ -52,31 +58,51 @@ export default function PlayComments({ api, filmId }: { api: string; filmId: str
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ body }),
+        signal: controller.signal,
       });
       if (!response.ok) throw new Error("Could not post your comment. Try again.");
       const item: Comment = await response.json();
-      setComments((items) => [...items, item]);
-      form.reset();
+      if (!controller.signal.aborted) {
+        setComments((items) => [...items, item]);
+        form.reset();
+      }
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Comment failed.");
+      if (!controller.signal.aborted) setError(e instanceof Error ? e.message : "Comment failed.");
     } finally {
-      setSaving(false);
+      if (!controller.signal.aborted) setSaving(false);
+      if (pending.current === controller) pending.current = null;
     }
   }
   return (
-    <aside className="playComments" aria-labelledby="comments-title">
+    <aside className="playComments" aria-label={t("Team comments")}>
       <div className="sectionTitle">
-        <h3 id="comments-title">Team comments</h3>
+        <h3>{t("Team comments")}</h3>
         <span>{comments.length}</span>
       </div>
       {error && (
         <p role="alert" className="inlineError">
-          {error}
+          {t(error as TranslationKey)}
         </p>
       )}
+      <form onSubmit={submit}>
+        <label>
+          {t("Your comment")}
+          <textarea
+            name="body"
+            rows={2}
+            maxLength={4000}
+            required
+            disabled={loading || failed || saving}
+            placeholder={t("Discuss this play with your team…")}
+          />
+        </label>
+        <button className="secondary" disabled={loading || failed || saving} type="submit">
+          {t(saving ? "Posting…" : "Post comment")}
+        </button>
+      </form>
       {loading ? (
         <p role="status" className="muted">
-          Loading comments…
+          {t("Loading comments…")}
         </p>
       ) : failed ? (
         <button
@@ -86,18 +112,18 @@ export default function PlayComments({ api, filmId }: { api: string; filmId: str
             setReload((value) => value + 1);
           }}
         >
-          Retry comments
+          {t("Retry comments")}
         </button>
       ) : (
         <div className="commentList">
           {comments.length === 0 ? (
-            <p className="muted">No comments on this play yet.</p>
+            <p className="muted">{t("No comments on this play yet.")}</p>
           ) : (
             comments.map((comment) => (
               <article key={comment.id}>
                 <strong>{comment.author}</strong>
                 <time dateTime={comment.created_at}>
-                  {new Date(comment.created_at).toLocaleString()}
+                  {new Date(comment.created_at).toLocaleString(locale === "de" ? "de-DE" : "en-US")}
                 </time>
                 <p>{comment.body}</p>
               </article>
@@ -105,21 +131,6 @@ export default function PlayComments({ api, filmId }: { api: string; filmId: str
           )}
         </div>
       )}
-      <form onSubmit={submit}>
-        <label htmlFor="comment-body">Your comment</label>
-        <textarea
-          id="comment-body"
-          name="body"
-          rows={3}
-          maxLength={4000}
-          required
-          disabled={loading || failed || saving}
-          placeholder="Discuss this play with your team…"
-        />
-        <button className="secondary" disabled={loading || failed || saving} type="submit">
-          {saving ? "Posting…" : "Post comment"}
-        </button>
-      </form>
     </aside>
   );
 }

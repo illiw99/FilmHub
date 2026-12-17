@@ -179,3 +179,29 @@ def test_roles_team_isolation_and_cleanup(accounts):
     assert process_next(sessions, {})
     with sessions() as db:
         assert db.scalar(select(DrawingScene)) is None
+
+
+def test_text_scene_roundtrip_and_revision_conflict(client):
+    film = upload(client).json()
+    url = f"/api/films/{film['id']}/drawings"
+    payload = {
+        "time_us": 1200000,
+        "schema_version": 1,
+        "shapes": [
+            {
+                "id": "text-1",
+                "type": "text",
+                "color": "#ffffff",
+                "width": 0.004,
+                "points": [{"x": 0.4, "y": 0.5}],
+                "text": "Line one\n<script>safe</script>",
+            }
+        ],
+    }
+    response = client.post(url, json=payload)
+    assert response.status_code == 201
+    scene = response.json()
+    assert client.get(url).json()[0]["shapes"][0]["text"] == payload["shapes"][0]["text"]
+    item = f"{url}/{scene['id']}"
+    assert client.put(item, json={**payload, "revision": 1}).status_code == 200
+    assert client.put(item, json={**payload, "revision": 1}).status_code == 409

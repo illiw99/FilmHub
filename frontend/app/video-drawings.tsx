@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import type { DrawingUpdate } from "./use-drawing-autosave";
 import { apiJson } from "./api-client";
@@ -15,6 +15,7 @@ export type Shape = {
   style?: "solid" | "dashed" | "dash-dotted";
   points: Point[];
   text?: string | null;
+  author?: string | null;
 };
 export type DrawingScene = {
   id: string;
@@ -39,43 +40,20 @@ export type DrawingDrafts = Record<string, DrawingDraft>;
 const timestamp = (us: number) => (us / 1000000).toFixed(3) + "s";
 const same = (a: Shape[], b: Shape[]) => JSON.stringify(a) === JSON.stringify(b);
 
-function DrawingText({ shape }: { shape: Shape }) {
-  const element = useRef<SVGTextElement>(null);
-  const [offset, setOffset] = useState({ x: 0, y: 0 });
-  const point = shape.points[0];
-  const lines = (shape.text || "").split("\n").flatMap((line) => line.match(/.{1,24}/gu) || [""]);
-  const fontSize = Math.min(28, 900 / Math.max(1, lines.length) / 1.25);
-  const step = fontSize * 1.25;
-  useLayoutEffect(() => {
-    const node = element.current;
-    if (!node) return;
-    const box = node.getBBox();
-    const shiftX = box.x < 0 ? -box.x : box.x + box.width > 1000 ? 1000 - box.x - box.width : 0;
-    const shiftY = box.y < 0 ? -box.y : box.y + box.height > 1000 ? 1000 - box.y - box.height : 0;
-    setOffset({ x: shiftX, y: shiftY });
-  }, [shape.text, point.x, point.y, fontSize]);
-  return (
-    <text
-      ref={element}
-      x={point.x * 1000}
-      y={point.y * 1000}
-      transform={`translate(${offset.x} ${offset.y})`}
-      fill={shape.color}
-      fontSize={fontSize}
-    >
-      {lines.map((line, index) => (
-        <tspan key={index} x={point.x * 1000} dy={index ? step : 0}>
-          {line}
-        </tspan>
-      ))}
-    </text>
-  );
+// Choose a contrasting surface for the selected RGB text color.
+function lightTextSurface(color: string) {
+  const channels = [1, 3, 5].map((offset) => {
+    const value = parseInt(color.slice(offset, offset + 2), 16) / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  });
+  return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722 < 0.18;
 }
 
 export default function VideoDrawings({
   api,
   filmId,
   canEdit,
+  author,
   onPausedScene,
   onSession,
   exitRequest,
@@ -93,6 +71,7 @@ export default function VideoDrawings({
   api: string;
   filmId: string;
   canEdit: boolean;
+  author: string;
   onPausedScene: (time: number | null) => void;
   onSession: (id: string, key: string) => void;
   exitRequest: number;
@@ -152,7 +131,14 @@ export default function VideoDrawings({
     candidateDraft && (!editing || candidateDraft.key === editorKey.current)
       ? candidateDraft
       : undefined;
-  const shapes = draft?.shapes ?? (editing ? (active?.shapes ?? []) : (active?.shapes ?? []));
+  // Autosave clears a completed draft alongside its update. Render that update
+  // immediately, before the effect promotes it to the active scene, so shapes
+  // keep their DOM identity and position through the handoff.
+  const shapes =
+    draft?.shapes ??
+    (editing && update?.key === editorKey.current && update.scene
+      ? update.scene.shapes
+      : (active?.shapes ?? []));
   working.current = shapes;
   const latestUpdate = useRef(update);
   latestUpdate.current = update;
@@ -436,6 +422,28 @@ export default function VideoDrawings({
       shapes: next,
     });
   }
+  function acceptText() {
+    if (!textBox?.ready) return;
+    if (textValue.trim()) {
+      const x = Math.min(textBox.start.x, textBox.end.x);
+      const y = Math.min(textBox.start.y, textBox.end.y);
+      replace([
+        ...working.current,
+        {
+          id: crypto.randomUUID(),
+          type: "text",
+          color,
+          width,
+          style,
+          points: [{ x, y }],
+          text: textValue.trim(),
+          author,
+        },
+      ]);
+    }
+    setTextBox(null);
+    setTextValue("");
+  }
   function open(scene?: DrawingScene) {
     const video = videoRef.current;
     if (!video || loadedFilm !== filmId) return;
@@ -609,6 +617,11 @@ export default function VideoDrawings({
                 aria-label={t("Video drawing surface")}
                 onPointerDown={(event) => {
                   if (!editing || busy || !canEdit) return;
+                  if (textBox?.ready) {
+                    event.preventDefault();
+                    acceptText();
+                    return;
+                  }
                   event.preventDefault();
                   videoRef.current?.pause();
                   setSettings(false);
@@ -750,9 +763,7 @@ export default function VideoDrawings({
                           rx={Math.abs(b.x - a.x) * 500}
                           ry={Math.abs(b.y - a.y) * 500}
                         />
-                      ) : shape.type === "text" ? (
-                        <DrawingText shape={shape} />
-                      ) : (
+                      ) : shape.type === "text" ? null : (
                         <>
                           <line
                             {...common}
@@ -791,80 +802,173 @@ export default function VideoDrawings({
                 })}
               </svg>
             )}
+            {visible && (
+              <div className="drawingCards" style={box}>
+                {display
+                  .filter((shape) => shape.type === "text")
+                  .map((shape) => (
+                    <div
+                      key={shape.id}
+                      className={"drawingCard" + (editing ? " drawingCardEditable" : "")}
+                      data-card={shape.id}
+                      data-light-surface={lightTextSurface(shape.color)}
+                      style={{
+                        left: `min(${shape.points[0].x * 100}%, max(0px, 100% - 220px))`,
+                        top: `min(${shape.points[0].y * 100}%, max(0px, 100% - min(150px, 100%)))`,
+                        color: shape.color,
+                      }}
+                      onPointerDown={(event) => {
+                        if (!editing || !canEdit || (event.target as HTMLElement).closest("button"))
+                          return;
+                        event.stopPropagation();
+                        event.preventDefault();
+                        const rect = event.currentTarget.parentElement!.getBoundingClientRect();
+                        const card = event.currentTarget.getBoundingClientRect();
+                        const original = working.current;
+                        gesture.current = {
+                          start: { x: event.clientX, y: event.clientY },
+                          original,
+                          shapeId: shape.id,
+                          moving: true,
+                        };
+                        event.currentTarget.setPointerCapture(event.pointerId);
+                        event.currentTarget.dataset.startX = String(
+                          (card.left - rect.left) / rect.width,
+                        );
+                        event.currentTarget.dataset.startY = String(
+                          (card.top - rect.top) / rect.height,
+                        );
+                      }}
+                      onPointerMove={(event) => {
+                        const drag = gesture.current;
+                        if (!drag?.moving || drag.shapeId !== shape.id) return;
+                        const parent = event.currentTarget.parentElement!.getBoundingClientRect();
+                        const card = event.currentTarget.getBoundingClientRect();
+                        const x = Math.max(
+                          0,
+                          Math.min(
+                            (parent.width - card.width) / parent.width,
+                            Number(event.currentTarget.dataset.startX) +
+                              (event.clientX - drag.start.x) / parent.width,
+                          ),
+                        );
+                        const y = Math.max(
+                          0,
+                          Math.min(
+                            (parent.height - Math.min(150, parent.height)) / parent.height,
+                            Number(event.currentTarget.dataset.startY) +
+                              (event.clientY - drag.start.y) / parent.height,
+                          ),
+                        );
+                        replace(
+                          drag.original.map((item) =>
+                            item.id === shape.id ? { ...item, points: [{ x, y }] } : item,
+                          ),
+                          false,
+                        );
+                      }}
+                      onPointerUp={() => {
+                        const drag = gesture.current;
+                        if (!drag?.moving || drag.shapeId !== shape.id) return;
+                        gesture.current = null;
+                        if (!same(drag.original, working.current)) {
+                          setUndo((items) => [...items.slice(-29), drag.original]);
+                          setRedo([]);
+                        }
+                        replace(working.current, false);
+                      }}
+                      onPointerCancel={() => {
+                        const drag = gesture.current;
+                        gesture.current = null;
+                        if (drag) replace(drag.original, false);
+                      }}
+                    >
+                      <div className="drawingCardHeader">
+                        <span>{shape.author || active?.author || author}</span>
+                        {editing && canEdit && (
+                          <button
+                            type="button"
+                            aria-label={
+                              locale === "de" ? "Textanmerkung löschen" : "Delete text annotation"
+                            }
+                            onClick={() =>
+                              replace(working.current.filter((item) => item.id !== shape.id))
+                            }
+                          >
+                            ×
+                          </button>
+                        )}
+                      </div>
+                      <div className="drawingCardText">{shape.text}</div>
+                    </div>
+                  ))}
+              </div>
+            )}
             {editing && tool === "text" && textBox && (
               <div
                 className="drawingTextBox"
+                data-light-surface={lightTextSurface(color)}
                 style={{
                   left:
                     box.left +
                     Math.min(
                       Math.min(textBox.start.x, textBox.end.x) * box.width,
-                      Math.max(0, box.width - 176),
+                      Math.max(0, box.width - 220),
                     ),
                   top:
                     box.top +
                     Math.min(
                       Math.min(textBox.start.y, textBox.end.y) * box.height,
-                      Math.max(0, box.height - 112),
+                      Math.max(0, box.height - 150),
                     ),
-                  width: Math.min(
-                    box.width,
-                    Math.max(176, Math.abs(textBox.end.x - textBox.start.x) * box.width),
-                  ),
-                  height: Math.min(
-                    box.height,
-                    Math.max(112, Math.abs(textBox.end.y - textBox.start.y) * box.height),
-                  ),
+                  width: Math.min(box.width, 220),
+                  height: Math.min(box.height, 150),
                   pointerEvents: textBox.ready ? "auto" : "none",
                 }}
               >
                 {textBox.ready && (
                   <>
+                    <div className="drawingCardHeader">
+                      <span>{author}</span>
+                      <button
+                        type="button"
+                        aria-label={
+                          locale === "de" ? "Textanmerkung verwerfen" : "Discard text annotation"
+                        }
+                        onPointerDown={(event) => event.preventDefault()}
+                        onClick={() => {
+                          setTextBox(null);
+                          setTextValue("");
+                        }}
+                      >
+                        ×
+                      </button>
+                    </div>
                     <textarea
                       autoFocus
                       aria-label={t("Annotation text")}
                       value={textValue}
                       maxLength={240}
+                      style={{ color }}
+                      onChange={(event) => setTextValue(event.target.value)}
+                      onBlur={acceptText}
                       onKeyDown={(event) => {
                         if (event.key === "Escape") {
                           event.stopPropagation();
                           setTextBox(null);
+                          setTextValue("");
+                        }
+                        if (
+                          event.key === "Enter" &&
+                          !event.shiftKey &&
+                          !event.nativeEvent.isComposing
+                        ) {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          acceptText();
                         }
                       }}
-                      onChange={(event) => setTextValue(event.target.value)}
                     />
-                    <div>
-                      <button
-                        type="button"
-                        disabled={!textValue.trim()}
-                        onClick={() => {
-                          replace([
-                            ...working.current,
-                            {
-                              id: crypto.randomUUID(),
-                              type: "text",
-                              color,
-                              width,
-                              style,
-                              points: [
-                                {
-                                  x: Math.min(textBox.start.x, textBox.end.x),
-                                  y: Math.min(textBox.start.y, textBox.end.y),
-                                },
-                              ],
-                              text: textValue.trim(),
-                            },
-                          ]);
-                          setTextBox(null);
-                          setTextValue("");
-                        }}
-                      >
-                        {locale === "de" ? "Speichern" : "Save"}
-                      </button>
-                      <button type="button" onClick={() => setTextBox(null)}>
-                        {locale === "de" ? "Abbrechen" : "Cancel"}
-                      </button>
-                    </div>
                   </>
                 )}
               </div>

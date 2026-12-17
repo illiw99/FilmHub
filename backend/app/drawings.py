@@ -48,6 +48,7 @@ class Shape(BaseModel):
     style: Literal["solid", "dashed", "dash-dotted"] = "solid"
     points: list[Point] = Field(min_length=1, max_length=1000)
     text: str | None = Field(default=None, max_length=240)
+    author: str | None = Field(default=None, max_length=255)
 
     @model_validator(mode="after")
     def valid_shape(self):
@@ -153,6 +154,23 @@ def list_drawings(film_id: str, db: Session = Depends(get_db)):
     ).all()
 
 
+def attributed_shapes(shapes, user, scene=None):
+    previous = {shape["id"]: shape for shape in scene.shapes} if scene else {}
+    result = []
+    for shape in shapes:
+        item = shape.model_dump(exclude_none=True)
+        if shape.type == "text":
+            old = previous.get(shape.id)
+            if old and old.get("type") == "text" and old.get("text") == shape.text:
+                item["author"] = old.get("author") or scene.author
+            else:
+                item["author"] = user.username
+        else:
+            item.pop("author", None)
+        result.append(item)
+    return result
+
+
 @router.post("", response_model=DrawingOut, status_code=201)
 def create_drawing(
     film_id: str,
@@ -161,8 +179,14 @@ def create_drawing(
     user: Identity = Depends(coach),
 ):
     film = parent(db, film_id, mutation=True)
+    values = payload.model_dump(exclude={"shapes"})
     scene = DrawingScene(
-        id=str(uuid4()), film_id=film_id, author=user.username, revision=1, **payload.model_dump()
+        id=str(uuid4()),
+        film_id=film_id,
+        author=user.username,
+        revision=1,
+        shapes=attributed_shapes(payload.shapes, user),
+        **values,
     )
     db.add(scene)
     record(db, user, "create", film, scene)
@@ -191,6 +215,8 @@ def update_drawing(
     film = parent(db, film_id, mutation=True)
     scene = existing(db, film_id, scene_id)
     before = snapshot(scene)
+    values = payload.model_dump(exclude={"revision", "shapes"})
+    values["shapes"] = attributed_shapes(payload.shapes, user, scene)
     result = db.execute(
         update(DrawingScene)
         .where(
@@ -199,7 +225,7 @@ def update_drawing(
             DrawingScene.revision == payload.revision,
         )
         .values(
-            **payload.model_dump(exclude={"revision"}),
+            **values,
             revision=payload.revision + 1,
             updated_at=datetime.now(timezone.utc),
         )

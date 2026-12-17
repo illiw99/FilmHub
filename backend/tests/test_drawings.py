@@ -37,7 +37,9 @@ def test_persistence_revision_and_audit(client):
     rows = client.get(url).json()
     assert {row["id"] for row in rows} == {first["id"], second["id"], same_frame["id"]}
     assert [row["time_us"] for row in rows] == [33367, 33367, 33368]
-    assert rows[0]["shapes"] == [{**drawing()["shapes"][0], "style": "solid", "text": None}]
+    assert rows[0]["shapes"] == [
+        {**drawing()["shapes"][0], "style": "solid", "text": None, "author": None}
+    ]
     path = f"{url}/{first['id']}"
     changed = {**drawing(99999), "revision": 1}
     response = client.put(path, json=changed)
@@ -205,3 +207,39 @@ def test_text_scene_roundtrip_and_revision_conflict(client):
     item = f"{url}/{scene['id']}"
     assert client.put(item, json={**payload, "revision": 1}).status_code == 200
     assert client.put(item, json={**payload, "revision": 1}).status_code == 409
+
+
+def test_text_authors_are_server_assigned_and_preserved(client):
+    from app.drawings import coach
+    from types import SimpleNamespace
+
+    film = upload(client).json()
+    url = f"/api/films/{film['id']}/drawings"
+    payload = drawing()
+    payload["shapes"] = [
+        {
+            "id": "a",
+            "type": "text",
+            "color": "#ffffff",
+            "width": 0.004,
+            "points": [{"x": 0.2, "y": 0.2}],
+            "text": "First",
+            "author": "Forged",
+        }
+    ]
+    created = client.post(url, json=payload).json()
+    assert created["shapes"][0]["author"] == "dev-coach"
+    other = SimpleNamespace(role="coach", username="Other", user_id=None)
+    app.dependency_overrides[coach] = lambda: other
+    try:
+        path = f"{url}/{created['id']}"
+        moved = {**payload, "revision": 1}
+        moved["shapes"][0]["points"] = [{"x": 0.3, "y": 0.3}]
+        response = client.put(path, json=moved)
+        assert response.status_code == 200
+        assert response.json()["shapes"][0]["author"] == "dev-coach"
+        moved["revision"] = 2
+        moved["shapes"][0]["text"] = "Changed"
+        assert client.put(path, json=moved).json()["shapes"][0]["author"] == "Other"
+    finally:
+        app.dependency_overrides.pop(coach, None)

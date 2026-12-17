@@ -3920,23 +3920,80 @@ test('text annotations autosave multiline safely and retain undo at frame', asyn
   await page.mouse.up();
   await page.getByLabel('Annotation text').fill('Read this\n<script>safe</script>');
   const saved = page.waitForRequest(request => request.method() === 'POST' && request.url().endsWith('/drawings'));
-  await page.locator('.drawingTextBox').getByRole('button', {name:'Save'}).click();
+  await page.getByLabel('Annotation text').press('Enter');
   const request = await saved;
   const shape = request.postDataJSON().shapes[0];
   assert.equal(shape.type, 'text');
   assert.equal(shape.points.length, 1);
   assert.equal(shape.text, 'Read this\n<script>safe</script>');
   await page.waitForFunction(() => !document.querySelector('.drawingDirty'));
-  assert.equal(await page.locator('.drawingSurface tspan').count(), 2);
-  assert.equal(await page.locator('.drawingSurface script').count(), 0);
+  assert.equal(await page.locator('.drawingCardText').count(), 1);
+  assert.equal(await page.locator('.drawingCard script').count(), 0);
   await page.getByRole('button', {name:'Undo', exact:true}).click();
-  assert.equal(await page.locator('.drawingSurface text').count(), 0);
+  assert.equal(await page.locator('.drawingCard').count(), 0);
   await page.getByRole('button', {name:'Redo', exact:true}).click();
   await page.waitForFunction(() => !document.querySelector('.drawingDirty'));
   await page.reload(); await selected(page,1); await mockDrawingVideo(page);
   await page.getByRole('button', {name:'Drawing at 2.000s'}).click();
-  assert.match(await page.locator('.drawingSurface text').textContent(), /<script>safe<\/script>/);
+  assert.match(await page.locator('.drawingCardText').textContent(), /<script>safe<\/script>/);
   assert.equal(await page.locator('video').evaluate(video => video.paused), true);
+});
+
+test('text cards accept blur, move after reload and delete one card with undo', async t => {
+  const {page} = await fixture(t);
+  await page.goto(base + '/sessions/fixture-session?play=fixture-play-1');
+  await selected(page,1); await mockDrawingVideo(page);
+  await page.getByRole('button',{name:'Draw',exact:true}).click();
+  await page.getByRole('button',{name:'Add text annotation'}).click();
+  const surface=page.getByLabel('Video drawing surface');
+  let rect=await surface.boundingBox();
+  await surface.click({position:{x:rect.width*.12,y:rect.height*.3}});
+  await page.getByLabel('Annotation text').fill('Blur accepted');
+  await surface.click({position:{x:rect.width*.92,y:rect.height*.95}});
+  await page.getByText('Blur accepted').waitFor();
+  assert.equal(await page.getByLabel('Annotation text').count(),0);
+  await page.waitForFunction(()=>!document.querySelector('.drawingDirty'));
+  await page.reload(); await selected(page,1); await mockDrawingVideo(page);
+  await page.getByRole('button',{name:'Drawing at 2.000s'}).click();
+  await page.getByRole('button',{name:'Draw',exact:true}).click();
+  const card=page.locator('.drawingCard').first();
+  assert.match(await card.textContent(),/Fixture Coach/);
+  const before=await card.boundingBox();
+  await page.mouse.move(before.x+40,before.y+15); await page.mouse.down();
+  await page.mouse.move(before.x+120,before.y+40,{steps:5}); await page.mouse.up();
+  await page.waitForFunction(()=>!document.querySelector('.drawingDirty'));
+  const after=await card.boundingBox(); assert.ok(after.x > before.x+20);
+  await page.getByRole('button',{name:'Delete text annotation'}).click();
+  assert.equal(await card.count(),0);
+  await page.getByRole('button',{name:'Undo',exact:true}).click();
+  await card.waitFor();
+  await page.waitForFunction(()=>!document.querySelector('.drawingDirty'));
+  await page.reload(); await selected(page,1); await mockDrawingVideo(page);
+  await page.getByRole('button',{name:'Drawing at 2.000s'}).click();
+  await page.getByText('Blur accepted').waitFor();
+  const persisted=await page.locator('.drawingCard').boundingBox();
+  assert.ok(persisted.x > before.x+20);
+});
+
+test('text cards stay mounted and visible across delayed create and move saves', async t => {
+  const {page}=await fixture(t); let release, notify;
+  let held=new Promise(resolve=>{release=resolve}); let started=new Promise(resolve=>{notify=resolve});
+  await page.route('**/mock-api/api/films/fixture-play-1/drawings**',async route=>{
+    if(['POST','PUT'].includes(route.request().method())) {notify();await held;}
+    await route.fallback();
+  });
+  await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');await selected(page,1);await mockDrawingVideo(page);
+  await page.getByRole('button',{name:'Draw',exact:true}).click();await page.getByRole('button',{name:'Add text annotation'}).click();
+  const surface=page.getByLabel('Video drawing surface');const bounds=await surface.boundingBox();
+  await surface.click({position:{x:bounds.width*.1,y:bounds.height*.2}});await page.getByLabel('Annotation text').fill('Stable card');await page.getByLabel('Annotation text').press('Enter');
+  const card=page.locator('.drawingCard');await card.waitFor();await started;
+  await card.evaluate(el=>{window.cardNode=el;window.cardLost=false;window.cardWatcher=new MutationObserver(()=>{if(!el.isConnected||!el.getClientRects().length)window.cardLost=true});window.cardWatcher.observe(document.body,{subtree:true,childList:true,attributes:true});});
+  release();await page.waitForFunction(()=>!document.querySelector('.drawingDirty'));await page.waitForTimeout(100);
+  assert.equal(await card.evaluate(el=>el===window.cardNode&&!window.cardLost),true);
+  held=new Promise(resolve=>{release=resolve});started=new Promise(resolve=>{notify=resolve});
+  const before=await card.boundingBox();await page.mouse.move(before.x+30,before.y+15);await page.mouse.down();await page.mouse.move(before.x+80,before.y+35,{steps:5});await page.mouse.up();await started;
+  const moved=await card.boundingBox();release();await page.waitForFunction(()=>!document.querySelector('.drawingDirty'));await page.waitForTimeout(100);
+  const after=await card.boundingBox();assert.equal(await card.evaluate(el=>el===window.cardNode&&!window.cardLost),true);assert.ok(Math.abs(after.x-moved.x)<1);
 });
 
 test('team comments preserve authors and follow selected play for players', async t => {
@@ -3971,23 +4028,20 @@ test('text placement preserves short right-side anchors and fits long text', asy
   let bounds = await surface.boundingBox();
   await surface.click({position:{x:bounds.width * .8,y:bounds.height * .8}});
   await page.getByLabel('Annotation text').fill('QB');
-  await page.locator('.drawingTextBox').getByRole('button', {name:'Save'}).click();
-  const short = page.locator('.drawingSurface text').first();
+  await page.getByLabel('Annotation text').press('Enter');
+  const short = page.locator('.drawingCard').first();
   await short.waitFor();
-  const point = await short.evaluate(el => ({x:Number(el.getAttribute('x')), transform:el.getAttribute('transform')}));
-  assert.ok(point.x > 790 && point.x < 810);
-  assert.match(point.transform, /^translate\(0 /);
+  assert.match(await short.textContent(), /Fixture Coach/);
   bounds = await surface.boundingBox();
-  await surface.click({position:{x:bounds.width * .85,y:bounds.height * .8}});
+  await surface.click({position:{x:bounds.width * .1,y:bounds.height * .25}});
   await page.getByLabel('Annotation text').fill('W'.repeat(120));
-  await page.locator('.drawingTextBox').getByRole('button', {name:'Save'}).click();
-  const long = page.locator('.drawingSurface text').last();
-  await page.waitForFunction(() => document.querySelectorAll('.drawingSurface text').length === 2);
+  await page.getByLabel('Annotation text').press('Enter');
+  const long = page.locator('.drawingCard').last();
+  await long.waitFor();
   const textBox = await long.boundingBox();
   const svgBox = await surface.boundingBox();
   assert.ok(textBox.x >= svgBox.x - 1 && textBox.x + textBox.width <= svgBox.x + svgBox.width + 1);
 });
-
 test('changing language during a comment post does not reload or lose it', async t => {
   const {page} = await fixture(t);
   let release, started;
@@ -4024,4 +4078,28 @@ test('comments remain below metadata and hide with wide video without losing dra
   assert.equal(await comments.isVisible(), false);
   await page.getByRole('button', {name:'Restore video and play information'}).click();
   assert.equal(await comments.getByLabel('Your comment').inputValue(), 'Unsent draft');
+});
+
+test('text card keeps its placement and contrasts dark custom colors', async t => {
+  const {page}=await fixture(t); await page.goto(base+'/sessions/fixture-session?play=fixture-play-1'); await selected(page,1); await mockDrawingVideo(page);
+  await page.getByRole('button',{name:'Draw',exact:true}).click();
+  await page.getByRole('button',{name:'Pen settings',exact:true}).click();
+  await page.getByLabel('Drawing color',{exact:true}).fill('#15171c');
+  await page.getByRole('button',{name:'Pen settings',exact:true}).click();
+  await page.getByRole('button',{name:'Add text annotation'}).click();
+  const surface=page.getByLabel('Video drawing surface');let rect=await surface.boundingBox();
+  await surface.click({position:{x:rect.width*.92,y:rect.height*.92}});
+  const editor=page.locator('.drawingTextBox');let before=await editor.boundingBox();
+  assert.equal(await editor.getAttribute('data-light-surface'),'true');
+  await editor.getByLabel('Annotation text').fill('Dark text');await editor.getByLabel('Annotation text').press('Enter');
+  const card=page.locator('.drawingCard').first();await card.waitFor();let after=await card.boundingBox();
+  assert.ok(Math.abs(before.x-after.x)<1 && Math.abs(before.y-after.y)<1 && Math.abs(before.width-after.width)<1);
+  assert.equal(await card.getAttribute('data-light-surface'),'true');
+  assert.equal(await card.locator('.drawingCardText').evaluate(el=>getComputedStyle(el).color),'rgb(21, 23, 28)');
+  await page.getByRole('button',{name:'Pen settings',exact:true}).click();
+  await page.getByLabel('Drawing color',{exact:true}).fill('#003366');
+  await page.getByRole('button',{name:'Pen settings',exact:true}).click();
+  rect=await surface.boundingBox();await surface.click({position:{x:rect.width*.05,y:rect.height*.8}});
+  await page.getByLabel('Annotation text').fill('Custom dark');await page.getByLabel('Annotation text').press('Enter');
+  assert.equal(await page.locator('.drawingCard').last().getAttribute('data-light-surface'),'true');
 });

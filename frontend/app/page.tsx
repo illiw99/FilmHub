@@ -1663,6 +1663,7 @@ export default function Home() {
                           canNext={canNext}
                           canPrevious={canPrevious}
                           canEdit={coach}
+                          drawingAuthor={identity?.username || ""}
                           autoPlay={playIntent}
                           playRequest={playRequest}
                           onFinished={nextPlay}

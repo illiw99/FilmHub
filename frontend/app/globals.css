@@ -5770,3 +5770,112 @@ html[data-theme] .filmApp .appearanceControls select {
 .reviewWorkspace > .reviewDetails {
   min-width: 0;
 }
+
+.drawingCards {
+  position: absolute;
+  z-index: 5;
+  pointer-events: none;
+  overflow: hidden;
+}
+.drawingCard,
+.drawingTextBox {
+  background: rgba(20, 23, 30, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 9px;
+  box-shadow: 0 4px 18px #0006;
+  backdrop-filter: blur(8px);
+  padding: 8px 10px;
+  color: white;
+}
+.drawingCard {
+  position: absolute;
+  width: min(220px, 100%);
+  max-height: min(150px, 100%);
+  overflow: auto;
+  pointer-events: auto;
+}
+.drawingCardEditable {
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
+}
+.drawingCardEditable:active {
+  cursor: grabbing;
+}
+.drawingCardHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: #c5cbd6;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.drawingCardHeader span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.drawingCardHeader button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  min-width: 25px;
+  min-height: 25px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #c5cbd6;
+  font-size: 19px;
+  cursor: pointer;
+}
+.drawingCardHeader button:hover,
+.drawingCardHeader button:focus-visible {
+  background: #ffffff24;
+  color: white;
+}
+.drawingCardText {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 1.35;
+  margin-top: 4px;
+}
+.drawingTextBox {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 4px;
+}
+.drawingTextBox textarea {
+  background: transparent;
+  border: 0;
+  outline: 0;
+  box-shadow: none;
+  padding: 0;
+  resize: none;
+  font-size: 14px;
+  line-height: 1.35;
+}
+
+.drawingCard[data-light-surface="true"],
+.drawingTextBox[data-light-surface="true"] {
+  background: rgba(248, 250, 253, 0.96);
+  border-color: rgba(26, 34, 48, 0.3);
+}
+.drawingCard[data-light-surface="true"] .drawingCardHeader,
+.drawingTextBox[data-light-surface="true"] .drawingCardHeader,
+.drawingCard[data-light-surface="true"] .drawingCardHeader button,
+.drawingTextBox[data-light-surface="true"] .drawingCardHeader button {
+  color: #364152;
+}
+.drawingCard[data-light-surface="true"] .drawingCardHeader button:hover,
+.drawingCard[data-light-surface="true"] .drawingCardHeader button:focus-visible,
+.drawingTextBox[data-light-surface="true"] .drawingCardHeader button:hover,
+.drawingTextBox[data-light-surface="true"] .drawingCardHeader button:focus-visible {
+  background: #18233720;
+  color: #121923;
+}

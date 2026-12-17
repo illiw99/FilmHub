@@ -28,6 +28,7 @@ type Props = {
   api: string;
   film: { id: string; title: string; notes: string };
   canEdit?: boolean;
+  drawingAuthor?: string;
   autoPlay?: boolean;
   playRequest?: number;
   onFinished?: () => void;
@@ -121,6 +122,7 @@ export default function FilmReview({
   api,
   film,
   canEdit = false,
+  drawingAuthor = "",
   autoPlay = false,
   playRequest = 0,
   onFinished,
@@ -648,6 +650,7 @@ export default function FilmReview({
                 api={api}
                 filmId={film.id}
                 canEdit={canEdit}
+                author={drawingAuthor}
                 videoRef={player}
                 timelineRef={drawingTimeline}
                 rangeStart={0}

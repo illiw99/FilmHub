@@ -799,13 +799,20 @@ def test_playbook_options_and_new_scout_fields(client):
     updated = client.patch(
         f"/api/films/{film['id']}",
         json={
-            "scout": {"motion": "Orbit", "assignment": "Contain", "defense_note": "Hold edge"},
+            "scout": {
+                "motion": "Orbit",
+                "assignment": "Contain",
+                "defense_note": "Hold edge",
+                "quarterback": "QB 12",
+            },
             "comment": "Good timing",
         },
     ).json()
+    assert updated["scout"]["quarterback"] == "QB 12"
     assert updated["scout"]["motion"] == "Orbit"
     assert updated["scout"]["assignment"] == "Contain"
     assert updated["scout"]["defense_note"] == "Hold edge"
     assert updated["comment"] == "Good timing"
     assert client.delete(f"/api/playbook-options/{option.json()['id']}").status_code == 204
     assert client.get("/api/playbook-options").json() == []
+    assert client.get("/api/films").json()[0]["scout"]["motion"] == "Orbit"

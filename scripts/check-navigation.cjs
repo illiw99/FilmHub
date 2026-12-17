@@ -588,6 +588,7 @@ test('timeline fullscreen placement, compact time labels and smooth progress', a
   await slider.press('Space');
   assert.equal(await page.locator('video').evaluate(video => video.paused), false);
   await page.locator('video').evaluate(video => { video.currentTime = 30; video.dispatchEvent(new Event('timeupdate')); });
+  await page.waitForFunction(() => document.querySelector('.replayTimeline output')?.textContent === '0:30');
   assert.equal(await page.locator('.replayTimeline output').textContent(), '0:30');
   assert.equal(await page.locator('.replayTimeline input').evaluate(input => input.style.getPropertyValue('--play-progress')), '25%');
   for (const width of [1280, 393, 320]) {
@@ -2248,7 +2249,7 @@ test('scout toggles keep table columns and form geometry stable while saving', a
   await page.goto(`${base}/sessions/fixture-session?play=fixture-play-1`);
   const geometry = () => page.evaluate(() => ({
     columns:[...document.querySelectorAll('.clipMetadataTable thead th')].map(el => {const r=el.getBoundingClientRect();return [r.x,r.width];}),
-    form:[...document.querySelectorAll('.playMetadataFields input, .playMetadataFields select, .playMetadataFields .playToggle')].filter(el=>el.offsetParent).map(el => {const r=el.getBoundingClientRect();return [r.x,r.width];}),
+    form:[...document.querySelectorAll('.playLogSection[aria-label=General] .playMetadataFields input, .playLogSection[aria-label=General] .playMetadataFields select, .playLogSection[aria-label=General] .playMetadataFields .playToggle')].filter(el=>el.offsetParent).map(el => {const r=el.getBoundingClientRect();return [r.x,r.width];}),
     scrollWidth:document.documentElement.scrollWidth,
   }));
   await selected(page,1);
@@ -2357,7 +2358,7 @@ test('kind-first panel creates a Scout session; kind badges show on rows and wat
   assert.equal(created.length, 1);
   assert.equal(created[0].session_type, 'scout');
   assert.equal(created[0].title, 'U14 Scout Trip');
-  await page.getByRole('heading', { name: 'U14 Scout Trip', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'U14 Scout Trip', level: 1, exact: true }).waitFor();
   assert.equal(await page.locator('.watchKindBadge').textContent(), 'Scout');
   await page.getByRole('button', { name: '← Library', exact: true }).click();
   await page.locator('.libraryScreen').waitFor();
@@ -3797,4 +3798,71 @@ test('upload source panels match dimensions in both contexts and themes', async 
     await container.getByRole('link', { name: /Download long/ }).waitFor();
     assert.ok(await container.locator('.pcloudImport').evaluate(el => el.scrollWidth <= el.clientWidth), 'resolved cloud filename fits');
   }
+});
+
+test('scouting columns sort display independently and QB remains editable and filterable', async t => {
+  const { page, films } = await fixture(t);
+  films[0].scout.quarterback = 'QB 12';
+  films[1].scout.quarterback = 'QB 3';
+  await page.goto(`${base}/sessions/fixture-session?play=fixture-play-1`);
+  await selected(page, 1);
+  const metadata = page.getByRole('form', { name: 'Play information for First play' });
+  await metadata.getByRole('tab', { name: 'General' }).click();
+  await metadata.getByRole('combobox', { name: 'Quarterback' }).waitFor();
+  await page.getByText('Columns', { exact: true }).click();
+  await page.getByLabel('Quarterback', { exact: true }).last().check();
+  await page.locator('.clipMetadataTable thead').getByRole('button', { name: 'Sort by Quarterback' }).click();
+  const rows = page.locator('.clipMetadataTable tbody tr');
+  assert.match(await rows.nth(0).textContent(), /QB 3/);
+  assert.match(await rows.nth(1).textContent(), /QB 12/);
+  await page.getByRole('button', { name: 'Next play', exact: true }).click();
+  await selected(page, 2);
+  await page.getByRole('region', { name: 'Clip filters' }).getByRole('tab', { name: /Offense/ }).click();
+  await page.getByRole('region', { name: 'Clip filters' }).getByRole('combobox', { name: 'Quarterback' }).fill('QB 3');
+  assert.equal(await rows.count(), 1);
+  assert.match(await rows.first().textContent(), /Second play/);
+});
+
+test('removing a custom choice keeps saved plays and does not restore it from history', async t => {
+  const { page, films } = await fixture(t);
+  films[0].formation = 'Typo';
+  films[1].formation = 'Typo';
+  let choices = [{id:'choice-1', field:'formation', value:'Typo'}];
+  await page.route('**/mock-api/api/playbook-options**', route => {
+    if (route.request().method() === 'DELETE') { choices = []; return route.fulfill({status:204}); }
+    return route.fulfill({json:choices});
+  });
+  await page.goto(`${base}/sessions/fixture-session?play=fixture-play-1`);
+  await selected(page, 1);
+  const form = page.getByRole('form', {name:'Play information for First play'});
+  await form.getByText('Manage field choices').click();
+  page.once('dialog', dialog => dialog.accept());
+  await form.getByRole('button', {name:'Delete Typo'}).click();
+  await form.getByRole('button', {name:'Delete Typo'}).waitFor({state:'detached'});
+  assert.equal(films[0].formation, 'Typo');
+  assert.equal(films[1].formation, 'Typo');
+  const formation = form.getByRole('combobox', {name:'Formation'});
+  await formation.click();
+  assert.equal(await form.getByRole('option', {name:'Typo', exact:true}).count(), 0);
+});
+
+test('down and distance sort keeps missing values last and clears when hidden', async t => {
+  const { page, films } = await fixture(t);
+  Object.assign(films[0], {down:null, distance:null});
+  Object.assign(films[1], {down:0, distance:10});
+  Object.assign(films[2], {down:1, distance:2});
+  await page.goto(`${base}/sessions/fixture-session?play=fixture-play-1`);
+  await selected(page, 1);
+  const rows = page.locator('.clipMetadataTable tbody tr');
+  const sort = page.getByRole('button', {name:'Sort by Down & Distance'});
+  await sort.click();
+  assert.match(await rows.nth(0).textContent(), /Second play/);
+  assert.match(await rows.nth(2).textContent(), /First play/);
+  await sort.click();
+  assert.match(await rows.nth(0).textContent(), /Third play/);
+  assert.match(await rows.nth(2).textContent(), /First play/);
+  await page.getByText('Columns', {exact:true}).click();
+  await page.locator('.columnPicker').getByRole('checkbox', {name:'Down & Distance', exact:true}).uncheck();
+  assert.match(await rows.nth(0).textContent(), /First play/);
+  assert.equal(await page.locator('.clipMetadataTable th[aria-sort]').count(), 0);
 });

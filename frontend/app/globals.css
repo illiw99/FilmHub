@@ -5572,3 +5572,21 @@ html[data-theme] .filmApp .appearanceControls select {
     grid-template-columns: 1fr;
   }
 }
+.columnSort {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+}
+.fieldChoiceManager {
+  margin-top: 16px;
+}
+.fieldChoiceManager li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0;
+}

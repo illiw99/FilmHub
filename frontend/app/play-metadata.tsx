@@ -53,7 +53,6 @@ function playDraft(film: Film): LoggedFields {
 export default function PlayMetadata({
   api,
   film,
-  films,
   canEdit = false,
   disabled,
   draft,
@@ -90,7 +89,7 @@ export default function PlayMetadata({
   focusedEntry?: boolean;
 }) {
   const { t, locale } = useLocale();
-  const { options, add, error: optionsError } = usePlaybookOptions(api);
+  const { options, add, remove, error: optionsError } = usePlaybookOptions(api);
   const [presets, setPresets] = useState<PlayPreset[]>([]);
   useEffect(() => {
     let active = true;
@@ -115,6 +114,7 @@ export default function PlayMetadata({
       : !autosaveEnabled && remoteSaveFailed && draft
         ? "error"
         : saveState;
+  const [optionField, setOptionField] = useState<OptionField>("formation");
   const [tab, setTab] = useState<"General" | "Offense" | "Defense">("General");
   const latestDraft = useRef(draft);
   const saving = useRef(false);
@@ -319,25 +319,7 @@ export default function PlayMetadata({
       key === "result"
         ? ["Catch", "Catch FD", "TD", "Good", "Run", "Inc", "Drop", "Spike", "Sack", "Foul", "Pick"]
         : [];
-    const suggestions = [
-      ...new Set([
-        ...defaults,
-        ...existing,
-        ...presetValues,
-        ...films
-          .filter(
-            (item) =>
-              item.id !== film.id &&
-              (key !== "offense_call" || !values.formation || item.formation === values.formation),
-          )
-          .map((item) =>
-            key === "formation" || key === "offense_call" || key === "result"
-              ? item[key]
-              : item.scout?.[key],
-          )
-          .filter((item): item is string => Boolean(item)),
-      ]),
-    ].sort();
+    const suggestions = [...new Set([...defaults, ...existing, ...presetValues])].sort();
     return (
       <SearchableChoice
         key={key}
@@ -526,7 +508,7 @@ export default function PlayMetadata({
             </div>
           </section>
           <section
-            className={`playLogSection${tab === "Offense" ? " active" : ""}`}
+            className={`playLogSection${tab === "Offense" || (tab === "General" && values.unit === "O") ? " active" : ""}`}
             aria-label={t("Offense")}
           >
             <h3>{t("Offense")}</h3>
@@ -537,6 +519,7 @@ export default function PlayMetadata({
               {choice("offense_call")}
               {choice("modifier")}
               {choice("result")}
+              {choice("quarterback")}
               {choice("receiver")}
               {choice("position")}
               {comment("comment")}
@@ -546,7 +529,7 @@ export default function PlayMetadata({
             </p>
           </section>
           <section
-            className={`playLogSection${tab === "Defense" ? " active" : ""}`}
+            className={`playLogSection${tab === "Defense" || (tab === "General" && values.unit === "D") ? " active" : ""}`}
             aria-label={t("Defense")}
           >
             <h3>{t("Defense")}</h3>
@@ -561,6 +544,44 @@ export default function PlayMetadata({
             </p>
           </section>
         </div>
+        <details className="fieldChoiceManager">
+          <summary>{t("Manage field choices")}</summary>
+          <label>
+            {t("Field")}
+            <select
+              value={optionField}
+              onChange={(event) => setOptionField(event.target.value as OptionField)}
+            >
+              {optionFields.map(([key, label]) => (
+                <option key={key} value={key}>
+                  {t(label as TranslationKey)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <ul>
+            {options
+              .filter((item) => item.field === optionField)
+              .map((item) => (
+                <li key={item.id}>
+                  {item.value}{" "}
+                  <button
+                    type="button"
+                    className="secondary"
+                    aria-label={`${t("Delete")} ${item.value}`}
+                    onClick={() => {
+                      if (
+                        window.confirm(t("Delete this choice? Existing play data will not change."))
+                      )
+                        void remove(item.id);
+                    }}
+                  >
+                    {t("Delete")}
+                  </button>
+                </li>
+              ))}
+          </ul>
+        </details>
         <div className="playMetadataActions">
           <span
             className={`draftLabel saveIndicator ${displaySaveState}`}

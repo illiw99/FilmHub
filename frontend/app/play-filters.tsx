@@ -29,6 +29,7 @@ export const filterGroups: Record<"General" | "Offense" | "Defense", [FilterFiel
     ["offense_call", "Play"],
     ["modifier", "Add"],
     ["result", "Result"],
+    ["quarterback", "Quarterback"],
     ["receiver", "Receiver"],
     ["position", "Position"],
     ["comment", "Offense comment"],

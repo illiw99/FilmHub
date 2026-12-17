@@ -10,6 +10,7 @@ export const optionFields = [
   ["offense_call", "Play"],
   ["modifier", "Add"],
   ["result", "Result"],
+  ["quarterback", "Quarterback"],
   ["receiver", "Receiver"],
   ["position", "Position"],
   ["alignment", "Alignment"],

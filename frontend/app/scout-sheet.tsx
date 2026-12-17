@@ -99,6 +99,7 @@ const columns: { label: string; fields: EditableField[] }[] = [
       "offense_call",
       "side",
       "modifier",
+      "quarterback",
       "receiver",
       "position",
       "pass_outcome",

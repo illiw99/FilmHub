@@ -21,6 +21,7 @@ export type ScoutData = Partial<
     | "line_to_gain"
     | "side"
     | "modifier"
+    | "quarterback"
     | "receiver"
     | "position"
     | "alignment"

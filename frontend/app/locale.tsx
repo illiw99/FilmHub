@@ -289,6 +289,11 @@ const german = {
   "Could not change password.": "Das Passwort konnte nicht geändert werden.",
   "Upload plays": "Spielzüge hochladen",
   "Import from pCloud": "Aus pCloud importieren",
+  Quarterback: "Quarterback",
+  "Sort by": "Sortieren nach",
+  "Manage field choices": "Feldauswahl verwalten",
+  "Delete this choice? Existing play data will not change.":
+    "Diese Auswahl löschen? Bestehende Spielzugdaten bleiben unverändert.",
   "Video source": "Videoquelle",
   "Local files": "Lokale Dateien",
   "Choose videos from this device": "Videos von diesem Gerät auswählen",

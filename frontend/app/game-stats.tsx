@@ -17,6 +17,7 @@ export const scoutLabels = {
   line_to_gain: "Line to gain",
   side: "Side",
   modifier: "Play modifier",
+  quarterback: "Quarterback",
   receiver: "Receiver",
   position: "Receiver position",
   alignment: "Defensive alignment",

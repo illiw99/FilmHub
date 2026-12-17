@@ -31,6 +31,58 @@ import UploadPlays from "./upload-plays";
 import { readFilmLocation, writeFilmLocation, type FilmLocation } from "./film-navigation";
 import type { Film, Game, Identity } from "./types";
 
+const extraColumns: [string, (film: Film) => string][] = [
+  ["Unit", (film) => film.scout.unit || ""],
+  ["Situation", (film) => film.scout.situation || ""],
+  ["Distance category", (film) => film.scout.distance_band || ""],
+  ["Line to gain", (film) => film.scout.line_to_gain || ""],
+  ["Motion", (film) => film.scout.motion || ""],
+  ["Side", (film) => film.scout.side || ""],
+  ["Play modifier", (film) => film.scout.modifier || ""],
+  ["Quarterback", (film) => film.scout.quarterback || ""],
+  ["Receiver", (film) => film.scout.receiver || ""],
+  ["Receiver position", (film) => film.scout.position || ""],
+  ["Defensive alignment", (film) => film.scout.alignment || ""],
+  ["Coverage", (film) => film.scout.coverage || ""],
+  ["Blitz", (film) => film.scout.blitz || ""],
+  ["Assignment", (film) => film.scout.assignment || ""],
+  ["Defensive comment", (film) => film.scout.defense_note || ""],
+  ["Pass outcome", (film) => film.pass_outcome || ""],
+  ["Opponent", (film) => film.opponent],
+  ["Notes", (film) => film.notes],
+];
+const baseColumns = [
+  "Down & Distance",
+  "Formation",
+  "O# Call",
+  "D# Call",
+  "Result",
+  "Tags",
+  "Comment",
+];
+function columnText(film: Film, label: string): string {
+  switch (label) {
+    case "Play":
+      return film.title;
+    case "Down & Distance":
+      return `${film.down === 0 ? "PAT" : (film.down ?? "—")} & ${film.distance ?? "—"}`;
+    case "Formation":
+      return film.formation;
+    case "O# Call":
+      return film.offense_call;
+    case "D# Call":
+      return film.defense_call;
+    case "Result":
+      return film.result;
+    case "Tags":
+      return film.tags.join(", ");
+    case "Comment":
+      return film.comment;
+    default:
+      return extraColumns.find(([name]) => name === label)?.[1](film) || "";
+  }
+}
+
 export default function Home() {
   const { locale, t } = useLocale();
   const [api, setApi] = useState("");
@@ -134,16 +186,12 @@ export default function Home() {
     "D# Call",
     "Tags",
     "Comment",
+    ...extraColumns.map(([label]) => label),
   ]);
-  const optionalColumns = [
-    "Down & Distance",
-    "Formation",
-    "O# Call",
-    "D# Call",
-    "Result",
-    "Tags",
-    "Comment",
-  ];
+  const optionalColumns = [...baseColumns, ...extraColumns.map(([label]) => label)];
+  const [sortColumn, setSortColumn] = useState<{ label: string; direction: "asc" | "desc" } | null>(
+    null,
+  );
   const columnVisible = (label: string) => !hiddenColumns.includes(label);
   function updateDraft(id: string, draft?: PlayDraft) {
     setDrafts((items) => {
@@ -213,6 +261,30 @@ export default function Home() {
         (!clipTag || film.tags.includes(clipTag)) &&
         (!reviewOnly || markedForReview(film)),
     );
+  const displayedPlays = sortColumn
+    ? [...visiblePlays].sort((a, b) => {
+        if (sortColumn.label === "Down & Distance") {
+          for (const key of ["down", "distance"] as const) {
+            const left = a.film[key],
+              right = b.film[key];
+            if (left === null || right === null) {
+              if (left !== right) return left === null ? 1 : -1;
+            } else if (left !== right) {
+              return sortColumn.direction === "asc" ? left - right : right - left;
+            }
+          }
+          return a.index - b.index;
+        }
+        const left = columnText(a.film, sortColumn.label);
+        const right = columnText(b.film, sortColumn.label);
+        if (!left || !right) return left ? -1 : right ? 1 : a.index - b.index;
+        const comparison = left.localeCompare(right, locale, {
+          numeric: true,
+          sensitivity: "base",
+        });
+        return (sortColumn.direction === "asc" ? comparison : -comparison) || a.index - b.index;
+      })
+    : visiblePlays;
   const selectedIndex = visiblePlays.findIndex(({ film }) => film.id === selectedId);
   const currentIndex = selectedIndex >= 0 ? selectedIndex : 0;
   const currentFilm = visiblePlays[currentIndex]?.film;
@@ -1778,13 +1850,15 @@ export default function Home() {
                             <input
                               type="checkbox"
                               checked={columnVisible(label)}
-                              onChange={() =>
+                              onChange={() => {
+                                if (columnVisible(label) && sortColumn?.label === label)
+                                  setSortColumn(null);
                                 setHiddenColumns((items) =>
                                   items.includes(label)
                                     ? items.filter((item) => item !== label)
                                     : [...items, label],
-                                )
-                              }
+                                );
+                              }}
                             />
                             {t(label as TranslationKey)}
                           </label>
@@ -1848,27 +1922,52 @@ export default function Home() {
                     <table className="clipMetadataTable">
                       <thead>
                         <tr>
-                          {[
-                            "Play",
-                            "Down & Distance",
-                            "Formation",
-                            "O# Call",
-                            "D# Call",
-                            "Result",
-                            "Tags",
-                            "Comment",
-                            ...(coach ? ["Actions"] : []),
-                          ]
+                          {["Play", ...optionalColumns, ...(coach ? ["Actions"] : [])]
                             .filter((label) => columnVisible(label))
                             .map((label) => (
-                              <th scope="col" key={label}>
-                                {t(label as TranslationKey)}
+                              <th
+                                scope="col"
+                                key={label}
+                                aria-label={t(label as TranslationKey)}
+                                aria-sort={
+                                  sortColumn?.label === label
+                                    ? sortColumn.direction === "asc"
+                                      ? "ascending"
+                                      : "descending"
+                                    : undefined
+                                }
+                              >
+                                {label === "Actions" ? (
+                                  t("Actions")
+                                ) : (
+                                  <button
+                                    type="button"
+                                    className="columnSort"
+                                    aria-label={`${t("Sort by")} ${t(label as TranslationKey)}`}
+                                    onClick={() =>
+                                      setSortColumn((current) => ({
+                                        label,
+                                        direction:
+                                          current?.label === label && current.direction === "asc"
+                                            ? "desc"
+                                            : "asc",
+                                      }))
+                                    }
+                                  >
+                                    {t(label as TranslationKey)}
+                                    {sortColumn?.label === label
+                                      ? sortColumn.direction === "asc"
+                                        ? " ↑"
+                                        : " ↓"
+                                      : ""}
+                                  </button>
+                                )}
                               </th>
                             ))}
                         </tr>
                       </thead>
                       <tbody>
-                        {visiblePlays.map(({ film, index }) => (
+                        {displayedPlays.map(({ film, index }) => (
                           <tr
                             key={film.id}
                             ref={currentFilm?.id === film.id ? activeReelRef : undefined}
@@ -1964,6 +2063,11 @@ export default function Home() {
                             {columnVisible("Comment") && (
                               <td className="playListComment">{film.comment || "—"}</td>
                             )}
+                            {extraColumns
+                              .filter(([label]) => columnVisible(label))
+                              .map(([label, value]) => (
+                                <td key={label}>{value(film) || "—"}</td>
+                              ))}
                             {coach && (
                               <td>
                                 <button

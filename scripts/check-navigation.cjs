@@ -3763,3 +3763,38 @@ test('account password change validates confirmation and submits current passwor
   assert.deepEqual(body, { current_password: 'current password', password: 'new password value' });
   assert.equal(await page.getByLabel('Current password').inputValue(), '');
 });
+
+test('upload source panels match dimensions in both contexts and themes', async t => {
+  const { page } = await fixture(t);
+  await page.route('**/mock-api/api/pcloud/resolve', route => route.fulfill({ json: { url: 'https://example.com/video.mp4', filename: 'long'.repeat(39) + '.mp4' } }));
+  for (const width of [1280, 375, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const theme of ['light', 'dark']) {
+      await page.goto(`${base}/sessions/fixture-session?play=fixture-play-1`);
+      await selected(page, 1);
+      await page.evaluate(theme => document.documentElement.dataset.theme = theme, theme);
+      await page.getByRole('button', { name: 'Add clips', exact: true }).click();
+      const session = page.locator('#add-plays-panel');
+      await checkPanels(session);
+      await page.getByRole('button', { name: '← Library', exact: true }).click();
+      await page.getByRole('tab', { name: 'Manage videos' }).click();
+      const manager = page.getByRole('region', { name: 'Video management' });
+      await manager.getByText('Upload videos').click();
+      await checkPanels(manager);
+    }
+  }
+  async function checkPanels(container) {
+    await container.getByRole('button', { name: /Local files/ }).click();
+    const local = await container.locator('.dropClips').boundingBox();
+    await container.getByRole('button', { name: /pCloud/ }).click();
+    const cloud = await container.locator('.pcloudImport').boundingBox();
+    assert.ok(local && cloud);
+    assert.ok(Math.abs(local.width - cloud.width) < 1, 'source panel widths match');
+    assert.ok(Math.abs(local.height - cloud.height) < 1, 'source panel heights match');
+    assert.ok(await container.locator('.pcloudImport').evaluate(el => el.scrollWidth <= el.clientWidth), 'cloud controls fit');
+    await container.getByLabel('Public pCloud video link').fill('https://u.pcloud.link/publink/show?code=test');
+    await container.getByRole('button', { name: 'Get video download' }).click();
+    await container.getByRole('link', { name: /Download long/ }).waitFor();
+    assert.ok(await container.locator('.pcloudImport').evaluate(el => el.scrollWidth <= el.clientWidth), 'resolved cloud filename fits');
+  }
+});

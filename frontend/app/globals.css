@@ -4383,11 +4383,7 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
   font-size: 1.1rem;
   overflow-wrap: anywhere;
 }
-.dropClips {
-  border: 1px dashed var(--theme-border);
-  padding: 12px;
-  border-radius: 8px;
-}
+
 .watchUpload[hidden] {
   display: none;
 }
@@ -5523,10 +5519,34 @@ html[data-theme] .filmApp .appearanceControls select {
   margin-top: 3px;
   font-size: 12px;
 }
-.pcloudImport {
+.uploadSourcePanel {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 180px;
+  padding: 18px;
   border: 1px solid var(--theme-border);
   border-radius: 10px;
-  padding: 14px;
+  background: var(--theme-raised);
+}
+.dropClips {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+  border-style: dashed;
+}
+.dropClips label {
+  font-weight: 600;
+}
+.pcloudImport {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+}
+.pcloudImport label {
+  width: 100%;
+  font-weight: 600;
 }
 .pcloudImport label {
   display: grid;
@@ -5539,6 +5559,9 @@ html[data-theme] .filmApp .appearanceControls select {
   margin-top: 10px;
 }
 .pcloudImport p {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   margin: 10px 0 0;
 }
 .dropClips[hidden] {

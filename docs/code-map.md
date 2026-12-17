@@ -12,7 +12,7 @@ when moving responsibilities; read only the paths needed for a task.
 | Session/clip URLs, browser Back/Forward and shared links | `frontend/app/film-navigation.ts`, `frontend/app/sessions/[sessionId]/page.tsx`, `frontend/app/page.tsx`, `scripts/check-navigation.cjs` |
 | Film session metadata, modal and tags and bulk organization | `frontend/app/session-form.tsx`, `frontend/app/session-dialog.tsx`, `frontend/app/organize-plays.tsx` |
 | Locale context and language preference | `frontend/app/locale.tsx`, `frontend/app/locale-switch.tsx`, `frontend/app/layout.tsx` |
-| Coach video management, batch upload queue and pre-upload ordering | `frontend/app/video-manager.tsx`, `frontend/app/upload-plays.tsx`, `frontend/app/clip-actions.tsx` |
+| Coach video management, local/pCloud source selection, batch upload queue and pre-upload ordering | `frontend/app/video-manager.tsx`, `frontend/app/upload-plays.tsx`, `frontend/app/clip-actions.tsx` |
 | Stored per-play team discussion (component not shown in viewer) | `frontend/app/play-comments.tsx`, `backend/app/main.py` |
 | Compact clip list, column visibility and selected-play information with in-memory drafts (coach editing, player read-only) | `frontend/app/page.tsx`, `frontend/app/play-metadata.tsx`, `backend/app/main.py` |
 | Durable team playbook presets, General, Offense and Defense logging tabs and dependent play choices | `frontend/app/playbook-manager.tsx`, `frontend/app/playbook-options.tsx`, `frontend/app/play-metadata.tsx`, `backend/app/main.py`, `backend/app/models.py`, `backend/app/team_access.py` |
@@ -22,10 +22,10 @@ when moving responsibilities; read only the paths needed for a task.
 | Styling and page shell | `frontend/app/globals.css`, `frontend/app/layout.tsx` |
 | Runtime browser API address | `frontend/app/config/route.ts` |
 | Frontend liveness | `frontend/app/health/route.ts` |
-| Login, invitation acceptance, password reset | `frontend/app/account-access.tsx`, `frontend/app/api-client.ts` |
+| Login, invitation acceptance, password reset and signed-in password change | `frontend/app/account-access.tsx`, `frontend/app/change-password.tsx`, `frontend/app/api-client.ts`, `backend/app/accounts.py` |
 | Maintainer team, user and invitation console and coach team onboarding | `frontend/app/admin-console.tsx`, `frontend/app/team-members.tsx` |
 | Accounts, sessions, invitations, audit and bootstrap | `backend/app/accounts.py`, `backend/app/account_models.py` |
-| Upload/deletion-request/play-information audit history and display | `backend/app/main.py`, `backend/app/accounts.py`, `frontend/app/admin-console.tsx`, `docs/accounts.md` |
+| Transactional change audit, worker history and display | `backend/app/team_access.py`, `backend/app/main.py`, `backend/app/accounts.py`, `backend/app/worker.py`, `frontend/app/admin-console.tsx`, `docs/accounts.md` |
 | Request-scoped team isolation | `backend/app/team_access.py` |
 | Account setup and authentication transition | `docs/accounts.md`, `deploy/nginx-filmhub-accounts.conf` |
 | API routes, upload validation, media responses, health | `backend/app/main.py` |

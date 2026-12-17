@@ -222,7 +222,7 @@ export default function UploadPlays({
         </button>
       </div>
       {source === "pcloud" && (
-        <div className="pcloudImport">
+        <div className="uploadSourcePanel pcloudImport">
           <label>
             {t("Public pCloud video link")}
             <input
@@ -252,7 +252,7 @@ export default function UploadPlays({
         </div>
       )}
       <div
-        className="dropClips"
+        className="uploadSourcePanel dropClips"
         hidden={source !== "local"}
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {

@@ -926,6 +926,8 @@ test('pen settings save color thickness and dashed styles; undo redo and touch w
   await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');await selected(page,1);await mockDrawingVideo(page);
   await page.getByRole('button',{name:'Draw',exact:true}).click();
   await page.getByRole('button',{name:'Pen settings',exact:true}).click();
+  assert.equal(await page.getByLabel('Drawing color',{exact:true}).inputValue(),'#ffffff');
+  assert.equal(await page.getByRole('button',{name:'Drawing color #ffffff'}).getAttribute('aria-pressed'),'true');
   await page.getByLabel('Drawing color',{exact:true}).fill('#ff0000');
   await page.getByLabel('Stroke width',{exact:true}).fill('8');
   await page.getByRole('button',{name:'Dash-dotted',exact:true}).click();

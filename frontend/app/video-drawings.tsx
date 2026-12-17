@@ -116,7 +116,7 @@ export default function VideoDrawings({
   const [tool, setTool] = useState<Tool>("freehand");
   const [textValue, setTextValue] = useState("");
   const [textBox, setTextBox] = useState<{ start: Point; end: Point; ready: boolean } | null>(null);
-  const [color, setColor] = useState("#ffcc00");
+  const [color, setColor] = useState("#ffffff");
   const [width, setWidth] = useState(0.004);
   const [style, setStyle] = useState<"solid" | "dashed" | "dash-dotted">("solid");
   const [settings, setSettings] = useState(false);

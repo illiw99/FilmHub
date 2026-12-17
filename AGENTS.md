@@ -17,6 +17,11 @@ Read `docs/code-map.md` first; open README sections and source only as needed.
   exclude secrets, local state, generated files, and footage.
 - Record validation and any unavailable checks in the task report. Do not claim
   failed or unverified work passed, or commit incomplete work as finished.
+- After pushing, inspect GitHub Actions for the exact pushed commit. Confirm that
+  expected workflows actually ran and inspect failed jobs and logs. Resolve
+  regressions within the task scope and report the run link and final status;
+  never treat local checks alone as evidence that CI passed. If CI cannot be
+  observed or remains pending, state that explicitly.
 - Do not amend, squash, or rewrite existing history unless requested. Release creation,
   manual publishing, and deployment still require user authorization.
 - Report the new commit hashes, push status, and a brief description when handing work back.

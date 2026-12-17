@@ -391,6 +391,12 @@ test('the upload panel exposes pCloud and retains its queue across clip changes'
   await page.locator('#add-plays-panel input[type=file]').click();
   await (await chooser).setFiles({ name: 'synthetic.mp4', mimeType: 'video/mp4', buffer: Buffer.from('fixture') });
   await page.locator('.queueFile strong').filter({ hasText: 'synthetic.mp4' }).waitFor();
+  await page.getByLabel('Team menu').click();
+  await page.getByRole('button', { name: 'Change password', exact: true }).click();
+  await page.getByRole('heading', { name: 'Change password' }).waitFor();
+  assert.equal(await panel.isVisible(), false);
+  await page.getByRole('button', { name: 'Back to film' }).click();
+  await panel.locator('.queueFile strong').filter({ hasText: 'synthetic.mp4' }).waitFor();
   await page.getByRole('button', { name: 'Play 2: Second play', exact: true }).click();
   await selected(page, 2);
   assert.equal(await page.locator('.queueFile strong').textContent(), 'synthetic.mp4');
@@ -3734,4 +3740,26 @@ test('players and non-account coaches cannot access team member creation', async
     await page.getByLabel('Team menu', {exact:true}).click();
     assert.equal(await page.getByRole('button', {name:'Team members', exact:true}).count(), 0);
   }
+});
+
+test('account password change validates confirmation and submits current password', async t => {
+  const { page } = await fixture(t);
+  let body;
+  await page.route('**/mock-api/auth/change-password', route => {
+    body = route.request().postDataJSON();
+    return route.fulfill({ json: { ok: true } });
+  });
+  await page.goto(base);
+  await page.getByLabel('Team menu').click();
+  await page.getByRole('button', { name: 'Change password', exact: true }).click();
+  await page.getByLabel('Current password').fill('current password');
+  await page.getByLabel('New password', { exact: true }).fill('new password value');
+  await page.getByLabel('Confirm password').fill('different password');
+  await page.locator('form').getByRole('button', { name: 'Change password' }).click();
+  await page.getByRole('alert').filter({ hasText: 'The passwords do not match.' }).waitFor();
+  await page.getByLabel('Confirm password').fill('new password value');
+  await page.locator('form').getByRole('button', { name: 'Change password' }).click();
+  await page.getByRole('status').filter({ hasText: 'Password changed.' }).waitFor();
+  assert.deepEqual(body, { current_password: 'current password', password: 'new password value' });
+  assert.equal(await page.getByLabel('Current password').inputValue(), '');
 });

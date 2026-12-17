@@ -1491,3 +1491,79 @@ def test_bootstrap_cli_audits_creation_without_credentials(tmp_path):
         assert "password" not in str([e.details for e in events]).lower()
         assert user.password_hash not in str([e.details for e in events])
     engine.dispose()
+
+
+def test_change_password_verifies_current_revokes_other_sessions_and_audits(accounts):
+    c, sessions = accounts
+    assert login(c).status_code == 200
+    with sessions() as db:
+        db.add(
+            LoginSession(
+                digest=digest("other-session"),
+                user_id="admin",
+                expires_at=now() + timedelta(days=1),
+                idle_expires_at=now() + timedelta(hours=1),
+            )
+        )
+        db.add(
+            AccountToken(
+                id="pending-reset",
+                digest=digest("reset-secret"),
+                kind="reset",
+                email="admin@example.com",
+                team_id=INITIAL_TEAM,
+                role="coach",
+                expires_at=now() + timedelta(hours=1),
+                used=False,
+            )
+        )
+        db.commit()
+    endpoint = "/auth/change-password"
+    assert (
+        c.post(
+            endpoint,
+            json={"current_password": "wrong", "password": "new secure password"},
+            headers=ORIGIN,
+        ).status_code
+        == 400
+    )
+    assert (
+        c.post(
+            endpoint,
+            json={"current_password": "correct password", "password": "short"},
+            headers=ORIGIN,
+        ).status_code
+        == 422
+    )
+    assert (
+        c.post(
+            endpoint,
+            json={"current_password": "correct password", "password": "new secure password"},
+            headers={"Origin": "https://evil.example"},
+        ).status_code
+        == 403
+    )
+    assert (
+        c.post(
+            endpoint,
+            json={"current_password": "correct password", "password": "new secure password"},
+            headers=ORIGIN,
+        ).status_code
+        == 200
+    )
+    assert c.get("/api/me").status_code == 200
+    with sessions() as db:
+        assert db.get(LoginSession, digest("other-session")) is None
+        assert db.get(AccountToken, "pending-reset").used is True
+        event = db.scalar(select(Audit).where(Audit.action == "password.change"))
+        assert event.actor == "admin" and event.actor_name == "admin" and event.target == "admin"
+        assert not event.details
+    assert login(c).status_code == 401
+    assert (
+        c.post(
+            "/auth/login",
+            json={"email": "admin@example.com", "password": "new secure password"},
+            headers=ORIGIN,
+        ).status_code
+        == 200
+    )

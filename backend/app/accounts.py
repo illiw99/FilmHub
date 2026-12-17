@@ -267,6 +267,11 @@ class Password(BaseModel):
     password: str = Field(min_length=12, max_length=1024)
 
 
+class PasswordChange(BaseModel):
+    current_password: str = Field(max_length=1024)
+    password: str = Field(min_length=12, max_length=1024)
+
+
 class Accept(Password):
     name: str = Field(min_length=1, max_length=120)
 
@@ -404,11 +409,11 @@ def consume(db, raw, kind):
 def login(payload: Login, response: Response, request: Request, db: Session = Depends(get_db)):
     account_key = ("login-failure", digest(payload.email))
     rate_limit(account_key, 10, increment=False)
-    # Legacy identifier conversion revokes sessions while holding this same lock.
-    # Serialize legacy sign-in so no old-identifier session can appear afterward.
-    if "@" not in payload.email:
-        lock_registration_emails(db, payload.email)
-    user = db.scalar(select(User).where(User.email == payload.email))
+    # Serialize credential verification and session creation with password changes.
+    lock_registration_emails(db, payload.email)
+    user = db.scalar(
+        select(User).where(User.email == payload.email).execution_options(populate_existing=True)
+    )
     valid = verify(payload.password, user.password_hash if user else DUMMY)
     if not user or not valid or user.disabled:
         rate_limit(account_key, 10)
@@ -510,6 +515,63 @@ def accept(payload: Accept, response: Response, db: Session = Depends(get_db)):
     )
 
 
+@router.post("/auth/change-password", dependencies=[Depends(account_mode)])
+def change_password(
+    payload: PasswordChange,
+    request: Request,
+    user: Identity = Depends(identity),
+    db: Session = Depends(get_db),
+):
+    account_key = ("password-change-failure", user.user_id)
+    rate_limit(account_key, 10, increment=False)
+    lock_registration_emails(db, user.email)
+    # Reset follows the same email -> token -> user order.
+    tokens = db.scalars(
+        select(AccountToken)
+        .where(
+            AccountToken.email == user.email,
+            AccountToken.kind == "reset",
+            AccountToken.used.is_(False),
+        )
+        .with_for_update()
+    ).all()
+    account = db.scalar(
+        select(User)
+        .where(User.id == user.user_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    current_digest = digest(request.cookies.get(COOKIE, ""))
+    current = db.get(LoginSession, current_digest, populate_existing=True)
+    if (
+        not current
+        or current.user_id != user.user_id
+        or not unexpired(current.expires_at)
+        or not unexpired(current.idle_expires_at)
+    ):
+        raise HTTPException(401, "Please sign in.")
+    if (
+        not account
+        or account.disabled
+        or not verify(payload.current_password, account.password_hash)
+    ):
+        rate_limit(account_key, 10)
+        raise HTTPException(400, "Current password is incorrect.")
+    with _attempt_lock:
+        _attempts.pop(account_key, None)
+    account.password_hash = password_hash(payload.password)
+    for token in tokens:
+        token.used = True
+    db.execute(
+        delete(LoginSession).where(
+            LoginSession.user_id == account.id, LoginSession.digest != current_digest
+        )
+    )
+    audit(db, account.id, "password.change", account.id, actor_name=account.name)
+    db.commit()
+    return {"ok": True}
+
+
 @router.post("/auth/forgot-password", dependencies=[Depends(account_mode)])
 def forgot(payload: Email, db: Session = Depends(get_db)):
     if config.SMTP_HOST:
@@ -523,6 +585,14 @@ def forgot(payload: Email, db: Session = Depends(get_db)):
 
 @router.post("/auth/reset-password", dependencies=[Depends(account_mode)])
 def reset(payload: Password, db: Session = Depends(get_db)):
+    email = db.scalar(
+        select(AccountToken.email).where(
+            AccountToken.digest == digest(payload.token), AccountToken.kind == "reset"
+        )
+    )
+    if not email:
+        raise HTTPException(400, "This link is invalid or expired.")
+    lock_registration_emails(db, email)
     token = consume(db, payload.token, "reset")
     user = db.scalar(
         select(User).where(User.email == token.email, User.disabled.is_(False)).with_for_update()

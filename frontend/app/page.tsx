@@ -1,4 +1,6 @@
 "use client";
+
+import ChangePassword from "./change-password";
 import SegmentedChoice from "./segmented-choice";
 import AccountAccess from "./account-access";
 import { PlayFilters, matchesPlay, type FilterField, filterGroups } from "./play-filters";
@@ -52,6 +54,7 @@ export default function Home() {
   const [needsLogin, setNeedsLogin] = useState(false);
   const [authAction, setAuthAction] = useState<"login" | "invite" | "reset">("login");
   const [authToken, setAuthToken] = useState("");
+  const [passwordOpen, setPasswordOpen] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
   const [identity, setIdentity] = useState<Identity | null>(null);
   const scoutDraftStore = useScoutDraftStore(
@@ -226,6 +229,7 @@ export default function Home() {
   );
 
   function applyLocation(location: FilmLocation) {
+    setPasswordOpen(false);
     setCreating(false);
     setEditingGame(false);
     setGameView("clips");
@@ -450,6 +454,7 @@ export default function Home() {
       setDrafts({});
       setDrawingDrafts({});
       setDrawingSessions({});
+      setPasswordOpen(false);
       setNeedsLogin(true);
       setAuthAction("login");
       setAuthToken("");
@@ -511,6 +516,7 @@ export default function Home() {
       setFilms([]);
       setGames([]);
       if (status.mode === "accounts") {
+        setPasswordOpen(false);
         setNeedsLogin(true);
         return;
       }
@@ -554,6 +560,7 @@ export default function Home() {
         setAuthAction(fragment.has("invite") ? "invite" : "reset");
         setAuthToken(token);
         history.replaceState(null, "", location.pathname + location.search);
+        setPasswordOpen(false);
         setNeedsLogin(true);
         return;
       }
@@ -573,6 +580,7 @@ export default function Home() {
       setAuthAction(fragment.has("invite") ? "invite" : "reset");
       setAuthToken(token);
       history.replaceState(null, "", location.pathname + location.search);
+      setPasswordOpen(false);
       setNeedsLogin(true);
     }
     window.addEventListener("hashchange", accessLink);
@@ -719,6 +727,7 @@ export default function Home() {
       setScreen("library");
       setAuthAction("login");
       setAuthToken("");
+      setPasswordOpen(false);
       setNeedsLogin(true);
     } catch (e) {
       setError(e instanceof Error ? e.message : t("Could not sign out."));
@@ -882,6 +891,18 @@ export default function Home() {
                   </button>
                 )}
                 {identity.mode === "accounts" && (
+                  <button
+                    className="secondary"
+                    disabled={busy || playbookBusy}
+                    onClick={(event) => {
+                      event.currentTarget.closest("details")?.removeAttribute("open");
+                      setPasswordOpen(true);
+                    }}
+                  >
+                    {t("Change password")}
+                  </button>
+                )}
+                {identity.mode === "accounts" && (
                   <button className="secondary" disabled={busy || playbookBusy} onClick={signOut}>
                     {t("Log out")}
                   </button>
@@ -891,435 +912,465 @@ export default function Home() {
           )}
         </div>
       </div>
-      {adminOpen && identity?.is_maintainer ? (
-        <AdminConsole
-          api={api}
-          onClose={() => {
-            if (libraryTab === "playbook") setPlaybookMounted(true);
-            setAdminOpen(false);
-          }}
-          onChanged={() => {
-            void load().catch((e) => setError(e.message));
-          }}
-        />
-      ) : adminOpen &&
-        identity?.mode === "accounts" &&
-        identity.role === "coach" &&
-        identity.team_id ? (
-        <TeamMembers
-          key={identity.team_id}
-          api={api}
-          teamId={identity.team_id}
-          teamName={identity.team_name || t("Team library")}
-          onClose={() => {
-            if (libraryTab === "playbook") setPlaybookMounted(true);
-            setAdminOpen(false);
-          }}
-        />
-      ) : identity?.mode === "accounts" && !identity.team_id ? (
-        <section className="accessCard">
-          <h1>{t("Your account is ready")}</h1>
-          <p>
-            {t(
-              "You don’t have a team membership yet. Contact your maintainer for access to the library.",
-            )}
-          </p>
-        </section>
-      ) : screen === "library" ? (
-        <>
-          <nav
-            aria-label={t("Library sections")}
-            className="libraryTabs playLogTabs"
-            role="tablist"
-            onKeyDown={(event) => {
-              if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-              const tabs = Array.from(
-                event.currentTarget.querySelectorAll<HTMLButtonElement>(
-                  '[role="tab"]:not(:disabled)',
-                ),
-              );
-              const index = tabs.indexOf(event.target as HTMLButtonElement);
-              if (index < 0 || !tabs.length) return;
-              event.preventDefault();
-              const next =
-                tabs[(index + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length];
-              next.focus();
-              next.click();
+      {passwordOpen && identity?.mode === "accounts" && (
+        <ChangePassword api={api} onClose={() => setPasswordOpen(false)} />
+      )}
+      <div hidden={passwordOpen}>
+        {adminOpen && identity?.is_maintainer ? (
+          <AdminConsole
+            api={api}
+            onClose={() => {
+              if (libraryTab === "playbook") setPlaybookMounted(true);
+              setAdminOpen(false);
             }}
-          >
-            <button
-              type="button"
-              role="tab"
-              id="library-tab-games"
-              aria-controls="library-panel-games"
-              tabIndex={libraryTab === "games" ? 0 : -1}
-              disabled={playbookBusy || busy}
-              aria-selected={libraryTab === "games"}
-              onClick={() => chooseLibraryTab("games")}
+            onChanged={() => {
+              void load().catch((e) => setError(e.message));
+            }}
+          />
+        ) : adminOpen &&
+          identity?.mode === "accounts" &&
+          identity.role === "coach" &&
+          identity.team_id ? (
+          <TeamMembers
+            key={identity.team_id}
+            api={api}
+            teamId={identity.team_id}
+            teamName={identity.team_name || t("Team library")}
+            onClose={() => {
+              if (libraryTab === "playbook") setPlaybookMounted(true);
+              setAdminOpen(false);
+            }}
+          />
+        ) : identity?.mode === "accounts" && !identity.team_id ? (
+          <section className="accessCard">
+            <h1>{t("Your account is ready")}</h1>
+            <p>
+              {t(
+                "You don’t have a team membership yet. Contact your maintainer for access to the library.",
+              )}
+            </p>
+          </section>
+        ) : screen === "library" ? (
+          <>
+            <nav
+              aria-label={t("Library sections")}
+              className="libraryTabs playLogTabs"
+              role="tablist"
+              onKeyDown={(event) => {
+                if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+                const tabs = Array.from(
+                  event.currentTarget.querySelectorAll<HTMLButtonElement>(
+                    '[role="tab"]:not(:disabled)',
+                  ),
+                );
+                const index = tabs.indexOf(event.target as HTMLButtonElement);
+                if (index < 0 || !tabs.length) return;
+                event.preventDefault();
+                const next =
+                  tabs[(index + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length];
+                next.focus();
+                next.click();
+              }}
             >
-              {t("Sessions")}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              id="library-tab-plays"
-              aria-controls="library-panel-plays"
-              tabIndex={libraryTab === "plays" ? 0 : -1}
-              className="allPlaysTab"
-              disabled={playbookBusy || busy}
-              aria-selected={libraryTab === "plays"}
-              onClick={() => chooseLibraryTab("plays")}
-            >
-              {t("All plays")}
-            </button>
-            {coach && (
               <button
                 type="button"
                 role="tab"
-                id="library-tab-videos"
-                aria-controls="library-panel-videos"
-                tabIndex={libraryTab === "videos" ? 0 : -1}
-                className="manageVideosTab"
+                id="library-tab-games"
+                aria-controls="library-panel-games"
+                tabIndex={libraryTab === "games" ? 0 : -1}
                 disabled={playbookBusy || busy}
-                aria-selected={libraryTab === "videos"}
-                aria-label={t("Manage videos")}
-                title={t("Manage videos")}
-                onClick={() => chooseLibraryTab("videos")}
+                aria-selected={libraryTab === "games"}
+                onClick={() => chooseLibraryTab("games")}
               >
-                ▤
+                {t("Sessions")}
               </button>
-            )}
-          </nav>
-          <div
-            role="tabpanel"
-            id="library-panel-plays"
-            aria-labelledby="library-tab-plays"
-            hidden={libraryTab !== "plays"}
-          >
-            {libraryTab === "plays" && (
-              <AllPlays
-                key={identity?.team_id || "local"}
-                teamKey={
-                  identity?.mode === "accounts" ? `team:${identity.team_id}` : "legacy:local"
-                }
-                canEdit={coach}
-                api={api}
-                films={films}
-                games={games}
-                filters={libraryPlayFilters}
-                setFilters={setLibraryPlayFilters}
-                selectedId={librarySelectedId}
-                setSelectedId={setLibrarySelectedId}
-                loading={loading}
-                error={error}
-                onOpen={(film) => {
-                  const location: FilmLocation = {
-                    screen: "watch",
-                    gameId: film.game_id || "",
-                    selectedId: film.id,
-                  };
-                  writeFilmLocation(location, "push", true);
-                  applyLocation(location);
-                  window.scrollTo({ top: 0 });
-                }}
-              />
-            )}
-          </div>
-          <div
-            role="tabpanel"
-            id="library-panel-games"
-            aria-labelledby="library-tab-games"
-            hidden={libraryTab !== "games"}
-          >
-            {libraryTab === "games" && (
-              <>
-                {error && (
-                  <div className="notice error" role="alert">
-                    {error}{" "}
-                    <button
-                      className="secondary"
-                      disabled={busy}
-                      onClick={() => {
-                        setError("");
-                        initialize().catch((e) => setError(e.message));
-                      }}
-                    >
-                      {t("Refresh library")}
-                    </button>
-                  </div>
-                )}
-                {message && (
-                  <p className="notice" role="status">
-                    {message}
-                  </p>
-                )}
-                {coach && (
-                  <>
-                    {creating && (
-                      <SessionDialog
-                        title={t("New session")}
-                        busy={busy}
-                        returnFocus={sessionOpener.current}
-                        onClose={() => setCreating(false)}
+              <button
+                type="button"
+                role="tab"
+                id="library-tab-plays"
+                aria-controls="library-panel-plays"
+                tabIndex={libraryTab === "plays" ? 0 : -1}
+                className="allPlaysTab"
+                disabled={playbookBusy || busy}
+                aria-selected={libraryTab === "plays"}
+                onClick={() => chooseLibraryTab("plays")}
+              >
+                {t("All plays")}
+              </button>
+              {coach && (
+                <button
+                  type="button"
+                  role="tab"
+                  id="library-tab-videos"
+                  aria-controls="library-panel-videos"
+                  tabIndex={libraryTab === "videos" ? 0 : -1}
+                  className="manageVideosTab"
+                  disabled={playbookBusy || busy}
+                  aria-selected={libraryTab === "videos"}
+                  aria-label={t("Manage videos")}
+                  title={t("Manage videos")}
+                  onClick={() => chooseLibraryTab("videos")}
+                >
+                  ▤
+                </button>
+              )}
+            </nav>
+            <div
+              role="tabpanel"
+              id="library-panel-plays"
+              aria-labelledby="library-tab-plays"
+              hidden={libraryTab !== "plays"}
+            >
+              {libraryTab === "plays" && (
+                <AllPlays
+                  key={identity?.team_id || "local"}
+                  teamKey={
+                    identity?.mode === "accounts" ? `team:${identity.team_id}` : "legacy:local"
+                  }
+                  canEdit={coach}
+                  api={api}
+                  films={films}
+                  games={games}
+                  filters={libraryPlayFilters}
+                  setFilters={setLibraryPlayFilters}
+                  selectedId={librarySelectedId}
+                  setSelectedId={setLibrarySelectedId}
+                  loading={loading}
+                  error={error}
+                  onOpen={(film) => {
+                    const location: FilmLocation = {
+                      screen: "watch",
+                      gameId: film.game_id || "",
+                      selectedId: film.id,
+                    };
+                    writeFilmLocation(location, "push", true);
+                    applyLocation(location);
+                    window.scrollTo({ top: 0 });
+                  }}
+                />
+              )}
+            </div>
+            <div
+              role="tabpanel"
+              id="library-panel-games"
+              aria-labelledby="library-tab-games"
+              hidden={libraryTab !== "games"}
+            >
+              {libraryTab === "games" && (
+                <>
+                  {error && (
+                    <div className="notice error" role="alert">
+                      {error}{" "}
+                      <button
+                        className="secondary"
+                        disabled={busy}
+                        onClick={() => {
+                          setError("");
+                          initialize().catch((e) => setError(e.message));
+                        }}
                       >
-                        <SessionForm
+                        {t("Refresh library")}
+                      </button>
+                    </div>
+                  )}
+                  {message && (
+                    <p className="notice" role="status">
+                      {message}
+                    </p>
+                  )}
+                  {coach && (
+                    <>
+                      {creating && (
+                        <SessionDialog
+                          title={t("New session")}
+                          busy={busy}
+                          returnFocus={sessionOpener.current}
+                          onClose={() => setCreating(false)}
+                        >
+                          <SessionForm
+                            api={api}
+                            onCancel={() => setCreating(false)}
+                            suggestions={tagSuggestions}
+                            disabled={busy || loading}
+                            onBusyChange={setBusy}
+                            onSaved={(session) => {
+                              saveSession(session);
+                              selectGame(session.id);
+                              setShowUpload(true);
+                              setMessage("");
+                            }}
+                          />
+                        </SessionDialog>
+                      )}
+                      {films.some((film) => !film.game_id) && (
+                        <OrganizePlays
                           api={api}
-                          onCancel={() => setCreating(false)}
+                          films={films}
+                          sessions={games}
                           suggestions={tagSuggestions}
                           disabled={busy || loading}
                           onBusyChange={setBusy}
-                          onSaved={(session) => {
-                            saveSession(session);
-                            selectGame(session.id);
-                            setShowUpload(true);
-                            setMessage("");
-                          }}
+                          onSessionSaved={saveSession}
+                          onAssigned={assignedPlays}
                         />
-                      </SessionDialog>
+                      )}
+                    </>
+                  )}
+                  <div className="libraryFilters">
+                    <label className="srOnly" htmlFor="library-search">
+                      {t("Search library")}
+                    </label>
+                    <input
+                      id="library-search"
+                      type="search"
+                      placeholder={t("Search sessions")}
+                      value={libraryQuery}
+                      onChange={(event) => setLibraryQuery(event.target.value)}
+                    />
+                    <button
+                      type="button"
+                      className="secondary libraryFilterButton"
+                      aria-label={t("Filters")}
+                      title={t("Filters")}
+                      aria-expanded={libraryFiltersOpen}
+                      aria-controls="session-filters"
+                      onClick={() => setLibraryFiltersOpen(!libraryFiltersOpen)}
+                    >
+                      <svg
+                        aria-hidden="true"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+                        <path d="M4 5h16l-6.5 7.5V19l-3 1v-7.5L4 5Z" />
+                      </svg>
+                      {(typeFilter || seasonFilter || tagFilters.length > 0) && (
+                        <span className="libraryFilterActive" aria-hidden="true" />
+                      )}
+                    </button>
+                    {coach && (
+                      <button
+                        type="button"
+                        className="primary libraryNewSession"
+                        aria-label={t("New session")}
+                        title={t("New session")}
+                        aria-expanded={creating}
+                        onClick={(event) => {
+                          sessionOpener.current = event.currentTarget;
+                          setCreating(true);
+                        }}
+                      >
+                        <span aria-hidden="true">+</span>
+                      </button>
                     )}
-                    {films.some((film) => !film.game_id) && (
-                      <OrganizePlays
-                        api={api}
-                        films={films}
-                        sessions={games}
-                        suggestions={tagSuggestions}
-                        disabled={busy || loading}
-                        onBusyChange={setBusy}
-                        onSessionSaved={saveSession}
-                        onAssigned={assignedPlays}
+                  </div>
+                  {libraryFiltersOpen && (
+                    <div className="sessionFilters" id="session-filters">
+                      {" "}
+                      <label className="srOnly" htmlFor="library-sort">
+                        {t("Sort library")}
+                      </label>
+                      <select
+                        id="library-sort"
+                        value={librarySort}
+                        onChange={(event) => setLibrarySort(event.target.value)}
+                      >
+                        <option value="recent">{t("Recent")}</option>
+                        <option value="oldest">{t("Oldest first")}</option>
+                        <option value="title">{t("Title A–Z")}</option>
+                      </select>
+                      <label>
+                        {t("Season")}
+                        <select
+                          value={seasonFilter}
+                          onChange={(e) => setSeasonFilter(e.target.value)}
+                        >
+                          <option value="">{t("All seasons")}</option>
+                          {[...new Set(games.map((game) => game.season).filter(Boolean))]
+                            .sort()
+                            .map((season) => (
+                              <option key={season}>{season}</option>
+                            ))}
+                        </select>
+                      </label>
+                      <SegmentedChoice
+                        label={t("Session type")}
+                        options={[{ value: "", label: "All types" }, ...sessionTypes]}
+                        value={typeFilter}
+                        onChange={setTypeFilter}
                       />
-                    )}
-                  </>
-                )}
-                <div className="libraryFilters">
-                  <label className="srOnly" htmlFor="library-search">
-                    {t("Search library")}
-                  </label>
-                  <input
-                    id="library-search"
-                    type="search"
-                    placeholder={t("Search sessions")}
-                    value={libraryQuery}
-                    onChange={(event) => setLibraryQuery(event.target.value)}
-                  />
+                      <span>{t("Tags")}</span>
+                      <div className="sessionTags">
+                        {tagSuggestions.map((tag) => (
+                          <button
+                            type="button"
+                            key={tag.toLowerCase()}
+                            className="sessionTag"
+                            aria-pressed={tagFilters.includes(tag)}
+                            onClick={() =>
+                              setTagFilters((current) =>
+                                current.includes(tag)
+                                  ? current.filter((item) => item !== tag)
+                                  : [...current, tag],
+                              )
+                            }
+                          >
+                            {tag}
+                          </button>
+                        ))}
+                        {!tagSuggestions.length && <small>{t("No tags yet")}</small>}
+                      </div>
+                      {(typeFilter || seasonFilter || tagFilters.length > 0) && (
+                        <button
+                          type="button"
+                          className="secondary"
+                          onClick={() => {
+                            setSeasonFilter("");
+                            setTypeFilter("");
+                            setTagFilters([]);
+                          }}
+                        >
+                          {t("Clear filters")}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                  {loading ? (
+                    <p role="status">{t("Loading library…")}</p>
+                  ) : (
+                    <nav className="gameList" aria-label={t("Sessions")}>
+                      {entries.map((item) => {
+                        const clips = films.filter((film) => (film.game_id || "") === item.id);
+                        const failed = clips.filter((film) => film.status === "failed").length;
+                        const pending = clips.filter((film) =>
+                          ["queued", "processing"].includes(film.status),
+                        ).length;
+                        const kindLabel = sessionTypes.find(
+                          (t) => t.value === item.session_type,
+                        )?.label;
+                        return (
+                          <button
+                            key={item.id || "ungrouped"}
+                            className="gameRow"
+                            disabled={busy}
+                            onClick={() => selectGame(item.id)}
+                          >
+                            <span className="gameGlyph" aria-hidden="true">
+                              ▷
+                            </span>
+                            <span className="gameRowTitle">
+                              <strong>{item.title}</strong>
+                              <small>
+                                {item.played_on
+                                  ? sessionDate(item.played_on)
+                                  : item.id
+                                    ? t("Date not set")
+                                    : t("Assign to a session")}
+                                {item.opponent && item.opponent !== item.title
+                                  ? ` · ${item.opponent}`
+                                  : ""}
+                              </small>
+                            </span>
+                            <span className="gameRowKindSlot">
+                              {item.id && kindLabel && (
+                                <span className="gameRowKind">
+                                  {t(kindLabel as TranslationKey)}
+                                </span>
+                              )}
+                            </span>
+                            <span className="gameRowCount">
+                              {item.count}{" "}
+                              {locale === "de"
+                                ? item.count === 1
+                                  ? "Clip"
+                                  : "Clips"
+                                : item.count === 1
+                                  ? "clip"
+                                  : "clips"}
+                              {failed > 0 && (
+                                <small>
+                                  {locale === "de"
+                                    ? `${failed} fehlgeschlagen`
+                                    : `${failed} failed`}
+                                </small>
+                              )}
+                              {pending > 0 && (
+                                <small>
+                                  {locale === "de"
+                                    ? `${pending} in Bearbeitung`
+                                    : `${pending} processing`}
+                                </small>
+                              )}
+                            </span>
+                            <span aria-hidden="true">›</span>
+                          </button>
+                        );
+                      })}
+                      {entries.length === 0 && (
+                        <p className="empty">
+                          {t(
+                            games.length || films.length
+                              ? "No sessions match your search or filters."
+                              : "No sessions yet.",
+                          )}
+                        </p>
+                      )}
+                    </nav>
+                  )}
+                </>
+              )}
+            </div>
+          </>
+        ) : (
+          <>
+            <header className="watchHeader">
+              <div className="watchHeaderTitle">
+                <div className="watchTitleLine">
+                  {gameKind && (
+                    <span className="watchKindBadge">{t(gameKind as TranslationKey)}</span>
+                  )}
+                  <h1>{game?.title || t(gameId ? "Session unavailable" : "Ungrouped uploads")}</h1>
+                  {sessionSummary && (
+                    <p className="watchSessionSummary" title={sessionSummary}>
+                      {sessionSummary}
+                    </p>
+                  )}
+                </div>
+              </div>
+              <div className="watchHeaderActions">
+                {coach && (
                   <button
-                    type="button"
-                    className="secondary libraryFilterButton"
-                    aria-label={t("Filters")}
-                    title={t("Filters")}
-                    aria-expanded={libraryFiltersOpen}
-                    aria-controls="session-filters"
-                    onClick={() => setLibraryFiltersOpen(!libraryFiltersOpen)}
+                    className="secondary uploadIconButton"
+                    disabled={!api || loading || busy || missingSession}
+                    aria-label={t("Add clips")}
+                    title={t("Add clips")}
+                    aria-controls="add-plays-panel"
+                    onClick={() => setShowUpload(true)}
                   >
                     <svg
-                      aria-hidden="true"
+                      width="18"
+                      height="18"
                       viewBox="0 0 24 24"
                       fill="none"
                       stroke="currentColor"
                       strokeWidth="1.8"
                       strokeLinecap="round"
                       strokeLinejoin="round"
+                      aria-hidden="true"
                     >
-                      <path d="M4 5h16l-6.5 7.5V19l-3 1v-7.5L4 5Z" />
+                      <path d="M12 16V3m-5 5 5-5 5 5M4 16v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4" />
                     </svg>
-                    {(typeFilter || seasonFilter || tagFilters.length > 0) && (
-                      <span className="libraryFilterActive" aria-hidden="true" />
-                    )}
                   </button>
-                  {coach && (
-                    <button
-                      type="button"
-                      className="primary libraryNewSession"
-                      aria-label={t("New session")}
-                      title={t("New session")}
-                      aria-expanded={creating}
-                      onClick={(event) => {
-                        sessionOpener.current = event.currentTarget;
-                        setCreating(true);
-                      }}
-                    >
-                      <span aria-hidden="true">+</span>
-                    </button>
-                  )}
-                </div>
-                {libraryFiltersOpen && (
-                  <div className="sessionFilters" id="session-filters">
-                    {" "}
-                    <label className="srOnly" htmlFor="library-sort">
-                      {t("Sort library")}
-                    </label>
-                    <select
-                      id="library-sort"
-                      value={librarySort}
-                      onChange={(event) => setLibrarySort(event.target.value)}
-                    >
-                      <option value="recent">{t("Recent")}</option>
-                      <option value="oldest">{t("Oldest first")}</option>
-                      <option value="title">{t("Title A–Z")}</option>
-                    </select>
-                    <label>
-                      {t("Season")}
-                      <select
-                        value={seasonFilter}
-                        onChange={(e) => setSeasonFilter(e.target.value)}
-                      >
-                        <option value="">{t("All seasons")}</option>
-                        {[...new Set(games.map((game) => game.season).filter(Boolean))]
-                          .sort()
-                          .map((season) => (
-                            <option key={season}>{season}</option>
-                          ))}
-                      </select>
-                    </label>
-                    <SegmentedChoice
-                      label={t("Session type")}
-                      options={[{ value: "", label: "All types" }, ...sessionTypes]}
-                      value={typeFilter}
-                      onChange={setTypeFilter}
-                    />
-                    <span>{t("Tags")}</span>
-                    <div className="sessionTags">
-                      {tagSuggestions.map((tag) => (
-                        <button
-                          type="button"
-                          key={tag.toLowerCase()}
-                          className="sessionTag"
-                          aria-pressed={tagFilters.includes(tag)}
-                          onClick={() =>
-                            setTagFilters((current) =>
-                              current.includes(tag)
-                                ? current.filter((item) => item !== tag)
-                                : [...current, tag],
-                            )
-                          }
-                        >
-                          {tag}
-                        </button>
-                      ))}
-                      {!tagSuggestions.length && <small>{t("No tags yet")}</small>}
-                    </div>
-                    {(typeFilter || seasonFilter || tagFilters.length > 0) && (
-                      <button
-                        type="button"
-                        className="secondary"
-                        onClick={() => {
-                          setSeasonFilter("");
-                          setTypeFilter("");
-                          setTagFilters([]);
-                        }}
-                      >
-                        {t("Clear filters")}
-                      </button>
-                    )}
-                  </div>
                 )}
-                {loading ? (
-                  <p role="status">{t("Loading library…")}</p>
-                ) : (
-                  <nav className="gameList" aria-label={t("Sessions")}>
-                    {entries.map((item) => {
-                      const clips = films.filter((film) => (film.game_id || "") === item.id);
-                      const failed = clips.filter((film) => film.status === "failed").length;
-                      const pending = clips.filter((film) =>
-                        ["queued", "processing"].includes(film.status),
-                      ).length;
-                      const kindLabel = sessionTypes.find(
-                        (t) => t.value === item.session_type,
-                      )?.label;
-                      return (
-                        <button
-                          key={item.id || "ungrouped"}
-                          className="gameRow"
-                          disabled={busy}
-                          onClick={() => selectGame(item.id)}
-                        >
-                          <span className="gameGlyph" aria-hidden="true">
-                            ▷
-                          </span>
-                          <span className="gameRowTitle">
-                            <strong>{item.title}</strong>
-                            <small>
-                              {item.played_on
-                                ? sessionDate(item.played_on)
-                                : item.id
-                                  ? t("Date not set")
-                                  : t("Assign to a session")}
-                              {item.opponent && item.opponent !== item.title
-                                ? ` · ${item.opponent}`
-                                : ""}
-                            </small>
-                          </span>
-                          <span className="gameRowKindSlot">
-                            {item.id && kindLabel && (
-                              <span className="gameRowKind">{t(kindLabel as TranslationKey)}</span>
-                            )}
-                          </span>
-                          <span className="gameRowCount">
-                            {item.count}{" "}
-                            {locale === "de"
-                              ? item.count === 1
-                                ? "Clip"
-                                : "Clips"
-                              : item.count === 1
-                                ? "clip"
-                                : "clips"}
-                            {failed > 0 && (
-                              <small>
-                                {locale === "de" ? `${failed} fehlgeschlagen` : `${failed} failed`}
-                              </small>
-                            )}
-                            {pending > 0 && (
-                              <small>
-                                {locale === "de"
-                                  ? `${pending} in Bearbeitung`
-                                  : `${pending} processing`}
-                              </small>
-                            )}
-                          </span>
-                          <span aria-hidden="true">›</span>
-                        </button>
-                      );
-                    })}
-                    {entries.length === 0 && (
-                      <p className="empty">
-                        {t(
-                          games.length || films.length
-                            ? "No sessions match your search or filters."
-                            : "No sessions yet.",
-                        )}
-                      </p>
-                    )}
-                  </nav>
-                )}
-              </>
-            )}
-          </div>
-        </>
-      ) : (
-        <>
-          <header className="watchHeader">
-            <div className="watchHeaderTitle">
-              <div className="watchTitleLine">
-                {gameKind && (
-                  <span className="watchKindBadge">{t(gameKind as TranslationKey)}</span>
-                )}
-                <h1>{game?.title || t(gameId ? "Session unavailable" : "Ungrouped uploads")}</h1>
-                {sessionSummary && (
-                  <p className="watchSessionSummary" title={sessionSummary}>
-                    {sessionSummary}
-                  </p>
-                )}
-              </div>
-            </div>
-            <div className="watchHeaderActions">
-              {coach && (
                 <button
                   className="secondary uploadIconButton"
-                  disabled={!api || loading || busy || missingSession}
-                  aria-label={t("Add clips")}
-                  title={t("Add clips")}
-                  aria-controls="add-plays-panel"
-                  onClick={() => setShowUpload(true)}
+                  disabled={busy}
+                  onClick={showLibrary}
+                  aria-label={t("← Library")}
+                  title={t("← Library")}
                 >
                   <svg
                     width="18"
@@ -1332,642 +1383,629 @@ export default function Home() {
                     strokeLinejoin="round"
                     aria-hidden="true"
                   >
-                    <path d="M12 16V3m-5 5 5-5 5 5M4 16v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4" />
+                    <path d="m15 18-6-6 6-6" />
+                    <path d="M9 12h11" />
                   </svg>
                 </button>
-              )}
-              <button
-                className="secondary uploadIconButton"
-                disabled={busy}
-                onClick={showLibrary}
-                aria-label={t("← Library")}
-                title={t("← Library")}
+              </div>
+            </header>
+            {!missingSession && (
+              <div className="gameViews">
+                <button aria-pressed={gameView === "clips"} onClick={() => setGameView("clips")}>
+                  {t("Clips")}
+                </button>
+                {coach && game && (
+                  <button
+                    aria-pressed={gameView === "breakdown"}
+                    onClick={() => {
+                      setGameView("breakdown");
+                      setPlayIntent(false);
+                    }}
+                  >
+                    {t("Breakdown")}
+                  </button>
+                )}
+                {game && (
+                  <button
+                    aria-pressed={gameView === "stats"}
+                    onClick={() => {
+                      setGameView("stats");
+                      setPlayIntent(false);
+                    }}
+                  >
+                    {t("Stats")}
+                  </button>
+                )}
+                {coach && game && (
+                  <button
+                    className="gameOptions"
+                    aria-expanded={editingGame}
+                    onClick={(event) => {
+                      sessionOpener.current = event.currentTarget;
+                      setEditingGame(true);
+                    }}
+                    aria-label={t("Edit session details")}
+                  >
+                    ⋯
+                  </button>
+                )}
+              </div>
+            )}
+            {coach && editingGame && game && (
+              <SessionDialog
+                title={t("Edit session")}
+                busy={busy}
+                returnFocus={sessionOpener.current}
+                onClose={() => setEditingGame(false)}
               >
-                <svg
-                  width="18"
-                  height="18"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="m15 18-6-6 6-6" />
-                  <path d="M9 12h11" />
-                </svg>
-              </button>
-            </div>
-          </header>
-          {!missingSession && (
-            <div className="gameViews">
-              <button aria-pressed={gameView === "clips"} onClick={() => setGameView("clips")}>
-                {t("Clips")}
-              </button>
-              {coach && game && (
-                <button
-                  aria-pressed={gameView === "breakdown"}
-                  onClick={() => {
-                    setGameView("breakdown");
-                    setPlayIntent(false);
+                <SessionForm
+                  key={game.id}
+                  api={api}
+                  onCancel={() => setEditingGame(false)}
+                  session={game}
+                  suggestions={tagSuggestions}
+                  disabled={busy}
+                  onBusyChange={setBusy}
+                  onSaved={(updated) => {
+                    saveSession(updated);
+                    setEditingGame(false);
                   }}
-                >
-                  {t("Breakdown")}
-                </button>
-              )}
-              {game && (
-                <button
-                  aria-pressed={gameView === "stats"}
-                  onClick={() => {
-                    setGameView("stats");
-                    setPlayIntent(false);
+                />
+              </SessionDialog>
+            )}
+            {coach && (
+              <section
+                id="add-plays-panel"
+                className="libraryDetails watchUpload"
+                hidden={!showUpload}
+                aria-labelledby="add-plays-heading"
+              >
+                <div className="dialogHeading">
+                  <h2 id="add-plays-heading">{game?.title || t("Ungrouped uploads")}</h2>
+                  <button
+                    className="secondary"
+                    aria-label={t("Close upload panel")}
+                    onClick={() => setShowUpload(false)}
+                  >
+                    ×
+                  </button>
+                </div>
+                <UploadPlays
+                  key={gameId}
+                  api={api}
+                  gameId={gameId}
+                  inputRef={uploadInputRef}
+                  onFilesSelected={() => setShowUpload(true)}
+                  disabled={!api || loading || busy}
+                  onBusyChange={setBusy}
+                  onUploaded={(film) => {
+                    revision.current += 1;
+                    setFilms((items) => [film, ...items.filter((item) => item.id !== film.id)]);
                   }}
-                >
-                  {t("Stats")}
-                </button>
-              )}
-              {coach && game && (
-                <button
-                  className="gameOptions"
-                  aria-expanded={editingGame}
-                  onClick={(event) => {
-                    sessionOpener.current = event.currentTarget;
-                    setEditingGame(true);
-                  }}
-                  aria-label={t("Edit session details")}
-                >
-                  ⋯
-                </button>
-              )}
-            </div>
-          )}
-          {coach && editingGame && game && (
-            <SessionDialog
-              title={t("Edit session")}
-              busy={busy}
-              returnFocus={sessionOpener.current}
-              onClose={() => setEditingGame(false)}
-            >
-              <SessionForm
-                key={game.id}
+                />
+              </section>
+            )}
+            {error && (
+              <p className="notice error" role="alert">
+                {error}
+              </p>
+            )}
+            {message && (
+              <p className="notice" role="status">
+                {message}
+              </p>
+            )}
+            {coach && actionFilm && (
+              <ClipActions
+                key={actionFilm.id}
                 api={api}
-                onCancel={() => setEditingGame(false)}
-                session={game}
-                suggestions={tagSuggestions}
-                disabled={busy}
-                onBusyChange={setBusy}
-                onSaved={(updated) => {
-                  saveSession(updated);
-                  setEditingGame(false);
-                }}
+                film={actionFilm}
+                games={games}
+                plays={plays}
+                onSave={assignedPlays}
+                onClose={() => setActionFilmId(null)}
+                onDelete={() => void deletePlay(actionFilm)}
               />
-            </SessionDialog>
-          )}
-          {coach && (
-            <section
-              id="add-plays-panel"
-              className="libraryDetails watchUpload"
-              hidden={!showUpload}
-              aria-labelledby="add-plays-heading"
-            >
-              <div className="dialogHeading">
-                <h2 id="add-plays-heading">{game?.title || t("Ungrouped uploads")}</h2>
-                <button
-                  className="secondary"
-                  aria-label={t("Close upload panel")}
-                  onClick={() => setShowUpload(false)}
-                >
-                  ×
+            )}
+            {loading ? (
+              <p role="status">{t("Loading clips…")}</p>
+            ) : missingSession ? (
+              <div className="empty">
+                <strong>{t("Session unavailable.")}</strong>
+                <p>
+                  {t("This session may have been removed or may not be available to your team.")}
+                </p>
+                <button className="secondary" onClick={showLibrary}>
+                  {t("Return to library")}
                 </button>
               </div>
-              <UploadPlays
-                key={gameId}
+            ) : gameView === "breakdown" && game && coach ? (
+              <ScoutSheet
+                key={game.id}
                 api={api}
-                gameId={gameId}
-                inputRef={uploadInputRef}
-                onFilesSelected={() => setShowUpload(true)}
-                disabled={!api || loading || busy}
-                onBusyChange={setBusy}
-                onUploaded={(film) => {
-                  revision.current += 1;
-                  setFilms((items) => [film, ...items.filter((item) => item.id !== film.id)]);
+                films={plays.filter((film) => film.status !== "deleting")}
+                gameId={game.id}
+                draftStore={scoutDraftStore}
+                onUpdated={assignedPlays}
+                onSelect={(id) => {
+                  clearClipFilters();
+                  setGameView("clips");
+                  selectPlay(id);
                 }}
               />
-            </section>
-          )}
-          {error && (
-            <p className="notice error" role="alert">
-              {error}
-            </p>
-          )}
-          {message && (
-            <p className="notice" role="status">
-              {message}
-            </p>
-          )}
-          {coach && actionFilm && (
-            <ClipActions
-              key={actionFilm.id}
-              api={api}
-              film={actionFilm}
-              games={games}
-              plays={plays}
-              onSave={assignedPlays}
-              onClose={() => setActionFilmId(null)}
-              onDelete={() => void deletePlay(actionFilm)}
-            />
-          )}
-          {loading ? (
-            <p role="status">{t("Loading clips…")}</p>
-          ) : missingSession ? (
-            <div className="empty">
-              <strong>{t("Session unavailable.")}</strong>
-              <p>{t("This session may have been removed or may not be available to your team.")}</p>
-              <button className="secondary" onClick={showLibrary}>
-                {t("Return to library")}
-              </button>
-            </div>
-          ) : gameView === "breakdown" && game && coach ? (
-            <ScoutSheet
-              key={game.id}
-              api={api}
-              films={plays.filter((film) => film.status !== "deleting")}
-              gameId={game.id}
-              draftStore={scoutDraftStore}
-              onUpdated={assignedPlays}
-              onSelect={(id) => {
-                clearClipFilters();
-                setGameView("clips");
-                selectPlay(id);
-              }}
-            />
-          ) : gameView === "stats" && game ? (
-            <GameStats
-              key={game.id}
-              films={films}
-              game={game}
-              games={games}
-              onSelect={(target, selection) => {
-                if (target !== gameId) selectGame(target);
-                clearClipFilters();
-                setStatFilter(selection);
-                setGameView("clips");
-                setPlayIntent(false);
-                const first = films
-                  .filter((film) => film.game_id === target && matchesStat(film, selection))
-                  .sort(
-                    (a, b) =>
-                      a.position - b.position ||
-                      a.created_at.localeCompare(b.created_at) ||
-                      a.id.localeCompare(b.id),
-                  )[0];
-                if (first) {
-                  writeFilmLocation(
-                    { screen: "watch", gameId: target, selectedId: first.id },
-                    "replace",
-                    !!window.history.state?.filmhubFromLibrary,
-                  );
-                  setSelectedId(first.id);
-                }
-              }}
-            />
-          ) : !plays.length ? (
-            <p className="empty">
-              {t(
-                coach
-                  ? "No clips yet. Add clips to start watching."
-                  : "No clips in this session yet.",
-              )}
-            </p>
-          ) : (
-            <>
-              {currentFilm && (
-                <div className={`reviewWorkspace${wideView ? " wideVideoView" : ""}`}>
-                  <section className="cinemaPlayer" aria-label={t("Selected play")}>
-                    {currentFilm.status === "ready" || currentFilm.status === "original" ? (
-                      <FilmReview
+            ) : gameView === "stats" && game ? (
+              <GameStats
+                key={game.id}
+                films={films}
+                game={game}
+                games={games}
+                onSelect={(target, selection) => {
+                  if (target !== gameId) selectGame(target);
+                  clearClipFilters();
+                  setStatFilter(selection);
+                  setGameView("clips");
+                  setPlayIntent(false);
+                  const first = films
+                    .filter((film) => film.game_id === target && matchesStat(film, selection))
+                    .sort(
+                      (a, b) =>
+                        a.position - b.position ||
+                        a.created_at.localeCompare(b.created_at) ||
+                        a.id.localeCompare(b.id),
+                    )[0];
+                  if (first) {
+                    writeFilmLocation(
+                      { screen: "watch", gameId: target, selectedId: first.id },
+                      "replace",
+                      !!window.history.state?.filmhubFromLibrary,
+                    );
+                    setSelectedId(first.id);
+                  }
+                }}
+              />
+            ) : !plays.length ? (
+              <p className="empty">
+                {t(
+                  coach
+                    ? "No clips yet. Add clips to start watching."
+                    : "No clips in this session yet.",
+                )}
+              </p>
+            ) : (
+              <>
+                {currentFilm && (
+                  <div className={`reviewWorkspace${wideView ? " wideVideoView" : ""}`}>
+                    <section className="cinemaPlayer" aria-label={t("Selected play")}>
+                      {currentFilm.status === "ready" || currentFilm.status === "original" ? (
+                        <FilmReview
+                          api={api}
+                          film={currentFilm}
+                          muted={muted}
+                          onMutedChange={setMuted}
+                          focusMode={true}
+                          drawingDrafts={drawingDrafts}
+                          onDrawingSession={(id, key) =>
+                            setDrawingSessions((items) => ({ ...items, [id]: key }))
+                          }
+                          drawingUpdates={drawingAutosave.updates}
+                          drawingErrors={drawingAutosave.errors}
+                          onRetryDrawing={drawingAutosave.retry}
+                          onDrawingDraft={updateDrawingDraft}
+                          wideView={wideView}
+                          onToggleWideView={() => setWideView((value) => !value)}
+                          canNext={canNext}
+                          canPrevious={canPrevious}
+                          canEdit={coach}
+                          autoPlay={playIntent}
+                          playRequest={playRequest}
+                          onFinished={nextPlay}
+                          playNumber={currentIndex + 1}
+                          totalPlays={visiblePlays.length}
+                          forReview={markedForReview(currentFilm)}
+                          reviewDisabled={busy}
+                          onToggleReview={coach ? () => toggleReview(currentFilm) : undefined}
+                          onNext={nextPlay}
+                          onPrevious={previousPlay}
+                        />
+                      ) : (
+                        <>
+                          <div className="processingPlayer" role="status">
+                            <h2>{currentFilm.title}</h2>
+                            <p>
+                              {currentFilm.status === "failed"
+                                ? currentFilm.processing_error
+                                : currentFilm.status === "deleting"
+                                  ? t("Permanently deleting this play and its video files…")
+                                  : currentFilm.status === "processing"
+                                    ? t("Preparing this play for playback…")
+                                    : t("Waiting for video processing…")}
+                            </p>
+                            <ConversionProgress film={currentFilm} />
+                            {playIntent &&
+                              currentFilm.status !== "failed" &&
+                              currentFilm.status !== "deleting" && (
+                                <p>{t("The sequence will continue when this play is ready.")}</p>
+                              )}
+                            {currentFilm.status === "failed" && coach && (
+                              <button
+                                className="secondary"
+                                disabled={busy}
+                                onClick={() => retry(currentFilm)}
+                              >
+                                {t("Retry processing")}
+                              </button>
+                            )}
+                            {currentFilm.status === "failed" && !coach && (
+                              <p>
+                                {t("Ask your coach to retry processing, or select the next play.")}
+                              </p>
+                            )}
+                          </div>
+                          {transport}
+                        </>
+                      )}
+                    </section>
+                    {currentFilm.status !== "deleting" && (
+                      <PlayMetadata
+                        key={currentFilm.id}
                         api={api}
                         film={currentFilm}
-                        muted={muted}
-                        onMutedChange={setMuted}
-                        focusMode={true}
-                        drawingDrafts={drawingDrafts}
-                        onDrawingSession={(id, key) =>
-                          setDrawingSessions((items) => ({ ...items, [id]: key }))
-                        }
-                        drawingUpdates={drawingAutosave.updates}
-                        drawingErrors={drawingAutosave.errors}
-                        onRetryDrawing={drawingAutosave.retry}
-                        onDrawingDraft={updateDrawingDraft}
-                        wideView={wideView}
-                        onToggleWideView={() => setWideView((value) => !value)}
-                        canNext={canNext}
-                        canPrevious={canPrevious}
+                        films={films}
+                        focusedEntry={focusedEntry}
                         canEdit={coach}
-                        autoPlay={playIntent}
-                        playRequest={playRequest}
-                        onFinished={nextPlay}
-                        playNumber={currentIndex + 1}
-                        totalPlays={visiblePlays.length}
-                        forReview={markedForReview(currentFilm)}
-                        reviewDisabled={busy}
-                        onToggleReview={coach ? () => toggleReview(currentFilm) : undefined}
-                        onNext={nextPlay}
-                        onPrevious={previousPlay}
-                      />
-                    ) : (
-                      <>
-                        <div className="processingPlayer" role="status">
-                          <h2>{currentFilm.title}</h2>
-                          <p>
-                            {currentFilm.status === "failed"
-                              ? currentFilm.processing_error
-                              : currentFilm.status === "deleting"
-                                ? t("Permanently deleting this play and its video files…")
-                                : currentFilm.status === "processing"
-                                  ? t("Preparing this play for playback…")
-                                  : t("Waiting for video processing…")}
-                          </p>
-                          <ConversionProgress film={currentFilm} />
-                          {playIntent &&
-                            currentFilm.status !== "failed" &&
-                            currentFilm.status !== "deleting" && (
-                              <p>{t("The sequence will continue when this play is ready.")}</p>
-                            )}
-                          {currentFilm.status === "failed" && coach && (
-                            <button
-                              className="secondary"
-                              disabled={busy}
-                              onClick={() => retry(currentFilm)}
-                            >
-                              {t("Retry processing")}
-                            </button>
-                          )}
-                          {currentFilm.status === "failed" && !coach && (
-                            <p>
-                              {t("Ask your coach to retry processing, or select the next play.")}
-                            </p>
-                          )}
-                        </div>
-                        {transport}
-                      </>
-                    )}
-                  </section>
-                  {currentFilm.status !== "deleting" && (
-                    <PlayMetadata
-                      key={currentFilm.id}
-                      api={api}
-                      film={currentFilm}
-                      films={films}
-                      focusedEntry={focusedEntry}
-                      canEdit={coach}
-                      disabled={busy || resettingFilmId === currentFilm.id}
-                      resetBlocked={remoteSavingFilmId === currentFilm.id}
-                      remoteSaveFailed={remoteSaveFailedFilmId === currentFilm.id}
-                      onSavingChange={(active, failed) => {
-                        entryChannel.current?.postMessage({
-                          type: "saving",
-                          filmId: currentFilm.id,
-                          active,
-                          failed,
-                        });
-                      }}
-                      onResetPendingChange={(active) => {
-                        entryChannel.current?.postMessage({
-                          type: "resetting",
-                          filmId: currentFilm.id,
-                          active,
-                        });
-                      }}
-                      draft={drafts[currentFilm.id]}
-                      autosaveEnabled={
-                        !entryPairId || locallyEditedFilms.current.has(currentFilm.id)
-                      }
-                      beginSave={() => {
-                        const id = currentFilm.id;
-                        const token = Symbol();
-                        playSaveTokens.current.set(id, token);
-                        return () => playSaveTokens.current.get(id) === token;
-                      }}
-                      currentDraft={() => latestDrafts.current[currentFilm.id]}
-                      onDraftChange={(draft) => {
-                        locallyEditedFilms.current.add(currentFilm.id);
-                        updateDraft(currentFilm.id, draft);
-                        if (!receivingEntrySync.current)
+                        disabled={busy || resettingFilmId === currentFilm.id}
+                        resetBlocked={remoteSavingFilmId === currentFilm.id}
+                        remoteSaveFailed={remoteSaveFailedFilmId === currentFilm.id}
+                        onSavingChange={(active, failed) => {
                           entryChannel.current?.postMessage({
-                            type: "draft",
+                            type: "saving",
                             filmId: currentFilm.id,
-                            draft,
+                            active,
+                            failed,
                           });
-                      }}
-                      onOpenEntry={() => {
-                        if (!coach) return;
-                        const pair = entryPairId || crypto.randomUUID();
-                        const url = new URL(window.location.href);
-                        url.searchParams.set("play", currentFilm.id);
-                        url.searchParams.set("entry", "play");
-                        url.searchParams.set("entryPair", pair);
-                        const popup = window.open(
-                          url.toString(),
-                          "filmhub-play-entry",
-                          "popup,width=520,height=820",
-                        );
-                        if (!popup)
-                          setMessage(
-                            t(
-                              "The entry window was blocked. Allow popups for Film Hub and try again.",
-                            ),
+                        }}
+                        onResetPendingChange={(active) => {
+                          entryChannel.current?.postMessage({
+                            type: "resetting",
+                            filmId: currentFilm.id,
+                            active,
+                          });
+                        }}
+                        draft={drafts[currentFilm.id]}
+                        autosaveEnabled={
+                          !entryPairId || locallyEditedFilms.current.has(currentFilm.id)
+                        }
+                        beginSave={() => {
+                          const id = currentFilm.id;
+                          const token = Symbol();
+                          playSaveTokens.current.set(id, token);
+                          return () => playSaveTokens.current.get(id) === token;
+                        }}
+                        currentDraft={() => latestDrafts.current[currentFilm.id]}
+                        onDraftChange={(draft) => {
+                          locallyEditedFilms.current.add(currentFilm.id);
+                          updateDraft(currentFilm.id, draft);
+                          if (!receivingEntrySync.current)
+                            entryChannel.current?.postMessage({
+                              type: "draft",
+                              filmId: currentFilm.id,
+                              draft,
+                            });
+                        }}
+                        onOpenEntry={() => {
+                          if (!coach) return;
+                          const pair = entryPairId || crypto.randomUUID();
+                          const url = new URL(window.location.href);
+                          url.searchParams.set("play", currentFilm.id);
+                          url.searchParams.set("entry", "play");
+                          url.searchParams.set("entryPair", pair);
+                          const popup = window.open(
+                            url.toString(),
+                            "filmhub-play-entry",
+                            "popup,width=520,height=820",
                           );
-                        else {
-                          setEntryPairId(pair);
-                          window.history.replaceState(
-                            window.history.state,
-                            "",
-                            (() => {
-                              const parentUrl = new URL(window.location.href);
-                              parentUrl.searchParams.delete("entry");
-                              parentUrl.searchParams.set("entryPair", pair);
-                              return `${parentUrl.pathname}${parentUrl.search}`;
-                            })(),
-                          );
-                          const monitor = window.setInterval(() => {
-                            if (!popup.closed) return;
-                            window.clearInterval(monitor);
-                            setEntryPairId("");
-                            setRemoteSavingFilmId(null);
-                            setRemoteSaveFailedFilmId(null);
-                            setResettingFilmId(null);
-                            const current = new URL(window.location.href);
-                            current.searchParams.delete("entryPair");
+                          if (!popup)
+                            setMessage(
+                              t(
+                                "The entry window was blocked. Allow popups for Film Hub and try again.",
+                              ),
+                            );
+                          else {
+                            setEntryPairId(pair);
                             window.history.replaceState(
                               window.history.state,
                               "",
-                              `${current.pathname}${current.search}`,
+                              (() => {
+                                const parentUrl = new URL(window.location.href);
+                                parentUrl.searchParams.delete("entry");
+                                parentUrl.searchParams.set("entryPair", pair);
+                                return `${parentUrl.pathname}${parentUrl.search}`;
+                              })(),
                             );
-                          }, 1000);
-                        }
-                      }}
-                      onBusyChange={setBusy}
-                      onSaved={(film, advance) => {
-                        revision.current += 1;
-                        setFilms((items) =>
-                          items.map((item) => (item.id === film.id ? film : item)),
-                        );
-                        entryChannel.current?.postMessage({ type: "film", film });
-                        if (
-                          advance &&
-                          canNext &&
-                          readFilmLocation(new URL(window.location.href)).selectedId === film.id
-                        )
-                          selectPlay(visiblePlays[currentIndex + 1].film.id, false);
-                      }}
-                    />
-                  )}
-                </div>
-              )}
-              <section className="clipBrowser" aria-label={t("Session clips")}>
-                <div className="clipBrowserHeading">
-                  <h2>{t("Clips")}</h2>
-                  <span>
-                    {plays.length} {locale === "de" ? "Clips" : "clips"}
-                  </span>
-                  <button
-                    className="secondary reviewFilter"
-                    aria-pressed={reviewOnly}
-                    onClick={() => setReviewOnly((value) => !value)}
-                  >
-                    ★ {t("For review")}
-                  </button>
-                  <details className="columnPicker">
-                    <summary>{t("Columns")}</summary>
-                    <div>
-                      {optionalColumns.map((label) => (
-                        <label key={label}>
-                          <input
-                            type="checkbox"
-                            checked={columnVisible(label)}
-                            onChange={() =>
-                              setHiddenColumns((items) =>
-                                items.includes(label)
-                                  ? items.filter((item) => item !== label)
-                                  : [...items, label],
-                              )
-                            }
-                          />
-                          {t(label as TranslationKey)}
-                        </label>
-                      ))}
-                    </div>
-                  </details>
-                </div>
-                <section className="clipFilterRegister" aria-label={t("Clip filters")}>
-                  <PlayFilters
-                    films={plays}
-                    fields={clipFields}
-                    setFields={setClipFields}
-                    exact={exactClipFields}
-                    setExact={setExactClipFields}
-                    group={filterGroup}
-                    setGroup={setFilterGroup}
-                  >
-                    <label>
-                      {t("Tag")}
-                      <select
-                        aria-label={t("Tag")}
-                        value={clipTag}
-                        onChange={(event) => setClipTag(event.target.value)}
-                      >
-                        <option value="">{t("All tags")}</option>
-                        {clipTags.map((value) => (
-                          <option key={value}>{value}</option>
-                        ))}
-                      </select>
-                    </label>
-                  </PlayFilters>
-                  <label className="srOnly" htmlFor="clip-search">
-                    {t("Search clips")}
-                  </label>
-                  <input
-                    id="clip-search"
-                    type="search"
-                    placeholder={t("Search plays, calls, tags or comments")}
-                    value={clipQuery}
-                    onChange={(event) => setClipQuery(event.target.value)}
-                  />
-                  {(clipQuery || activeClipFilters > 0) && (
-                    <p className="muted">
-                      {statFilter ? statDisplay(statFilter) + " · " : ""}
-                      {locale === "de"
-                        ? `${visiblePlays.length} von ${plays.length} Clips angezeigt.`
-                        : `Showing ${visiblePlays.length} of ${plays.length} clips.`}{" "}
-                      <button className="secondary" onClick={clearClipFilters}>
-                        {t("Clear filters")}
-                      </button>
-                    </p>
-                  )}
-                </section>
-                <div
-                  ref={reelRef}
-                  className="playListScroll"
-                  tabIndex={0}
-                  role="region"
-                  aria-label={t("Session clips in playback order")}
-                >
-                  <table className="clipMetadataTable">
-                    <thead>
-                      <tr>
-                        {[
-                          "Play",
-                          "Down & Distance",
-                          "Formation",
-                          "O# Call",
-                          "D# Call",
-                          "Result",
-                          "Tags",
-                          "Comment",
-                          ...(coach ? ["Actions"] : []),
-                        ]
-                          .filter((label) => columnVisible(label))
-                          .map((label) => (
-                            <th scope="col" key={label}>
-                              {t(label as TranslationKey)}
-                            </th>
-                          ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {visiblePlays.map(({ film, index }) => (
-                        <tr
-                          key={film.id}
-                          ref={currentFilm?.id === film.id ? activeReelRef : undefined}
-                          className={`${currentFilm?.id === film.id ? "activePlayRow" : ""} ${film.status !== "deleting" ? "selectablePlayRow" : ""}`}
-                          onClick={(event) => {
-                            if (
-                              film.status !== "deleting" &&
-                              !(event.target as HTMLElement).closest(
-                                "button, a, input, select, textarea",
-                              )
-                            )
-                              selectPlay(film.id);
-                          }}
-                        >
-                          <th scope="row">
-                            <div className="playListHeading">
-                              {coach ? (
-                                <button
-                                  className="secondary reviewStar"
-                                  aria-pressed={markedForReview(film)}
-                                  aria-label={`${t(markedForReview(film) ? "Remove from review" : "Mark for review")}: ${film.title}`}
-                                  title={t("Mark for team review")}
-                                  disabled={busy || film.status === "deleting"}
-                                  onClick={() => toggleReview(film)}
-                                >
-                                  {markedForReview(film) ? "★" : "☆"}
-                                </button>
-                              ) : (
-                                markedForReview(film) && (
-                                  <span className="reviewFlag" title={t("Marked for team review")}>
-                                    ★
-                                  </span>
+                            const monitor = window.setInterval(() => {
+                              if (!popup.closed) return;
+                              window.clearInterval(monitor);
+                              setEntryPairId("");
+                              setRemoteSavingFilmId(null);
+                              setRemoteSaveFailedFilmId(null);
+                              setResettingFilmId(null);
+                              const current = new URL(window.location.href);
+                              current.searchParams.delete("entryPair");
+                              window.history.replaceState(
+                                window.history.state,
+                                "",
+                                `${current.pathname}${current.search}`,
+                              );
+                            }, 1000);
+                          }
+                        }}
+                        onBusyChange={setBusy}
+                        onSaved={(film, advance) => {
+                          revision.current += 1;
+                          setFilms((items) =>
+                            items.map((item) => (item.id === film.id ? film : item)),
+                          );
+                          entryChannel.current?.postMessage({ type: "film", film });
+                          if (
+                            advance &&
+                            canNext &&
+                            readFilmLocation(new URL(window.location.href)).selectedId === film.id
+                          )
+                            selectPlay(visiblePlays[currentIndex + 1].film.id, false);
+                        }}
+                      />
+                    )}
+                  </div>
+                )}
+                <section className="clipBrowser" aria-label={t("Session clips")}>
+                  <div className="clipBrowserHeading">
+                    <h2>{t("Clips")}</h2>
+                    <span>
+                      {plays.length} {locale === "de" ? "Clips" : "clips"}
+                    </span>
+                    <button
+                      className="secondary reviewFilter"
+                      aria-pressed={reviewOnly}
+                      onClick={() => setReviewOnly((value) => !value)}
+                    >
+                      ★ {t("For review")}
+                    </button>
+                    <details className="columnPicker">
+                      <summary>{t("Columns")}</summary>
+                      <div>
+                        {optionalColumns.map((label) => (
+                          <label key={label}>
+                            <input
+                              type="checkbox"
+                              checked={columnVisible(label)}
+                              onChange={() =>
+                                setHiddenColumns((items) =>
+                                  items.includes(label)
+                                    ? items.filter((item) => item !== label)
+                                    : [...items, label],
                                 )
-                              )}
-                              <button
-                                className="playListSelect"
-                                aria-current={currentFilm?.id === film.id ? "true" : undefined}
-                                aria-label={`${locale === "de" ? "Spielzug" : "Play"} ${index + 1}: ${film.title}`}
-                                aria-describedby={drafts[film.id] ? `draft-${film.id}` : undefined}
-                                disabled={film.status === "deleting"}
-                                onClick={() => selectPlay(film.id)}
-                              >
-                                <span className="playListNumber">
-                                  {currentFilm?.id === film.id ? "▶ " : ""}
-                                  {index + 1}
-                                </span>
-                                <strong>{film.title}</strong>
-                                <span className="draftMarker">
-                                  {drafts[film.id] && (
-                                    <span
-                                      id={`draft-${film.id}`}
-                                      className="draftDot"
-                                      aria-label={t("Unsaved changes")}
-                                      title={t("Unsaved changes")}
-                                    >
-                                      ●
-                                    </span>
-                                  )}
-                                </span>
-                              </button>
-                            </div>
-                            {film.status !== "ready" && film.status !== "original" && (
-                              <span className={`statusLabel status-${film.status}`}>
-                                {t(film.status)}
-                              </span>
-                            )}
-                            <ConversionProgress film={film} />
-                          </th>
-                          {columnVisible("Down & Distance") && (
-                            <td>
-                              {film.down === 0 ? "PAT" : (film.down ?? "—")} &amp;{" "}
-                              {film.distance ?? "—"}
-                            </td>
-                          )}
-                          {columnVisible("Formation") && <td>{film.formation || "—"}</td>}
-                          {columnVisible("O# Call") && <td>{film.offense_call || "—"}</td>}
-                          {columnVisible("D# Call") && <td>{film.defense_call || "—"}</td>}
-                          {columnVisible("Result") && <td>{film.result || "—"}</td>}
-                          {columnVisible("Tags") && (
-                            <td>
-                              <div className="playListTags">
-                                {film.tags.length
-                                  ? film.tags.map((tag) => <span key={tag}>{tag}</span>)
-                                  : "—"}
-                              </div>
-                            </td>
-                          )}
-                          {columnVisible("Comment") && (
-                            <td className="playListComment">{film.comment || "—"}</td>
-                          )}
-                          {coach && (
-                            <td>
-                              <button
-                                className="secondary clipOptions"
-                                disabled={busy || film.status === "deleting"}
-                                aria-label={
-                                  locale === "de"
-                                    ? `${film.title} verwalten`
-                                    : `Manage ${film.title}`
-                                }
-                                onClick={() => setActionFilmId(film.id)}
-                              >
-                                ⋯
-                              </button>
-                            </td>
-                          )}
-                        </tr>
-                      ))}
-                      {visiblePlays.length === 0 && (
+                              }
+                            />
+                            {t(label as TranslationKey)}
+                          </label>
+                        ))}
+                      </div>
+                    </details>
+                  </div>
+                  <section className="clipFilterRegister" aria-label={t("Clip filters")}>
+                    <PlayFilters
+                      films={plays}
+                      fields={clipFields}
+                      setFields={setClipFields}
+                      exact={exactClipFields}
+                      setExact={setExactClipFields}
+                      group={filterGroup}
+                      setGroup={setFilterGroup}
+                    >
+                      <label>
+                        {t("Tag")}
+                        <select
+                          aria-label={t("Tag")}
+                          value={clipTag}
+                          onChange={(event) => setClipTag(event.target.value)}
+                        >
+                          <option value="">{t("All tags")}</option>
+                          {clipTags.map((value) => (
+                            <option key={value}>{value}</option>
+                          ))}
+                        </select>
+                      </label>
+                    </PlayFilters>
+                    <label className="srOnly" htmlFor="clip-search">
+                      {t("Search clips")}
+                    </label>
+                    <input
+                      id="clip-search"
+                      type="search"
+                      placeholder={t("Search plays, calls, tags or comments")}
+                      value={clipQuery}
+                      onChange={(event) => setClipQuery(event.target.value)}
+                    />
+                    {(clipQuery || activeClipFilters > 0) && (
+                      <p className="muted">
+                        {statFilter ? statDisplay(statFilter) + " · " : ""}
+                        {locale === "de"
+                          ? `${visiblePlays.length} von ${plays.length} Clips angezeigt.`
+                          : `Showing ${visiblePlays.length} of ${plays.length} clips.`}{" "}
+                        <button className="secondary" onClick={clearClipFilters}>
+                          {t("Clear filters")}
+                        </button>
+                      </p>
+                    )}
+                  </section>
+                  <div
+                    ref={reelRef}
+                    className="playListScroll"
+                    tabIndex={0}
+                    role="region"
+                    aria-label={t("Session clips in playback order")}
+                  >
+                    <table className="clipMetadataTable">
+                      <thead>
                         <tr>
-                          <td
-                            colSpan={
-                              1 + optionalColumns.filter(columnVisible).length + (coach ? 1 : 0)
-                            }
-                          >
-                            {t("No clips match your search.")}
-                          </td>
+                          {[
+                            "Play",
+                            "Down & Distance",
+                            "Formation",
+                            "O# Call",
+                            "D# Call",
+                            "Result",
+                            "Tags",
+                            "Comment",
+                            ...(coach ? ["Actions"] : []),
+                          ]
+                            .filter((label) => columnVisible(label))
+                            .map((label) => (
+                              <th scope="col" key={label}>
+                                {t(label as TranslationKey)}
+                              </th>
+                            ))}
                         </tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </section>
-            </>
-          )}
-        </>
-      )}
+                      </thead>
+                      <tbody>
+                        {visiblePlays.map(({ film, index }) => (
+                          <tr
+                            key={film.id}
+                            ref={currentFilm?.id === film.id ? activeReelRef : undefined}
+                            className={`${currentFilm?.id === film.id ? "activePlayRow" : ""} ${film.status !== "deleting" ? "selectablePlayRow" : ""}`}
+                            onClick={(event) => {
+                              if (
+                                film.status !== "deleting" &&
+                                !(event.target as HTMLElement).closest(
+                                  "button, a, input, select, textarea",
+                                )
+                              )
+                                selectPlay(film.id);
+                            }}
+                          >
+                            <th scope="row">
+                              <div className="playListHeading">
+                                {coach ? (
+                                  <button
+                                    className="secondary reviewStar"
+                                    aria-pressed={markedForReview(film)}
+                                    aria-label={`${t(markedForReview(film) ? "Remove from review" : "Mark for review")}: ${film.title}`}
+                                    title={t("Mark for team review")}
+                                    disabled={busy || film.status === "deleting"}
+                                    onClick={() => toggleReview(film)}
+                                  >
+                                    {markedForReview(film) ? "★" : "☆"}
+                                  </button>
+                                ) : (
+                                  markedForReview(film) && (
+                                    <span
+                                      className="reviewFlag"
+                                      title={t("Marked for team review")}
+                                    >
+                                      ★
+                                    </span>
+                                  )
+                                )}
+                                <button
+                                  className="playListSelect"
+                                  aria-current={currentFilm?.id === film.id ? "true" : undefined}
+                                  aria-label={`${locale === "de" ? "Spielzug" : "Play"} ${index + 1}: ${film.title}`}
+                                  aria-describedby={
+                                    drafts[film.id] ? `draft-${film.id}` : undefined
+                                  }
+                                  disabled={film.status === "deleting"}
+                                  onClick={() => selectPlay(film.id)}
+                                >
+                                  <span className="playListNumber">
+                                    {currentFilm?.id === film.id ? "▶ " : ""}
+                                    {index + 1}
+                                  </span>
+                                  <strong>{film.title}</strong>
+                                  <span className="draftMarker">
+                                    {drafts[film.id] && (
+                                      <span
+                                        id={`draft-${film.id}`}
+                                        className="draftDot"
+                                        aria-label={t("Unsaved changes")}
+                                        title={t("Unsaved changes")}
+                                      >
+                                        ●
+                                      </span>
+                                    )}
+                                  </span>
+                                </button>
+                              </div>
+                              {film.status !== "ready" && film.status !== "original" && (
+                                <span className={`statusLabel status-${film.status}`}>
+                                  {t(film.status)}
+                                </span>
+                              )}
+                              <ConversionProgress film={film} />
+                            </th>
+                            {columnVisible("Down & Distance") && (
+                              <td>
+                                {film.down === 0 ? "PAT" : (film.down ?? "—")} &amp;{" "}
+                                {film.distance ?? "—"}
+                              </td>
+                            )}
+                            {columnVisible("Formation") && <td>{film.formation || "—"}</td>}
+                            {columnVisible("O# Call") && <td>{film.offense_call || "—"}</td>}
+                            {columnVisible("D# Call") && <td>{film.defense_call || "—"}</td>}
+                            {columnVisible("Result") && <td>{film.result || "—"}</td>}
+                            {columnVisible("Tags") && (
+                              <td>
+                                <div className="playListTags">
+                                  {film.tags.length
+                                    ? film.tags.map((tag) => <span key={tag}>{tag}</span>)
+                                    : "—"}
+                                </div>
+                              </td>
+                            )}
+                            {columnVisible("Comment") && (
+                              <td className="playListComment">{film.comment || "—"}</td>
+                            )}
+                            {coach && (
+                              <td>
+                                <button
+                                  className="secondary clipOptions"
+                                  disabled={busy || film.status === "deleting"}
+                                  aria-label={
+                                    locale === "de"
+                                      ? `${film.title} verwalten`
+                                      : `Manage ${film.title}`
+                                  }
+                                  onClick={() => setActionFilmId(film.id)}
+                                >
+                                  ⋯
+                                </button>
+                              </td>
+                            )}
+                          </tr>
+                        ))}
+                        {visiblePlays.length === 0 && (
+                          <tr>
+                            <td
+                              colSpan={
+                                1 + optionalColumns.filter(columnVisible).length + (coach ? 1 : 0)
+                              }
+                            >
+                              {t("No clips match your search.")}
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+              </>
+            )}
+          </>
+        )}
+      </div>
       {playbookMounted && (
         <div
           hidden={
+            passwordOpen ||
             screen !== "library" ||
             libraryTab !== "playbook" ||
             adminOpen ||
@@ -1988,6 +2026,7 @@ export default function Home() {
           id="library-panel-videos"
           aria-labelledby="library-tab-videos"
           hidden={
+            passwordOpen ||
             screen !== "library" ||
             libraryTab !== "videos" ||
             adminOpen ||

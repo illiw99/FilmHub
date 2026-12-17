@@ -1533,23 +1533,15 @@ export default function Home() {
                 hidden={!showUpload}
                 aria-labelledby="add-plays-heading"
               >
-                <div className="dialogHeading">
-                  <h2 id="add-plays-heading" className="srOnly">
-                    {game?.title || t("Ungrouped uploads")}
-                  </h2>
-                  <button
-                    className="secondary"
-                    aria-label={t("Close upload panel")}
-                    onClick={() => setShowUpload(false)}
-                  >
-                    ×
-                  </button>
-                </div>
+                <h2 id="add-plays-heading" className="srOnly">
+                  {game?.title || t("Ungrouped uploads")}
+                </h2>
                 <UploadPlays
                   key={gameId}
                   api={api}
                   gameId={gameId}
                   inputRef={uploadInputRef}
+                  onClose={() => setShowUpload(false)}
                   onFilesSelected={() => setShowUpload(true)}
                   disabled={!api || loading || busy}
                   onBusyChange={setBusy}

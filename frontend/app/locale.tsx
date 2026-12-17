@@ -325,6 +325,8 @@ const german = {
     "Video herunterladen und unten für diese Einheit auswählen.",
   Download: "Herunterladen",
   "Drop videos here or choose files": "Videos hier ablegen oder Dateien auswählen",
+  "Drop videos here": "Videos hier ablegen",
+  "Choose files": "Dateien auswählen",
   pending: "Wartet",
   uploading: "Wird hochgeladen",
   uploaded: "Hochgeladen",

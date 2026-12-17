@@ -399,7 +399,7 @@ test('the upload panel exposes pCloud and retains its queue across clip changes'
   await panel.getByRole('link', { name: 'Download video.mp4' }).waitFor();
   await panel.getByRole('button', { name: /Local files/ }).click();
   const chooser = page.waitForEvent('filechooser');
-  await page.locator('#add-plays-panel input[type=file]').click();
+  await page.locator('#add-plays-panel .chooseFiles').click();
   await (await chooser).setFiles({ name: 'synthetic.mp4', mimeType: 'video/mp4', buffer: Buffer.from('fixture') });
   await page.locator('.queueFile strong').filter({ hasText: 'synthetic.mp4' }).waitFor();
   await page.getByLabel('Team menu').click();
@@ -3194,7 +3194,7 @@ test('German session upload feedback, unavailable session and end-of-clips messa
   await page.getByLabel(/^(Language|Sprache)$/).selectOption('de');
   await page.getByRole('button', {name:'Clips hinzufügen', exact:true}).click();
   const chooser = page.waitForEvent('filechooser');
-  await page.locator('#add-plays-panel input[type=file]').click();
+  await page.locator('#add-plays-panel .chooseFiles').click();
   await (await chooser).setFiles({name:'de-clip.webm', mimeType:'video/webm', buffer:Buffer.from('fixture')});
   await page.locator('#add-plays-heading').getByText('Practice Fixture').waitFor();
   await page.getByRole('button', {name:'1 Clip hochladen', exact:true}).click();
@@ -3787,6 +3787,8 @@ test('upload source panels match dimensions in both contexts and themes', async 
       await page.evaluate(theme => document.documentElement.dataset.theme = theme, theme);
       await page.getByRole('button', { name: 'Add clips', exact: true }).click();
       const session = page.locator('#add-plays-panel');
+      const sourceBoxes = await Promise.all(['Local files', 'pCloud', 'Close upload panel'].map(name => session.getByRole('button', { name: new RegExp(name) }).boundingBox()));
+      assert.ok(sourceBoxes.every(box => box && Math.abs(box.y - sourceBoxes[0].y) < 1), 'source choices and close share a row');
       await checkPanels(session);
       await page.getByRole('button', { name: '← Library', exact: true }).click();
       await page.getByRole('tab', { name: 'Manage videos' }).click();
@@ -3795,11 +3797,31 @@ test('upload source panels match dimensions in both contexts and themes', async 
       await checkPanels(manager);
     }
   }
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.goto(`${base}/sessions/fixture-session?play=fixture-play-1`);
+  await selected(page, 1);
+  await page.getByLabel(/^(Language|Sprache)$/).selectOption('de');
+  await page.getByRole('button', { name: 'Clips hinzufügen', exact: true }).click();
+  const germanPanel = page.locator('#add-plays-panel');
+  const localText = await germanPanel.getByText('Videos hier ablegen', { exact: true }).boundingBox();
+  const chooser = await germanPanel.getByText('Dateien auswählen', { exact: true }).boundingBox();
+  assert.ok(localText && chooser && localText.y < chooser.y + chooser.height && chooser.y < localText.y + localText.height, 'German local controls share a row');
+  await germanPanel.getByRole('button', { name: /pCloud/ }).click();
+  const link = await germanPanel.getByLabel('Öffentlicher pCloud-Videolink').boundingBox();
+  const action = await germanPanel.getByRole('button', { name: 'Video-Download abrufen' }).boundingBox();
+  assert.ok(link && action && action.x >= link.x + link.width - 1, 'German download action remains right of link');
+  assert.ok(await germanPanel.evaluate(el => el.scrollWidth <= el.clientWidth), 'German upload controls fit');
   async function checkPanels(container) {
     await container.getByRole('button', { name: /Local files/ }).click();
     const local = await container.locator('.dropClips').boundingBox();
+    const localText = await container.getByText('Drop videos here', { exact: true }).boundingBox();
+    const chooseFiles = await container.getByText('Choose files', { exact: true }).boundingBox();
+    assert.ok(localText && chooseFiles && localText.y < chooseFiles.y + chooseFiles.height && chooseFiles.y < localText.y + localText.height, `local text and chooser share a row ${JSON.stringify({localText, chooseFiles})}`);
     await container.getByRole('button', { name: /pCloud/ }).click();
     const cloud = await container.locator('.pcloudImport').boundingBox();
+    const linkInput = await container.getByLabel('Public pCloud video link').boundingBox();
+    const linkButton = await container.getByRole('button', { name: 'Get video download' }).boundingBox();
+    assert.ok(linkInput && linkButton && linkButton.x >= linkInput.x + linkInput.width - 1 && Math.abs(linkInput.y - linkButton.y) < 1, 'download action is beside the link');
     assert.ok(local && cloud);
     assert.ok(Math.abs(local.width - cloud.width) < 1, 'source panel widths match');
     assert.ok(Math.abs(local.height - cloud.height) < 1, 'source panel heights match');

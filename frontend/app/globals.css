@@ -5488,6 +5488,16 @@ html[data-theme] .filmApp .appearanceControls select {
   gap: 8px;
   margin: 8px 0;
 }
+.uploadSources:has(.uploadClose) {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+}
+.filmApp .uploadClose {
+  align-self: stretch;
+  width: 44px;
+  min-width: 44px;
+  padding: 0;
+  font-size: 24px;
+}
 .filmApp .uploadSource {
   display: flex;
   align-items: center;
@@ -5531,13 +5541,49 @@ html[data-theme] .filmApp .appearanceControls select {
 }
 .dropClips {
   display: flex;
-  flex-direction: column;
   justify-content: center;
-  gap: 8px;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 10px;
   border-style: dashed;
 }
-.dropClips label {
+.dropClips > span {
+  min-width: 0;
   font-weight: 600;
+}
+.dropClips .chooseFiles {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 42px;
+  padding: 8px 14px;
+  border: 1px solid var(--theme-accent);
+  border-radius: 8px;
+  background: var(--theme-selected);
+  color: var(--theme-text);
+  font-weight: 600;
+  cursor: pointer;
+  flex: none;
+}
+.chooseFiles svg {
+  width: 18px;
+  height: 18px;
+}
+.chooseFiles.isDisabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.uploadFileInput {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.dropClips:has(.uploadFileInput:focus-visible) .chooseFiles {
+  outline: 2px solid var(--theme-focus);
+  outline-offset: 2px;
 }
 .pcloudImport {
   display: flex;
@@ -5549,15 +5595,20 @@ html[data-theme] .filmApp .appearanceControls select {
   width: 100%;
   font-weight: 600;
 }
-.pcloudImport label {
-  display: grid;
-  gap: 6px;
-}
-.pcloudImport input {
+.pcloudLinkRow {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
   width: 100%;
+  margin-top: 6px;
 }
-.pcloudImport button {
-  margin-top: 10px;
+.pcloudLinkRow input {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.pcloudLinkRow button {
+  flex: 0 1 auto;
+  max-width: 48%;
 }
 .pcloudImport p {
   min-width: 0;
@@ -5569,8 +5620,15 @@ html[data-theme] .filmApp .appearanceControls select {
   display: none;
 }
 @media (max-width: 480px) {
-  .uploadSources {
-    grid-template-columns: 1fr;
+  .uploadSource small {
+    display: none;
+  }
+  .filmApp .uploadSource {
+    padding: 8px;
+  }
+  .uploadSource svg {
+    width: 20px;
+    height: 20px;
   }
 }
 .columnSort {

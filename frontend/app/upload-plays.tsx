@@ -20,6 +20,7 @@ type Props = {
   inputRef?: RefObject<HTMLInputElement | null>;
   onFilesSelected?: () => void;
   onPendingChange?: (count: number) => void;
+  onClose?: () => void;
 };
 
 export default function UploadPlays({
@@ -31,9 +32,11 @@ export default function UploadPlays({
   inputRef,
   onFilesSelected,
   onPendingChange,
+  onClose,
 }: Props) {
   const { t, locale } = useLocale();
   const fileInputId = useId();
+  const pcloudInputId = useId();
   const [items, setItems] = useState<Item[]>([]);
   const pendingCount = items.filter((item) => item.status !== "uploaded").length;
   useEffect(() => {
@@ -220,26 +223,38 @@ export default function UploadPlays({
             <small>{t("Use a public video link")}</small>
           </span>
         </button>
+        {onClose && (
+          <button
+            type="button"
+            className="secondary uploadClose"
+            aria-label={t("Close upload panel")}
+            title={t("Close upload panel")}
+            onClick={onClose}
+          >
+            ×
+          </button>
+        )}
       </div>
       {source === "pcloud" && (
         <div className="uploadSourcePanel pcloudImport">
-          <label>
-            {t("Public pCloud video link")}
+          <label htmlFor={pcloudInputId}>{t("Public pCloud video link")}</label>
+          <div className="pcloudLinkRow">
             <input
+              id={pcloudInputId}
               type="url"
               value={pcloudLink}
               onChange={(event) => setPcloudLink(event.target.value)}
               placeholder="https://u.pcloud.link/publink/show?code=…"
             />
-          </label>
-          <button
-            type="button"
-            className="secondary"
-            disabled={disabled || pcloudBusy || !pcloudLink.trim()}
-            onClick={resolvePcloud}
-          >
-            {t(pcloudBusy ? "Checking link…" : "Get video download")}
-          </button>
+            <button
+              type="button"
+              className="secondary"
+              disabled={disabled || pcloudBusy || !pcloudLink.trim()}
+              onClick={resolvePcloud}
+            >
+              {t(pcloudBusy ? "Checking link…" : "Get video download")}
+            </button>
+          </div>
           {pcloudError && <p role="alert">{pcloudError}</p>}
           {pcloudDownload && (
             <p>
@@ -260,11 +275,29 @@ export default function UploadPlays({
           addFiles(Array.from(e.dataTransfer.files));
         }}
       >
-        <label htmlFor={fileInputId}>{t("Drop videos here or choose files")}</label>
+        <span>{t("Drop videos here")}</span>
+        <label
+          className={`chooseFiles${busy || disabled ? " isDisabled" : ""}`}
+          htmlFor={fileInputId}
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M12 16V4m-5 5 5-5 5 5M4 17v3h16v-3" />
+          </svg>
+          {t("Choose files")}
+        </label>
         <input
           ref={inputRef}
           id={fileInputId}
           type="file"
+          className="uploadFileInput"
           multiple
           accept="video/mp4,video/webm,.mp4,.webm"
           disabled={busy || disabled}

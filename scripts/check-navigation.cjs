@@ -4000,6 +4000,7 @@ test('team comments preserve authors and follow selected play for players', asyn
   const {page} = await fixture(t, true, 'player');
   await page.goto(base + '/sessions/fixture-session?play=fixture-play-1');
   await selected(page,1);
+  await page.getByRole('tab',{name:'Comments',exact:true}).click();
   const comments = page.getByRole('complementary', {name:'Team comments'});
   await comments.getByLabel('Your comment').fill('First note');
   await comments.getByRole('button', {name:'Post comment'}).click();
@@ -4011,9 +4012,11 @@ test('team comments preserve authors and follow selected play for players', asyn
   assert.deepEqual(await comments.locator('article strong').allTextContents(), ['Fixture Coach','Fixture Coach']);
   await page.getByRole('button', {name:'Play 2: Second play'}).click();
   await selected(page,2);
+  await page.getByRole('tab',{name:'Comments',exact:true}).click();
   await comments.getByText('No comments on this play yet.').waitFor();
   await page.getByRole('button', {name:'Play 1: First play'}).click();
   await selected(page,1);
+  await page.getByRole('tab',{name:'Comments',exact:true}).click();
   await comments.getByText('Second note').waitFor();
 });
 
@@ -4054,6 +4057,7 @@ test('changing language during a comment post does not reload or lose it', async
     return route.fulfill({status:201, json:{id:'held-comment', film_id:'fixture-play-1', author:'Fixture Coach', body:'Saved through switch', created_at:'2026-01-01T00:00:00Z'}});
   });
   await page.goto(base + '/sessions/fixture-session?play=fixture-play-1'); await selected(page,1);
+  await page.getByRole('tab',{name:'Comments',exact:true}).click();
   const comments = page.getByRole('complementary', {name:'Team comments'});
   await comments.getByLabel('Your comment').fill('Saved through switch');
   await comments.getByRole('button', {name:'Post comment'}).click();
@@ -4068,6 +4072,7 @@ test('comments remain below metadata and hide with wide video without losing dra
   const {page} = await fixture(t);
   await page.setViewportSize({width:1440,height:900});
   await page.goto(base + '/sessions/fixture-session?play=fixture-play-1'); await selected(page,1);
+  await page.getByRole('tab',{name:'Comments',exact:true}).click();
   const comments = page.getByRole('complementary', {name:'Team comments'});
   await comments.getByLabel('Your comment').fill('Unsent draft');
   const metadataBox = await page.locator('.reviewDetails .playMetadata').boundingBox();
@@ -4078,6 +4083,54 @@ test('comments remain below metadata and hide with wide video without losing dra
   assert.equal(await comments.isVisible(), false);
   await page.getByRole('button', {name:'Restore video and play information'}).click();
   assert.equal(await comments.getByLabel('Your comment').inputValue(), 'Unsent draft');
+});
+
+test('comments tab fits compact header and long threads do not stretch video', async t => {
+  const {page}=await fixture(t);
+  await page.route('**/mock-api/api/films/fixture-play-1/comments', route=>route.fulfill({json:Array.from({length:25},(_,i)=>({id:String(i),film_id:'fixture-play-1',author:'Coach',body:'A long discussion '.repeat(20),created_at:'2026-01-01'}))}));
+  await page.setViewportSize({width:320,height:800});
+  await page.goto(base+'/sessions/fixture-session?play=fixture-play-1'); await selected(page,1);
+  for(const language of ['en','de']) {
+    await page.getByLabel(/^(Language|Sprache)$/).selectOption(language);
+    const header=page.locator('.reviewDetails .playLogHeader');
+    const buttons=header.locator('button'); const bounds=await buttons.evaluateAll(items=>items.map(el=>{const b=el.getBoundingClientRect();return {left:b.left,right:b.right,top:b.top,bottom:b.bottom}}));
+    const outer=await header.boundingBox();
+    assert.ok(bounds.every(b=>b.left>=outer.x && b.right<=outer.x+outer.width && Math.abs(b.top-bounds[0].top)<2));
+    assert.ok(bounds.slice(0,4).every(b=>b.right-b.left>=44));
+    assert.ok(Math.abs((bounds[1].right-bounds[1].left)-(bounds[2].right-bounds[2].left))<2);
+    const comment=page.getByRole('tab',{name:language==='de'?'Kommentare':'Comments',exact:true});
+    const videoBefore=await page.locator('.cinemaPlayer video').boundingBox();
+    await comment.click(); await page.locator('.commentList article').first().waitFor();
+    const videoAfter=await page.locator('.cinemaPlayer video').boundingBox();
+    assert.equal(videoAfter.height,videoBefore.height);
+    assert.ok(await page.locator('.commentList').evaluate(el=>el.scrollHeight>el.clientHeight));
+    await header.getByRole('tab',{name:language==='de'?'Allgemein':'General',exact:true}).click();
+  }
+});
+
+
+test('logger controls remain evenly sized at desktop and phone widths', async t => {
+  const {page}=await fixture(t);
+  for(const width of [320,1440]) {
+    await page.setViewportSize({width,height:900}); await page.goto(base+'/sessions/fixture-session?play=fixture-play-1'); await selected(page,1);
+    const form=page.getByRole('form',{name:'Play information for First play'});
+    if(width === 1440) { const details=await page.locator('.reviewDetails').boundingBox(); const player=await page.locator('.cinemaPlayer').boundingBox(); assert.ok(Math.abs(details.height-player.height)<2); }
+    const distance=await form.getByLabel('Distance',{exact:true}).boundingBox();
+    const situation=await form.getByLabel('Situation',{exact:true}).boundingBox();
+    assert.ok(Math.abs(distance.y-situation.y)<1 && situation.x>distance.x+distance.width-1);
+    for(const [unit,field] of [['Offense','Formation'],['Defense','Alignment']]) {
+      const toggle=form.getByRole('group',{name:'O/D'}).getByRole('button',{name:unit});
+      if(await toggle.getAttribute('aria-pressed')!=='true') await toggle.click();
+      const previous=await form.getByRole('group',{name:'Distance to'}).boundingBox();
+      const next=await form.getByLabel(field,{exact:true}).evaluate(el=>el.closest('.searchableChoice').getBoundingClientRect().top);
+      assert.ok(next-previous.y-previous.height >= 8 && next-previous.y-previous.height <= 25);
+    }
+    for(const name of ['General','Offense','Defense']) {
+      await form.getByRole('tab',{name,exact:true}).click();
+      const measurements=await form.locator('.playLogSection.active .playMetadataFields').evaluateAll(sections=>sections.flatMap(section=>Array.from(section.querySelectorAll('input, .playToggle')).filter(el=>el.getClientRects().length).map(el=>{const r=el.getBoundingClientRect();return {height:r.height,width:r.width}})));
+      assert.ok(measurements.length>0); assert.ok(measurements.every(m=>Math.abs(m.height-38)<1&&m.width>0));
+    }
+  }
 });
 
 test('text card keeps its placement and contrasts dark custom colors', async t => {

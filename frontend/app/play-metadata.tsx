@@ -1,4 +1,5 @@
 "use client";
+import PlayComments from "./play-comments";
 import SegmentedChoice, { playChoices, type PlayChoiceField } from "./segmented-choice";
 
 import { useEffect, useRef, useState } from "react";
@@ -114,7 +115,9 @@ export default function PlayMetadata({
       : !autosaveEnabled && remoteSaveFailed && draft
         ? "error"
         : saveState;
-  const [tab, setTab] = useState<"General" | "Offense" | "Defense">("General");
+  const [tab, setTab] = useState<"General" | "Offense" | "Defense" | "Comments" | "Details">(
+    "General",
+  );
   const latestDraft = useRef(draft);
   const saving = useRef(false);
   const pendingAdvance = useRef(false);
@@ -363,262 +366,309 @@ export default function PlayMetadata({
   const effectivePass = offensivePass(film);
   if (!canEdit)
     return (
-      <section
+      <>
+        <section
+          className="playMetadata"
+          aria-label={
+            locale === "de"
+              ? `Spielzuginformationen für ${film.title}`
+              : `Play information for ${film.title}`
+          }
+        >
+          {!focusedEntry && (
+            <div className="playLogTabs" role="tablist" aria-label={t("Play log sections")}>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab !== "Comments"}
+                onClick={() => setTab("Details")}
+              >
+                {locale === "de" ? "Details" : "Details"}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === "Comments"}
+                onClick={() => setTab("Comments")}
+              >
+                {t("Comments")}
+              </button>
+            </div>
+          )}
+          <div hidden={tab === "Comments"}>
+            <h3>
+              {locale === "de" ? "Spielzuginformationen" : "Play information"} · {film.title}
+            </h3>
+            <dl className="playMetadataFields">
+              <div>
+                <dt>{t("Down & Distance")}</dt>
+                <dd>
+                  {film.down === 0 ? "PAT" : (film.down ?? "—")} &amp; {film.distance ?? "—"}
+                </dd>
+              </div>
+              <div>
+                <dt>{t("Offensive pass")}</dt>
+                <dd>
+                  {effectivePass ? t(passLabels[effectivePass] as TranslationKey) : t("Unlogged")}
+                </dd>
+              </div>
+              {(Object.keys(scoutLabels) as (keyof ScoutData)[])
+                .filter((key) => film.scout?.[key])
+                .map((key) => (
+                  <div key={key}>
+                    <dt>{t(scoutLabels[key] as TranslationKey)}</dt>
+                    <dd>
+                      {key === "unit"
+                        ? film.scout[key] === "O"
+                          ? "Offense"
+                          : film.scout[key] === "D"
+                            ? "Defense"
+                            : film.scout[key]
+                        : film.scout[key]}
+                    </dd>
+                  </div>
+                ))}
+              {callFields.map(([key, label]) => (
+                <div key={key}>
+                  <dt>{t(label)}</dt>
+                  <dd>{film[key] || "—"}</dd>
+                </div>
+              ))}
+              <div>
+                <dt>{t("Tags")}</dt>
+                <dd>{film.tags.join(", ") || "—"}</dd>
+              </div>
+              <div className="playCommentField">
+                <dt>{t("Comment")}</dt>
+                <dd>{film.comment || "—"}</dd>
+              </div>
+            </dl>
+          </div>
+        </section>
+        {!focusedEntry && (
+          <div className="playCommentsPanel" hidden={tab !== "Comments"}>
+            <PlayComments key={film.id} api={api} filmId={film.id} />
+          </div>
+        )}
+      </>
+    );
+  return (
+    <>
+      <form
         className="playMetadata"
+        onSubmit={(event) => event.preventDefault()}
         aria-label={
           locale === "de"
             ? `Spielzuginformationen für ${film.title}`
             : `Play information for ${film.title}`
         }
       >
-        <h3>
-          {locale === "de" ? "Spielzuginformationen" : "Play information"} · {film.title}
-        </h3>
-        <dl className="playMetadataFields">
-          <div>
-            <dt>{t("Down & Distance")}</dt>
-            <dd>
-              {film.down === 0 ? "PAT" : (film.down ?? "—")} &amp; {film.distance ?? "—"}
-            </dd>
-          </div>
-          <div>
-            <dt>{t("Offensive pass")}</dt>
-            <dd>
-              {effectivePass ? t(passLabels[effectivePass] as TranslationKey) : t("Unlogged")}
-            </dd>
-          </div>
-          {(Object.keys(scoutLabels) as (keyof ScoutData)[])
-            .filter((key) => film.scout?.[key])
-            .map((key) => (
-              <div key={key}>
-                <dt>{t(scoutLabels[key] as TranslationKey)}</dt>
-                <dd>
-                  {key === "unit"
-                    ? film.scout[key] === "O"
-                      ? "Offense"
-                      : film.scout[key] === "D"
-                        ? "Defense"
-                        : film.scout[key]
-                    : film.scout[key]}
-                </dd>
-              </div>
+        <div className="playLogHeader">
+          <div className="playLogTabs" role="tablist" aria-label={t("Play log sections")}>
+            {(
+              [
+                "General",
+                "Offense",
+                "Defense",
+                ...(!focusedEntry ? ["Comments" as const] : []),
+              ] as const
+            ).map((name) => (
+              <button
+                type="button"
+                role="tab"
+                key={name}
+                aria-selected={tab === name}
+                aria-label={t(name)}
+                title={t(name)}
+                onClick={() => setTab(name)}
+              >
+                {name === "Offense" ? "O#" : name === "Defense" ? "D#" : t(name)}
+              </button>
             ))}
-          {callFields.map(([key, label]) => (
-            <div key={key}>
-              <dt>{t(label)}</dt>
-              <dd>{film[key] || "—"}</dd>
-            </div>
-          ))}
-          <div>
-            <dt>{t("Tags")}</dt>
-            <dd>{film.tags.join(", ") || "—"}</dd>
           </div>
-          <div className="playCommentField">
-            <dt>{t("Comment")}</dt>
-            <dd>{film.comment || "—"}</dd>
-          </div>
-        </dl>
-      </section>
-    );
-  return (
-    <form
-      className="playMetadata"
-      onSubmit={(event) => event.preventDefault()}
-      aria-label={
-        locale === "de"
-          ? `Spielzuginformationen für ${film.title}`
-          : `Play information for ${film.title}`
-      }
-    >
-      <div className="playLogHeader">
-        <div className="playLogTabs" role="tablist" aria-label={t("Play log sections")}>
-          {(["General", "Offense", "Defense"] as const).map((name) => (
+          {onOpenEntry && (
             <button
               type="button"
-              role="tab"
-              key={name}
-              aria-selected={tab === name}
-              onClick={() => setTab(name)}
+              className="playEntryButton"
+              onClick={onOpenEntry}
+              aria-label={t("Open entry window")}
+              title={t("Open entry window")}
             >
-              {t(name)}
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+              >
+                <path d="M13 5h6v6M19 5l-9 9" />
+                <path d="M19 13v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5" />
+              </svg>
             </button>
-          ))}
+          )}
         </div>
-        {onOpenEntry && (
-          <button
-            type="button"
-            className="playEntryButton"
-            onClick={onOpenEntry}
-            aria-label={t("Open entry window")}
-            title={t("Open entry window")}
-          >
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
+        {tab !== "Comments" && error && (
+          <p className="notice error" role="alert">
+            {error}
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => (resetFailed ? void resetPlay() : setRetryCount((count) => count + 1))}
             >
-              <path d="M13 5h6v6M19 5l-9 9" />
-              <path d="M19 13v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5" />
-            </svg>
-          </button>
+              {t("Retry")}
+            </button>
+          </p>
         )}
-      </div>
-      {error && (
-        <p className="notice error" role="alert">
-          {error}
-          <button
-            type="button"
-            className="secondary"
-            onClick={() => (resetFailed ? void resetPlay() : setRetryCount((count) => count + 1))}
-          >
-            {t("Retry")}
-          </button>
-        </p>
-      )}
-      {optionsError && <p role="alert">{formatChoiceError(optionsError, locale, t)}</p>}
-      <fieldset disabled={disabled}>
-        <div className={`playLogSections${focusedEntry ? " detachedLogSections" : ""}`}>
-          <section
-            className={`playLogSection${tab === "General" ? " active" : ""}`}
-            aria-label={t("General")}
-          >
-            <h3>{t("General")}</h3>
-            <div className="playMetadataFields">
-              <label>
-                {t("Situation")}
-                <input
-                  name="situation"
-                  maxLength={120}
-                  value={values.situation ?? ""}
-                  onChange={(e) => changeField("situation", e.target.value)}
-                />
-              </label>
-              {fixed("unit", "O/D", "unitToggle")}
-              {fixed("down", "Down", "downToggle")}
-              <label>
-                {t("Distance")}
-                <input
-                  name="distance"
-                  type="number"
-                  min="0"
-                  max="2147483647"
-                  step="1"
-                  value={values.distance}
-                  onChange={(e) => changeField("distance", e.target.value)}
-                />
-              </label>
-              {fixed("line_to_gain", "Distance to", "distanceToggle")}
-            </div>
-          </section>
-          <section
-            className={`playLogSection${tab === "Offense" || (tab === "General" && values.unit === "O") ? " active" : ""}`}
-            aria-label={t("Offense")}
-          >
-            <h3>{t("Offense")}</h3>
-            <div className="playMetadataFields">
-              {choice("formation")}
-              {choice("motion")}
-              {fixed("side", "Strong side")}
-              {choice("offense_call")}
-              {choice("modifier")}
-              {choice("result")}
-              {choice("quarterback")}
-              {choice("receiver")}
-              {choice("position")}
-              {comment("comment")}
-            </div>
-            <p className="choiceHint">
-              {t("Type a new choice and press Enter to add it to the playbook.")}
-            </p>
-          </section>
-          <section
-            className={`playLogSection${tab === "Defense" || (tab === "General" && values.unit === "D") ? " active" : ""}`}
-            aria-label={t("Defense")}
-          >
-            <h3>{t("Defense")}</h3>
-            <div className="playMetadataFields">
-              {choice("alignment")}
-              {choice("blitz")}
-              {choice("assignment")}
-              {comment("defense_note")}
-            </div>
-            <p className="choiceHint">
-              {t("Type a new choice and press Enter to add it to the playbook.")}
-            </p>
-          </section>
-        </div>
-        <div className="playMetadataActions">
-          <span
-            className={`draftLabel saveIndicator ${displaySaveState}`}
-            role="status"
-            title={t(
-              displaySaveState === "saving"
-                ? "Saving…"
-                : displaySaveState === "error"
-                  ? "Not saved"
-                  : "Saved",
-            )}
-          >
-            <span className="srOnly">
-              {t(
+        {tab !== "Comments" && optionsError && (
+          <p role="alert">{formatChoiceError(optionsError, locale, t)}</p>
+        )}
+        <fieldset disabled={disabled} hidden={tab === "Comments"}>
+          <div className={`playLogSections${focusedEntry ? " detachedLogSections" : ""}`}>
+            <section
+              className={`playLogSection${tab === "General" ? " active" : ""}`}
+              aria-label={t("General")}
+            >
+              <h3>{t("General")}</h3>
+              <div className="playMetadataFields">
+                {fixed("unit", "O/D", "unitToggle")}
+                {fixed("down", "Down", "downToggle")}
+                <label>
+                  {t("Distance")}
+                  <input
+                    name="distance"
+                    type="number"
+                    min="0"
+                    max="2147483647"
+                    step="1"
+                    value={values.distance}
+                    onChange={(e) => changeField("distance", e.target.value)}
+                  />
+                </label>
+                <label>
+                  {t("Situation")}
+                  <input
+                    name="situation"
+                    maxLength={120}
+                    value={values.situation ?? ""}
+                    onChange={(e) => changeField("situation", e.target.value)}
+                  />
+                </label>
+                {fixed("line_to_gain", "Distance to", "distanceToggle")}
+              </div>
+            </section>
+            <section
+              className={`playLogSection${tab === "Offense" || (tab === "General" && values.unit === "O") ? " active" : ""}`}
+              aria-label={t("Offense")}
+            >
+              <h3>{t("Offense")}</h3>
+              <div className="playMetadataFields">
+                {choice("formation")}
+                {choice("motion")}
+                {fixed("side", "Strong side")}
+                {choice("offense_call")}
+                {choice("modifier")}
+                {choice("result")}
+                {choice("quarterback")}
+                {choice("receiver")}
+                {choice("position")}
+                {comment("comment")}
+              </div>
+              <p className="choiceHint">
+                {t("Type a new choice and press Enter to add it to the playbook.")}
+              </p>
+            </section>
+            <section
+              className={`playLogSection${tab === "Defense" || (tab === "General" && values.unit === "D") ? " active" : ""}`}
+              aria-label={t("Defense")}
+            >
+              <h3>{t("Defense")}</h3>
+              <div className="playMetadataFields">
+                {choice("alignment")}
+                {choice("blitz")}
+                {choice("assignment")}
+                {comment("defense_note")}
+              </div>
+              <p className="choiceHint">
+                {t("Type a new choice and press Enter to add it to the playbook.")}
+              </p>
+            </section>
+          </div>
+          <div className="playMetadataActions">
+            <span
+              className={`draftLabel saveIndicator ${displaySaveState}`}
+              role="status"
+              title={t(
                 displaySaveState === "saving"
                   ? "Saving…"
                   : displaySaveState === "error"
                     ? "Not saved"
                     : "Saved",
               )}
+            >
+              <span className="srOnly">
+                {t(
+                  displaySaveState === "saving"
+                    ? "Saving…"
+                    : displaySaveState === "error"
+                      ? "Not saved"
+                      : "Saved",
+                )}
+              </span>
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                {displaySaveState === "saved" ? (
+                  <path d="m5 12 4 4L19 6" />
+                ) : displaySaveState === "error" ? (
+                  <>
+                    <circle cx="12" cy="12" r="9" />
+                    <path d="M12 7v6m0 4h.01" />
+                  </>
+                ) : (
+                  <path d="M20 12a8 8 0 1 1-3-6.25" />
+                )}
+              </svg>
             </span>
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
+            <button
+              className="resetPlayButton"
+              type="button"
+              aria-label={t("Reset play statistics")}
+              title={t("Reset play statistics")}
+              disabled={
+                disabled ||
+                resetBlocked ||
+                saveState === "saving" ||
+                Boolean(draft && saveState !== "error" && !remoteSaveFailed)
+              }
+              onClick={() => void resetPlay()}
             >
-              {displaySaveState === "saved" ? (
-                <path d="m5 12 4 4L19 6" />
-              ) : displaySaveState === "error" ? (
-                <>
-                  <circle cx="12" cy="12" r="9" />
-                  <path d="M12 7v6m0 4h.01" />
-                </>
-              ) : (
-                <path d="M20 12a8 8 0 1 1-3-6.25" />
-              )}
-            </svg>
-          </span>
-          <button
-            className="resetPlayButton"
-            type="button"
-            aria-label={t("Reset play statistics")}
-            title={t("Reset play statistics")}
-            disabled={
-              disabled ||
-              resetBlocked ||
-              saveState === "saving" ||
-              Boolean(draft && saveState !== "error" && !remoteSaveFailed)
-            }
-            onClick={() => void resetPlay()}
-          >
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M4 4v5h5" />
-              <path d="M5 9a8 8 0 1 1-1 5" />
-            </svg>
-          </button>
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M4 4v5h5" />
+                <path d="M5 9a8 8 0 1 1-1 5" />
+              </svg>
+            </button>
+          </div>
+        </fieldset>
+      </form>
+      {!focusedEntry && (
+        <div className="playCommentsPanel" hidden={tab !== "Comments"}>
+          <PlayComments key={film.id} api={api} filmId={film.id} />
         </div>
-      </fieldset>
-    </form>
+      )}
+    </>
   );
 }

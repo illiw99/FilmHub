@@ -27,7 +27,6 @@ import ThemeToggle from "./theme-toggle";
 import BrandMark from "./brand-mark";
 import PlaybookManager from "./playbook-manager";
 import PlayMetadata, { type PlayDraft } from "./play-metadata";
-import PlayComments from "./play-comments";
 import UploadPlays from "./upload-plays";
 import { readFilmLocation, writeFilmLocation, type FilmLocation } from "./film-navigation";
 import type { Film, Game, Identity } from "./types";
@@ -1822,13 +1821,6 @@ export default function Home() {
                             )
                               selectPlay(visiblePlays[currentIndex + 1].film.id, false);
                           }}
-                        />
-                      )}
-                      {!focusedEntry && currentFilm.status !== "deleting" && (
-                        <PlayComments
-                          key={`comments-${currentFilm.id}`}
-                          api={api}
-                          filmId={currentFilm.id}
                         />
                       )}
                     </div>

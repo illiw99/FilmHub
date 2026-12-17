@@ -5861,6 +5861,113 @@ html[data-theme] .filmApp .appearanceControls select {
   line-height: 1.35;
 }
 
+/* The comments tab stays within the details column and never enlarges video. */
+.reviewWorkspace {
+  align-items: start;
+}
+.reviewDetails > .playCommentsPanel .playComments {
+  margin-top: 0;
+  min-width: 0;
+}
+.reviewDetails > .playCommentsPanel .commentList {
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.reviewWorkspace .playMetadata fieldset[hidden],
+.playCommentsPanel[hidden] {
+  display: none !important;
+}
+
+.reviewDetails .playLogHeader {
+  flex-wrap: nowrap;
+}
+.reviewDetails .playLogTabs {
+  flex-wrap: nowrap;
+  min-width: 0;
+  gap: 0;
+}
+.reviewDetails .playLogTabs [role="tab"] {
+  white-space: nowrap;
+  padding-inline: 5px;
+  font-size: 0.8rem;
+}
+.reviewDetails .playEntryButton {
+  width: 36px;
+  padding: 8px;
+}
+/* Keep the logger's tabs and controls aligned across all three sections. */
+.reviewDetails .playLogHeader .playLogTabs > [role="tab"] {
+  flex: 1 1 0;
+  min-width: 0;
+  text-align: center;
+  padding-inline: 2px;
+  font-size: clamp(11px, 1vw, 13px);
+  letter-spacing: -0.25px;
+}
+.reviewDetails .playLogHeader .playLogTabs > [role="tab"]::after {
+  left: 4px;
+  right: 4px;
+}
+.playMetadata .playMetadataFields {
+  row-gap: 12px;
+  column-gap: 12px;
+}
+.playMetadata .playMetadataFields label,
+.playMetadata .playMetadataFields .playToggleField {
+  gap: 4px;
+}
+.playMetadata .playMetadataFields .searchableChoice > label {
+  margin-bottom: 4px;
+}
+.playMetadata .playMetadataFields input,
+.playMetadata .playMetadataFields select,
+.playMetadata .playMetadataFields .playToggle {
+  width: 100%;
+  min-height: 38px;
+  box-sizing: border-box;
+}
+.reviewDetails .playLogHeader .playLogTabs > [role="tab"][aria-label="Offense"],
+.reviewDetails .playLogHeader .playLogTabs > [role="tab"][aria-label="Defense"] {
+  flex-grow: 0.85;
+  min-width: 44px;
+}
+.playMetadata .playLogSection.active:not(:first-child) {
+  margin-top: 12px;
+}
+@media (min-width: 1100px) {
+  .reviewWorkspace:not(.wideVideoView) > .reviewDetails {
+    height: 0;
+    min-height: 100%;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+}
+
+@media (min-width: 1100px) {
+  .reviewWorkspace:not(.wideVideoView) > .reviewDetails {
+    display: flex;
+    flex-direction: column;
+  }
+  .reviewWorkspace:not(.wideVideoView) > .reviewDetails > .playMetadata {
+    flex: 1 0 auto;
+  }
+  .reviewWorkspace:not(.wideVideoView)
+    > .reviewDetails:has(.playCommentsPanel:not([hidden]))
+    > .playMetadata {
+    flex: 0 0 auto;
+  }
+  .reviewWorkspace:not(.wideVideoView) > .reviewDetails > .playCommentsPanel:not([hidden]) {
+    flex: 1 0 auto;
+  }
+  .reviewWorkspace:not(.wideVideoView)
+    > .reviewDetails
+    > .playCommentsPanel:not([hidden])
+    > .playComments {
+    height: 100%;
+  }
+}
+
 .drawingCard[data-light-surface="true"],
 .drawingTextBox[data-light-surface="true"] {
   background: rgba(248, 250, 253, 0.96);

@@ -3871,15 +3871,17 @@ test('removing a custom choice keeps saved plays and does not restore it from hi
   await page.goto(`${base}/sessions/fixture-session?play=fixture-play-1`);
   await selected(page, 1);
   const form = page.getByRole('form', {name:'Play information for First play'});
-  await form.getByText('Manage field choices').click();
+  const formation = form.getByRole('combobox', {name:'Formation'});
+  await formation.click();
   page.once('dialog', dialog => dialog.accept());
+  const deleted = page.waitForResponse(r => r.url().endsWith('/playbook-options/choice-1') && r.request().method() === 'DELETE');
   await form.getByRole('button', {name:'Delete Typo'}).click();
+  assert.equal((await deleted).status(), 204);
   await form.getByRole('button', {name:'Delete Typo'}).waitFor({state:'detached'});
   assert.equal(films[0].formation, 'Typo');
   assert.equal(films[1].formation, 'Typo');
-  const formation = form.getByRole('combobox', {name:'Formation'});
   await formation.click();
-  assert.equal(await form.getByRole('option', {name:'Typo', exact:true}).count(), 0);
+  await form.getByRole('option', {name:'Typo', exact:true}).waitFor({state:'detached'});
 });
 
 test('down and distance sort keeps missing values last and clears when hidden', async t => {

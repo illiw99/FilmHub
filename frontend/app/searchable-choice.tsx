@@ -11,6 +11,8 @@ export default function SearchableChoice({
   onChange,
   onCreate,
   onSelect,
+  onRemove,
+  removableOptions,
 }: {
   label: string;
   name?: string;
@@ -19,6 +21,8 @@ export default function SearchableChoice({
   onChange: (value: string) => void;
   onCreate?: (value: string) => void;
   onSelect?: (value: string, viaEnter: boolean) => void;
+  onRemove?: (value: string) => void;
+  removableOptions?: string[];
 }) {
   const { t, locale } = useLocale();
   const id = useId();
@@ -67,7 +71,16 @@ export default function SearchableChoice({
   return (
     <div className="searchableChoice">
       <label htmlFor={`${id}-input`}>{label}</label>
-      <span className="searchableChoiceControl" ref={controlRef}>
+      <span
+        className="searchableChoiceControl"
+        ref={controlRef}
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+            setOpen(false);
+            setActive(null);
+          }
+        }}
+      >
         <input
           ref={inputRef}
           id={`${id}-input`}
@@ -88,10 +101,6 @@ export default function SearchableChoice({
           onClick={() => {
             setShowAll(true);
             setOpen(true);
-          }}
-          onBlur={() => {
-            setOpen(false);
-            setActive(null);
           }}
           onChange={(event) => {
             setShowAll(false);
@@ -151,15 +160,27 @@ export default function SearchableChoice({
             aria-label={locale === "de" ? `${label}: Optionen` : `${label} choices`}
           >
             {matches.map((option, index) => (
-              <span
-                role="option"
-                id={`${id}-${index}`}
-                aria-selected={index === highlighted}
-                key={option}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => select(option)}
-              >
-                {option}
+              <span className="searchableChoiceRow" key={option}>
+                <span
+                  role="option"
+                  id={`${id}-${index}`}
+                  aria-selected={index === highlighted}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => select(option)}
+                >
+                  {option}
+                </span>
+                {onRemove && removableOptions?.includes(option) && (
+                  <button
+                    type="button"
+                    className="searchableChoiceRemove"
+                    onMouseDown={(event) => event.preventDefault()}
+                    aria-label={`${t("Delete")} ${option}`}
+                    onClick={() => onRemove(option)}
+                  >
+                    ×
+                  </button>
+                )}
               </span>
             ))}
             {!matches.length && (

@@ -114,7 +114,6 @@ export default function PlayMetadata({
       : !autosaveEnabled && remoteSaveFailed && draft
         ? "error"
         : saveState;
-  const [optionField, setOptionField] = useState<OptionField>("formation");
   const [tab, setTab] = useState<"General" | "Offense" | "Defense">("General");
   const latestDraft = useRef(draft);
   const saving = useRef(false);
@@ -327,6 +326,12 @@ export default function PlayMetadata({
         name={key}
         value={value}
         options={suggestions}
+        removableOptions={existing}
+        onRemove={(option) => {
+          const item = options.find((entry) => entry.field === key && entry.value === option);
+          if (item && window.confirm(t("Delete this choice? Existing play data will not change.")))
+            void remove(item.id);
+        }}
         onChange={(next) => changeField(key, next)}
         onCreate={(next) => void add(key, next)}
         onSelect={(next, viaEnter) => {
@@ -544,44 +549,6 @@ export default function PlayMetadata({
             </p>
           </section>
         </div>
-        <details className="fieldChoiceManager">
-          <summary>{t("Manage field choices")}</summary>
-          <label>
-            {t("Field")}
-            <select
-              value={optionField}
-              onChange={(event) => setOptionField(event.target.value as OptionField)}
-            >
-              {optionFields.map(([key, label]) => (
-                <option key={key} value={key}>
-                  {t(label as TranslationKey)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <ul>
-            {options
-              .filter((item) => item.field === optionField)
-              .map((item) => (
-                <li key={item.id}>
-                  {item.value}{" "}
-                  <button
-                    type="button"
-                    className="secondary"
-                    aria-label={`${t("Delete")} ${item.value}`}
-                    onClick={() => {
-                      if (
-                        window.confirm(t("Delete this choice? Existing play data will not change."))
-                      )
-                        void remove(item.id);
-                    }}
-                  >
-                    {t("Delete")}
-                  </button>
-                </li>
-              ))}
-          </ul>
-        </details>
         <div className="playMetadataActions">
           <span
             className={`draftLabel saveIndicator ${displaySaveState}`}

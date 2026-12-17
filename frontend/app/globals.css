@@ -4755,20 +4755,34 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
   box-shadow: 0 4px 12px #0004;
 }
 .searchableChoiceList > span {
-  display: block;
-  padding: 8px;
   color: var(--theme-text, #e9ebed);
   font: inherit;
-  cursor: pointer;
 }
-.searchableChoiceList > span[role="option"] {
+.searchableChoiceRow {
+  display: flex;
   pointer-events: auto;
 }
-.searchableChoiceList > span[aria-selected="true"],
-.searchableChoiceList > span[role="option"]:hover {
+.searchableChoiceRow > [role="option"] {
+  flex: 1;
+  min-width: 0;
+  padding: 8px;
+  cursor: pointer;
+}
+.searchableChoiceRow > [aria-selected="true"],
+.searchableChoiceRow > [role="option"]:hover {
   background: var(--theme-selected, #2b3040);
 }
+.searchableChoiceRemove {
+  min-width: 36px;
+  border: 0;
+  background: transparent;
+  color: var(--theme-text, #e9ebed);
+  font-size: 1.2em;
+  cursor: pointer;
+}
 .searchableChoiceList .searchableChoiceEmpty {
+  display: block;
+  padding: 8px;
   color: var(--theme-muted, #aeb6bf);
   cursor: default;
 }

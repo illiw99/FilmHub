@@ -115,6 +115,7 @@ export default function VideoDrawings({
   const [anchor, setAnchor] = useState(0);
   const [tool, setTool] = useState<Tool>("freehand");
   const [textValue, setTextValue] = useState("");
+  const [textBox, setTextBox] = useState<{ start: Point; end: Point; ready: boolean } | null>(null);
   const [color, setColor] = useState("#ffcc00");
   const [width, setWidth] = useState(0.004);
   const [style, setStyle] = useState<"solid" | "dashed" | "dash-dotted">("solid");
@@ -142,6 +143,10 @@ export default function VideoDrawings({
   const presentedTime = useRef<number | null>(null);
   const consumed = useRef(new Set<string>());
   const requestedScene = useRef<DrawingScene | null>(null);
+  useEffect(() => {
+    setTextBox(null);
+    setTextValue("");
+  }, [editing, filmId, tool]);
   const candidateDraft = drafts[filmId];
   const draft =
     candidateDraft && (!editing || candidateDraft.key === editorKey.current)
@@ -606,6 +611,7 @@ export default function VideoDrawings({
                   if (!editing || busy || !canEdit) return;
                   event.preventDefault();
                   videoRef.current?.pause();
+                  setSettings(false);
                   const start = point(event);
                   if (
                     working.current.length >= 100 ||
@@ -615,23 +621,10 @@ export default function VideoDrawings({
                     return;
                   }
                   if (tool === "text") {
-                    if (!textValue.trim()) {
-                      setError(t("Enter annotation text first."));
-                      return;
-                    }
                     setError("");
-                    replace([
-                      ...working.current,
-                      {
-                        id: crypto.randomUUID(),
-                        type: "text",
-                        color,
-                        width,
-                        style,
-                        points: [start],
-                        text: textValue.trim(),
-                      },
-                    ]);
+                    setTextValue("");
+                    setTextBox({ start, end: start, ready: false });
+                    event.currentTarget.setPointerCapture(event.pointerId);
                     return;
                   }
                   const shape: Shape = {
@@ -652,6 +645,10 @@ export default function VideoDrawings({
                   event.currentTarget.setPointerCapture(event.pointerId);
                 }}
                 onPointerMove={(event) => {
+                  if (textBox && !textBox.ready) {
+                    setTextBox({ ...textBox, end: point(event) });
+                    return;
+                  }
                   const drag = gesture.current;
                   if (!drag || busy) return;
                   const end = point(event);
@@ -695,6 +692,10 @@ export default function VideoDrawings({
                   replace(next, false);
                 }}
                 onPointerUp={() => {
+                  if (textBox && !textBox.ready) {
+                    setTextBox({ ...textBox, ready: true });
+                    return;
+                  }
                   const drag = gesture.current;
                   if (drag?.moving) {
                     setUndo((items) => [...items.slice(-29), drag.original]);
@@ -704,6 +705,7 @@ export default function VideoDrawings({
                   replace(working.current, false);
                 }}
                 onPointerCancel={() => {
+                  setTextBox(null);
                   const original = gesture.current?.original;
                   gesture.current = null;
                   if (original) replace(original, false);
@@ -717,9 +719,9 @@ export default function VideoDrawings({
                     strokeWidth: shape.width * 1000,
                     strokeDasharray:
                       shape.style === "dashed"
-                        ? "18 12"
+                        ? `18 ${Math.max(12, shape.width * 1500)}`
                         : shape.style === "dash-dotted"
-                          ? "18 10 2 10"
+                          ? `18 ${Math.max(10, shape.width * 1250)} 2 ${Math.max(10, shape.width * 1250)}`
                           : undefined,
                     fill: "none",
                     strokeLinecap: "round" as const,
@@ -789,6 +791,84 @@ export default function VideoDrawings({
                 })}
               </svg>
             )}
+            {editing && tool === "text" && textBox && (
+              <div
+                className="drawingTextBox"
+                style={{
+                  left:
+                    box.left +
+                    Math.min(
+                      Math.min(textBox.start.x, textBox.end.x) * box.width,
+                      Math.max(0, box.width - 176),
+                    ),
+                  top:
+                    box.top +
+                    Math.min(
+                      Math.min(textBox.start.y, textBox.end.y) * box.height,
+                      Math.max(0, box.height - 112),
+                    ),
+                  width: Math.min(
+                    box.width,
+                    Math.max(176, Math.abs(textBox.end.x - textBox.start.x) * box.width),
+                  ),
+                  height: Math.min(
+                    box.height,
+                    Math.max(112, Math.abs(textBox.end.y - textBox.start.y) * box.height),
+                  ),
+                  pointerEvents: textBox.ready ? "auto" : "none",
+                }}
+              >
+                {textBox.ready && (
+                  <>
+                    <textarea
+                      autoFocus
+                      aria-label={t("Annotation text")}
+                      value={textValue}
+                      maxLength={240}
+                      onKeyDown={(event) => {
+                        if (event.key === "Escape") {
+                          event.stopPropagation();
+                          setTextBox(null);
+                        }
+                      }}
+                      onChange={(event) => setTextValue(event.target.value)}
+                    />
+                    <div>
+                      <button
+                        type="button"
+                        disabled={!textValue.trim()}
+                        onClick={() => {
+                          replace([
+                            ...working.current,
+                            {
+                              id: crypto.randomUUID(),
+                              type: "text",
+                              color,
+                              width,
+                              style,
+                              points: [
+                                {
+                                  x: Math.min(textBox.start.x, textBox.end.x),
+                                  y: Math.min(textBox.start.y, textBox.end.y),
+                                },
+                              ],
+                              text: textValue.trim(),
+                            },
+                          ]);
+                          setTextBox(null);
+                          setTextValue("");
+                        }}
+                      >
+                        {locale === "de" ? "Speichern" : "Save"}
+                      </button>
+                      <button type="button" onClick={() => setTextBox(null)}>
+                        {locale === "de" ? "Abbrechen" : "Cancel"}
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
             {editing && (
               <div className="drawingToolbar" aria-label={t("Drawing tools")}>
                 <span className="srOnly">
@@ -802,14 +882,17 @@ export default function VideoDrawings({
                   aria-expanded={settings}
                   onClick={() => setSettings((value) => !value)}
                 >
-                  <DrawingIcon name="pen" />
+                  <span className="penSample" style={{ backgroundColor: color }} />
                 </button>
                 <button
                   type="button"
                   aria-label={t("Draw freehand")}
                   title={t("Draw freehand")}
                   aria-pressed={tool === "freehand"}
-                  onClick={() => setTool("freehand")}
+                  onClick={() => {
+                    setSettings(false);
+                    setTool("freehand");
+                  }}
                 >
                   <DrawingIcon name="pen" />
                 </button>
@@ -818,61 +901,69 @@ export default function VideoDrawings({
                   aria-label={t("Add text annotation")}
                   title={t("Add text annotation")}
                   aria-pressed={tool === "text"}
-                  onClick={() => setTool("text")}
+                  onClick={() => {
+                    setSettings(false);
+                    setTool("text");
+                  }}
                 >
                   <strong aria-hidden="true">T</strong>
                 </button>
-                {tool === "text" && (
-                  <div className="drawingTextInput">
-                    <label>
-                      {t("Annotation text")}
-                      <textarea
-                        value={textValue}
-                        maxLength={240}
-                        rows={2}
-                        onChange={(event) => setTextValue(event.target.value)}
-                      />
-                    </label>
-                    <small>
-                      {textValue.length}/240 · {t("Click the video to place text.")}
-                    </small>
-                  </div>
-                )}
                 {settings && (
                   <div className="drawingPenSettings">
-                    <label>
-                      {t("Color")}
+                    <div className="penColors">
+                      {["#ffffff", "#15171c", "#ff384c", "#ffcc00", "#32dc82", "#36adff"].map(
+                        (c) => (
+                          <button
+                            type="button"
+                            key={c}
+                            aria-label={t("Drawing color") + " " + c}
+                            aria-pressed={color === c}
+                            style={{ background: c }}
+                            onClick={() => setColor(c)}
+                          />
+                        ),
+                      )}
                       <input
                         type="color"
                         aria-label={t("Drawing color")}
                         value={color}
                         onChange={(event) => setColor(event.target.value)}
                       />
-                    </label>
-                    <label>
-                      {t("Thickness")}
-                      <select
+                    </div>
+                    <div className="penWidth">
+                      <i />
+                      <input
+                        type="range"
+                        min="1"
+                        max="30"
+                        step="1"
                         aria-label={t("Stroke width")}
-                        value={width}
-                        onChange={(event) => setWidth(Number(event.target.value))}
-                      >
-                        <option value=".002">{t("Thin")}</option>
-                        <option value=".004">{t("Medium")}</option>
-                        <option value=".008">{t("Thick")}</option>
-                      </select>
-                    </label>
-                    <label>
-                      {t("Style")}
-                      <select
-                        aria-label={t("Stroke style")}
-                        value={style}
-                        onChange={(event) => setStyle(event.target.value as typeof style)}
-                      >
-                        <option value="solid">{t("Solid")}</option>
-                        <option value="dashed">{t("Dashed")}</option>
-                        <option value="dash-dotted">{t("Dash-dotted")}</option>
-                      </select>
-                    </label>
+                        value={Math.round(width * 1000)}
+                        onChange={(event) => setWidth(Number(event.target.value) / 1000)}
+                      />
+                      <i />
+                    </div>
+                    <div role="group" aria-label={t("Stroke style")}>
+                      {(["solid", "dashed", "dash-dotted"] as const).map((kind, index) => (
+                        <button
+                          type="button"
+                          key={kind}
+                          aria-label={t((["Solid", "Dashed", "Dash-dotted"] as const)[index])}
+                          aria-pressed={style === kind}
+                          onClick={() => setStyle(kind)}
+                        >
+                          <svg aria-hidden="true" viewBox="0 0 56 18" width="56" height="18">
+                            <path
+                              d="M5 9H51"
+                              stroke="currentColor"
+                              strokeWidth={2 + width * 135}
+                              strokeLinecap="round"
+                              strokeDasharray={[undefined, "8 10", "9 8 1 8"][index]}
+                            />
+                          </svg>
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 )}
                 <button

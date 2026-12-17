@@ -3819,6 +3819,9 @@ test('upload source panels match dimensions in both contexts and themes', async 
     assert.ok(localText && chooseFiles && localText.y < chooseFiles.y + chooseFiles.height && chooseFiles.y < localText.y + localText.height, `local text and chooser share a row ${JSON.stringify({localText, chooseFiles})}`);
     await container.getByRole('button', { name: /pCloud/ }).click();
     const cloud = await container.locator('.pcloudImport').boundingBox();
+    const cloudLabel = await container.locator('.pcloudImport > label').boundingBox();
+    assert.ok(cloud && cloudLabel && cloudLabel.y - cloud.y <= 12, 'cloud link label is top aligned');
+    assert.ok(cloud.height <= 120, 'empty source panel is compact');
     const linkInput = await container.getByLabel('Public pCloud video link').boundingBox();
     const linkButton = await container.getByRole('button', { name: 'Get video download' }).boundingBox();
     assert.ok(linkInput && linkButton && linkButton.x >= linkInput.x + linkInput.width - 1 && Math.abs(linkInput.y - linkButton.y) < 1, 'download action is beside the link');

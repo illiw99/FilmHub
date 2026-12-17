@@ -5533,7 +5533,7 @@ html[data-theme] .filmApp .appearanceControls select {
 .uploadSourcePanel {
   box-sizing: border-box;
   width: 100%;
-  min-height: 136px;
+  min-height: 112px;
   padding: 10px 12px;
   border: 1px solid var(--theme-border);
   border-radius: 10px;
@@ -5588,12 +5588,13 @@ html[data-theme] .filmApp .appearanceControls select {
 .pcloudImport {
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  justify-content: flex-start;
   align-items: flex-start;
 }
 .pcloudImport label {
   width: 100%;
   font-weight: 600;
+  margin-top: 0;
 }
 .pcloudLinkRow {
   display: flex;

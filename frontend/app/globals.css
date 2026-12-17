@@ -309,8 +309,8 @@ fieldset:disabled {
 }
 .libraryDetails {
   border-top: 1px solid #2a3e38;
-  margin-top: 22px;
-  padding-top: 18px;
+  margin-top: 12px;
+  padding-top: 10px;
 }
 .libraryDetails summary {
   cursor: pointer;
@@ -1930,7 +1930,7 @@ html[data-theme] .filmApp {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 0 0 18px;
+  padding: 0 0 10px;
 }
 .appTopbar > span {
   font-size: 9px;
@@ -2642,8 +2642,8 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
 }
 .accessCard {
   max-width: 460px;
-  margin: 7vh auto;
-  padding: 32px;
+  margin: 4vh auto;
+  padding: 20px;
   background: var(--theme-surface, #142220);
   border: 1px solid var(--theme-border, #355044);
   border-radius: 18px;
@@ -2653,7 +2653,7 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
   font-size: 34px;
   letter-spacing: -1px;
   line-height: 1.15;
-  margin: 16px 0;
+  margin: 10px 0;
 }
 .accessCard p {
   line-height: 1.6;
@@ -2895,7 +2895,7 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
   width: min(800px, calc(100% - 32px));
   max-height: calc(100dvh - 32px);
   overflow: auto;
-  padding: 24px;
+  padding: 16px;
   border: 1px solid var(--theme-border, #355044);
   border-radius: 14px;
   background: var(--theme-bg, #0c1515);
@@ -2907,8 +2907,8 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
 .allPlaysFilters {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
-  gap: 16px;
-  margin: 16px 0;
+  gap: 10px;
+  margin: 10px 0;
 }
 .allPlaysFilters fieldset {
   min-width: 0;
@@ -4095,7 +4095,7 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
   gap: 12px;
 }
 .libraryHeading {
-  margin: 28px 0 16px;
+  margin: 16px 0 10px;
   padding: 0;
   border: 0;
 }
@@ -5485,16 +5485,17 @@ html[data-theme] .filmApp .appearanceControls select {
 .uploadSources {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  margin: 14px 0;
+  gap: 8px;
+  margin: 8px 0;
 }
 .filmApp .uploadSource {
   display: flex;
   align-items: center;
   text-align: left;
-  gap: 12px;
+  gap: 8px;
   min-width: 0;
-  padding: 14px;
+  min-height: 48px;
+  padding: 8px 10px;
   border: 1px solid var(--theme-border);
   border-radius: 10px;
   color: var(--theme-text);
@@ -5522,8 +5523,8 @@ html[data-theme] .filmApp .appearanceControls select {
 .uploadSourcePanel {
   box-sizing: border-box;
   width: 100%;
-  min-height: 180px;
-  padding: 18px;
+  min-height: 136px;
+  padding: 10px 12px;
   border: 1px solid var(--theme-border);
   border-radius: 10px;
   background: var(--theme-raised);
@@ -5532,7 +5533,7 @@ html[data-theme] .filmApp .appearanceControls select {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 12px;
+  gap: 8px;
   border-style: dashed;
 }
 .dropClips label {
@@ -5582,11 +5583,19 @@ html[data-theme] .filmApp .appearanceControls select {
   cursor: pointer;
 }
 .fieldChoiceManager {
-  margin-top: 16px;
+  margin-top: 10px;
 }
 .fieldChoiceManager li {
   display: flex;
   align-items: center;
   gap: 8px;
   margin: 6px 0;
+}
+
+.watchUpload {
+  margin: 8px 12px 12px;
+  padding: 10px;
+}
+.watchUpload .dialogHeading {
+  justify-content: flex-end;
 }

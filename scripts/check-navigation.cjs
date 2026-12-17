@@ -382,6 +382,9 @@ test('the upload panel exposes pCloud and retains its queue across clip changes'
   await page.route('**/mock-api/api/pcloud/resolve', route => route.fulfill({ json: { url: 'https://example.com/video.mp4', filename: 'video.mp4' } }));
   await page.getByRole('button', { name: 'Add clips', exact: true }).click();
   const panel = page.locator('#add-plays-panel');
+  assert.equal(await panel.getAttribute('aria-labelledby'), 'add-plays-heading');
+  assert.equal(await page.locator('#add-plays-heading').textContent(), 'Practice Fixture');
+  assert.ok((await page.locator('#add-plays-heading').boundingBox()).width <= 1);
   await panel.getByRole('button', { name: /pCloud/ }).click();
   await panel.getByLabel('Public pCloud video link').fill('https://u.pcloud.link/publink/show?code=test');
   await panel.getByRole('button', { name: 'Get video download' }).click();

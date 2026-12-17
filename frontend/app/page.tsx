@@ -1533,7 +1533,9 @@ export default function Home() {
                 aria-labelledby="add-plays-heading"
               >
                 <div className="dialogHeading">
-                  <h2 id="add-plays-heading">{game?.title || t("Ungrouped uploads")}</h2>
+                  <h2 id="add-plays-heading" className="srOnly">
+                    {game?.title || t("Ungrouped uploads")}
+                  </h2>
                   <button
                     className="secondary"
                     aria-label={t("Close upload panel")}

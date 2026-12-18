@@ -4156,3 +4156,25 @@ test('text card keeps its placement and contrasts dark custom colors', async t =
   await page.getByLabel('Annotation text').fill('Custom dark');await page.getByLabel('Annotation text').press('Enter');
   assert.equal(await page.locator('.drawingCard').last().getAttribute('data-light-surface'),'true');
 });
+
+test('annotation editor keeps wrapped text and caret inside the card at screen edges', async t => {
+  const {page}=await fixture(t);
+  for(const width of [320,1440]) {
+    await page.setViewportSize({width,height:800});await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');await selected(page,1);await mockDrawingVideo(page);
+    await page.getByRole('button',{name:'Draw',exact:true}).click();await page.getByRole('button',{name:'Add text annotation'}).click();
+    const surface=page.getByLabel('Video drawing surface');const frame=await surface.boundingBox();
+    await surface.click({position:{x:frame.width*.97,y:frame.height*.97}});
+    const editor=page.getByLabel('Annotation text');await editor.fill('W'.repeat(220));await editor.press('End');
+    const dims=await editor.evaluate(el=>{const box=el.getBoundingClientRect();const parent=el.parentElement.getBoundingClientRect();const style=getComputedStyle(el);return {left:box.left,right:box.right,top:box.top,bottom:box.bottom,parentLeft:parent.left,parentRight:parent.right,parentTop:parent.top,parentBottom:parent.bottom,client:el.clientWidth,scroll:el.scrollWidth,clientHeight:el.clientHeight,scrollHeight:el.scrollHeight,scrollTop:el.scrollTop,padding:parseFloat(style.paddingLeft),background:style.backgroundColor,color:style.color}});
+    assert.ok(dims.left>=dims.parentLeft && dims.right<=dims.parentRight && dims.top>=dims.parentTop && dims.bottom<=dims.parentBottom);
+    assert.ok(dims.padding===0 && dims.scroll<=dims.client+1 && dims.scrollHeight>dims.clientHeight && dims.scrollTop>0);
+    assert.equal(dims.background,'rgba(0, 0, 0, 0)'); assert.equal(dims.color,'rgb(255, 255, 255)');
+    await editor.fill('Read the blitz');
+    const author = await page.locator('.drawingTextBox .drawingCardHeader span').boundingBox();
+    const typing = await editor.boundingBox();
+    assert.ok(Math.abs(typing.x - author.x) < 1);
+    await editor.press('Enter');
+    const saved = await page.locator('.drawingCardText').last().boundingBox();
+    assert.ok(Math.abs(saved.x - typing.x) < 1 && Math.abs(saved.y - typing.y) < 1);
+  }
+});

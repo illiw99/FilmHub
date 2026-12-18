@@ -5721,30 +5721,6 @@ html[data-theme] .filmApp .appearanceControls select {
 .watchUpload .dialogHeading {
   justify-content: flex-end;
 }
-.drawingTextBox {
-  position: absolute;
-  z-index: 6;
-  grid-template-rows: minmax(0, 1fr) auto;
-  border-radius: 8px;
-  display: grid;
-  gap: 4px;
-  padding: 4px;
-  border: 1px solid var(--theme-focus);
-  background: var(--theme-surface);
-  color: var(--theme-text);
-}
-.drawingTextBox textarea {
-  width: 100%;
-  min-height: 0;
-  height: 100%;
-  margin: 0;
-  resize: none;
-  font: inherit;
-}
-.drawingTextBox > div {
-  display: flex;
-  gap: 4px;
-}
 .drawingToolbar button[aria-pressed="true"] {
   outline: 2px solid var(--theme-focus);
 }
@@ -5792,6 +5768,7 @@ html[data-theme] .filmApp .appearanceControls select {
   width: min(220px, 100%);
   max-height: min(150px, 100%);
   overflow: auto;
+  scrollbar-width: thin;
   pointer-events: auto;
 }
 .drawingCardEditable {
@@ -5839,6 +5816,8 @@ html[data-theme] .filmApp .appearanceControls select {
   color: white;
 }
 .drawingCardText {
+  box-sizing: border-box;
+  padding-right: 2px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font-size: 14px;
@@ -5846,19 +5825,33 @@ html[data-theme] .filmApp .appearanceControls select {
   margin-top: 4px;
 }
 .drawingTextBox {
+  position: absolute;
+  z-index: 6;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   gap: 4px;
 }
-.drawingTextBox textarea {
+html[data-theme] .filmApp .drawingTextBox textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  margin: 0;
+  padding: 0 2px 0 0;
   background: transparent;
   border: 0;
+  border-radius: 0;
   outline: 0;
   box-shadow: none;
-  padding: 0;
   resize: none;
+  font: inherit;
   font-size: 14px;
   line-height: 1.35;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow: auto;
+  scrollbar-width: thin;
 }
 
 /* The comments tab stays within the details column and never enlarges video. */

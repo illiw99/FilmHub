@@ -4178,3 +4178,16 @@ test('annotation editor keeps wrapped text and caret inside the card at screen e
     assert.ok(Math.abs(saved.x - typing.x) < 1 && Math.abs(saved.y - typing.y) < 1);
   }
 });
+
+test('desktop short-frame comments and composer stay in panel with thread scrolling', async t=>{
+  const {page}=await fixture(t);
+  await page.route('**/mock-api/api/films/fixture-play-1/comments',route=>route.fulfill({json:Array.from({length:20},(_,i)=>({id:String(i),film_id:'fixture-play-1',author:'Coach',body:'Long comment '.repeat(30),created_at:'2026-01-01'}))}));
+  await page.setViewportSize({width:1200,height:400});await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');await selected(page,1);await mockDrawingVideo(page);
+  const player=page.locator('.cinemaPlayer');const before=await player.boundingBox();await page.getByRole('tab',{name:'Comments',exact:true}).click();
+  const aside=page.getByRole('complementary',{name:'Team comments'});await aside.locator('article').first().waitFor();
+  const details=await page.locator('.reviewDetails').boundingBox();const area=await aside.boundingBox();const input=await aside.getByLabel('Your comment').boundingBox();const submit=await aside.getByRole('button',{name:'Post comment'}).boundingBox();const after=await player.boundingBox();
+  assert.ok(Math.abs(before.height-after.height)<1 && Math.abs(details.height-after.height)<2);
+  assert.ok(area.y+area.height<=details.y+details.height+1 && input.y+input.height<=details.y+details.height && submit.y+submit.height<=details.y+details.height);
+  assert.equal(await aside.getByLabel('Your comment').evaluate(el=>getComputedStyle(el).resize),'none');
+  const list=aside.locator('.commentList');assert.ok(await list.evaluate(el=>el.clientHeight>0 && el.scrollHeight>el.clientHeight));
+});

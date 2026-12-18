@@ -1501,6 +1501,13 @@ test('workbook rows retain drafts on replay and failure and merge scouting field
   await receiver.fill('Slot A');
   await receiver.press('Enter');
   await page.getByRole('alert').filter({hasText:'Try again'}).waitFor();
+  const saveCell = page.getByRole('alert').filter({hasText:'Try again'}).locator('..');
+  for (const name of ['Retry', 'Discard']) {
+    const action = saveCell.getByRole('button', {name, exact:true});
+    const style = await action.evaluate(el => { const s = getComputedStyle(el), r = el.getBoundingClientRect(); return {appearance:s.appearance, border:s.borderTopStyle, height:r.height, radius:parseFloat(s.borderRadius)}; });
+    assert.notEqual(style.border, 'outset');
+    assert.ok(style.height <= 36 && style.height >= 25 && style.radius < style.height / 2);
+  }
   const patch = page.waitForRequest(r => r.method()==='PATCH');
   await page.getByRole('button',{name:'Retry',exact:true}).click();
   assert.equal((await patch).postDataJSON().scout.receiver,'Slot A');
@@ -3766,6 +3773,9 @@ test('account password change validates confirmation and submits current passwor
   await page.goto(base);
   await page.getByLabel('Team menu').click();
   await page.getByRole('button', { name: 'Change password', exact: true }).click();
+  const submit = page.locator('form').getByRole('button', { name: 'Change password' });
+  const style = await submit.evaluate(el => { const s = getComputedStyle(el), r = el.getBoundingClientRect(); return {height:r.height, radius:parseFloat(s.borderRadius), background:s.backgroundColor}; });
+  assert.ok(style.height >= 40 && style.radius < style.height / 2 && style.background !== 'rgba(0, 0, 0, 0)');
   await page.getByLabel('Current password').fill('current password');
   await page.getByLabel('New password', { exact: true }).fill('new password value');
   await page.getByLabel('Confirm password').fill('different password');

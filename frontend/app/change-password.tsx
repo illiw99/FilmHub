@@ -79,7 +79,7 @@ export default function ChangePassword({ api, onClose }: { api: string; onClose:
           </p>
         )}
         {saved && <p role="status">{t("Password changed.")}</p>}
-        <button type="submit" disabled={busy}>
+        <button className="primary" type="submit" disabled={busy}>
           {t(busy ? "Saving…" : "Change password")}
         </button>
       </form>

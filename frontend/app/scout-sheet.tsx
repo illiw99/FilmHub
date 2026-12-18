@@ -501,6 +501,7 @@ export default function ScoutSheet({ films, api, onUpdated, onSelect, gameId, dr
                     </span>
                     {errors[film.id] && (
                       <button
+                        className="secondary"
                         type="button"
                         disabled={saving.has(film.id)}
                         onClick={() => {
@@ -512,6 +513,7 @@ export default function ScoutSheet({ films, api, onUpdated, onSelect, gameId, dr
                       </button>
                     )}
                     <button
+                      className="secondary"
                       type="button"
                       disabled={!drafts[film.id]}
                       onClick={() => {

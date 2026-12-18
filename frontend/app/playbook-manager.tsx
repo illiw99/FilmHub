@@ -216,6 +216,7 @@ export default function PlaybookManager({
               {item.value}
               {canEdit && (
                 <button
+                  className="secondary"
                   type="button"
                   aria-label={locale === "de" ? `${item.value} löschen` : `Delete ${item.value}`}
                   onClick={() => void removeOption(item.id)}
@@ -241,6 +242,7 @@ export default function PlaybookManager({
             }}
           />
           <button
+            className="secondary"
             type="button"
             disabled={!optionValue.trim()}
             onClick={() => {
@@ -269,7 +271,7 @@ export default function PlaybookManager({
       {loading ? (
         <p role="status">{t("Loading playbook…")}</p>
       ) : error && !presets.length ? (
-        <button type="button" onClick={() => setReload((n) => n + 1)}>
+        <button className="secondary" type="button" onClick={() => setReload((n) => n + 1)}>
           {t("Retry loading playbook")}
         </button>
       ) : null}
@@ -289,6 +291,7 @@ export default function PlaybookManager({
                 .join(" / ")}
               {canEdit && (
                 <button
+                  className="secondary"
                   type="button"
                   disabled={busy}
                   aria-label={locale === "de" ? `${preset.name} bearbeiten` : `Edit ${preset.name}`}
@@ -304,6 +307,7 @@ export default function PlaybookManager({
               )}
               {canEdit && (
                 <button
+                  className="secondary"
                   type="button"
                   disabled={busy}
                   onClick={() => {
@@ -367,6 +371,7 @@ export default function PlaybookManager({
               onChange={(e) => setName(e.target.value)}
             />
             <button
+              className="secondary"
               type="button"
               disabled={busy || !name.trim() || !Object.values(values).some((v) => v.trim())}
               onClick={() => void save()}
@@ -375,6 +380,7 @@ export default function PlaybookManager({
             </button>
             {editing && (
               <button
+                className="secondary"
                 type="button"
                 disabled={busy}
                 onClick={() => {

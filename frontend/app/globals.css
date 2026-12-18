@@ -5999,3 +5999,22 @@ html[data-theme] .filmApp .drawingTextBox textarea {
   background: #18233720;
   color: #121923;
 }
+
+/* Comments shares the logger's tab bar instead of a separate empty panel. */
+.reviewWorkspace > .reviewDetails > .playMetadata.commentsSelected {
+  padding-bottom: 0;
+  border-bottom: 0;
+  border-radius: 12px 12px 0 0;
+  box-shadow: none;
+}
+.reviewDetails > .playMetadata.commentsSelected .playLogHeader {
+  margin-bottom: 0;
+  border-bottom: 0;
+}
+.reviewDetails > .playMetadata.commentsSelected > .playLogTabs {
+  margin: -10px -12px 0;
+  padding: 0 8px;
+}
+.reviewDetails > .playCommentsPanel:not([hidden]) .playComments {
+  border-radius: 0 0 12px 12px;
+}

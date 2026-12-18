@@ -4191,3 +4191,28 @@ test('desktop short-frame comments and composer stay in panel with thread scroll
   assert.equal(await aside.getByLabel('Your comment').evaluate(el=>getComputedStyle(el).resize),'none');
   const list=aside.locator('.commentList');assert.ok(await list.evaluate(el=>el.clientHeight>0 && el.scrollHeight>el.clientHeight));
 });
+
+test('comments connect directly to tabs without an empty panel for coaches and players', async t => {
+  for (const role of ['coach', 'player']) {
+    const {page} = await fixture(t, true, role);
+    for (const width of [320, 1440]) {
+      await page.setViewportSize({width, height: 900});
+      await page.goto(base + '/sessions/fixture-session?play=fixture-play-1');
+      await selected(page, 1);
+      await page.getByRole('tab', {name:'Comments', exact:true}).click();
+      const tabs = page.locator('.reviewDetails .playLogTabs');
+      const metadata = page.locator('.reviewDetails > .playMetadata');
+      const comments = page.getByRole('complementary', {name:'Team comments'});
+      const tabBox = await tabs.boundingBox();
+      const metadataBox = await metadata.boundingBox();
+      const commentBox = await comments.boundingBox();
+      assert.ok(Math.abs((tabBox.y + tabBox.height) - commentBox.y) <= 2);
+      assert.ok(Math.abs((metadataBox.y + metadataBox.height) - commentBox.y) <= 1);
+      assert.equal(await metadata.evaluate(el => getComputedStyle(el).borderBottomLeftRadius), '0px');
+      await comments.getByLabel('Your comment').fill('Draft remains');
+      await tabs.getByRole('tab', {name:role === 'coach' ? 'General' : 'Details', exact:true}).click();
+      await page.getByRole('tab', {name:'Comments', exact:true}).click();
+      assert.equal(await comments.getByLabel('Your comment').inputValue(), 'Draft remains');
+    }
+  }
+});

@@ -368,7 +368,7 @@ export default function PlayMetadata({
     return (
       <>
         <section
-          className="playMetadata"
+          className={`playMetadata${tab === "Comments" ? " commentsSelected" : ""}`}
           aria-label={
             locale === "de"
               ? `Spielzuginformationen für ${film.title}`
@@ -455,7 +455,7 @@ export default function PlayMetadata({
   return (
     <>
       <form
-        className="playMetadata"
+        className={`playMetadata${tab === "Comments" ? " commentsSelected" : ""}`}
         onSubmit={(event) => event.preventDefault()}
         aria-label={
           locale === "de"

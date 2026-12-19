@@ -1379,7 +1379,7 @@ export default function Home() {
                             onClick={() => selectGame(item.id)}
                           >
                             <span className="gameGlyph" aria-hidden="true">
-                              ▷
+                              <ControlIcon name="play" />
                             </span>
                             <span className="gameRowTitle">
                               <strong>{item.title}</strong>
@@ -2011,15 +2011,17 @@ export default function Home() {
                                     disabled={busy || film.status === "deleting"}
                                     onClick={() => toggleReview(film)}
                                   >
-                                    {markedForReview(film) ? "★" : "☆"}
+                                    <ActionIcon name="star" />
                                   </button>
                                 ) : (
                                   markedForReview(film) && (
                                     <span
                                       className="reviewFlag"
+                                      role="img"
+                                      aria-label={t("Marked for team review")}
                                       title={t("Marked for team review")}
                                     >
-                                      ★
+                                      <ActionIcon name="star" />
                                     </span>
                                   )
                                 )}
@@ -2034,7 +2036,7 @@ export default function Home() {
                                   onClick={() => selectPlay(film.id)}
                                 >
                                   <span className="playListNumber">
-                                    {currentFilm?.id === film.id ? "▶ " : ""}
+                                    {currentFilm?.id === film.id && <ControlIcon name="play" />}
                                     {index + 1}
                                   </span>
                                   <strong>{film.title}</strong>

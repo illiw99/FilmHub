@@ -504,7 +504,7 @@ test('General review filter combines with other filters and survives saved views
   await page.goto(base);
   await page.getByRole('tab', {name:'All plays', exact:true}).click();
   const filters = page.locator('.allPlays .clipFilterRegister');
-  const review = filters.getByRole('button', {name:'★ For review', exact:true});
+  const review = filters.getByRole('button', {name:'For review', exact:true});
   await review.click();
   const rows = page.locator('.allPlaysList li');
   assert.equal(await rows.count(), 2);
@@ -536,7 +536,7 @@ test('review stars persist, do not switch clips and survive saving play informat
   await page.reload();
   await selected(page, 1);
   await page.getByRole('button', { name: 'Remove from review: First play', exact: true }).waitFor();
-  await page.getByRole('button', { name: '★ For review', exact: true }).click();
+  await page.getByRole('button', { name: 'For review', exact: true }).click();
   assert.equal(await page.locator('.clipMetadataTable tbody tr').count(), 2);
   await page.getByRole('button', { name: 'Remove from review: First play', exact: true }).click();
   await selected(page, 2);
@@ -549,7 +549,9 @@ test('players can view and filter review marks without editing actions', async t
   await selected(page, 2);
   assert.equal(await page.getByRole('button', { name: /Mark.*review|Remove.*review/ }).count(), 0);
   assert.equal(await page.getByRole('columnheader', { name: 'Actions', exact: true }).count(), 0);
-  await page.getByRole('button', { name: '★ For review', exact: true }).click();
+  assert.equal(await page.locator('.reviewFlag svg[aria-hidden=true]').count(), 2);
+  assert.equal(await page.locator('.playListSelect[aria-current] .playListNumber svg').count(), 1);
+  await page.getByRole('button', { name: 'For review', exact: true }).click();
   assert.equal(await page.locator('.clipMetadataTable tbody tr').count(), 1);
 });
 

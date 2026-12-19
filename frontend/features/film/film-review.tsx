@@ -487,24 +487,18 @@ export default function FilmReview({
                   title={t("Mark for team review")}
                   onClick={onToggleReview}
                 >
-                  <svg
-                    width="18"
-                    height="18"
-                    viewBox="0 0 24 24"
-                    fill={forReview ? "currentColor" : "none"}
-                    stroke="currentColor"
-                    strokeWidth="1.6"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9Z" />
-                  </svg>
+                  <ActionIcon name="star" />
                 </button>
               ) : (
                 forReview && (
-                  <small className="reviewFlag" title={t("Marked for team review")}>
-                    ★
-                  </small>
+                  <span
+                    className="reviewFlag"
+                    role="img"
+                    aria-label={t("Marked for team review")}
+                    title={t("Marked for team review")}
+                  >
+                    <ActionIcon name="star" />
+                  </span>
                 )
               )}
             </div>

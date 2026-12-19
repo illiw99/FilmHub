@@ -3421,9 +3421,15 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
   font-size: 13px;
 }
 .playListNumber {
+  display: inline-flex;
+  align-items: center;
   color: var(--theme-accent, #bac9ff);
   white-space: nowrap;
   min-width: 25px;
+}
+.playListNumber svg {
+  width: 14px;
+  height: 14px;
 }
 .clipMetadataTable .statusLabel {
   font-size: 11px;
@@ -3703,7 +3709,15 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
 .reviewStar[aria-pressed="true"] {
   color: var(--theme-accent, #bac9ff);
 }
+.reviewFlag .actionIcon,
+.reviewStar[aria-pressed="true"] .actionIcon,
+.reviewFilter[aria-pressed="true"] .actionIcon {
+  fill: currentColor;
+}
 .filmApp .reviewStar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   padding: 2px 5px;
   min-width: 28px;
   flex-shrink: 0;
@@ -3711,6 +3725,10 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
   line-height: 1.3;
 }
 html[data-theme] .clipFilterRegister .reviewFilter {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
   width: 100%;
   min-height: 38px;
   padding: 6px;

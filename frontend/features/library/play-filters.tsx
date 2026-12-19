@@ -1,5 +1,6 @@
 "use client";
 
+import ActionIcon from "../../components/action-icon";
 import SegmentedChoice, { playChoices, isPlayChoice } from "../../components/segmented-choice";
 
 import SearchableChoice from "../../components/searchable-choice";
@@ -151,7 +152,7 @@ export function PlayFilters({
                 aria-pressed={!!fields.review}
                 onClick={() => change(fields.review ? "" : "Review")}
               >
-                ★ {t("For review")}
+                <ActionIcon name="star" /> {t("For review")}
               </button>
             );
           const options = [

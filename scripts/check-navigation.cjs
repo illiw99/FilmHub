@@ -2135,12 +2135,15 @@ managerTest('logout combines pending upload and playbook warnings and resets the
     if (accept) await dialog.accept(); else await dialog.dismiss();
   });
   await page.goto(base);
-  await page.getByRole('tab', {name:'Manage videos'}).click();
-  const manager = page.getByRole('region', {name:'Video management'});
-  await manager.getByText('Upload videos').click();
-  await manager.locator('input[type=file]').setInputFiles({name:'pending.webm', mimeType:'video/webm', buffer:Buffer.from('fixture')});
+  await page.getByRole('button', {name:/Practice Fixture/}).click();
+  await selected(page, 1);
+  await page.goBack();
   await page.getByRole('button', {name:'Playbook', exact:true}).click();
   await page.getByLabel('Preset name').fill('Draft');
+  await page.goForward();
+  await selected(page, 1);
+  await page.getByRole('button', {name:'Add clips', exact:true}).click();
+  await page.locator('#add-plays-panel input[type=file]').setInputFiles({name:'pending.webm', mimeType:'video/webm', buffer:Buffer.from('fixture')});
   await page.getByLabel('My profile').click();
   await page.getByRole('button', {name:'Log out', exact:true}).click();
   assert.equal(dialogs.length, 1);
@@ -2164,12 +2167,15 @@ managerTest('logout combines pending upload and playbook warnings in German', as
   const dialogs = [];
   page.on('dialog', async dialog => { dialogs.push(dialog.message()); await dialog.dismiss(); });
   await page.goto(base);
-  await page.getByRole('tab', {name:'Manage videos'}).click();
-  const manager = page.getByRole('region', {name:'Video management'});
-  await manager.getByText('Upload videos').click();
-  await manager.locator('input[type=file]').setInputFiles({name:'pending.webm', mimeType:'video/webm', buffer:Buffer.from('fixture')});
+  await page.getByRole('button', {name:/Practice Fixture/}).click();
+  await selected(page, 1);
+  await page.goBack();
   await page.getByRole('button', {name:'Playbook', exact:true}).click();
   await page.getByLabel('Preset name').fill('Draft');
+  await page.goForward();
+  await selected(page, 1);
+  await page.getByRole('button', {name:'Add clips', exact:true}).click();
+  await page.locator('#add-plays-panel input[type=file]').setInputFiles({name:'pending.webm', mimeType:'video/webm', buffer:Buffer.from('fixture')});
   await page.getByLabel('Language').selectOption('de');
   await page.getByLabel('Mein Profil').click();
   await page.getByRole('button', {name:'Abmelden', exact:true}).click();
@@ -2891,7 +2897,7 @@ test('all plays long unbroken titles stay inside playlist and unavailable viewer
   releaseMedia();
 });
 
-test('coach video manager reuses upload and clip actions with recovery and session context', async t => {
+test('session uploads retry against the chosen session and Manage videos only manages existing clips', async t => {
   const { page, films } = await fixture(t);
   let uploadAttempts = 0, uploadedBody = '', patchFail = true, orderBody;
   await page.route('**/mock-api/api/films', async route => {
@@ -2927,15 +2933,21 @@ test('coach video manager reuses upload and clip actions with recovery and sessi
     return route.fulfill({json:films[0]});
   });
   await page.goto(base);
+  await page.getByRole('button', {name:/Comparison Game/}).click();
+  await page.getByRole('button', {name:'Add clips',exact:true}).click();
+  const session = page.locator('#add-plays-panel');
+  await session.locator('input[type=file]').setInputFiles({name:'new-video.webm', mimeType:'video/webm', buffer:Buffer.from('fixture')});
+  await session.getByRole('button', {name:'Upload 1 clip'}).click();
+  await session.getByRole('alert').getByText('Upload fixture failed').waitFor();
+  await session.getByRole('button', {name:'Retry new-video.webm'}).click();
+  await session.getByText('1 uploaded.', {exact:true}).waitFor();
+  await page.getByRole('button', {name:'← Library'}).click();
   await page.getByRole('tab', {name:'Manage videos'}).click();
   const manager = page.getByRole('region', {name:'Video management'});
   await manager.getByRole('button', {name:'Video actions: First play · Practice Fixture'}).waitFor();
-  await manager.getByText('Upload videos').click();
-  await manager.getByLabel('Upload destination').selectOption('comparison');
-  await manager.locator('input[type=file]').setInputFiles({name:'new-video.webm', mimeType:'video/webm', buffer:Buffer.from('fixture')});
-  await manager.getByRole('button', {name:'Upload 1 clip'}).click();
-  await manager.getByRole('alert').getByText('Upload fixture failed').waitFor();
-  await manager.getByRole('button', {name:'Retry new-video.webm'}).click();
+  assert.equal(await manager.locator('input[type=file], .uploadQueue').count(), 0);
+  assert.equal(await manager.getByText('Upload videos').count(), 0);
+  assert.equal(await manager.getByLabel('Upload destination').count(), 0);
   await manager.getByText('new-video', {exact:true}).waitFor();
   assert.match(uploadedBody, /name="game_id"\r\n\r\ncomparison/);
   await manager.getByRole('button', {name:'Video actions: First play · Practice Fixture'}).click();
@@ -2980,7 +2992,7 @@ test('players cannot access video management', async t => {
   assert.equal(await page.locator('.videoManager').count(), 0);
 });
 
-test('manager queue and one in-flight upload survive history and paired selections', async t => {
+test('in-flight session upload stays with the original session across paired selections', async t => {
   const { page, films } = await fixture(t);
   let releaseUpload;
   const release = new Promise(resolve => { releaseUpload = resolve; });
@@ -2997,20 +3009,11 @@ test('manager queue and one in-flight upload survive history and paired selectio
   await page.goto(base + '/?entryPair=manager-queue-fixture');
   await page.getByRole('button', {name:/Practice Fixture/}).click();
   await page.waitForURL(/\/sessions\/fixture-session/);
-  await page.goBack();
-  await page.getByRole('tab', {name:'Manage videos'}).click();
-  const manager = page.getByRole('region', {name:'Video management'});
-  await manager.getByText('Upload videos').click();
-  await manager.getByLabel('Upload destination').selectOption('fixture-session');
-  await manager.locator('input[type=file]').setInputFiles({name:'held-upload.webm', mimeType:'video/webm', buffer:Buffer.from('fixture')});
-  await page.goForward();
-  await page.waitForURL(/\/sessions\/fixture-session/);
-  await page.goBack();
-  await manager.getByText('held-upload.webm').waitFor();
-  await manager.getByRole('button', {name:'Upload 1 clip'}).click();
-  await page.waitForFunction(() => document.querySelector('.uploadQueue progress'));
-  await page.goForward();
-  await page.waitForURL(/\/sessions\/fixture-session/);
+  await page.getByRole('button', {name:'Add clips'}).click();
+  const session = page.locator('#add-plays-panel');
+  await session.locator('input[type=file]').setInputFiles({name:'held-upload.webm', mimeType:'video/webm', buffer:Buffer.from('fixture')});
+  await session.getByRole('button', {name:'Upload 1 clip'}).click();
+  await session.locator('progress').waitFor();
   await page.evaluate(() => {
     const channel = new BroadcastChannel('filmhub-play-entry:manager-queue-fixture');
     channel.postMessage({type:'selection', gameId:'comparison', filmId:'compare-1'});
@@ -3018,30 +3021,34 @@ test('manager queue and one in-flight upload survive history and paired selectio
   });
   await page.waitForURL(/\/sessions\/comparison\?play=compare-1/);
   releaseUpload();
-  await page.waitForFunction(() => document.querySelector('.videoManager .uploadQueue')?.textContent.includes('uploaded'));
-  assert.equal(requests, 1);
   await page.getByRole('button', {name:'← Library'}).click();
-  await manager.getByText('held-upload.webm').waitFor();
-  await manager.getByText('held-upload', {exact:true}).waitFor();
+  await page.getByRole('tab', {name:'Manage videos'}).click();
+  const manager = page.getByRole('region', {name:'Video management'});
+  await manager.getByRole('button', {name:'Video actions: held-upload · Practice Fixture'}).waitFor();
   assert.equal(requests, 1);
 });
 
-test('paired selection preserves a manager queue before upload begins', async t => {
+test('session queue survives a paired clip change and clears its warning on removal', async t => {
   const { page } = await fixture(t);
-  await page.goto(base + '/?entryPair=manager-pending-fixture');
-  await page.getByRole('tab', {name:'Manage videos'}).click();
-  const manager = page.getByRole('region', {name:'Video management'});
-  await manager.getByText('Upload videos').click();
-  await manager.locator('input[type=file]').setInputFiles({name:'pending.webm', mimeType:'video/webm', buffer:Buffer.from('fixture')});
+  await page.goto(base + '/sessions/fixture-session?play=fixture-play-1&entryPair=pending-fixture');
+  await page.getByRole('button', {name:'Add clips'}).click();
+  const session = page.locator('#add-plays-panel');
+  await session.locator('input[type=file]').setInputFiles({name:'pending.webm', mimeType:'video/webm', buffer:Buffer.from('fixture')});
   await page.evaluate(() => {
-    const channel = new BroadcastChannel('filmhub-play-entry:manager-pending-fixture');
-    channel.postMessage({type:'selection', gameId:'fixture-session', filmId:'fixture-play-1'});
+    const channel = new BroadcastChannel('filmhub-play-entry:pending-fixture');
+    channel.postMessage({type:'selection', gameId:'fixture-session', filmId:'fixture-play-2'});
     channel.close();
   });
-  await page.waitForURL(/\/sessions\/fixture-session\?play=fixture-play-1/);
-  await page.getByRole('button', {name:'← Library'}).click();
-  await manager.getByText('pending.webm').waitFor();
-  assert.equal(await manager.getByRole('button', {name:'Upload 1 clip'}).isEnabled(), true);
+  await page.waitForURL(/play=fixture-play-2/);
+  await page.getByRole('button', {name:'Add clips'}).click();
+  await session.getByText('pending.webm').waitFor();
+  assert.ok(await session.getByRole('button', {name:'Upload 1 clip'}).isEnabled());
+  const guardsUnload = expected => page.waitForFunction(
+    value => !window.dispatchEvent(new Event('beforeunload', {cancelable:true})) === value, expected,
+  );
+  await guardsUnload(true);
+  await session.getByRole('button', {name:'Remove from queue: pending.webm'}).click();
+  await guardsUnload(false);
 });
 
 test('session type filter includes Scout and filters rows by kind', async t => {
@@ -3795,6 +3802,40 @@ test('all plays playlist follows the viewer frame, not the number of plays', asy
   }
 });
 
+test('compact video toolbar exposes move and delete only for selected videos', async t => {
+  const { page } = await fixture(t);
+  await page.goto(base);
+  await page.getByRole('tab', {name:'Manage videos'}).click();
+  const manager = page.locator('.videoManager');
+  const toolbar = manager.locator('.videoBulk');
+  const action = name => toolbar.getByRole('button', {name,exact:true});
+  for (const [width, locale] of [[1440,'en'], [320,'de']]) {
+    const de = locale === 'de';
+    await page.setViewportSize({width,height:800});
+    await page.locator('.localeSwitch select').selectOption(locale);
+    const all = action(de ? 'Alle auswählen' : 'Select all');
+    const clear = action(de ? 'Auswahl löschen' : 'Clear selection');
+    const move = action(de ? 'Ausgewählte Videos verschieben' : 'Move selected videos');
+    const remove = action(de ? 'Ausgewählte Videos löschen' : 'Delete selected videos');
+    assert.equal(await move.count(), 0);
+    assert.equal(await remove.count(), 0);
+    assert.ok(await clear.isDisabled());
+    await action(de ? 'Videos auswählen' : 'Selecting videos').click();
+    await toolbar.locator('[popover]').waitFor();
+    await page.keyboard.press('Escape');
+    await toolbar.locator('[popover]').waitFor({state:'hidden'});
+    await all.click();
+    assert.equal(await manager.locator('input:checked').count(), 5);
+    assert.ok(await move.isDisabled());
+    assert.ok(await remove.isEnabled());
+    assert.ok(await toolbar.evaluate(el => el.scrollWidth <= el.clientWidth));
+    assert.ok((await toolbar.boundingBox()).height <= (width === 320 ? 120 : 64));
+    await clear.click();
+    assert.equal(await manager.locator('input:checked').count(), 0);
+    assert.equal(await remove.count(), 0);
+  }
+});
+
 test('video manager selects ranges and applies bulk actions safely', async t => {
   const {page, films} = await fixture(t);
   let moved, deletes = [];
@@ -3846,10 +3887,10 @@ test('video manager selects ranges and applies bulk actions safely', async t => 
   await manager.getByText('3 videos moved.').waitFor();
   assert.deepEqual(new Set(moved.film_ids), new Set(['fixture-play-1','fixture-play-2','fixture-play-3']));
   assert.equal(await checked(), 0);
-  await manager.locator(':scope > label select').selectOption('comparison');
+  await manager.getByRole('combobox', {name:'Sessions',exact:true}).selectOption('comparison');
   await manager.getByRole('checkbox', {name:'Select video: Second play · Comparison Game'}).locator('..').click({modifiers:['Shift']});
   assert.equal(await checked(), 1);
-  await manager.locator(':scope > label select').selectOption('*');
+  await manager.getByRole('combobox', {name:'Sessions',exact:true}).selectOption('*');
   assert.equal(await checked(), 0);
   await manager.getByRole('checkbox', {name:'Select video: First play · Comparison Game'}).last().check();
   await manager.getByRole('checkbox', {name:'Select video: Second play · Comparison Game'}).check();
@@ -4101,7 +4142,7 @@ test('account password change validates confirmation and submits current passwor
   assert.equal(await page.getByLabel('Current password').inputValue(), '');
 });
 
-test('upload source panels match dimensions in both contexts and themes', async t => {
+test('session upload source panels match dimensions in both themes', async t => {
   const { page } = await fixture(t);
   await page.route('**/mock-api/api/pcloud/resolve', route => route.fulfill({ json: { url: 'https://example.com/video.mp4', filename: 'long'.repeat(39) + '.mp4' } }));
   for (const width of [1280, 375, 320]) {
@@ -4115,11 +4156,6 @@ test('upload source panels match dimensions in both contexts and themes', async 
       const sourceBoxes = await Promise.all(['Local files', 'pCloud', 'Close upload panel'].map(name => session.getByRole('button', { name: new RegExp(name) }).boundingBox()));
       assert.ok(sourceBoxes.every(box => box && Math.abs(box.y - sourceBoxes[0].y) < 1), 'source choices and close share a row');
       await checkPanels(session);
-      await page.getByRole('button', { name: '← Library', exact: true }).click();
-      await page.getByRole('tab', { name: 'Manage videos' }).click();
-      const manager = page.getByRole('region', { name: 'Video management' });
-      await manager.getByText('Upload videos').click();
-      await checkPanels(manager);
     }
   }
   await page.setViewportSize({ width: 320, height: 900 });

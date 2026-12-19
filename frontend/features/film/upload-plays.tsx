@@ -1,7 +1,7 @@
 "use client";
 import ActionIcon from "../../components/action-icon";
 import { Button } from "../../components/ui";
-import { useEffect, useId, useRef, useState, type RefObject } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { Film } from "../../lib/types";
 import { apiJson } from "../../lib/api-client";
 import { useLocale } from "../../lib/locale";
@@ -19,9 +19,8 @@ type Props = {
   onUploaded: (film: Film) => void;
   onBusyChange: (busy: boolean) => void;
   disabled?: boolean;
-  inputRef?: RefObject<HTMLInputElement | null>;
   onFilesSelected?: () => void;
-  onPendingChange?: (count: number) => void;
+  onPendingChange: (count: number) => void;
   onClose?: () => void;
 };
 
@@ -31,7 +30,6 @@ export default function UploadPlays({
   onUploaded,
   onBusyChange,
   disabled,
-  inputRef,
   onFilesSelected,
   onPendingChange,
   onClose,
@@ -42,7 +40,8 @@ export default function UploadPlays({
   const [items, setItems] = useState<Item[]>([]);
   const pendingCount = items.filter((item) => item.status !== "uploaded").length;
   useEffect(() => {
-    onPendingChange?.(pendingCount);
+    onPendingChange(pendingCount);
+    return () => onPendingChange(0);
   }, [pendingCount, onPendingChange]);
   const [busy, setBusy] = useState(false);
   const stop = useRef(false);
@@ -176,7 +175,6 @@ export default function UploadPlays({
       onBusyChange(false);
     }
   }
-  const remaining = items.filter((item) => item.status !== "uploaded").length;
   return (
     <section aria-label={t("Upload plays")} className="uploadQueue">
       <div className="uploadSources" role="group" aria-label={t("Video source")}>
@@ -296,7 +294,6 @@ export default function UploadPlays({
           {t("Choose files")}
         </label>
         <input
-          ref={inputRef}
           id={fileInputId}
           type="file"
           className="uploadFileInput"
@@ -402,14 +399,14 @@ export default function UploadPlays({
       <div className="queueActions">
         <Button
           variant="secondary"
-          disabled={busy || disabled || !remaining}
+          disabled={busy || disabled || !pendingCount}
           onClick={() => upload()}
         >
           {busy
             ? t("Uploading…")
             : locale === "de"
-              ? `${remaining} ${remaining === 1 ? "Clip" : "Clips"} hochladen`
-              : `Upload ${remaining} ${remaining === 1 ? "clip" : "clips"}`}
+              ? `${pendingCount} ${pendingCount === 1 ? "Clip" : "Clips"} hochladen`
+              : `Upload ${pendingCount} ${pendingCount === 1 ? "clip" : "clips"}`}
         </Button>
         {busy && (
           <Button

@@ -16,7 +16,7 @@ Use familiar symbols where the action is recognizable. **▶ / ⏸** controls pl
 
 Choose a session kind — **Match**, **Training**, **Camp**, **Scout** or **Other** — first, then ask for the opponent or session name and show an editable date defaulted to today. Save directly into the new game with **Add clips** ready. Season, competition, tags and notes can be filled in later. Let a coach choose several files at once, see which ones are ready, and retry an individual failed upload. Keep the destination game visible during upload.
 
-Manage clips where they are watched. A coach can rename a clip, change game order or move a misplaced clip to another game on the same team. The clip carries its notes and breakdown. Existing unassigned uploads get an **Assign to game** action.
+Open a session and choose **Add clips** to upload. **Manage videos** is for filtering, selecting, moving and deleting existing videos, not for uploads. A coach can rename a clip, change game order or move a misplaced clip to another game on the same team. The clip carries its notes and breakdown. Existing unassigned uploads get an **Assign to game** action.
 
 In **Add clips**, coaches can resolve a public pCloud link to a direct download. Download that file to the device, then select it through the existing upload control to add it to the current game. Folder links are not supported.
 

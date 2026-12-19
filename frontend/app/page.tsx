@@ -118,7 +118,6 @@ export default function Home() {
   const locallyEditedFilms = useRef(new Set<string>());
   const reelRef = useRef<HTMLDivElement>(null);
   const activeReelRef = useRef<HTMLTableRowElement>(null);
-  const uploadInputRef = useRef<HTMLInputElement>(null);
   const sessionOpener = useRef<HTMLElement | null>(null);
   const [needsLogin, setNeedsLogin] = useState(false);
   const [authAction, setAuthAction] = useState<"login" | "invite" | "reset">("login");
@@ -144,7 +143,7 @@ export default function Home() {
   const [playbookBusy, setPlaybookBusy] = useState(false);
   const [playbookDirty, setPlaybookDirty] = useState(false);
   const [playbookMounted, setPlaybookMounted] = useState(false);
-  const [managerPending, setManagerPending] = useState(0);
+  const [pendingUploads, setPendingUploads] = useState(0);
   const [libraryTab, setLibraryTab] = useState<"games" | "plays" | "playbook" | "videos">("games");
   function leavePlaybook() {
     if (playbookBusy) return false;
@@ -232,7 +231,7 @@ export default function Home() {
     });
   }
   useEffect(() => {
-    if (!Object.keys(drafts).length && !Object.keys(drawingDrafts).length && !managerPending)
+    if (!Object.keys(drafts).length && !Object.keys(drawingDrafts).length && !pendingUploads)
       return;
     const warn = (event: BeforeUnloadEvent) => {
       event.preventDefault();
@@ -240,7 +239,7 @@ export default function Home() {
     };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [drafts, drawingDrafts, managerPending]);
+  }, [drafts, drawingDrafts, pendingUploads]);
   const [showUpload, setShowUpload] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -824,7 +823,7 @@ export default function Home() {
     const otherPending = !!(
       Object.keys(drafts).length ||
       Object.keys(drawingDrafts).length ||
-      managerPending
+      pendingUploads
     );
     if (otherPending || playbookDirty) {
       const message = otherPending
@@ -1576,7 +1575,7 @@ export default function Home() {
                   key={gameId}
                   api={api}
                   gameId={gameId}
-                  inputRef={uploadInputRef}
+                  onPendingChange={setPendingUploads}
                   onClose={() => setShowUpload(false)}
                   onFilesSelected={() => setShowUpload(true)}
                   disabled={!api || loading || busy}
@@ -2167,7 +2166,6 @@ export default function Home() {
             error={error}
             message={message}
             onBusyChange={setBusy}
-            onPendingChange={setManagerPending}
             onChanged={assignedPlays}
             onDeleted={(film) => {
               updateDraft(film.id);
@@ -2175,10 +2173,6 @@ export default function Home() {
               assignedPlays([film]);
             }}
             onDelete={(film) => void deletePlay(film)}
-            onUploaded={(film) => {
-              revision.current += 1;
-              setFilms((items) => [film, ...items.filter((item) => item.id !== film.id)]);
-            }}
           />
         </div>
       )}

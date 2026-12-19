@@ -2989,17 +2989,6 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
     max-height: 40vh;
   }
 }
-.videoManager select {
-  display: block;
-  width: min(100%, 360px);
-  min-height: 44px;
-  margin: 8px 0;
-  padding: 8px;
-  color: var(--theme-text);
-  background: var(--theme-input);
-  border: 1px solid var(--theme-border);
-  border-radius: 8px;
-}
 .libraryTabs {
   padding: 0 8px;
   border-bottom: 1px solid var(--theme-border, #434950);
@@ -3015,38 +3004,6 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
   min-height: 44px;
   font-weight: 650;
   white-space: nowrap;
-}
-.videoManagerList {
-  margin-block: var(--ui-space-3);
-  padding: 0;
-  list-style: none;
-}
-.videoManagerList li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 100px 44px;
-  align-items: center;
-  gap: 8px;
-  border-bottom: 1px solid var(--theme-border);
-  padding: 8px 0;
-}
-.videoManagerTitle {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.videoManagerTitle small {
-  display: block;
-  color: var(--theme-muted);
-}
-.videoManagerAction {
-  min-width: 44px;
-  min-height: 44px;
-  padding: 0;
-}
-@media (max-width: 420px) {
-  .videoManagerList li {
-    grid-template-columns: minmax(0, 1fr) 72px 44px;
-    font-size: 12px;
-  }
 }
 .allPlaysList button {
   width: 100%;
@@ -5528,45 +5485,88 @@ html[data-theme] .filmApp .appearanceControls select {
   margin: 16px 0;
 }
 .videoBulk {
-  margin: var(--ui-space-3) 0;
-  padding: var(--ui-space-3);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-2);
+  padding: 6px 8px;
   border: 1px solid var(--theme-border);
-  border-radius: 8px;
+  border-radius: var(--ui-radius-panel);
   background: var(--theme-surface);
-}
-.videoBulk p {
-  margin: 0 0 0.75rem;
-  color: var(--theme-muted);
-  font-size: 0.875rem;
-  line-height: 1.4;
 }
 .videoBulkControls {
   display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: 0.5rem;
-  margin-top: 0.5rem;
-}
-.videoBulkControls label {
-  display: grid;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 26rem;
   min-width: 0;
-  gap: 0.2rem;
+  max-width: 34rem;
 }
 .videoBulkControls select {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  height: var(--ui-icon-target);
   margin: 0;
-  min-width: 12rem;
+  padding: 6px 8px;
+  border: 1px solid var(--theme-border);
+  border-radius: var(--ui-radius-control);
+  font-size: 13px;
 }
 .videoBulkControls button {
-  min-height: 40px;
+  flex: none;
+  min-width: var(--ui-icon-target);
+  min-height: var(--ui-icon-target);
 }
-.videoBulkControls span {
-  align-self: center;
+.videoBulkControls .labelledTool {
+  gap: 5px;
+  padding-inline: var(--ui-space-2);
+}
+.videoDelete .actionIcon {
+  color: var(--theme-danger);
+}
+.videoSelectionCount {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  min-width: 2ch;
+  white-space: nowrap;
+}
+.videoSelectionHelp {
+  max-width: min(320px, calc(100vw - 32px));
+  padding: var(--ui-space-3);
+  border: 1px solid var(--theme-border);
+  border-radius: var(--ui-radius-panel);
+  background: var(--theme-surface);
+  color: var(--theme-text);
+  box-shadow: 0 8px 32px #0003;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.videoProcessingNote {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 13px;
+  color: var(--theme-muted);
+}
+.videoManagerList {
+  list-style: none;
+  padding: 0;
+  margin-block: var(--ui-space-2);
 }
 .videoManagerList li {
-  grid-template-columns: 24px minmax(0, 1fr) 100px 44px;
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) minmax(0, 10rem) 40px;
+  align-items: center;
+  gap: var(--ui-space-2);
+  padding: 3px var(--ui-space-2);
+  border-bottom: 1px solid var(--theme-border);
   cursor: pointer;
-  padding: var(--ui-space-1) var(--ui-space-2);
-  border-radius: 6px;
+}
+.videoManagerList li:first-child {
+  border-start-start-radius: inherit;
+  border-start-end-radius: inherit;
 }
 .videoManagerList li.selected {
   background: var(--theme-selected);
@@ -5575,14 +5575,56 @@ html[data-theme] .filmApp .appearanceControls select {
   width: 18px;
   height: 18px;
   margin: 0;
+  accent-color: var(--theme-accent);
 }
-@media (max-width: 420px) {
-  .videoManagerList li {
-    grid-template-columns: 20px minmax(0, 1fr) 65px 44px;
+.videoManagerTitle {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.videoManagerTitle small {
+  display: block;
+}
+.videoState {
+  overflow-wrap: anywhere;
+  color: var(--theme-muted);
+  font-size: 12px;
+  text-align: end;
+}
+.filmApp .videoManagerAction {
+  width: var(--ui-icon-target);
+  height: var(--ui-icon-target);
+  padding: 0;
+}
+@media (max-width: 760px) {
+  .videoBulkControls {
+    max-width: none;
   }
-  .videoBulkControls label,
+  .videoManagerList li {
+    grid-template-columns: 20px minmax(0, 1fr) max-content 40px;
+    column-gap: 6px;
+    font-size: 13px;
+  }
+}
+@media (max-width: 480px) {
+  .videoBulk {
+    padding-inline: var(--ui-space-1);
+  }
+  .videoBulkControls {
+    gap: var(--ui-space-1);
+  }
   .videoBulkControls select {
-    width: 100%;
+    padding-inline: var(--ui-space-1);
+    font-size: 12px;
+  }
+  .videoMove span {
+    display: none;
+  }
+  .videoSelectionCount span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 }
 

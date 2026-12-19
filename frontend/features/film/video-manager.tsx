@@ -1,11 +1,10 @@
 "use client";
 import ActionIcon from "../../components/action-icon";
-import { Button } from "../../components/ui";
+import { Button, IconButton } from "../../components/ui";
 
-import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useId, useRef, useState, type MouseEvent } from "react";
 import { apiJson, ApiResponseError } from "../../lib/api-client";
 import ClipActions from "../library/clip-actions";
-import UploadPlays from "./upload-plays";
 import { useLocale } from "../../lib/locale";
 import type { Film, Game } from "../../lib/types";
 
@@ -18,11 +17,9 @@ export default function VideoManager({
   error,
   message,
   onBusyChange,
-  onUploaded,
   onChanged,
   onDelete,
   onDeleted,
-  onPendingChange,
 }: {
   api: string;
   films: Film[];
@@ -32,14 +29,12 @@ export default function VideoManager({
   error: string;
   message: string;
   onBusyChange: (busy: boolean) => void;
-  onUploaded: (film: Film) => void;
   onChanged: (films: Film[]) => void;
   onDelete: (film: Film) => void;
   onDeleted: (film: Film) => void;
-  onPendingChange: (count: number) => void;
 }) {
   const { t, locale } = useLocale();
-  const [destination, setDestination] = useState("");
+  const helpId = useId();
   const [filter, setFilter] = useState("*");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selection, setSelection] = useState<string[]>([]);
@@ -207,15 +202,19 @@ export default function VideoManager({
   );
   return (
     <section className="videoManager" aria-label={t("Video management")}>
-      <details className="libraryDetails">
-        <summary>{t("Upload videos")}</summary>
-        <label>
-          {t("Upload destination")}
+      <div className="videoBulk" role="group" aria-label={t("Selected videos")}>
+        <div className="videoBulkControls">
           <select
-            value={destination}
+            aria-label={t("Sessions")}
+            value={filter}
             disabled={busy || loading}
-            onChange={(event) => setDestination(event.target.value)}
+            onChange={(event) => {
+              setFilter(event.target.value);
+              setSelection([]);
+              anchor.current = null;
+            }}
           >
+            <option value="*">{t("All sessions")}</option>
             <option value="">{t("Ungrouped")}</option>
             {games.map((game) => (
               <option value={game.id} key={game.id}>
@@ -223,36 +222,92 @@ export default function VideoManager({
               </option>
             ))}
           </select>
-        </label>
-        <UploadPlays
-          api={api}
-          gameId={destination}
-          disabled={loading || busy}
-          onBusyChange={onBusyChange}
-          onUploaded={onUploaded}
-          onPendingChange={onPendingChange}
-        />
-      </details>
-      <label>
-        {t("Sessions")}
-        <select
-          value={filter}
-          disabled={busy || loading}
-          onChange={(event) => {
-            setFilter(event.target.value);
-            setSelection([]);
-            anchor.current = null;
-          }}
-        >
-          <option value="*">{t("All sessions")}</option>
-          <option value="">{t("Ungrouped")}</option>
-          {games.map((game) => (
-            <option value={game.id} key={game.id}>
-              {game.title}
-            </option>
-          ))}
-        </select>
-      </label>
+          <IconButton
+            label={
+              t("Select all") +
+              (selectable.length > 1000
+                ? locale === "de"
+                  ? " (erste 1.000)"
+                  : " (first 1,000)"
+                : "")
+            }
+            disabled={busy || loading || !selectable.length}
+            onClick={() => {
+              setSelection(selectableIds.slice(0, 1000));
+              anchor.current = selectableIds[0] || null;
+            }}
+          >
+            <ActionIcon name="selectAll" />
+          </IconButton>
+          <IconButton
+            label={t("Clear selection")}
+            disabled={busy || !chosen.length}
+            onClick={() => {
+              setSelection([]);
+              anchor.current = null;
+            }}
+          >
+            <ActionIcon name="clearSelection" />
+          </IconButton>
+          <span role="status" className="videoSelectionCount">
+            {chosen.length} <span>{t("selected")}</span>
+          </span>
+          <IconButton label={t("Selecting videos")} popoverTarget={helpId}>
+            <ActionIcon name="info" />
+          </IconButton>
+          <p id={helpId} popover="auto" className="videoSelectionHelp">
+            {t(
+              "Click a video to select it. Shift-click selects a range; Ctrl or Command-click adds or removes a video.",
+            )}
+          </p>
+        </div>
+        {chosen.length > 0 && (
+          <div className="videoBulkControls">
+            <select
+              aria-label={t("Destination session")}
+              value={target}
+              disabled={busy || loading}
+              onChange={(event) => setTarget(event.target.value)}
+            >
+              <option value="">{t("Choose a session")}</option>
+              {games.map((game) => (
+                <option key={game.id} value={game.id}>
+                  {game.title}
+                </option>
+              ))}
+            </select>
+            <Button
+              type="button"
+              variant="secondary"
+              className="labelledTool videoMove"
+              aria-label={t("Move selected videos")}
+              title={t("Move selected videos")}
+              disabled={busy || !target}
+              onClick={() => void moveSelected()}
+            >
+              <ActionIcon name="move" />
+              <span>{t("Move")}</span>
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              className="labelledTool videoDelete"
+              aria-label={t("Delete selected videos")}
+              title={t("Delete selected videos")}
+              disabled={busy || processingSelected}
+              onClick={() => void deleteSelected()}
+            >
+              <ActionIcon name="trash" />
+              {t("Delete")}
+            </Button>
+          </div>
+        )}
+        {processingSelected && (
+          <p className="videoProcessingNote">
+            {t("Wait for processing to finish before deleting selected videos.")}
+          </p>
+        )}
+      </div>
       {error && (
         <p className="notice error" role="alert">
           {error}
@@ -273,81 +328,6 @@ export default function VideoManager({
           {bulkMessage}
         </p>
       )}
-      <div className="videoBulk" aria-label={t("Selected videos")}>
-        <p>
-          {t(
-            "Click a video to select it. Shift-click selects a range; Ctrl or Command-click adds or removes a video.",
-          )}
-        </p>
-        <div className="videoBulkControls">
-          <Button
-            type="button"
-            variant="secondary"
-            disabled={busy || loading || !selectable.length}
-            onClick={() => {
-              setSelection(selectableIds.slice(0, 1000));
-              anchor.current = selectableIds[0] || null;
-            }}
-          >
-            {t("Select all")}
-            {selectable.length > 1000
-              ? locale === "de"
-                ? " (erste 1.000)"
-                : " (first 1,000)"
-              : ""}
-          </Button>
-          <Button
-            type="button"
-            variant="secondary"
-            disabled={busy || !chosen.length}
-            onClick={() => {
-              setSelection([]);
-              anchor.current = null;
-            }}
-          >
-            {t("Clear selection")}
-          </Button>
-          <span role="status">
-            {chosen.length} {t("selected")}
-          </span>
-        </div>
-        <div className="videoBulkControls">
-          <label>
-            {t("Destination session")}
-            <select
-              value={target}
-              disabled={busy || loading}
-              onChange={(event) => setTarget(event.target.value)}
-            >
-              <option value="">{t("Choose a session")}</option>
-              {games.map((game) => (
-                <option key={game.id} value={game.id}>
-                  {game.title}
-                </option>
-              ))}
-            </select>
-          </label>
-          <Button
-            type="button"
-            variant="secondary"
-            disabled={busy || !target || !chosen.length}
-            onClick={() => void moveSelected()}
-          >
-            {t("Move selected videos")}
-          </Button>
-          <Button
-            type="button"
-            variant="secondary"
-            disabled={busy || !chosen.length || processingSelected}
-            onClick={() => void deleteSelected()}
-          >
-            {t("Delete selected videos")}
-          </Button>
-        </div>
-        {processingSelected && (
-          <p>{t("Wait for processing to finish before deleting selected videos.")}</p>
-        )}
-      </div>
       {loading ? (
         <p role="status">{t("Loading plays…")}</p>
       ) : !visible.length ? (
@@ -389,7 +369,7 @@ export default function VideoManager({
                   {games.find((game) => game.id === film.game_id)?.title || t("Ungrouped")}
                 </small>
               </span>
-              <span>{t(film.status)}</span>
+              <span className="videoState">{t(film.status)}</span>
               <button
                 type="button"
                 className="secondary videoManagerAction"

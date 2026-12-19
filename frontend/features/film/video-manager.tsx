@@ -1,12 +1,61 @@
 "use client";
 import ActionIcon from "../../components/action-icon";
-import { Button, IconButton } from "../../components/ui";
+import { Button } from "../../components/ui";
 
 import { useEffect, useId, useRef, useState, type MouseEvent } from "react";
 import { apiJson, ApiResponseError } from "../../lib/api-client";
 import ClipActions from "../library/clip-actions";
 import { useLocale } from "../../lib/locale";
 import type { Film, Game } from "../../lib/types";
+
+function SelectionHelp() {
+  const { t } = useLocale();
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  const control = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    function dismiss(event: Event) {
+      if (event.target instanceof Node && !control.current?.contains(event.target)) setOpen(false);
+    }
+    function escape(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      setOpen(false);
+      control.current?.querySelector("button")?.focus({ preventScroll: true });
+    }
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("focusin", dismiss);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("focusin", dismiss);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [open]);
+
+  return (
+    <div className="videoSelectionInfo" ref={control}>
+      <button
+        type="button"
+        aria-label={t("Selecting videos")}
+        title={t("Selecting videos")}
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={() => setOpen(!open)}
+      >
+        <ActionIcon name="info" />
+      </button>
+      {open && (
+        <p id={id} className="videoSelectionHelp">
+          {t(
+            "Click a video to select it. Shift-click selects a range; Ctrl or Command-click adds or removes a video.",
+          )}
+        </p>
+      )}
+    </div>
+  );
+}
 
 export default function VideoManager({
   api,
@@ -34,7 +83,6 @@ export default function VideoManager({
   onDeleted: (film: Film) => void;
 }) {
   const { t, locale } = useLocale();
-  const helpId = useId();
   const [filter, setFilter] = useState("*");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selection, setSelection] = useState<string[]>([]);
@@ -197,6 +245,9 @@ export default function VideoManager({
       onBusyChange(false);
     }
   }
+  const selectAllLabel =
+    t("Select all") +
+    (selectable.length > 1000 ? (locale === "de" ? " (erste 1.000)" : " (first 1,000)") : "");
   const processingSelected = selectable.some(
     (film) => chosen.includes(film.id) && film.status === "processing",
   );
@@ -222,44 +273,38 @@ export default function VideoManager({
               </option>
             ))}
           </select>
-          <IconButton
-            label={
-              t("Select all") +
-              (selectable.length > 1000
-                ? locale === "de"
-                  ? " (erste 1.000)"
-                  : " (first 1,000)"
-                : "")
-            }
+          <button
+            className="videoSelectionAction"
+            type="button"
+            aria-label={selectAllLabel}
+            title={selectAllLabel}
             disabled={busy || loading || !selectable.length}
             onClick={() => {
               setSelection(selectableIds.slice(0, 1000));
               anchor.current = selectableIds[0] || null;
             }}
           >
-            <ActionIcon name="selectAll" />
-          </IconButton>
-          <IconButton
-            label={t("Clear selection")}
+            <span className="selectionFull">{t("Select all")}</span>
+            <span className="selectionShort">{t("All")}</span>
+          </button>
+          <button
+            className="videoSelectionAction"
+            type="button"
+            aria-label={t("Clear selection")}
+            title={t("Clear selection")}
             disabled={busy || !chosen.length}
             onClick={() => {
               setSelection([]);
               anchor.current = null;
             }}
           >
-            <ActionIcon name="clearSelection" />
-          </IconButton>
+            <span className="selectionFull">{t("Clear selection")}</span>
+            <span className="selectionShort">{locale === "de" ? "Keine" : "Clear"}</span>
+          </button>
           <span role="status" className="videoSelectionCount">
             {chosen.length} <span>{t("selected")}</span>
           </span>
-          <IconButton label={t("Selecting videos")} popoverTarget={helpId}>
-            <ActionIcon name="info" />
-          </IconButton>
-          <p id={helpId} popover="auto" className="videoSelectionHelp">
-            {t(
-              "Click a video to select it. Shift-click selects a range; Ctrl or Command-click adds or removes a video.",
-            )}
-          </p>
+          <SelectionHelp />
         </div>
         {chosen.length > 0 && (
           <div className="videoBulkControls">

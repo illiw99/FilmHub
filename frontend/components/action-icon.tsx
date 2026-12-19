@@ -1,6 +1,4 @@
 const paths = {
-  selectAll: "M3 3h18v18H3zM7 12l3 3 7-7",
-  clearSelection: "M3 3h18v18H3zM8 8l8 8m0-8-8 8",
   move: "M3 19V5h7l2 3h9v4M10 17h11m-4-4 4 4-4 4",
   info: "M22 12a10 10 0 1 0-20 0 10 10 0 1 0 20 0M12 11v5m0-9v.5",
   add: "M12 5v14M5 12h14",

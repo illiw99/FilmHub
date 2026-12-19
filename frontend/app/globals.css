@@ -5526,6 +5526,42 @@ html[data-theme] .filmApp .appearanceControls select {
 .videoDelete .actionIcon {
   color: var(--theme-danger);
 }
+.videoSelectionAction,
+.videoSelectionInfo button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: 0;
+  padding: 0 4px;
+  color: var(--theme-accent);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.videoSelectionAction:not(:disabled):hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.videoSelectionAction:disabled {
+  color: var(--theme-muted);
+}
+.selectionShort {
+  display: none;
+}
+.videoSelectionInfo {
+  position: relative;
+  flex: none;
+}
+.videoSelectionInfo button {
+  color: var(--theme-muted);
+  border-radius: 50%;
+}
+.videoSelectionInfo button:hover,
+.videoSelectionInfo button[aria-expanded="true"] {
+  color: var(--theme-accent);
+  background: var(--theme-selected);
+}
 .videoSelectionCount {
   font-size: 13px;
   font-variant-numeric: tabular-nums;
@@ -5534,7 +5570,14 @@ html[data-theme] .filmApp .appearanceControls select {
   white-space: nowrap;
 }
 .videoSelectionHelp {
-  max-width: min(320px, calc(100vw - 32px));
+  position: absolute;
+  z-index: 4;
+  inset-block-start: calc(100% + 4px);
+  inset-inline-end: 0;
+  width: min(320px, calc(100vw - 32px));
+  max-height: max(72px, calc(100dvh - 180px));
+  overflow: auto;
+  margin: 0;
   padding: var(--ui-space-3);
   border: 1px solid var(--theme-border);
   border-radius: var(--ui-radius-panel);
@@ -5595,6 +5638,21 @@ html[data-theme] .filmApp .appearanceControls select {
   height: var(--ui-icon-target);
   padding: 0;
 }
+@media (min-width: 1081px) {
+  .videoBulkControls:first-child {
+    /* The translated selection actions need more room than the destination tools. */
+    flex-basis: 36rem;
+    max-width: 40rem;
+  }
+}
+@media (max-width: 1080px) {
+  .selectionFull {
+    display: none;
+  }
+  .selectionShort {
+    display: inline;
+  }
+}
 @media (max-width: 760px) {
   .videoBulkControls {
     max-width: none;
@@ -5614,6 +5672,10 @@ html[data-theme] .filmApp .appearanceControls select {
   }
   .videoBulkControls select {
     padding-inline: var(--ui-space-1);
+    font-size: 12px;
+  }
+  .videoSelectionAction {
+    padding-inline: 1px;
     font-size: 12px;
   }
   .videoMove span {

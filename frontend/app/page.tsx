@@ -376,7 +376,6 @@ export default function Home() {
       });
       revision.current += 1;
       setFilms((items) => items.map((item) => (item.id === updated.id ? updated : item)));
-      setMessage(t(marked ? "Play removed from team review." : "Play marked for team review."));
     } catch (e) {
       setError(e instanceof Error ? e.message : t("Could not update review mark."));
     } finally {
@@ -625,10 +624,7 @@ export default function Home() {
   function nextPlay() {
     const next = visiblePlays[currentIndex + 1]?.film;
     if (next) selectPlay(next.id);
-    else {
-      setPlayIntent(false);
-      setMessage(t("End of clips."));
-    }
+    else setPlayIntent(false);
   }
   function previousPlay() {
     const previous = visiblePlays[currentIndex - 1]?.film;

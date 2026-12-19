@@ -584,11 +584,8 @@ const german = {
     "Diese Einheit wurde möglicherweise entfernt oder ist für dein Team nicht verfügbar.",
   "Page not found": "Seite nicht gefunden",
   "Return to library": "Zurück zur Bibliothek",
-  "End of clips.": "Keine weiteren Clips.",
   "Remove a tag before marking this play for review (20 tags maximum).":
     "Entferne zuerst einen Tag, um diesen Spielzug zur Durchsicht zu markieren (maximal 20 Tags).",
-  "Play removed from team review.": "Spielzug aus der Teamdurchsicht entfernt.",
-  "Play marked for team review.": "Spielzug für die Teamdurchsicht markiert.",
   "Could not update review mark.": "Die Markierung konnte nicht aktualisiert werden.",
   "That play is unavailable. Showing the first available play.":
     "Dieser Spielzug ist nicht verfügbar. Zeige den ersten verfügbaren Spielzug.",

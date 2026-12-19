@@ -553,16 +553,32 @@ test('review stars persist, do not switch clips and survive saving play informat
   const autoSave = page.waitForRequest(request => request.method() === 'PATCH' && request.url().endsWith('/fixture-play-1') && request.postDataJSON().tags?.includes('Meeting'));
   await page.getByRole('button', { name: 'Mark for review: First play', exact: true }).click();
   assert.ok((await autoSave).postDataJSON().tags.includes('Meeting'));
-  await page.getByRole('button', { name: 'Remove from review: First play', exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Remove from review: First play', exact: true, pressed: true }).waitFor();
   await selected(page, 1);
+  assert.equal(await page.locator('.notice[role="status"]').count(), 0);
   await page.reload();
   await selected(page, 1);
   await page.getByRole('button', { name: 'Remove from review: First play', exact: true }).waitFor();
   await page.getByRole('button', { name: 'For review', exact: true }).click();
   assert.equal(await page.locator('.clipMetadataTable tbody tr').count(), 2);
-  await page.getByRole('button', { name: 'Remove from review: First play', exact: true }).click();
+  await page.getByRole('button', { name: 'Remove current play from review', exact: true, pressed: true }).click();
   await selected(page, 2);
+  assert.deepEqual(films[0].tags, ['Pass', 'Meeting']);
   assert.equal(await page.locator('.clipMetadataTable tbody tr').count(), 1);
+  assert.equal(await page.locator('.notice[role="status"]').count(), 0);
+});
+
+test('failed review updates still show an error and leave the star unchanged', async t => {
+  const { page } = await fixture(t);
+  await page.route('**/mock-api/api/films/fixture-play-1', route =>
+    route.fulfill({ status: 409, json: { detail: 'Could not save this review mark.' } }));
+  await page.goto(base + '/sessions/fixture-session?play=fixture-play-1');
+  await selected(page, 1);
+  const star = page.getByRole('button', { name: 'Mark current play for review', exact: true });
+  await star.click();
+  await page.getByRole('alert').filter({ hasText: 'Could not save this review mark.' }).waitFor();
+  assert.equal(await star.getAttribute('aria-pressed'), 'false');
+  await selected(page, 1);
 });
 
 test('players can view and filter review marks without editing actions', async t => {
@@ -1383,8 +1399,18 @@ test('players can replay a filtered pair and never advance into another clip', a
   await page.locator('video').evaluate(video=>video.dispatchEvent(new Event('ended')));
   await selected(page,3);
   assert.equal(await page.locator('.playPosition').textContent(),'2 / 2');
-  await page.locator('video').evaluate(video=>video.dispatchEvent(new Event('ended')));
-  await page.getByRole('status').filter({hasText:'End of clips.'}).waitFor();
+  await page.locator('video[autoplay]').waitFor();
+  await mockDrawingVideo(page, 30);
+  await page.locator('video').evaluate(video => {
+    video.pause();
+    video.dispatchEvent(new Event('ended'));
+  });
+  // Wait for the end handler's state update, not the already selected last clip.
+  await page.locator('video:not([autoplay])').waitFor();
+  await selected(page, 3);
+  assert.equal(await page.locator('.notice[role="status"]').count(), 0);
+  await page.getByRole('button', { name: 'Replay', exact: true }).click();
+  assert.ok(await page.locator('video').evaluate(video => !video.paused && video.currentTime === 0));
   await page.getByRole('button',{name:'Clear filters',exact:true}).click();
   await selected(page,3);
   assert.equal(await page.locator('.playPosition').textContent(),'3 / 3');
@@ -3535,7 +3561,7 @@ test('German maintainer console localizes teams, role access, invites and audit'
   assert.equal(users[0].role, 'coach');
 });
 
-test('German session upload feedback, unavailable session and end-of-clips message', async t => {
+test('German session upload feedback, unavailable session and silent end of clips', async t => {
   const {page, films} = await fixture(t);
   let uploadBody = '';
   await page.route('**/mock-api/api/films', async route => {
@@ -3557,9 +3583,12 @@ test('German session upload feedback, unavailable session and end-of-clips messa
   await page.getByRole('status').filter({hasText:'1 hochgeladen.'}).waitFor();
   assert.match(uploadBody, /name="game_id"\r\n\r\nfixture-session/);
   await page.getByRole('button', {name:'Spielzug 4: de-clip', exact:true}).click();
-  await page.locator('.playListSelect[aria-current="true"][aria-label="Spielzug 4: de-clip"]').waitFor();
-  await page.locator('video').evaluate(video => video.dispatchEvent(new Event('ended')));
-  await page.getByRole('status').filter({hasText:'Keine weiteren Clips.'}).waitFor();
+  const current = page.locator('.playListSelect[aria-current="true"][aria-label="Spielzug 4: de-clip"]');
+  await current.waitFor();
+  await page.locator('video[autoplay]').evaluate(video => video.dispatchEvent(new Event('ended')));
+  await page.locator('video:not([autoplay])').waitFor();
+  assert.ok(await current.isVisible());
+  assert.equal(await page.locator('.notice[role="status"]').count(), 0);
   await page.goto(`${base}/sessions/missing-session?play=fixture-play-1`);
   await page.getByRole('heading', {name:'Einheit nicht verfügbar', exact:true}).waitFor();
   await page.getByText('Diese Einheit wurde möglicherweise entfernt oder ist für dein Team nicht verfügbar.').waitFor();

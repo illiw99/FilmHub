@@ -1,12 +1,12 @@
 "use client";
-import { Button } from "./ui";
+import { Button } from "../../_shared/ui/ui";
 
 import { useEffect, useRef, useState, type MouseEvent } from "react";
-import { apiJson, ApiResponseError } from "./api-client";
-import ClipActions from "./clip-actions";
+import { apiJson, ApiResponseError } from "../../_shared/api-client";
+import ClipActions from "../library/clip-actions";
 import UploadPlays from "./upload-plays";
-import { useLocale } from "./locale";
-import type { Film, Game } from "./types";
+import { useLocale } from "../../_shared/locale";
+import type { Film, Game } from "../../_shared/types";
 
 export default function VideoManager({
   api,

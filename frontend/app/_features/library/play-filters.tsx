@@ -1,10 +1,10 @@
 "use client";
 
-import SegmentedChoice, { playChoices, isPlayChoice } from "./segmented-choice";
+import SegmentedChoice, { playChoices, isPlayChoice } from "../../_shared/ui/segmented-choice";
 
-import SearchableChoice from "./searchable-choice";
-import type { Film, ScoutData } from "./types";
-import { useLocale, type TranslationKey } from "./locale";
+import SearchableChoice from "../../_shared/ui/searchable-choice";
+import type { Film, ScoutData } from "../../_shared/types";
+import { useLocale, type TranslationKey } from "../../_shared/locale";
 
 export type FilterField =
   | "down"

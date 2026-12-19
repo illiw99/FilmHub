@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { Button } from "./ui";
-import { apiJson } from "./api-client";
-import type { Film, Game } from "./types";
-import { useLocale } from "./locale";
+import { Button } from "../../_shared/ui/ui";
+import { apiJson } from "../../_shared/api-client";
+import type { Film, Game } from "../../_shared/types";
+import { useLocale } from "../../_shared/locale";
 
 export default function ClipActions({
   api,

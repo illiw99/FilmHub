@@ -50,8 +50,9 @@ docker compose -f compose.yaml -f .devcontainer/compose.devcontainer.yaml config
 
 ## Code organization
 
-- `frontend/app/` contains App Router entry points and feature components.
-  Shared data contracts live in `types.ts`; authenticated requests use `api-client.ts`.
+- `frontend/app/` contains App Router entry points and global styles. Feature
+  modules live under `app/_features/`, and reusable UI, locale and data contracts
+  live under `app/_shared/`. Authenticated requests use `app/_shared/api-client.ts`.
 - `backend/app/` contains the API, account services, database models and worker.
   Keep team access checks consistent across reads, mutations and media requests.
 - `backend/migrations/versions/` is append-only schema history. Add a reviewed

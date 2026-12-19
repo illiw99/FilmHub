@@ -1,8 +1,8 @@
-import SegmentedChoice, { playChoices } from "./segmented-choice";
+import SegmentedChoice, { playChoices } from "../../_shared/ui/segmented-choice";
 
 import { useState } from "react";
-import { useLocale, type TranslationKey } from "./locale";
-import type { Film, Game, PassOutcome, ScoutData } from "./types";
+import { useLocale, type TranslationKey } from "../../_shared/locale";
+import type { Film, Game, PassOutcome, ScoutData } from "../../_shared/types";
 
 export const passLabels: Record<PassOutcome, string> = {
   complete: "Complete",

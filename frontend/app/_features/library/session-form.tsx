@@ -1,10 +1,10 @@
 "use client";
-import { Button } from "./ui";
-import type { Choice } from "./segmented-choice";
+import { Button } from "../../_shared/ui/ui";
+import type { Choice } from "../../_shared/ui/segmented-choice";
 import { useId, useState, type FormEvent, type KeyboardEvent } from "react";
-import { apiJson } from "./api-client";
-import type { Game, SessionType } from "./types";
-import { useLocale, type TranslationKey } from "./locale";
+import { apiJson } from "../../_shared/api-client";
+import type { Game, SessionType } from "../../_shared/types";
+import { useLocale, type TranslationKey } from "../../_shared/locale";
 
 export const sessionTypes: { value: SessionType; label: Choice["label"] }[] = [
   { value: "match", label: "Match" },

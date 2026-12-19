@@ -1,11 +1,11 @@
 "use client";
-import { Button } from "./ui";
+import { Button } from "../../_shared/ui/ui";
 import { useState } from "react";
-import { apiJson } from "./api-client";
+import { apiJson } from "../../_shared/api-client";
 import SessionForm from "./session-form";
 import SessionDialog from "./session-dialog";
-import { useLocale } from "./locale";
-import type { Film, Game } from "./types";
+import { useLocale } from "../../_shared/locale";
+import type { Film, Game } from "../../_shared/types";
 
 export default function OrganizePlays({
   api,

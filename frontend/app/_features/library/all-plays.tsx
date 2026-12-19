@@ -1,11 +1,11 @@
 "use client";
-import SegmentedChoice from "./segmented-choice";
+import SegmentedChoice from "../../_shared/ui/segmented-choice";
 import { useEffect, useState } from "react";
-import FilmReview, { ControlIcon } from "./film-review";
+import FilmReview, { ControlIcon } from "../film/film-review";
 import { PlayFilters, matchesPlay, type FilterField, filterGroups } from "./play-filters";
 import { sessionTypes } from "./session-form";
-import type { Film, Game } from "./types";
-import { useLocale } from "./locale";
+import type { Film, Game } from "../../_shared/types";
+import { useLocale } from "../../_shared/locale";
 import SavedViews from "./saved-views";
 
 export type LibraryPlayFilters = {

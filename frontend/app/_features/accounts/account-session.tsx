@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect } from "react";
-import { apiFetch } from "./api-client";
-import { normalizeApiUrl } from "./api-url";
+import { apiFetch } from "../../_shared/api-client";
+import { normalizeApiUrl } from "../../_shared/api-url";
 
 const CHANNEL = "filmhub-account-session";
 

@@ -1,9 +1,9 @@
 "use client";
-import { Button } from "./ui";
-import { scoutLabels } from "./game-stats";
+import { Button } from "../../_shared/ui/ui";
+import { scoutLabels } from "../library/game-stats";
 import { useEffect, useState, type FormEvent } from "react";
-import { apiFetch, apiJson } from "./api-client";
-import { useLocale, type TranslationKey } from "./locale";
+import { apiFetch, apiJson } from "../../_shared/api-client";
+import { useLocale, type TranslationKey } from "../../_shared/locale";
 
 type User = {
   id: string;

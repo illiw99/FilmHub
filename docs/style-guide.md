@@ -1,7 +1,7 @@
 # Film Hub UI building blocks
 
 Film Hub uses the existing theme tokens and shared primitives in
-[ui.tsx](../frontend/app/ui.tsx), not a separate component library.
+[ui.tsx](../frontend/app/_shared/ui/ui.tsx), not a separate component library.
 Use these patterns for new general-purpose interfaces; specialized film,
 scouting and drawing controls intentionally retain their own interaction and layout.
 

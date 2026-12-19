@@ -1,8 +1,8 @@
 "use client";
-import { Button } from "./ui";
+import { Button } from "../../_shared/ui/ui";
 
 import { useEffect, useState } from "react";
-import { useLocale } from "./locale";
+import { useLocale } from "../../_shared/locale";
 import type { LibraryPlayFilters } from "./all-plays";
 
 type View = { id: string; name: string; filters: LibraryPlayFilters };

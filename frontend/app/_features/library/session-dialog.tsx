@@ -1,8 +1,8 @@
 "use client";
-import { Button } from "./ui";
+import { Button } from "../../_shared/ui/ui";
 
 import { useEffect, useRef, type ReactNode } from "react";
-import { useLocale } from "./locale";
+import { useLocale } from "../../_shared/locale";
 
 export default function SessionDialog({
   title,

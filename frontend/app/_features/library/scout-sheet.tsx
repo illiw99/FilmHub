@@ -1,13 +1,13 @@
 "use client";
 
-import SegmentedChoice, { playChoices, isPlayChoice } from "./segmented-choice";
+import SegmentedChoice, { playChoices, isPlayChoice } from "../../_shared/ui/segmented-choice";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { apiJson, ApiResponseError, ApiResponseFallbackError } from "./api-client";
+import { apiJson, ApiResponseError, ApiResponseFallbackError } from "../../_shared/api-client";
 import { scoutLabels } from "./game-stats";
-import { useLocale, type TranslationKey } from "./locale";
-import type { Film, ScoutData } from "./types";
-import "./scout-sheet.css";
+import { useLocale, type TranslationKey } from "../../_shared/locale";
+import type { Film, ScoutData } from "../../_shared/types";
+import "../../scout-sheet.css";
 
 type EditableField =
   | "down"

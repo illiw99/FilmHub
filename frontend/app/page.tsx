@@ -1,35 +1,48 @@
 "use client";
 
-import ChangePassword from "./change-password";
-import SegmentedChoice from "./segmented-choice";
-import AccountAccess from "./account-access";
-import { PlayFilters, matchesPlay, type FilterField, filterGroups } from "./play-filters";
-import AdminConsole from "./admin-console";
-import TeamMembers from "./team-members";
-import { apiFetch, apiJson } from "./api-client";
-import { normalizeApiUrl } from "./api-url";
+import ChangePassword from "./_features/accounts/change-password";
+import SegmentedChoice from "./_shared/ui/segmented-choice";
+import AccountAccess from "./_features/accounts/account-access";
+import {
+  PlayFilters,
+  matchesPlay,
+  type FilterField,
+  filterGroups,
+} from "./_features/library/play-filters";
+import AdminConsole from "./_features/accounts/admin-console";
+import TeamMembers from "./_features/accounts/team-members";
+import { apiFetch, apiJson } from "./_shared/api-client";
+import { normalizeApiUrl } from "./_shared/api-url";
 import { useEffect, useRef, useState } from "react";
-import SessionForm, { sessionDate, sessionTypes } from "./session-form";
-import SessionDialog from "./session-dialog";
-import AllPlays, { emptyLibraryPlayFilters } from "./all-plays";
-import VideoManager from "./video-manager";
-import { useLocale, type TranslationKey } from "./locale";
-import LocaleSwitch from "./locale-switch";
-import ScoutSheet, { useScoutDraftStore } from "./scout-sheet";
-import GameStats, { statLabel, matchesStat, type StatSelection } from "./game-stats";
-import ClipActions from "./clip-actions";
-import OrganizePlays from "./organize-plays";
-import { useDrawingAutosave } from "./use-drawing-autosave";
-import type { DrawingDraft, DrawingDrafts } from "./video-drawings";
-import FilmReview, { ControlIcon } from "./film-review";
-import ConversionProgress from "./conversion-progress";
-import ThemeToggle from "./theme-toggle";
-import BrandMark from "./brand-mark";
-import PlaybookManager from "./playbook-manager";
-import PlayMetadata, { type PlayDraft } from "./play-metadata";
-import UploadPlays from "./upload-plays";
-import { readFilmLocation, writeFilmLocation, type FilmLocation } from "./film-navigation";
-import type { Film, Game, Identity } from "./types";
+import SessionForm, { sessionDate, sessionTypes } from "./_features/library/session-form";
+import SessionDialog from "./_features/library/session-dialog";
+import AllPlays, { emptyLibraryPlayFilters } from "./_features/library/all-plays";
+import VideoManager from "./_features/film/video-manager";
+import { useLocale, type TranslationKey } from "./_shared/locale";
+import LocaleSwitch from "./_shared/ui/locale-switch";
+import ScoutSheet, { useScoutDraftStore } from "./_features/library/scout-sheet";
+import GameStats, {
+  statLabel,
+  matchesStat,
+  type StatSelection,
+} from "./_features/library/game-stats";
+import ClipActions from "./_features/library/clip-actions";
+import OrganizePlays from "./_features/library/organize-plays";
+import { useDrawingAutosave } from "./_features/film/use-drawing-autosave";
+import type { DrawingDraft, DrawingDrafts } from "./_features/film/video-drawings";
+import FilmReview, { ControlIcon } from "./_features/film/film-review";
+import ConversionProgress from "./_features/film/conversion-progress";
+import ThemeToggle from "./_shared/ui/theme-toggle";
+import BrandMark from "./_shared/ui/brand-mark";
+import PlaybookManager from "./_features/playbook/playbook-manager";
+import PlayMetadata, { type PlayDraft } from "./_features/film/play-metadata";
+import UploadPlays from "./_features/film/upload-plays";
+import {
+  readFilmLocation,
+  writeFilmLocation,
+  type FilmLocation,
+} from "./_features/library/film-navigation";
+import type { Film, Game, Identity } from "./_shared/types";
 
 const extraColumns: [string, (film: Film) => string][] = [
   ["Unit", (film) => film.scout.unit || ""],

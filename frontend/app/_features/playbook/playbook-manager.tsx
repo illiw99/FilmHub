@@ -1,19 +1,19 @@
 "use client";
-import { Button } from "./ui";
+import { Button } from "../../_shared/ui/ui";
 
-import SegmentedChoice, { playChoices } from "./segmented-choice";
+import SegmentedChoice, { playChoices } from "../../_shared/ui/segmented-choice";
 
 import { useEffect, useRef, useState } from "react";
-import { apiJson, ApiResponseFallbackError } from "./api-client";
-import type { PlayPreset } from "./types";
+import { apiJson, ApiResponseFallbackError } from "../../_shared/api-client";
+import type { PlayPreset } from "../../_shared/types";
 import {
   formatChoiceError,
   optionFields,
   usePlaybookOptions,
   type OptionField,
 } from "./playbook-options";
-import { useLocale, type TranslationKey } from "./locale";
-import "./playbook.css";
+import { useLocale, type TranslationKey } from "../../_shared/locale";
+import "../../playbook.css";
 
 const fields = {
   O: [

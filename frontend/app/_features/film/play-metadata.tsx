@@ -1,19 +1,22 @@
 "use client";
 import PlayComments from "./play-comments";
-import SegmentedChoice, { playChoices, type PlayChoiceField } from "./segmented-choice";
+import SegmentedChoice, {
+  playChoices,
+  type PlayChoiceField,
+} from "../../_shared/ui/segmented-choice";
 
 import { useEffect, useRef, useState } from "react";
-import { apiJson } from "./api-client";
-import SearchableChoice from "./searchable-choice";
-import { offensivePass, passLabels, scoutLabels } from "./game-stats";
+import { apiJson } from "../../_shared/api-client";
+import SearchableChoice from "../../_shared/ui/searchable-choice";
+import { offensivePass, passLabels, scoutLabels } from "../library/game-stats";
 import {
   formatChoiceError,
   optionFields,
   usePlaybookOptions,
   type OptionField,
-} from "./playbook-options";
-import type { Film, ScoutData, PlayPreset } from "./types";
-import { useLocale, type TranslationKey } from "./locale";
+} from "../playbook/playbook-options";
+import type { Film, ScoutData, PlayPreset } from "../../_shared/types";
+import { useLocale, type TranslationKey } from "../../_shared/locale";
 
 const callFields = [
   ["formation", "Formation"],

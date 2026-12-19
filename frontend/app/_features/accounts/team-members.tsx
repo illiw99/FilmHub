@@ -1,9 +1,9 @@
 "use client";
-import { Button } from "./ui";
+import { Button } from "../../_shared/ui/ui";
 
 import { useState, type FormEvent } from "react";
-import { apiJson } from "./api-client";
-import { useLocale, type TranslationKey } from "./locale";
+import { apiJson } from "../../_shared/api-client";
+import { useLocale, type TranslationKey } from "../../_shared/locale";
 
 type InvitationResult = { link: string; expires_at: string; delivered: boolean };
 

@@ -2,8 +2,8 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import type { DrawingUpdate } from "./use-drawing-autosave";
-import { apiJson } from "./api-client";
-import { useLocale } from "./locale";
+import { apiJson } from "../../_shared/api-client";
+import { useLocale } from "../../_shared/locale";
 
 type Point = { x: number; y: number };
 type Tool = "freehand" | "line" | "arrow" | "rectangle" | "ellipse" | "text";

@@ -1,12 +1,12 @@
 "use client";
-import { Button } from "./ui";
+import { Button } from "../../_shared/ui/ui";
 import { useState, type FormEvent } from "react";
-import { apiJson } from "./api-client";
-import ThemeToggle from "./theme-toggle";
-import LocaleSwitch from "./locale-switch";
-import BrandMark from "./brand-mark";
-import { useLocale, type TranslationKey } from "./locale";
-import type { Identity } from "./types";
+import { apiJson } from "../../_shared/api-client";
+import ThemeToggle from "../../_shared/ui/theme-toggle";
+import LocaleSwitch from "../../_shared/ui/locale-switch";
+import BrandMark from "../../_shared/ui/brand-mark";
+import { useLocale, type TranslationKey } from "../../_shared/locale";
+import type { Identity } from "../../_shared/types";
 
 export default function AccountAccess({
   api,

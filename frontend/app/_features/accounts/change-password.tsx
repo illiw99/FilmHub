@@ -1,9 +1,9 @@
 "use client";
-import { Button } from "./ui";
+import { Button } from "../../_shared/ui/ui";
 
 import { useState, type FormEvent } from "react";
-import { apiJson } from "./api-client";
-import { useLocale } from "./locale";
+import { apiJson } from "../../_shared/api-client";
+import { useLocale } from "../../_shared/locale";
 
 export default function ChangePassword({ api, onClose }: { api: string; onClose: () => void }) {
   const { t } = useLocale();

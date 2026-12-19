@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { apiJson, ApiResponseFallbackError } from "./api-client";
-import type { TranslationKey } from "./locale";
+import { apiJson, ApiResponseFallbackError } from "../../_shared/api-client";
+import type { TranslationKey } from "../../_shared/locale";
 
 export const optionFields = [
   ["formation", "Formation"],

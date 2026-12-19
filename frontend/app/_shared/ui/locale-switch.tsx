@@ -1,6 +1,6 @@
 "use client";
 
-import { useLocale } from "./locale";
+import { useLocale } from "../locale";
 
 export default function LocaleSwitch() {
   const { locale, setLocale, t } = useLocale();

@@ -3,7 +3,7 @@ import type { DrawingUpdate } from "./use-drawing-autosave";
 import VideoDrawings, { type DrawingDrafts, type DrawingDraft } from "./video-drawings";
 
 import { useEffect, useRef, useState, type ReactNode, type CSSProperties } from "react";
-import { useLocale } from "./locale";
+import { useLocale } from "../../_shared/locale";
 type Props = {
   playerHeader?: ReactNode;
   playNumber?: number;

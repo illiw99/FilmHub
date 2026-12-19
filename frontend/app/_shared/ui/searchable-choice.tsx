@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { useLocale } from "./locale";
+import { useLocale } from "../locale";
 
 export default function SearchableChoice({
   label,

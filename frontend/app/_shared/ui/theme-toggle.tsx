@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { useLocale } from "./locale";
+import { useLocale } from "../locale";
 
 type Theme = "light" | "dark";
 type Palette = "indigo" | "charcoal" | "orange";

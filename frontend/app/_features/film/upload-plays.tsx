@@ -1,9 +1,9 @@
 "use client";
-import { Button } from "./ui";
+import { Button } from "../../_shared/ui/ui";
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
-import type { Film } from "./types";
-import { apiJson } from "./api-client";
-import { useLocale } from "./locale";
+import type { Film } from "../../_shared/types";
+import { apiJson } from "../../_shared/api-client";
+import { useLocale } from "../../_shared/locale";
 
 type Item = {
   id: string;

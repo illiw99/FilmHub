@@ -1,5 +1,5 @@
-import type { Film } from "./types";
-import { useLocale } from "./locale";
+import type { Film } from "../../_shared/types";
+import { useLocale } from "../../_shared/locale";
 
 export default function ConversionProgress({ film }: { film: Film }) {
   const { t, locale } = useLocale();

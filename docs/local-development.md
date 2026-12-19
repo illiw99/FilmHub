@@ -161,7 +161,7 @@ hand. Follow Docker Compose `.env` quoting rules for values containing `$` or `#
 
 ## Development workflow
 
-- Edit `frontend/app/` for UI changes and `backend/app/` for API changes.
+- Edit `frontend/app/_features/` and `frontend/app/_shared/` for UI changes and `backend/app/` for API changes.
   Both services hot reload from mounted source.
 - The frontend's `app/`, `public/`, and `next.config.ts` are mounted read-only into
   its service. Package files and other frontend build settings are copied into

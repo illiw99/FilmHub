@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef } from "react";
-import { useLocale, type TranslationKey } from "./locale";
+import { useLocale, type TranslationKey } from "../locale";
 
 export type Choice = { value: string; label: TranslationKey | "PAT" };
 export const playChoices = {

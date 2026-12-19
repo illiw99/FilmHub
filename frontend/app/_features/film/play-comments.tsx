@@ -1,8 +1,8 @@
 "use client";
-import { Button, IconButton } from "./ui";
-import { apiFetch } from "./api-client";
+import { Button, IconButton } from "../../_shared/ui/ui";
+import { apiFetch } from "../../_shared/api-client";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { useLocale, type TranslationKey } from "./locale";
+import { useLocale, type TranslationKey } from "../../_shared/locale";
 
 type Comment = {
   id: string;

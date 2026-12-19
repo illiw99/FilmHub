@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
-import { apiJson } from "./api-client";
+import { apiJson } from "../../_shared/api-client";
 import type { DrawingDraft, DrawingDrafts, DrawingScene } from "./video-drawings";
 
 export type DrawingUpdate = {

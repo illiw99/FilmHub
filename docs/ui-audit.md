@@ -31,43 +31,43 @@ of misleading state. A screen scaffold is provided instead.
 
 | File | Disposition |
 | --- | --- |
-| `account-access.tsx` | Shared Button for primary action; auth state stays local. |
-| `account-session.tsx` | Session context, no visual primitive. |
-| `admin-console.tsx` | Reused standard actions; forms and audit tables stay domain-specific. |
-| `all-plays.tsx` | Library filters and player-specific layout; preserve. |
-| `api-client.ts`, `api-url.ts` | API plumbing, not visual. |
-| `brand-mark.tsx` | Brand asset, intentional. |
-| `change-password.tsx` | Standard primary and secondary actions. |
-| `clip-actions.tsx` | Shared actions; move/delete behavior remains local. |
+| `_features/accounts/account-access.tsx` | Shared Button for primary action; auth state stays local. |
+| `_features/accounts/account-session.tsx` | Session context, no visual primitive. |
+| `_features/accounts/admin-console.tsx` | Reused standard actions; forms and audit tables stay domain-specific. |
+| `_features/library/all-plays.tsx` | Library filters and player-specific layout; preserve. |
+| `_shared/api-client.ts`, `_shared/api-url.ts` | API plumbing, not visual. |
+| `_shared/ui/brand-mark.tsx` | Brand asset, intentional. |
+| `_features/accounts/change-password.tsx` | Standard primary and secondary actions. |
+| `_features/library/clip-actions.tsx` | Shared actions; move/delete behavior remains local. |
 | `config/route.ts`, `health/route.ts` | Runtime routes, not UI. |
-| `conversion-progress.tsx` | Processing-specific feedback; keep progress semantics. |
-| `film-navigation.ts` | Navigation state, not visual. |
-| `film-review.tsx` | Player transport and fullscreen controls are specialized. |
-| `game-stats.tsx` | Report cells and chart-like controls have custom semantics. |
+| `_features/film/conversion-progress.tsx` | Processing-specific feedback; keep progress semantics. |
+| `_features/library/film-navigation.ts` | Navigation state, not visual. |
+| `_features/film/film-review.tsx` | Player transport and fullscreen controls are specialized. |
+| `_features/library/game-stats.tsx` | Report cells and chart-like controls have custom semantics. |
 | `globals.css` | Theme source and existing context-specific styles; new primitives are opt-in. |
 | `layout.tsx` | Theme initialization and global shell, preserve. |
-| `locale-switch.tsx`, `locale.tsx` | Shared localization controls and translated strings. |
-| `organize-plays.tsx` | Standard actions reused; bulk selection remains local. |
+| `_shared/ui/locale-switch.tsx`, `_shared/locale.tsx` | Shared localization controls and translated strings. |
+| `_features/library/organize-plays.tsx` | Standard actions reused; bulk selection remains local. |
 | `page.tsx` | Main library shell, bespoke navigation and layout; avoid broad rewrite. |
-| `play-comments.tsx` | Standard actions reused; feedback remains domain-specific. |
-| `play-filters.tsx` | Shared filter model and selection UI, already reused. |
-| `play-metadata.tsx` | Approved logger layout and autosave; preserve. |
-| `playbook-manager.tsx` | Standard actions reused; preset controls remain specialized. |
-| `playbook-options.tsx` | Data hook, not visual. |
+| `_features/film/play-comments.tsx` | Standard actions reused; feedback remains domain-specific. |
+| `_features/library/play-filters.tsx` | Shared filter model and selection UI, already reused. |
+| `_features/film/play-metadata.tsx` | Approved logger layout and autosave; preserve. |
+| `_features/playbook/playbook-manager.tsx` | Standard actions reused; preset controls remain specialized. |
+| `_features/playbook/playbook-options.tsx` | Data hook, not visual. |
 | `playbook.css` | Specialized playbook/logger layouts. |
-| `saved-views.tsx` | Standard actions reused; persistence stays local. |
-| `scout-sheet.tsx`, `scout-sheet.css` | Spreadsheet, row save/keyboard contracts; retain. |
-| `searchable-choice.tsx` | Already-shared autocomplete; preserve keyboard behavior. |
-| `segmented-choice.tsx` | Already-shared segmented selection; preserve native interaction. |
-| `session-dialog.tsx` | Shared close action; dialog remains session-specific. |
-| `session-form.tsx` | Shared actions; specialized type and tag inputs remain. |
+| `_features/library/saved-views.tsx` | Standard actions reused; persistence stays local. |
+| `_features/library/scout-sheet.tsx`, `scout-sheet.css` | Spreadsheet, row save/keyboard contracts; retain. |
+| `_shared/ui/searchable-choice.tsx` | Already-shared autocomplete; preserve keyboard behavior. |
+| `_shared/ui/segmented-choice.tsx` | Already-shared segmented selection; preserve native interaction. |
+| `_features/library/session-dialog.tsx` | Shared close action; dialog remains session-specific. |
+| `_features/library/session-form.tsx` | Shared actions; specialized type and tag inputs remain. |
 | `sessions/[sessionId]/page.tsx` | Route entry, not a component pattern. |
-| `team-members.tsx` | Shared actions; invitation and permissions remain local. |
-| `theme-toggle.tsx` | Theme/palette settings, specialized. |
-| `types.ts` | Shared data contracts, not visual. |
-| `upload-plays.tsx`, `video-manager.tsx` | Shared actions; upload queue and file controls remain specialized. |
-| `use-drawing-autosave.ts`, `video-drawings.tsx` | Annotation persistence, overlays and palette are specialized. |
-| `ui.tsx`, `examples/ui-example.tsx` | New opt-in primitives and copyable scaffold. |
+| `_features/accounts/team-members.tsx` | Shared actions; invitation and permissions remain local. |
+| `_shared/ui/theme-toggle.tsx` | Theme/palette settings, specialized. |
+| `_shared/types.ts` | Shared data contracts, not visual. |
+| `_features/film/upload-plays.tsx`, `_features/film/video-manager.tsx` | Shared actions; upload queue and file controls remain specialized. |
+| `_features/film/use-drawing-autosave.ts`, `_features/film/video-drawings.tsx` | Annotation persistence, overlays and palette are specialized. |
+| `_shared/ui/ui.tsx`, `examples/ui-example.tsx` | New opt-in primitives and copyable scaffold. |
 | `.dockerignore`, `.prettierignore`, `.prettierrc.json`, `AGENTS.md` | Tool/config instructions; not visual objects. |
 | `Dockerfile`, `Dockerfile.home` | Runtime packaging; not UI objects. |
 | `next.config.ts`, `package.json`, `tsconfig.json` | Framework/tool configuration; no new dependencies. |

@@ -604,6 +604,16 @@ body:has(.filmApp) {
   font-family: Arial, Helvetica, sans-serif;
   font-size: 14px;
 }
+/* Bound the library shell, not the dedicated session player or editor. */
+.filmApp.libraryScreen {
+  max-width: 1440px;
+  margin-inline: auto;
+}
+/* Let overlay scrollbars stay flush, while classic ones keep their track
+   when a filter reduces a long results list to a single row. */
+html:has(.libraryScreen, .watchScreen):not(:has(:fullscreen)) {
+  overflow-y: scroll;
+}
 .filmApp h1,
 .filmApp h2,
 .filmApp h3 {
@@ -4948,11 +4958,6 @@ html[data-theme] .filmApp .reviewFilter[aria-pressed="true"] {
 .clipFilterRegister .playMetadataFields {
   gap: 10px 12px;
 }
-.clipFilterRegister .filterCount {
-  display: inline-block;
-  width: 1.8em;
-  text-align: left;
-}
 .clipFilterRegister > .muted {
   margin: 10px 0 0;
 }
@@ -5040,8 +5045,42 @@ html[data-theme] .filmApp .reviewFilter[aria-pressed="true"] {
   min-width: 0;
   padding-inline: 2px;
 }
-.clipFilterRegister .filterCount:empty {
-  display: none;
+.filterTabLabel,
+.libraryFilterToggle {
+  position: relative;
+}
+.filterTabLabel {
+  display: inline-block;
+  line-height: 16px;
+}
+.filterCount,
+.libraryFilterCount {
+  position: absolute;
+  display: inline-grid;
+  place-items: center;
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 17px;
+  min-width: 17px;
+  padding-inline: 4px;
+  white-space: nowrap;
+  border-radius: 20px;
+}
+.filterCount {
+  font-size: 10px;
+  padding-inline: 3px;
+  left: calc(100% + 4px);
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--theme-accent);
+  background: var(--theme-selected);
+}
+.libraryFilterCount {
+  right: -5px;
+  top: -8px;
+  color: var(--theme-surface);
+  background: var(--theme-accent);
 }
 
 /* Header controls share a single touch-sized track on signed-in and access pages. */
@@ -5207,19 +5246,10 @@ html[data-theme] .filmApp .libraryFilterBar button[aria-expanded="true"] {
   border-color: var(--theme-focus);
   color: var(--theme-accent);
 }
-.libraryFilterCount {
-  display: inline-grid;
-  place-items: center;
-  min-width: 20px;
-  padding: 0 5px;
-  border-radius: 20px;
-  background: var(--theme-accent);
-  color: var(--theme-surface);
-  font-size: 12px;
-  line-height: 20px;
-}
 .libraryResultCount {
-  margin-inline: var(--ui-space-2);
+  flex: none;
+  width: 12ch;
+  text-align: end;
   font-size: 13px;
   font-variant-numeric: tabular-nums;
   color: var(--theme-muted);
@@ -5290,12 +5320,8 @@ html[data-theme] .filmApp .libraryFilterBar button[aria-expanded="true"] {
 .libraryFilterPanel .playLogTabs [role="tab"] {
   flex: 0 1 auto;
   min-height: 44px;
-  padding: 6px 18px;
+  padding: 6px 34px;
   font-size: 14px;
-}
-.libraryFilterPanel .filterCount {
-  width: auto;
-  margin-inline-start: 4px;
 }
 .allPlays .savedViews {
   gap: var(--ui-space-4);
@@ -5413,10 +5439,20 @@ html[data-theme] .filmApp .libraryFilterBar button[aria-expanded="true"] {
   .allPlaysFilters {
     grid-template-columns: minmax(0, 1fr);
   }
-  .libraryFilterPanel .playLogTabs [role="tab"] {
+  .clipFilterRegister .playLogTabs [role="tab"] {
     flex: 1 1 0;
-    padding-inline: 2px;
+    min-height: 44px;
+    padding: 4px 2px 0;
     font-size: 13px;
+  }
+  /* Narrow tracks put the count above the label, not over the next tab. */
+  .filterCount {
+    top: -15px;
+    left: auto;
+    right: -6px;
+    transform: none;
+    min-width: 14px;
+    line-height: 14px;
   }
 }
 @media (max-width: 540px) {
@@ -5862,10 +5898,12 @@ html[data-theme] .filmApp .appearanceControls select {
   background: var(--theme-selected);
 }
 .videoSelectionCount {
+  display: inline-grid;
+  grid-template-columns: 4ch auto;
+  gap: 0.32em;
   font-size: 13px;
   font-variant-numeric: tabular-nums;
-  text-align: center;
-  min-width: 2ch;
+  text-align: end;
   white-space: nowrap;
 }
 .videoSelectionHelp {
@@ -5937,14 +5975,14 @@ html[data-theme] .filmApp .appearanceControls select {
   height: var(--ui-icon-target);
   padding: 0;
 }
-/* Allow a legible session name even with a four-digit selection count. */
+/* Keep the session picker on the same track when bulk tools appear. */
 .videoBulkControls:first-child {
-  flex-basis: 30rem;
+  flex-basis: 100%;
   max-width: 42rem;
 }
-@media (min-width: 1140px) {
+@media (min-width: 980px) {
   .videoBulkControls:first-child {
-    flex-basis: 39rem;
+    flex: 0 0 calc(100% - 26rem - var(--ui-space-2));
   }
 }
 @media (max-width: 1139px) {
@@ -5987,7 +6025,7 @@ html[data-theme] .filmApp .appearanceControls select {
   .videoBulkControls .sessionSelect:not(.sessionSelectFilter) .actionIcon {
     right: 7px;
   }
-  .videoBulkControls:last-child {
+  .videoBulkControls + .videoBulkControls {
     gap: var(--ui-space-1);
   }
 }
@@ -6037,15 +6075,6 @@ html[data-theme] .filmApp .appearanceControls select {
   .watchHeaderActions .uploadIconButton {
     gap: var(--ui-space-2);
   }
-}
-.libraryFilterActive {
-  position: absolute;
-  top: 5px;
-  right: 5px;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--theme-accent);
 }
 .adminTabs {
   overflow: visible;

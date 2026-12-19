@@ -6,7 +6,13 @@ import SessionSelect from "../../components/session-select";
 import { IconButton } from "../../components/ui";
 import { useLocale } from "../../lib/locale";
 import type { Film, Game } from "../../lib/types";
-import { PlayFilters, filterGroups, type FilterField, type LibraryGroup } from "./play-filters";
+import {
+  FilterCount,
+  PlayFilters,
+  filterGroups,
+  type FilterField,
+  type LibraryGroup,
+} from "./play-filters";
 import { sessionTypes } from "./session-form";
 import SavedViews from "./saved-views";
 
@@ -177,6 +183,7 @@ export default function LibraryFilters({
           ref={filterButton}
           className="secondary libraryFilterToggle"
           aria-label={t("Filters")}
+          aria-description={active.length ? `${t("Active filters")}: ${active.length}` : undefined}
           title={t("Filters")}
           aria-expanded={panel === "filters"}
           aria-controls={id + "-filters"}
@@ -184,7 +191,7 @@ export default function LibraryFilters({
         >
           <ActionIcon name="tune" />
           <span>{t("Filters")}</span>
-          {active.length > 0 && <span className="libraryFilterCount">{active.length}</span>}
+          <FilterCount count={active.length} />
         </button>
         <button
           type="button"

@@ -8,6 +8,7 @@ import { Avatar } from "../features/accounts/profile-avatar";
 import SegmentedChoice from "../components/segmented-choice";
 import AccountAccess from "../features/accounts/account-access";
 import {
+  FilterCount,
   PlayFilters,
   markedForReview,
   matchesPlay,
@@ -881,7 +882,8 @@ export default function Home() {
     }
   }
 
-  const hasSessionFilters = Boolean(typeFilter || seasonFilter || tagFilters.length);
+  const sessionFilterCount = Number(!!typeFilter) + Number(!!seasonFilter) + tagFilters.length;
+  const hasSessionFilters = sessionFilterCount > 0;
   const tagSuggestions = [
     ...new Map(
       games.flatMap((item) => item.tags || []).map((tag) => [tag.toLowerCase(), tag]),
@@ -1307,15 +1309,18 @@ export default function Home() {
                       type="button"
                       className="secondary libraryFilterButton"
                       aria-label={t("Filters")}
+                      aria-description={
+                        hasSessionFilters
+                          ? `${t("Active filters")}: ${sessionFilterCount}`
+                          : undefined
+                      }
                       title={t("Filters")}
                       aria-expanded={libraryFiltersOpen}
                       aria-controls="session-filters"
                       onClick={() => setLibraryFiltersOpen(!libraryFiltersOpen)}
                     >
                       <ActionIcon name="filter" />
-                      {hasSessionFilters && (
-                        <span className="libraryFilterActive" aria-hidden="true" />
-                      )}
+                      <FilterCount count={sessionFilterCount} />
                     </button>
                     {coach && (
                       <button

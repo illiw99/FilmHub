@@ -100,6 +100,20 @@ export function matchesPlay(
   );
 }
 
+// Buttons expose the full count in their accessible name or description.
+export function FilterCount({ count, tab = false }: { count: number; tab?: boolean }) {
+  if (!count) return null;
+  return (
+    <span
+      className={tab ? "filterCount" : "libraryFilterCount"}
+      aria-hidden="true"
+      title={String(count)}
+    >
+      {count > 99 ? "99+" : count}
+    </span>
+  );
+}
+
 export function PlayFilters({
   films,
   fields,
@@ -146,7 +160,7 @@ export function PlayFilters({
           {tabs.map((name, index) => {
             const count =
               name === "Sessions" || name === "Tags"
-                ? library?.counts[name]
+                ? (library?.counts[name] ?? 0)
                 : filterGroups[name].filter(([field]) => fields[field]).length;
             return (
               <button
@@ -154,6 +168,7 @@ export function PlayFilters({
                 key={name}
                 id={`${id}-${name}`}
                 role="tab"
+                aria-label={count ? `${t(name)} (${count})` : undefined}
                 aria-selected={active === name}
                 aria-controls={id}
                 tabIndex={active === name ? 0 : -1}
@@ -181,8 +196,10 @@ export function PlayFilters({
                   document.getElementById(`${id}-${tabs[next]}`)?.focus();
                 }}
               >
-                {t(name)}
-                <span className="filterCount">{count ? ` (${count})` : ""}</span>
+                <span className="filterTabLabel">
+                  {t(name)}
+                  <FilterCount count={count} tab />
+                </span>
               </button>
             );
           })}

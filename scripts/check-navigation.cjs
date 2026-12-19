@@ -2781,6 +2781,124 @@ test('all plays filters intersect and return from the selected session without l
   assert.equal(await library.locator('.allPlaysList li').count(), 5);
 });
 
+test('wide library views stay centered while the session workspace uses the full width', async t => {
+  const {page} = await fixture(t);
+  await page.goto(base);
+  await page.locator('.gameRow').first().waitFor();
+  async function checkLibrary(...selectors) {
+    for (const width of [320, 768, 1440, 1920, 3440]) {
+      await page.setViewportSize({width,height:900});
+      const gutter = (width <= 760 ? 10 : 28) + Math.max(0, width - 1440) / 2;
+      for (const selector of ['.appTopbar', '.libraryTabs', ...selectors]) {
+        const box = await page.locator(selector).first().boundingBox();
+        assert.equal(box.x, gutter, selector + ' left at ' + width);
+        assert.equal(box.x + box.width, width - gutter, selector + ' right at ' + width);
+      }
+    }
+  }
+  await checkLibrary('.libraryFilters', '.gameList');
+  await page.locator('.allPlaysTab').click();
+  await checkLibrary('.allPlays .clipFilterRegister', '.allPlaysWorkspace');
+  await page.getByRole('button', {name:'Open in session', exact:true}).click();
+  await page.locator('.reviewWorkspace').waitFor();
+  const frame = await page.locator('.reviewWorkspace').boundingBox();
+  assert.equal(frame.x, 28);
+  assert.equal(frame.width, 3440 - 56);
+});
+
+// Compare each row with itself: active filter chips intentionally add a row.
+async function filterTracks(page, selector) {
+  const tracks = [];
+  for (const [width, locale] of [[320,'de'], [390,'en'], [541,'de'], [741,'de'], [980,'de'], [1140,'de'], [1440,'en'], [2560,'en']]) {
+    await page.setViewportSize({width,height:850});
+    await page.locator('.localeSwitch select').selectOption(locale);
+    const layout = await page.evaluate(selector => {
+      const boxes = [...document.querySelectorAll(selector)].filter(el => el.offsetWidth).map(el => {
+        const {x,y,width,height} = el.getBoundingClientRect();
+        const row = el.closest('.libraryFilters, .libraryFilterBar, .playLogTabs, .videoBulkControls');
+        return [x, y - row.getBoundingClientRect().y, width, height];
+      });
+      const overlaps = [...document.querySelectorAll('.filterCount')].some(badge => {
+        const b = badge.getBoundingClientRect();
+        const t = badge.closest('[role=tab]').getBoundingClientRect();
+        const label = badge.parentElement.getBoundingClientRect();
+        return b.left < t.left || b.right > t.right || b.top < t.top || b.bottom > t.bottom ||
+          (b.left < label.right && b.bottom > label.top);
+      });
+      return {boxes, overlaps, overflow:document.documentElement.scrollWidth > innerWidth};
+    }, selector);
+    assert.ok(layout.boxes.length && !layout.overlaps && !layout.overflow, JSON.stringify({width,locale,layout}));
+    tracks.push(layout.boxes);
+  }
+  return tracks;
+}
+
+test('library and clip filter counts never resize buttons, search or adjacent tracks', async t => {
+  const {page, films, games} = await fixture(t);
+  games[0].tags = Array.from({length:10}, (_,i) => 'Team ' + i);
+  for (let i=0; i<10; i++) films.push({...films[0], id:'extra-' + i, position:10 + i});
+  await page.goto(base);
+  await page.locator('.libraryFilterButton').click();
+  const sessionTools = '#library-search, .libraryFilterButton, .libraryNewSession';
+  const sessions = await filterTracks(page, sessionTools);
+  const tags = page.locator('.sessionFilters .sessionTag');
+  for (let i=0; i<10; i++) {
+    await tags.nth(i).click();
+    if (i !== 0 && i !== 9) continue;
+    assert.equal(await page.locator('.libraryFilterButton .libraryFilterCount').innerText(), String(i+1));
+    assert.deepEqual(await filterTracks(page, sessionTools), sessions);
+  }
+  await page.getByRole('button', {name:'Clear filters'}).click();
+  assert.deepEqual(await filterTracks(page, sessionTools), sessions);
+  await page.evaluate(() => {
+    const views = [10,101].map(count => ({
+      id:String(count), name:String(count),
+      filters:{query:'', group:'General', fields:{}, exact:[], type:'', sessionTags:[], playTags:[],
+        sessions:['fixture-session', ...Array.from({length:count-1}, (_,i) => 'previous-' + i)]},
+    }));
+    localStorage.setItem('filmhub:saved-views:v1:team:fixture-team', JSON.stringify(views));
+  });
+  await page.locator('.allPlaysTab').click();
+  await showLibraryPanel(page);
+  const controls = '.allPlaysSearch input, .libraryFilterToggle, .librarySavedToggle, .libraryResultCount, .allPlays .playLogTabs [role=tab]';
+  const initial = await filterTracks(page, controls);
+  const register = page.locator('.allPlays .clipFilterRegister');
+  assert.equal(await register.locator('.libraryResultCount').innerText(), '15 clips');
+  await register.locator('.reviewFilter').click();
+  assert.equal(await register.locator('.libraryResultCount').innerText(), '1 clip');
+  assert.deepEqual(await filterTracks(page, controls), initial);
+  for (const count of [10,101]) {
+    await showLibraryPanel(page, 'Saved views');
+    await register.getByRole('combobox', {name:'Saved views'}).selectOption(String(count));
+    await register.getByRole('button', {name:'Load view'}).click();
+    await showLibraryPanel(page, 'Filters', 'Sessions (' + count + ')');
+    const text = count > 99 ? '99+' : String(count);
+    assert.equal(await register.locator('.libraryFilterCount').innerText(), text);
+    assert.equal(await register.locator('.filterCount').innerText(), text);
+    assert.equal(await register.locator('.libraryFilterToggle').getAttribute('aria-description'), 'Active filters: ' + count);
+    assert.deepEqual(await filterTracks(page, controls), initial);
+  }
+  await register.locator('.allPlaysClear').click();
+  assert.deepEqual(await filterTracks(page, controls), initial);
+  await page.locator('.manageVideosTab').click();
+  const managerTools = '.videoBulkControls:first-child :is(select,button,.videoSelectionCount)';
+  const manager = await filterTracks(page, managerTools);
+  await page.locator('.videoManagerList input[type=checkbox]').first().check();
+  assert.deepEqual(await filterTracks(page, managerTools), manager);
+  await page.getByRole('button', {name:'Select all',exact:true}).click();
+  assert.deepEqual(await filterTracks(page, managerTools), manager);
+  await page.getByRole('button', {name:'Clear selection',exact:true}).click();
+  assert.deepEqual(await filterTracks(page, managerTools), manager);
+  await page.goto(base + '/sessions/fixture-session?play=fixture-play-1');
+  await selected(page, 1);
+  const clipTabs = '.clipFilterRegister .playLogTabs [role=tab]';
+  const clips = await filterTracks(page, clipTabs);
+  await page.locator('.reviewFilter').click();
+  assert.deepEqual(await filterTracks(page, clipTabs), clips);
+  await page.getByRole('button', {name:'Clear filters',exact:true}).click();
+  assert.deepEqual(await filterTracks(page, clipTabs), clips);
+});
+
 test('library and session tabs share the clip frame gutters', async t => {
   const { page, games } = await fixture(t);
   games[0].tags = ['WWMATCHDAY'.repeat(4)];

@@ -1346,14 +1346,14 @@ export default function Home() {
                       {(typeFilter || seasonFilter || tagFilters.length > 0) && (
                         <button
                           type="button"
-                          className="secondary"
+                          className="secondary labelledTool"
                           onClick={() => {
                             setSeasonFilter("");
                             setTypeFilter("");
                             setTagFilters([]);
                           }}
                         >
-                          {t("Clear filters")}
+                          <ActionIcon name="reset" /> {t("Clear filters")}
                         </button>
                       )}
                     </div>
@@ -1533,8 +1533,9 @@ export default function Home() {
                       setEditingGame(true);
                     }}
                     aria-label={t("Edit session details")}
+                    title={t("Edit session details")}
                   >
-                    ⋯
+                    <ActionIcon name="rename" />
                   </button>
                 )}
               </div>
@@ -1918,8 +1919,8 @@ export default function Home() {
                         {locale === "de"
                           ? `${visiblePlays.length} von ${plays.length} Clips angezeigt.`
                           : `Showing ${visiblePlays.length} of ${plays.length} clips.`}{" "}
-                        <button className="secondary" onClick={clearClipFilters}>
-                          {t("Clear filters")}
+                        <button className="secondary labelledTool" onClick={clearClipFilters}>
+                          <ActionIcon name="reset" /> {t("Clear filters")}
                         </button>
                       </p>
                     )}
@@ -2095,9 +2096,10 @@ export default function Home() {
                                       ? `${film.title} verwalten`
                                       : `Manage ${film.title}`
                                   }
+                                  title={t("Video actions")}
                                   onClick={() => setActionFilmId(film.id)}
                                 >
-                                  ⋯
+                                  <ActionIcon name="more" />
                                 </button>
                               </td>
                             )}

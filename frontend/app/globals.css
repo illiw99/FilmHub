@@ -528,8 +528,9 @@ select {
   border-bottom: 1px solid #2a3e38;
   position: relative;
 }
-.queueFile {
-  padding-right: 85px;
+.queueFile:has(+ .orderButtons) {
+  /* Leave room for both queue controls and their gap. */
+  padding-inline-end: 100px;
 }
 .queueFile strong {
   display: block;
@@ -3209,6 +3210,10 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
   background: var(--theme-surface, #142220);
   color: var(--theme-text, #eef6f1);
 }
+.sessionTag .actionIcon {
+  width: 14px;
+  height: 14px;
+}
 .sessionTag button {
   border: 0;
   background: transparent;
@@ -3821,9 +3826,19 @@ html[data-theme] .filmApp .reviewFilter[aria-pressed="true"] {
 }
 .columnPicker summary {
   cursor: pointer;
+  list-style: none;
   padding: 7px 10px;
   border: 1px solid var(--theme-border);
   border-radius: 8px;
+}
+.columnPicker summary::-webkit-details-marker {
+  display: none;
+}
+.columnPicker summary .actionIcon:last-child {
+  width: 14px;
+}
+.columnPicker[open] summary .actionIcon:last-child {
+  transform: rotate(180deg);
 }
 .columnPicker > div {
   position: absolute;
@@ -5026,14 +5041,27 @@ html[data-theme] .filmApp .themeToggle {
   width: auto;
   margin: 2px 0 0;
 }
-.allPlaysFilters fieldset .sessionSearch {
-  display: block;
+.sessionSearch {
+  position: relative;
 }
 .allPlaysFilters fieldset .sessionSearch input {
+  min-height: var(--ui-icon-target);
+  padding-inline-end: var(--ui-icon-target);
   display: block;
   width: 100%;
   min-width: 0;
   margin: 4px 0;
+}
+.sessionSearch input::-webkit-search-cancel-button {
+  appearance: none;
+}
+.sessionSearch .uiIconButton {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  transform: translateY(-50%);
+  border: 0;
+  background: transparent;
 }
 .sessionSearchCount {
   margin: 4px 0;
@@ -5046,7 +5074,7 @@ html[data-theme] .filmApp .themeToggle {
   margin: 6px 0 0;
 }
 .allPlays .allPlaysClear {
-  display: block;
+  display: flex;
   width: auto;
   min-height: 44px;
   margin: 0 0 0 auto;
@@ -6058,6 +6086,7 @@ html[data-theme] .filmApp .drawingTextBox textarea {
   --ui-field-min: 220px;
 }
 .actionIcon {
+  vertical-align: middle;
   flex: none;
   pointer-events: none;
 }

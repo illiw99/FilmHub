@@ -1,4 +1,5 @@
 "use client";
+import ActionIcon from "../../components/action-icon";
 
 import { useState } from "react";
 import { Button } from "../../components/ui";
@@ -22,7 +23,11 @@ export default function ColumnPicker({
   );
   return (
     <details className="columnPicker">
-      <summary>{t("Columns")}</summary>
+      <summary className="labelledTool">
+        <ActionIcon name="columns" />
+        {t("Columns")}
+        <ActionIcon name="chevron" />
+      </summary>
       <div>
         <input
           type="search"

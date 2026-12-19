@@ -1,5 +1,10 @@
 const paths = {
   add: "M12 5v14M5 12h14",
+  up: "M12 20V4m-7 7 7-7 7 7",
+  down: "M12 4v16m-7-7 7 7 7-7",
+  columns: "M3 4h18v16H3zM9 4v16M15 4v16",
+  reset: "M4 4v5h5M5 9a8 8 0 1 1-1 5",
+  more: "M4 12a1 1 0 1 0 2 0 1 1 0 1 0-2 0m7 0a1 1 0 1 0 2 0 1 1 0 1 0-2 0m7 0a1 1 0 1 0 2 0 1 1 0 1 0-2 0",
   back: "m11 5-7 7 7 7M4 12h16",
   close: "m6 6 12 12M18 6 6 18",
   copy: "M9 8h11v13H9zM15 5V3H4v13h2",

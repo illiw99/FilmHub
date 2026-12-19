@@ -120,9 +120,10 @@ export default function ClipActions({
           <Button
             variant="secondary"
             disabled={index <= 0 || plays.some((play) => play.status === "deleting")}
+            className="labelledTool"
             onClick={() => reorder(-1)}
           >
-            ↑ {t("Earlier")}
+            <ActionIcon name="up" /> {t("Earlier")}
           </Button>
           <Button
             variant="secondary"
@@ -131,9 +132,10 @@ export default function ClipActions({
               index >= plays.length - 1 ||
               plays.some((play) => play.status === "deleting")
             }
+            className="labelledTool"
             onClick={() => reorder(1)}
           >
-            ↓ {t("Later")}
+            <ActionIcon name="down" /> {t("Later")}
           </Button>
         </div>
         <form

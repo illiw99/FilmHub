@@ -1,4 +1,5 @@
 "use client";
+import ActionIcon from "../../components/action-icon";
 import { Button } from "../../components/ui";
 
 import { useEffect, useRef, useState, type MouseEvent } from "react";
@@ -400,7 +401,7 @@ export default function VideoManager({
                   setSelectedId(film.id);
                 }}
               >
-                ⋯
+                <ActionIcon name="more" />
               </button>
             </li>
           ))}

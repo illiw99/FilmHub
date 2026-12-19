@@ -2888,7 +2888,7 @@ test('coach video manager reuses upload and clip actions with recovery and sessi
   await dialog.getByRole('button', {name:'Save tags'}).click();
   assert.deepEqual(films[0].tags, ['Youth','Review']);
   await manager.getByRole('button', {name:'Video actions: Renamed play · Practice Fixture'}).click();
-  await dialog.getByRole('button', {name:'↓ Later'}).click();
+  await dialog.getByRole('button', {name:'Later',exact:true}).click();
   assert.equal(orderBody.game_id, 'fixture-session');
   assert.equal(orderBody.film_ids.length, 3);
   await manager.getByRole('button', {name:'Video actions: Renamed play · Practice Fixture'}).click();
@@ -3147,7 +3147,10 @@ test('session search retains hidden selections with many sessions at 320px', asy
   await page.getByLabel('Language').selectOption('de');
   await sessions.getByLabel('Einheit suchen').fill('does not exist');
   await sessions.getByText('Keine passenden Einheiten.').waitFor();
-  await sessions.getByRole('button',{name:'Einheitssuche löschen'}).click();
+  const clear = sessions.getByRole('button',{name:'Einheitssuche löschen'});
+  assert.equal(await clear.getAttribute('title'), 'Einheitssuche löschen');
+  await clear.click();
+  assert.ok(await sessions.getByLabel('Einheit suchen').evaluate(input=>input===document.activeElement));
   assert.equal(await sessions.getByLabel('Practice Fixture').isChecked(),true);
 });
 

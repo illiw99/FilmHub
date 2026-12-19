@@ -359,7 +359,7 @@ export default function UploadPlays({
                     disabled={busy || index === 0}
                     onClick={() => move(index, -1)}
                   >
-                    ↑
+                    <ActionIcon name="up" />
                   </Button>
                   <Button
                     variant="secondary"
@@ -372,7 +372,7 @@ export default function UploadPlays({
                     disabled={busy || index === items.length - 1}
                     onClick={() => move(index, 1)}
                   >
-                    ↓
+                    <ActionIcon name="down" />
                   </Button>
                 </div>
               )}
@@ -387,7 +387,7 @@ export default function UploadPlays({
                     setItems((current) => current.filter((entry) => entry.id !== item.id))
                   }
                 >
-                  ×
+                  <ActionIcon name="close" />
                 </Button>
               )}
             </li>

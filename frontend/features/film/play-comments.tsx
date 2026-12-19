@@ -1,4 +1,5 @@
 "use client";
+import ActionIcon from "../../components/action-icon";
 import { Button, IconButton } from "../../components/ui";
 import { apiFetch } from "../../lib/api-client";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -176,7 +177,7 @@ export default function PlayComments({ api, filmId }: { api: string; filmId: str
                       aria-busy={deleting === comment.id}
                       onClick={() => void deleteComment(comment.id)}
                     >
-                      ×
+                      <ActionIcon name="trash" />
                     </IconButton>
                   )}
                 </div>

@@ -1,4 +1,5 @@
 "use client";
+import ActionIcon from "../../components/action-icon";
 import { Button } from "../../components/ui";
 import type { Choice } from "../../components/segmented-choice";
 import { useId, useState, type FormEvent, type KeyboardEvent } from "react";
@@ -203,9 +204,10 @@ export default function SessionForm({
                   <button
                     type="button"
                     aria-label={locale === "de" ? `Tag ${tag} entfernen` : `Remove tag ${tag}`}
+                    title={locale === "de" ? `Tag ${tag} entfernen` : `Remove tag ${tag}`}
                     onClick={() => setTags((items) => items.filter((item) => item !== tag))}
                   >
-                    ×
+                    <ActionIcon name="close" />
                   </button>
                 </span>
               ))}

@@ -1,4 +1,5 @@
 "use client";
+import ActionIcon from "./action-icon";
 
 import { useEffect, useId, useRef, useState } from "react";
 import { useLocale } from "../lib/locale";
@@ -175,10 +176,11 @@ export default function SearchableChoice({
                     type="button"
                     className="searchableChoiceRemove"
                     onMouseDown={(event) => event.preventDefault()}
+                    title={`${t("Delete")} ${option}`}
                     aria-label={`${t("Delete")} ${option}`}
                     onClick={() => onRemove(option)}
                   >
-                    ×
+                    <ActionIcon name="close" />
                   </button>
                 )}
               </span>

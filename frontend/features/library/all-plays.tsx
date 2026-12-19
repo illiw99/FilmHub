@@ -1,6 +1,8 @@
 "use client";
+import ActionIcon from "../../components/action-icon";
 import SegmentedChoice from "../../components/segmented-choice";
-import { useEffect, useState } from "react";
+import { IconButton } from "../../components/ui";
+import { useEffect, useRef, useState } from "react";
 import FilmReview, { ControlIcon } from "../film/film-review";
 import { PlayFilters, matchesPlay, type FilterField, filterGroups } from "./play-filters";
 import { sessionTypes } from "./session-form";
@@ -57,6 +59,7 @@ export default function AllPlays({
   canEdit: boolean;
 }) {
   const { t, locale } = useLocale();
+  const sessionSearchInput = useRef<HTMLInputElement>(null);
   const [sessionSearch, setSessionSearch] = useState("");
   const [mediaErrorId, setMediaErrorId] = useState<string | null>(null);
   const [playIntent, setPlayIntent] = useState(false);
@@ -171,19 +174,27 @@ export default function AllPlays({
         <div className="allPlaysFilters">
           <fieldset>
             <legend>{t("Sessions")}</legend>
-            <label className="sessionSearch">
-              {t("Find session")}
+            <label htmlFor="find-session">{t("Find session")}</label>
+            <div className="sessionSearch">
               <input
+                id="find-session"
+                ref={sessionSearchInput}
                 type="search"
                 value={sessionSearch}
                 onChange={(event) => setSessionSearch(event.target.value)}
               />
-            </label>
-            {sessionSearch && (
-              <button type="button" className="secondary" onClick={() => setSessionSearch("")}>
-                {t("Clear session search")}
-              </button>
-            )}
+              {sessionSearch && (
+                <IconButton
+                  label={t("Clear session search")}
+                  onClick={() => {
+                    setSessionSearch("");
+                    sessionSearchInput.current?.focus();
+                  }}
+                >
+                  <ActionIcon name="close" />
+                </IconButton>
+              )}
+            </div>
             <p className="sessionSearchCount" role="status">
               {matchCount
                 ? locale === "de"
@@ -265,10 +276,10 @@ export default function AllPlays({
         </div>
         <button
           type="button"
-          className="secondary allPlaysClear"
+          className="secondary allPlaysClear labelledTool"
           onClick={() => setFilters(emptyLibraryPlayFilters())}
         >
-          {t("Clear filters")}
+          <ActionIcon name="reset" /> {t("Clear filters")}
         </button>
       </section>
       {loading ? (

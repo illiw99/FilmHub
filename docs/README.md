@@ -46,7 +46,7 @@ For offensive snaps, Catch and Catch FD count as complete. Inc, Incomplete and D
 
 ## 4. Make repeat viewing effortless
 
-Open a clip with the video, play/pause, previous, next and replay immediately available. Keep speed, loop and drawing tools within reach. On a phone, put the selected play’s details below the video. Preserve the current game, filter and clip when moving between Clips and Stats.
+Open a clip with the video, play/pause, previous, next and replay immediately available. On desktop, select **?** by the clip title to see keyboard shortcuts. Press Escape or click outside to close the list. Keep speed, loop and drawing tools within reach. On a phone, put the selected play’s details below the video. Preserve the current game, filter and clip when moving between Clips and Stats.
 
 Clip filters are grouped into General, Offense and Defense like the play logger. In both Clips and All plays, choose **General → ★ For review** to see starred plays. Selections across groups, search, tags, review marks and statistic selections combine; switching groups does not filter by unit. Group counts show hidden selections, and Clear filters restores the full session. Text typed in a field filter matches that field case-insensitively; choosing a suggestion matches that value exactly. Comment filters match text within the corresponding offense or defense comment. Logger choices remain editable: type to narrow suggestions, the best exact, prefix, or substring match is highlighted automatically; press Enter to choose it or use arrow keys to select another, or press Enter on a new value to add it to the playbook.
 

@@ -3,7 +3,7 @@ import ActionIcon from "../../components/action-icon";
 import type { DrawingUpdate } from "./use-drawing-autosave";
 import VideoDrawings, { type DrawingDrafts, type DrawingDraft } from "./video-drawings";
 
-import { useEffect, useRef, useState, type ReactNode, type CSSProperties } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode, type CSSProperties } from "react";
 import { useLocale } from "../../lib/locale";
 type Props = {
   playerHeader?: ReactNode;
@@ -96,6 +96,53 @@ export function ControlIcon({
         </>
       )}
     </svg>
+  );
+}
+
+export function ShortcutHelp({ canEdit = false }: { canEdit?: boolean }) {
+  const { t } = useLocale();
+  const id = useId();
+  const shortcuts = [
+    [t("Space"), t("Play / pause")],
+    ["←", t("Previous play")],
+    ["→", t("Next play")],
+    ["R", t("Replay")],
+    ["L", t("Repeat")],
+    ["M", t("Mute / unmute")],
+  ];
+  if (canEdit) shortcuts.push(["D", t("Delete drawing")]);
+
+  return (
+    <>
+      <button
+        type="button"
+        className="secondary shortcutHelp"
+        popoverTarget={id}
+        title={t("Keyboard shortcuts")}
+        aria-label={t("Keyboard shortcuts")}
+      >
+        ?
+      </button>
+      <section
+        id={id}
+        popover="auto"
+        className="shortcutPanel"
+        aria-label={t("Keyboard shortcuts")}
+      >
+        <strong>{t("Keyboard shortcuts")}</strong>
+        <dl>
+          {shortcuts.map(([key, action]) => (
+            <div key={key}>
+              <dt>{action}</dt>
+              <dd>
+                <kbd>{key}</kbd>
+              </dd>
+            </div>
+          ))}
+        </dl>
+        <small>{t("Shortcuts are inactive while typing.")}</small>
+      </section>
+    </>
   );
 }
 
@@ -501,6 +548,7 @@ export default function FilmReview({
                   </span>
                 )
               )}
+              <ShortcutHelp canEdit={canEdit} />
             </div>
           </div>
         )}
@@ -845,34 +893,6 @@ export default function FilmReview({
               </button>
             </div>
           </div>
-          <small
-            className="shortcutHint"
-            aria-label={t("Keyboard shortcuts")}
-            title={
-              locale === "de"
-                ? "Tastenkombinationen gelten außerhalb von Eingabefeldern."
-                : "Use when the player or page is focused; typing in fields keeps its normal behavior."
-            }
-          >
-            {locale === "de" ? (
-              <>
-                <kbd>Leertaste</kbd> Wiedergabe/Pause · <kbd>←</kbd>/<kbd>→</kbd>{" "}
-                vorheriger/nächster · <kbd>R</kbd> erneut · <kbd>L</kbd> wiederholen · <kbd>M</kbd>{" "}
-                Ton
-              </>
-            ) : (
-              <>
-                <kbd>Space</kbd> play/pause · <kbd>←</kbd>/<kbd>→</kbd> previous/next · <kbd>R</kbd>{" "}
-                replay · <kbd>L</kbd> repeat · <kbd>M</kbd> mute
-              </>
-            )}
-            {canEdit && (
-              <>
-                {" "}
-                · <kbd>D</kbd> delete drawing
-              </>
-            )}
-          </small>
         </section>
       </div>
       {!focusMode && film.notes && <p className="notes">{film.notes}</p>}

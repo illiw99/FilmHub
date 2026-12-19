@@ -3,7 +3,7 @@ import ActionIcon from "../../components/action-icon";
 import SegmentedChoice from "../../components/segmented-choice";
 import { IconButton } from "../../components/ui";
 import { useEffect, useRef, useState } from "react";
-import FilmReview, { ControlIcon } from "../film/film-review";
+import FilmReview, { ControlIcon, ShortcutHelp } from "../film/film-review";
 import { PlayFilters, matchesPlay, type FilterField, filterGroups } from "./play-filters";
 import { sessionTypes } from "./session-form";
 import type { Film, Game } from "../../lib/types";
@@ -124,6 +124,10 @@ export default function AllPlays({
     locale === "de"
       ? `Spielzug ${selectedIndex + 1} von ${visible.length}`
       : `Play ${selectedIndex + 1} of ${visible.length}`;
+  const previewAvailable =
+    selected &&
+    (selected.status === "original" || selected.status === "ready") &&
+    mediaErrorId !== selected.id;
   const playerHeader = selected && (
     <div className="sectionTitle allPlaysHeader">
       <h3>
@@ -138,6 +142,7 @@ export default function AllPlays({
         <button type="button" className="secondary" onClick={() => onOpen(selected)}>
           {t("Open in session")}
         </button>
+        {previewAvailable && <ShortcutHelp />}
       </div>
     </div>
   );
@@ -293,8 +298,7 @@ export default function AllPlays({
           <section className="cinemaPlayer allPlaysViewer" aria-label={t("Selected play")}>
             {selected && (
               <>
-                {(selected.status !== "original" && selected.status !== "ready") ||
-                mediaErrorId === selected.id ? (
+                {!previewAvailable ? (
                   <>
                     {playerHeader}
                     <div className="allPlaysUnavailable">

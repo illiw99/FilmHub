@@ -243,6 +243,12 @@ const german = {
   "Enter fullscreen": "Vollbild öffnen",
   "Exit fullscreen": "Vollbild verlassen",
   "Keyboard shortcuts": "Tastenkombinationen",
+  Space: "Leertaste",
+  "Play / pause": "Wiedergabe / Pause",
+  "Mute / unmute": "Ton aus / an",
+  "Delete drawing": "Zeichnung löschen",
+  "Shortcuts are inactive while typing.":
+    "Bei der Texteingabe sind die Tastenkombinationen inaktiv.",
   "Press Play to start playback.": "Drücke Wiedergabe, um zu starten.",
   "Your browser paused automatic playback. Press Play to continue.":
     "Die automatische Wiedergabe wurde pausiert. Drücke Wiedergabe, um fortzufahren.",

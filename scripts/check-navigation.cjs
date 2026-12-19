@@ -588,9 +588,58 @@ test('speed, repeat and shortcuts work without intercepting typed details', asyn
   await page.keyboard.press('l');
   await page.keyboard.press('ArrowRight');
   await selected(page, 2);
-  assert.equal(await page.locator('.shortcutHint').count(), 1);
-  assert.equal(await page.locator('.shortcutHint').isVisible(), true);
-  assert.equal(await page.locator('.shortcutHelp').count(), 0);
+});
+
+test('desktop shortcut help opens on demand, stays inside the viewport and dismisses', async t => {
+  const { page } = await fixture(t);
+  await page.goto(base + '/sessions/fixture-session?play=fixture-play-1');
+  await selected(page, 1);
+  const help = page.getByRole('button', { name: 'Keyboard shortcuts', exact: true });
+  const panel = page.getByRole('region', { name: 'Keyboard shortcuts', exact: true });
+  assert.equal(await help.innerText(), '?');
+  assert.equal(await panel.isVisible(), false);
+  const bar = page.locator('.replayBar');
+  const before = await bar.boundingBox();
+  await help.press('Enter');
+  await panel.waitFor();
+  assert.deepEqual(await panel.locator('kbd').allTextContents(), ['Space', '←', '→', 'R', 'L', 'M', 'D']);
+  assert.deepEqual(await bar.boundingBox(), before);
+  await page.keyboard.press('Escape');
+  await panel.waitFor({state:'hidden'});
+  assert.ok(await help.evaluate(el => el === document.activeElement));
+  await help.click();
+  await panel.waitFor();
+  await page.locator('.teamBrand').click();
+  await panel.waitFor({state:'hidden'});
+  await page.getByLabel('Language').selectOption('de');
+  await page.setViewportSize({width:768, height:360});
+  await page.getByRole('button', {name:'Tastenkombinationen'}).click();
+  const german = page.getByRole('region', {name:'Tastenkombinationen'});
+  await german.getByText('Zeichnung löschen').waitFor();
+  await german.getByText('Leertaste').waitFor();
+  assert.ok(await german.evaluate(el => {
+    const box = el.getBoundingClientRect();
+    return box.top >= 0 && box.bottom <= innerHeight && el.scrollWidth <= el.clientWidth;
+  }));
+  await page.setViewportSize({width:375, height:800});
+  await german.waitFor({state:'hidden'});
+});
+
+test('shortcut help omits coach-only keys for players and stays off touch phones in landscape', async t => {
+  for (const touch of [false, true]) {
+    const { page } = await fixture(t, true, 'player', touch);
+    await page.setViewportSize({width:844, height:390});
+    await page.goto(base + '/sessions/fixture-session?play=fixture-play-1');
+    await selected(page, 1);
+    const help = page.locator('.shortcutHelp');
+    assert.equal(await help.isVisible(), !touch);
+    if (!touch) {
+      await help.click();
+      assert.deepEqual(await page.locator('.shortcutPanel kbd').allTextContents(), ['Space', '←', '→', 'R', 'L', 'M']);
+      await help.click();
+      await page.locator('.shortcutPanel').waitFor({state:'hidden'});
+    }
+  }
 });
 
 test('small screens keep playback icons on one row and hide keyboard shortcuts', async t => {
@@ -602,7 +651,7 @@ test('small screens keep playback icons on one row and hide keyboard shortcuts',
     const layout = await page.locator('.replayActions').evaluate(actions => ({
       rows: [...actions.querySelectorAll('button, select')].map(control => Math.round(control.getBoundingClientRect().y)),
       bottom: actions.getBoundingClientRect().bottom,
-      hintDisplay: getComputedStyle(actions.closest('.replayBar').querySelector('.shortcutHint')).display,
+      hintDisplay: getComputedStyle(actions.closest('.fullscreenPlayer').querySelector('.shortcutHelp')).display,
       right: actions.getBoundingClientRect().right,
       lastRight: actions.querySelector('.replayOptions button:last-child').getBoundingClientRect().right,
       buttonWidth: actions.querySelector('button').getBoundingClientRect().width,
@@ -707,7 +756,7 @@ test('fullscreen overlays fade during playback, return on touch and stay visible
     assert.equal(await page.locator('.replayTimeline input[type=range]').evaluate(input => getComputedStyle(input).backgroundColor), 'rgba(0, 0, 0, 0)');
   }
   await page.evaluate(value => { document.documentElement.dataset.theme = value; }, initialTheme);
-  assert.equal(await page.locator('.shortcutHint').isVisible(), false);
+  assert.equal(await page.locator('.shortcutHelp').isVisible(), false);
   assert.equal(await page.locator('.cinemaPlayer .sectionTitle h3').evaluate(title => getComputedStyle(title).color), 'rgb(255, 255, 255)');
   await page.locator('video').hover();
   assert.equal(await page.locator('.replayPlay').evaluate(button => getComputedStyle(button).backgroundColor), 'rgba(0, 0, 0, 0)');
@@ -730,7 +779,7 @@ test('fullscreen overlays fade during playback, return on touch and stay visible
   assert.equal(await page.locator('.fullscreenControlsHidden').count(), 0);
   assert.equal(await page.locator('.replayPlay').evaluate(button => getComputedStyle(button).backgroundColor), normalControlBackground);
   assert.equal(await page.locator('.replayBar').evaluate(bar => getComputedStyle(bar).backdropFilter), 'none');
-  assert.equal(await page.locator('.shortcutHint').isVisible(), true);
+  assert.equal(await page.locator('.shortcutHelp').isVisible(), true);
 });
 
 test('play edits autosave and confirmed reset clears only selected statistics', async t => {
@@ -2694,6 +2743,7 @@ test('all plays reports unavailable and HTTP media errors and recovers with actu
   const library = page.locator('.allPlays');
   await library.getByRole('button', {name:/First play Practice Fixture/}).click();
   await library.getByRole('status').getByText('Preview unavailable.').waitFor();
+  assert.equal(await library.locator('.shortcutHelp').count(), 0);
   assert.equal(await library.locator('video').count(), 0);
   await library.getByRole('button', {name:/Second play/}).click();
   await library.getByRole('status').getByText('Preview unavailable.').waitFor();
@@ -2706,6 +2756,11 @@ test('all plays reports unavailable and HTTP media errors and recovers with actu
   await video.evaluate(video => video.play());
   await page.waitForFunction(() => document.querySelector('.allPlaysViewer video')?.currentTime > 0);
   assert.equal(await library.getByText('Vorschau nicht verfügbar.').count(), 0);
+  await library.getByRole('button', {name:'Tastenkombinationen'}).click();
+  const panel = library.getByRole('region', {name:'Tastenkombinationen'});
+  await panel.getByText('Wiedergabe / Pause').waitFor();
+  assert.equal(await panel.locator('kbd').count(), 6);
+  await page.keyboard.press('Escape');
 });
 
 test('all plays viewer advances across filtered sessions and respects boundaries and filter changes', async t => {

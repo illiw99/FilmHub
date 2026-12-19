@@ -16,7 +16,7 @@ when moving responsibilities; read only the paths needed for a task.
 | Stored per-play, author-attributed team discussion shown in viewer | `frontend/features/film/play-comments.tsx`, `backend/app/main.py` |
 | Compact clip list, column visibility and selected-play information with in-memory drafts (coach editing, player read-only) | `frontend/app/page.tsx`, `frontend/features/film/play-metadata.tsx`, `backend/app/main.py` |
 | Durable team playbook presets, General, Offense and Defense logging tabs and dependent play choices | `frontend/features/playbook/playbook-manager.tsx`, `frontend/features/playbook/playbook-options.tsx`, `frontend/features/film/play-metadata.tsx`, `backend/app/main.py`, `backend/app/models.py`, `backend/app/team_access.py` |
-| Shared Clips/All plays filter UI and matching, review stars (Review tag) | `frontend/features/library/play-filters.tsx`, `frontend/app/page.tsx`, `frontend/features/film/play-metadata.tsx` |
+| Shared Clips/Clip library filter UI and matching, review stars (Review tag) | `frontend/features/library/play-filters.tsx`, `frontend/app/page.tsx`, `frontend/features/film/play-metadata.tsx` |
 | Frame-anchored video drawing and text annotation scenes, editor and API | `frontend/features/film/video-drawings.tsx`, `frontend/features/film/use-drawing-autosave.ts`, `backend/app/drawings.py` |
 | Player, keyboard controls and end-of-play callback | `frontend/features/film/film-review.tsx` |
 | Reusable UI primitives, styles and per-file audit | `frontend/components/ui.tsx`, `docs/style-guide.md`, `docs/ui-audit.md` |
@@ -55,7 +55,7 @@ The semantic GUI palette lives in the `html[data-theme="light"]` and
 `html[data-theme="dark"]` blocks in `frontend/app/globals.css`. Adjust the
 background, surface, input, text, muted, border, accent, selected, focus and
 primary tokens there for the library, account header, session dialog and
-All plays. Video content and specialized status colors are intentionally separate.
+Clip library. Video content and specialized status colors are intentionally separate.
 
 Appearance mode and palette preferences are initialized before paint in
 `frontend/app/layout.tsx` and controlled by `frontend/components/theme-toggle.tsx`;

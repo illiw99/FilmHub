@@ -358,7 +358,7 @@ export default function AllPlays({
               </>
             )}
           </section>
-          <ul className="allPlaysList" aria-label={t("All plays")}>
+          <ul className="allPlaysList" aria-label={t("Clip library")}>
             {visible.map((film) => {
               const game = games.find((item) => item.id === film.game_id);
               return (

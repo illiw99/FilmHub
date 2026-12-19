@@ -220,7 +220,7 @@ const german = {
   "Back to sign in": "Zurück zur Anmeldung",
   "Forgot your password?": "Passwort vergessen?",
   Sessions: "Einheiten",
-  "All plays": "Alle Spielzüge",
+  "Clip library": "Cliparchiv",
   "Play preview": "Spielzugvorschau",
   "Open in session": "In Einheit öffnen",
   "Selected play": "Ausgewählter Spielzug",

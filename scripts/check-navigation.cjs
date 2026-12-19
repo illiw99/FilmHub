@@ -113,7 +113,7 @@ async function fixture(t, signedIn = true, role = 'coach', hasTouch = false) {
 test('saved views restore, rename, delete and stay isolated by team', async t => {
   const { page, identity } = await fixture(t);
   await page.goto(base);
-  await page.getByRole('tab', {name:'All plays', exact:true}).click();
+  await page.getByRole('tab', {name:'Clip library', exact:true}).click();
   await page.getByRole('searchbox', {name:'Search plays', exact:true}).fill('Second');
   await page.getByRole('textbox', {name:'View name'}).fill('Second only');
   await page.getByRole('button', {name:'Save view'}).click();
@@ -125,11 +125,11 @@ test('saved views restore, rename, delete and stay isolated by team', async t =>
   assert.equal(await page.locator('select[aria-label="Saved views"] option:checked').textContent(), 'Renamed');
   identity.team_id = 'other-team';
   await page.reload();
-  await page.getByRole('tab', {name:'All plays', exact:true}).click();
+  await page.getByRole('tab', {name:'Clip library', exact:true}).click();
   assert.equal(await page.locator('select[aria-label="Saved views"] option').count(), 1);
   identity.team_id = 'fixture-team';
   await page.reload();
-  await page.getByRole('tab', {name:'All plays', exact:true}).click();
+  await page.getByRole('tab', {name:'Clip library', exact:true}).click();
   await page.getByLabel('Saved views').selectOption({label:'Renamed'});
   await page.getByRole('button', {name:'Load view'}).click();
   assert.equal(await page.getByRole('searchbox', {name:'Search plays', exact:true}).inputValue(), 'Second');
@@ -141,7 +141,7 @@ test('players can load local saved views and missing choices remain removable', 
   const { page, identity, games, films } = await fixture(t);
   games[0].tags = ['Practice'];
   await page.goto(base);
-  await page.getByRole('tab', {name:'All plays', exact:true}).click();
+  await page.getByRole('tab', {name:'Clip library', exact:true}).click();
   await page.getByLabel('Practice Fixture', {exact:true}).check();
   await page.getByLabel('Practice', {exact:true}).check();
   await page.getByLabel('Review', {exact:true}).check();
@@ -151,7 +151,7 @@ test('players can load local saved views and missing choices remain removable', 
   films.forEach(film => { film.tags = []; });
   identity.role = 'player';
   await page.reload();
-  await page.getByRole('tab', {name:'All plays', exact:true}).click();
+  await page.getByRole('tab', {name:'Clip library', exact:true}).click();
   await page.getByLabel('Saved views').selectOption({label:'Missing choices'});
   await page.getByRole('button', {name:'Load view'}).click();
   assert.equal(await page.getByRole('button', {name:'Save view'}).count(), 0);
@@ -165,14 +165,14 @@ test('saved views from two open tabs survive both writes and reload', async t =>
   const { page } = await fixture(t);
   const second = await page.context().newPage();
   await Promise.all([page.goto(base), second.goto(base)]);
-  await Promise.all([page, second].map(p => p.getByRole('tab', {name:'All plays', exact:true}).click()));
+  await Promise.all([page, second].map(p => p.getByRole('tab', {name:'Clip library', exact:true}).click()));
   await page.getByLabel('View name').fill('First tab');
   await second.getByLabel('View name').fill('Second tab');
   await page.getByRole('button', {name:'Save view'}).click();
   await second.getByRole('button', {name:'Save view'}).click();
   await Promise.all([page.reload(), second.reload()]);
   for (const p of [page, second]) {
-    await p.getByRole('tab', {name:'All plays', exact:true}).click();
+    await p.getByRole('tab', {name:'Clip library', exact:true}).click();
     await p.getByLabel('Saved views').selectOption({label:'First tab'});
     await p.getByLabel('Saved views').selectOption({label:'Second tab'});
   }
@@ -195,7 +195,7 @@ test('unmatched URL uses the selected language and returns to the library', asyn
 test('saved view controls localize and stay within the filter register', async t => {
   const { page } = await fixture(t);
   await page.goto(base);
-  await page.getByRole('tab', {name:'All plays', exact:true}).click();
+  await page.getByRole('tab', {name:'Clip library', exact:true}).click();
   for (const width of [320, 390, 1440]) {
     await page.setViewportSize({width, height: 900});
     for (const locale of ['en', 'de']) {
@@ -502,7 +502,7 @@ test('General review filter combines with other filters and survives saved views
   const { page, films } = await fixture(t);
   films[0].tags = ['rEvIeW'];
   await page.goto(base);
-  await page.getByRole('tab', {name:'All plays', exact:true}).click();
+  await page.getByRole('tab', {name:'Clip library', exact:true}).click();
   const filters = page.locator('.allPlays .clipFilterRegister');
   const review = filters.getByRole('button', {name:'For review', exact:true});
   await review.click();
@@ -1899,7 +1899,7 @@ test('session load errors use theme colors and remain until refresh succeeds', a
     assert.equal(styles.borderWidth, '1px', theme);
     assert.equal(styles.borderStyle, 'solid', theme);
   }
-  await page.getByRole('tab', {name:'All plays', exact:true}).click();
+  await page.getByRole('tab', {name:'Clip library', exact:true}).click();
   await page.getByRole('tab', {name:'Sessions', exact:true}).click();
   assert.equal(await alert.isVisible(), true);
   failing = false;
@@ -1923,6 +1923,7 @@ test('library tabs preserve order, selection and geometry for coaches and player
       const videos = page.locator('.manageVideosTab');
       assert.equal(await page.locator('.libraryTabs').getByRole('tab',{name:'Playbook'}).count(), 0);
       assert.equal(await tabs.count(), role === 'coach' ? 3 : 2);
+      assert.equal(await plays.innerText(), locale === 'de' ? 'Cliparchiv' : 'Clip library');
       assert.equal(await videos.count(), role === 'coach' ? 1 : 0);
       for (const theme of ['light','dark']) {
         await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
@@ -2527,7 +2528,7 @@ test('all plays filters intersect and return from the selected session without l
   ];
   await page.route('**/mock-api/api/games', route => route.fulfill({ json: games }));
   await page.goto(base);
-  await page.getByRole('tab', {name:'All plays', exact:true}).click();
+  await page.getByRole('tab', {name:'Clip library', exact:true}).click();
   const library = page.locator('.allPlays');
   await library.getByLabel('Practice Fixture').check();
   await library.locator('.segments[aria-label="Session type"]').getByRole('button',{name:'Training'}).click();
@@ -2581,7 +2582,7 @@ test('library and session tabs share the clip frame gutters', async t => {
     await button('Filters').click();
     await page.locator('.sessionFilters .sessionTag').waitFor();
     await checkEdges('.libraryTabs', '.gameList');
-    await page.getByRole('tab', {name:'All plays', exact:true}).click();
+    await page.getByRole('tab', {name:'Clip library', exact:true}).click();
     await checkEdges('.allPlays .clipFilterRegister', '.allPlaysWorkspace');
     await page.getByRole('tab', {name:'Manage videos', exact:true}).click();
     await checkEdges('.videoBulk', '.videoManagerList');
@@ -2745,7 +2746,7 @@ test('all plays reports unavailable and HTTP media errors and recovers with actu
     if (route.request().url().includes('fixture-play-2')) return route.fulfill({status:409, body:'Not ready'});
     return route.fulfill({status:200, contentType:'video/webm', body:Buffer.from(bytes)});
   });
-  await page.getByRole('tab', {name:'All plays', exact:true}).click();
+  await page.getByRole('tab', {name:'Clip library', exact:true}).click();
   const library = page.locator('.allPlays');
   await library.getByRole('button', {name:/First play Practice Fixture/}).click();
   await library.getByRole('status').getByText('Preview unavailable.').waitFor();
@@ -2793,7 +2794,7 @@ test('all plays viewer advances across filtered sessions and respects boundaries
     requested.push(route.request().url());
     return route.fulfill({status:200, contentType:'video/webm', body:Buffer.from(bytes)});
   });
-  await page.getByRole('tab', {name:'All plays', exact:true}).click();
+  await page.getByRole('tab', {name:'Clip library', exact:true}).click();
   const library = page.locator('.allPlays');
   await library.getByLabel('Search plays').fill('First');
   const first = library.getByRole('button', {name:/First play.*Practice Fixture/});
@@ -2850,7 +2851,7 @@ test('all plays long unbroken titles stay inside playlist and unavailable viewer
     await route.fulfill({status:204});
   });
   await page.goto(base);
-  await page.getByRole('tab', {name:'All plays', exact:true}).click();
+  await page.getByRole('tab', {name:'Clip library', exact:true}).click();
   const library = page.locator('.allPlays');
   const row = library.getByRole('button', {name:new RegExp(title)});
   await row.click();
@@ -2987,7 +2988,7 @@ test('session uploads retry against the chosen session and Manage videos only ma
 test('players cannot access video management', async t => {
   const { page } = await fixture(t, true, 'player');
   await page.goto(base);
-  await page.getByRole('tab', {name:'All plays', exact:true}).waitFor();
+  await page.getByRole('tab', {name:'Clip library', exact:true}).waitFor();
   assert.equal(await page.getByRole('tab', {name:'Manage videos'}).count(), 0);
   assert.equal(await page.locator('.videoManager').count(), 0);
 });
@@ -3107,7 +3108,7 @@ test('all plays filter tracks, palette and brand follow semantic tokens', async 
   assert.equal(response.status(), 200);
   assert.match(response.headers()['content-type'], /image\/svg\+xml/);
   assert.match(await response.text(), /<svg/);
-  await page.getByRole('tab', { name: 'All plays', exact: true }).click();
+  await page.getByRole('tab', { name: 'Clip library', exact: true }).click();
   const tracks = await page.locator('.allPlaysFilters fieldset').evaluateAll(elements => elements.map(element => {
     const rect = element.getBoundingClientRect();
     const legend = element.querySelector('legend').getBoundingClientRect();
@@ -3207,7 +3208,7 @@ test('long session choices scroll below a stationary legend and the last is sele
   })));
   await page.setViewportSize({ width: 390, height: 900 });
   await page.goto(base);
-  await page.getByRole('tab', { name: 'All plays', exact: true }).click();
+  await page.getByRole('tab', { name: 'Clip library', exact: true }).click();
   const group = page.getByRole('group', { name: 'Sessions', exact: true });
   const scroll = group.locator('.allPlaysFilterChoices');
   const legend = group.locator('legend');
@@ -3232,7 +3233,7 @@ test('session search retains hidden selections with many sessions at 320px', asy
   for (let i=0;i<100;i++) games.push({...games[0], id:`extra-${i}`, title:`Extra session ${i}`});
   await page.setViewportSize({width:320,height:800});
   await page.goto(base);
-  await page.getByRole('tab',{name:'All plays',exact:true}).click();
+  await page.getByRole('tab',{name:'Clip library',exact:true}).click();
   const sessions = page.locator('.allPlaysFilters fieldset').first();
   await sessions.getByLabel('Practice Fixture').check();
   await sessions.getByLabel('Find session').fill('EXTRA SESSION 9');
@@ -3278,7 +3279,7 @@ test('down buttons toggle PAT and replace selections in logger and filters', asy
   await page.waitForFunction(()=>document.querySelector('.playMetadata [role=status]')?.textContent === 'Saved');
   assert.equal(films[0].down,2);
   await page.getByRole('button',{name:'← Library'}).click();
-  await page.getByRole('tab',{name:'All plays',exact:true}).click();
+  await page.getByRole('tab',{name:'Clip library',exact:true}).click();
   const filter = page.getByRole('group',{name:'Down',exact:true});
   await filter.getByRole('button',{name:'PAT'}).click();
   assert.equal(await filter.getByRole('button',{name:'PAT'}).getAttribute('aria-pressed'),'true');
@@ -3873,8 +3874,8 @@ test('video manager selects ranges and applies bulk actions safely', async t => 
   });
   await page.goto(base);
   assert.equal(await page.getByRole('heading', {name:'Sessions',exact:true}).count(), 0);
-  await page.getByRole('tab', {name:'All plays',exact:true}).click();
-  assert.equal(await page.getByRole('heading', {name:'All plays',exact:true}).count(), 0);
+  await page.getByRole('tab', {name:'Clip library',exact:true}).click();
+  assert.equal(await page.getByRole('heading', {name:'Clip library',exact:true}).count(), 0);
   await page.getByRole('tab', {name:'Manage videos'}).click();
   const manager = page.getByRole('region', {name:'Video management'});
   assert.equal(await manager.getByRole('heading', {name:'Manage videos'}).count(), 0);

@@ -1112,7 +1112,7 @@ export default function Home() {
                 aria-selected={libraryTab === "plays"}
                 onClick={() => chooseLibraryTab("plays")}
               >
-                {t("All plays")}
+                {t("Clip library")}
               </button>
               {coach && (
                 <button

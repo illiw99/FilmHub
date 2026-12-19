@@ -2460,6 +2460,43 @@ test('all plays filters intersect and return from the selected session without l
   assert.equal(await library.locator('.allPlaysList li').count(), 5);
 });
 
+test('library and session tabs share the clip frame gutters', async t => {
+  const { page, games } = await fixture(t);
+  games[0].tags = ['WWMATCHDAY'.repeat(4)];
+  const button = name => page.getByRole('button', {name, exact:true});
+  for (const width of [320, 768, 1440]) {
+    await page.setViewportSize({width, height:800});
+    await page.goto(base + '/sessions/fixture-session?play=fixture-play-1');
+    await selected(page, 1);
+    const frame = await page.locator('.reviewWorkspace').boundingBox();
+    assert.ok(frame.x > 0 && frame.x * 2 + frame.width === width);
+    async function checkEdges(...selectors) {
+      for (const selector of selectors) {
+        const box = await page.locator(selector).boundingBox();
+        assert.equal(box.x, frame.x, `${width}px: ${selector} left gutter`);
+        assert.equal(box.width, frame.width, `${width}px: ${selector} width`);
+      }
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    }
+    await checkEdges('.gameViews', '.clipFilterRegister', '.playListScroll');
+    await button('Add clips').click();
+    await checkEdges('.watchUpload');
+    await button('Close upload panel').click();
+    await button('Breakdown').click();
+    await checkEdges('.scoutSheetHeader', '.scoutGroups', '.scoutSheetScroll');
+    await button('Stats').click();
+    await checkEdges('.gameStats');
+    await button('← Library').click();
+    await button('Filters').click();
+    await page.locator('.sessionFilters .sessionTag').waitFor();
+    await checkEdges('.libraryTabs', '.gameList');
+    await page.getByRole('tab', {name:'All plays', exact:true}).click();
+    await checkEdges('.allPlays .clipFilterRegister', '.allPlaysWorkspace');
+    await page.getByRole('tab', {name:'Manage videos', exact:true}).click();
+    await checkEdges('.videoBulk', '.videoManagerList');
+  }
+});
+
 test('session row tracks align on desktop and narrow screens', async t => {
   const { page } = await fixture(t);
   await page.goto(base);

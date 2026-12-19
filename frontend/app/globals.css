@@ -2179,6 +2179,9 @@ html[data-theme] .filmApp .processingPlayer {
 }
 
 .replayBar {
+  /* Keep Safari's landscape text autosizing from stretching the compact controls. */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -2296,6 +2299,8 @@ html[data-theme] .filmApp .processingPlayer {
 }
 .replayBar button,
 .cinemaPlayer .replayBar button {
+  -webkit-appearance: none;
+  appearance: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2305,22 +2310,41 @@ html[data-theme] .filmApp .processingPlayer {
   padding: 0;
   border-radius: 7px;
 }
+.replayBar button > svg {
+  display: block;
+  flex: none;
+  max-width: 100%;
+  pointer-events: none;
+}
 .replayPlay {
   background: var(--theme-accent, #b8ee84);
   color: var(--theme-bg, #142210);
   border: 1px solid transparent;
 }
 .replayOptions label {
+  position: relative;
   display: flex;
   align-items: center;
+  min-width: 0;
   margin: 0;
 }
+.replayOptions .actionIcon {
+  position: absolute;
+  right: 3px;
+  width: 12px;
+  height: 12px;
+  color: var(--theme-text);
+}
 .replayOptions select {
+  -webkit-appearance: none;
+  appearance: none;
   font: inherit;
   font-size: 12px;
-  padding: 5px 3px;
-  min-height: 34px;
-  width: 65px;
+  font-variant-numeric: tabular-nums;
+  padding: 0 15px 0 4px;
+  min-width: 0;
+  height: 34px;
+  width: 62px;
   border: 1px solid var(--theme-border, #355044);
   border-radius: 7px;
   background: var(--theme-input, #0d1a17);
@@ -2343,7 +2367,7 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
   outline: 2px solid var(--theme-focus, #b8ee84);
   outline-offset: 3px;
 }
-@media (max-width: 600px) {
+@media (max-width: 760px) {
   .replayBar {
     gap: 4px;
     padding: 6px 10px;
@@ -2354,7 +2378,8 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
   }
   .replayActions {
     display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr)) minmax(0, 1.7fr) repeat(2, minmax(0, 1fr));
+    /* Leave room for the longest speed (0.25×) and the disclosure icon. */
+    grid-template-columns: repeat(6, minmax(0, 1fr)) 58px repeat(2, minmax(0, 1fr));
     gap: clamp(1px, 0.5vw, 4px);
     width: 100%;
     max-width: 354px;
@@ -2369,17 +2394,10 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
     width: 100%;
     min-width: 0;
   }
-  .replayOptions label {
-    min-width: 0;
-  }
   .replayOptions select {
     width: 100%;
-    min-width: 0;
-    padding-inline: 1px;
-    font-size: clamp(10px, 2.8vw, 12px);
-  }
-  .replayBar button svg {
-    max-width: 100%;
+    padding-left: 3px;
+    font-size: 11px;
   }
 }
 
@@ -2497,8 +2515,8 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
 .fullscreenPlayer:fullscreen > .replayBar {
   position: absolute;
   bottom: max(12px, env(safe-area-inset-bottom));
-  left: 12px;
-  right: 12px;
+  left: max(12px, env(safe-area-inset-left));
+  right: max(12px, env(safe-area-inset-right));
   z-index: 2;
   background: linear-gradient(135deg, #ffffff1c, #ffffff04 55%), #18212b8c !important;
   border: 1px solid #ffffff2e;
@@ -2511,6 +2529,7 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
     inset 0 1px 0 #ffffff2e;
   --theme-accent: #a1a8b2;
   --theme-border: #ffffff26;
+  --theme-text: #fff;
 }
 :is(.cinemaPlayer:fullscreen, .fullscreenPlayer:fullscreen) .replayTimeline {
   padding: 3px 7px;

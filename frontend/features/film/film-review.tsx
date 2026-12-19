@@ -1,4 +1,5 @@
 "use client";
+import ActionIcon from "../../components/action-icon";
 import type { DrawingUpdate } from "./use-drawing-autosave";
 import VideoDrawings, { type DrawingDrafts, type DrawingDraft } from "./video-drawings";
 
@@ -805,6 +806,7 @@ export default function FilmReview({
                     </option>
                   ))}
                 </select>
+                <ActionIcon name="chevron" />
               </label>
               <button
                 type="button"

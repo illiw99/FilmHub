@@ -593,8 +593,8 @@ test('speed, repeat and shortcuts work without intercepting typed details', asyn
 
 test('small screens keep playback icons on one row and hide keyboard shortcuts', async t => {
   const { page } = await fixture(t);
-  for (const width of [393, 375, 320]) {
-    await page.setViewportSize({ width, height: 800 });
+  for (const width of [320, 375, 393, 601, 667, 760]) {
+    await page.setViewportSize({ width, height: width > 600 ? 375 : 800 });
     await page.goto(`${base}/sessions/fixture-session?play=fixture-play-1`);
     await selected(page, 1);
     const layout = await page.locator('.replayActions').evaluate(actions => ({
@@ -605,6 +605,10 @@ test('small screens keep playback icons on one row and hide keyboard shortcuts',
       lastRight: actions.querySelector('.replayOptions button:last-child').getBoundingClientRect().right,
       buttonWidth: actions.querySelector('button').getBoundingClientRect().width,
       speedWidth: actions.querySelector('select').getBoundingClientRect().width,
+      speedAppearance: getComputedStyle(actions.querySelector('select')).appearance,
+      heights: [...actions.querySelectorAll('button, select')].map(control => control.getBoundingClientRect().height),
+      seekWidth: actions.closest('.replayBar').querySelector('.replaySeekTrack').getBoundingClientRect().width,
+      barFits: actions.closest('.replayBar').scrollWidth <= actions.closest('.replayBar').clientWidth,
       fits: actions.scrollWidth <= actions.clientWidth,
       leftGap: actions.querySelector('button').getBoundingClientRect().left - actions.getBoundingClientRect().left,
       rightGap: actions.getBoundingClientRect().right - actions.querySelector('.replayOptions button:last-child').getBoundingClientRect().right,
@@ -613,7 +617,10 @@ test('small screens keep playback icons on one row and hide keyboard shortcuts',
     assert.ok(layout.fits, 'Playback controls must fit without a horizontal scrollbar');
     assert.ok(layout.lastRight <= layout.right + 1, 'Every control must remain visible');
     assert.ok(layout.buttonWidth >= 20 && layout.buttonWidth <= 35);
-    assert.ok(layout.speedWidth >= 35);
+    assert.equal(new Set(layout.heights).size, 1, 'Speed and playback buttons must stay aligned');
+    assert.equal(layout.speedAppearance, 'none', 'A native disclosure can truncate the speed on iOS');
+    assert.ok(layout.speedWidth >= 54, 'Reserve room for 0.25× and its disclosure');
+    assert.ok(layout.barFits && layout.seekWidth >= 72, 'The full timeline must remain usable in landscape');
     assert.ok(Math.abs(layout.leftGap - layout.rightGap) <= 2, 'Playback icons should be centered');
     assert.equal(layout.hintDisplay, 'none');
   }

@@ -33,9 +33,15 @@ fixes, tests and changes to executable configuration. Answer questions and handl
 prose-only edits directly. The coordinator defines observable acceptance criteria,
 assigns files, integrates the result and owns the commit and push.
 
+Prefer the native VS Code workspace role when the harness advertises it:
+for example, delegate a `frontend` assignment to **Film Hub Frontend**, and
+verification to **Film Hub Verifier**. The same naming convention applies to
+backend, infrastructure, generator, researcher and reviewer. When the native
+role is unavailable, use its unprefixed provider-specific equivalent.
+
 1. **Generate.** Start a fresh child with the matching `backend`, `frontend` or
-   `infrastructure` role. Use `generator` for cross-layer or other work. Each
-   coding role sets its model and effort in its own TOML file. Give it the
+   `infrastructure` role. Use `generator` for cross-layer or other work. Use the selected
+   role’s configured reasoning preference when supported. Give it the
    objective, criteria, relevant paths, dependencies, allowed operations and file
    ownership. Include any supplied reference image or an accessible path to it
    when appearance matters. The generator implements the change, adds regression
@@ -43,7 +49,7 @@ assigns files, integrates the result and owns the commit and push.
 2. **Verify.** Pause writers. Start a separate, fresh `verifier` with the original
    criteria, reference inputs, changed paths and relevant commands. Use `reviewer`
    as the evaluator for upload/media access, schema integrity, security or broad
-   API changes. Both roles use a higher-reasoning model. The evaluator inspects the
+   API changes. Both evaluation roles request higher reasoning effort. The evaluator inspects the
    diff, chooses and runs relevant checks, and exercises the behavior independently.
    For visual criteria, compare a render with the reference at the relevant UI
    state and viewport. Evaluators may create disposable test artifacts only.

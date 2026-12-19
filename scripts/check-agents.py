@@ -53,7 +53,8 @@ def main():
         assert fields.get("name") and fields.get("description"), (
             f"{path}: missing name or description"
         )
-        assert fields.get("target") == "github-copilot", f"{path}: wrong target"
+        assert "target" not in fields, f"{path}: leave the editor schema harness-neutral"
+        assert fields["name"] == f"Film Hub {name.title()}", f"{path}: unexpected role name"
         effort = "medium" if name in implementation_roles else "high"
         assert fields.get("reasoning-effort") == effort, f"{path}: wrong reasoning effort"
         assert body.strip(), f"{path}: missing instructions"

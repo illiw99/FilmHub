@@ -1,7 +1,6 @@
 ---
 name: Film Hub Reviewer
 description: Review sensitive changes
-target: github-copilot
 reasoning-effort: high
 ---
 

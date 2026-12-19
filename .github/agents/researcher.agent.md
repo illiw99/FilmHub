@@ -1,7 +1,6 @@
 ---
 name: Film Hub Researcher
 description: Investigate implementation constraints
-target: github-copilot
 reasoning-effort: high
 ---
 

@@ -1,7 +1,6 @@
 ---
 name: Film Hub Coordinator
 description: Coordinate scoped implementation and independent verification
-target: github-copilot
 reasoning-effort: high
 ---
 

@@ -1,7 +1,6 @@
 ---
 name: Film Hub Infrastructure
 description: Implement infrastructure work
-target: github-copilot
 reasoning-effort: medium
 ---
 

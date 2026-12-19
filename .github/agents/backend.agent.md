@@ -1,7 +1,6 @@
 ---
 name: Film Hub Backend
 description: Implement backend work
-target: github-copilot
 reasoning-effort: medium
 ---
 

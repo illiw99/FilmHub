@@ -1,7 +1,6 @@
 ---
 name: Film Hub Verifier
 description: Independently verify a candidate
-target: github-copilot
 reasoning-effort: high
 ---
 

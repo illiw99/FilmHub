@@ -64,17 +64,27 @@ Patterns: [JetBrains workflows](https://www.jetbrains.com/pages/ai-agents/archit
 and [multi-agent systems](https://www.jetbrains.com/pages/ai-agents/architecture/multi-agent-systems/).
 Configuration: [official OpenAI subagent docs](https://learn.chatgpt.com/docs/agent-configuration/subagents).
 
-## Native VS Code / GitHub Copilot agents
+## Native VS Code agents with Copilot or Codex
 
-Choose **Film Hub Coordinator** from the agent picker in a Copilot session.
-The repository also provides independently selectable specialists in
-`.github/agents/`. They request medium reasoning for implementation and high
-for research and evaluation when the selected model supports it; no model is
-pinned, so the selected model and available tools remain controlled by VS Code
-and the account. Custom agent delegation availability depends on the active
-harness and settings; if unavailable, run the stages sequentially and report
-the limitation. These files do not depend on `.codex/`; Codex roles remain an
-alternative for Codex sessions. Native customizations affect newly selected
-agents, not a guarantee of changing an already running conversation.
+The eight [workspace definitions](../.github/agents/) are the shared VS Code
+roles. In a Copilot session, select **Film Hub Coordinator** from the agent
+picker. In a VS Code Codex Agent Host session, if the named roles appear in
+the delegation catalog, ask: **“Use Film Hub Frontend to implement this and
+Film Hub Verifier to check it.”** The current chat can coordinate those roles;
+selecting a different top-level persona is not required for delegation.
 
-Reference: [VS Code custom agent file reference](https://code.visualstudio.com/docs/agents/reference/custom-agent-file-reference).
+The selected model and the harness determine what effort levels and tools a
+role can use. The workspace roles request medium effort for implementation and
+high for coordination, research and evaluation. They do not pin a model or a
+`target`: that field selects an editor schema, not a session harness.
+
+The Customizations editor and the delegation catalog are different surfaces.
+A zero count in the Codex editor is not proof that a named delegate is
+unavailable. Check the workspace, selected harness and whether the requested
+role was actually invoked. Standalone Codex and integrations that do not
+expose VS Code workspace roles can use the existing
+[Codex roles](../.codex/agents/) as a fallback. Do not expect a VS Code
+Markdown definition to register a standalone Codex CLI subagent.
+
+References: [VS Code custom agent file reference](https://code.visualstudio.com/docs/agents/reference/custom-agent-file-reference)
+and [subagent behavior by harness](https://code.visualstudio.com/docs/agents/run/subagents).

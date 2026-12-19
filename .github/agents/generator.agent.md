@@ -1,7 +1,6 @@
 ---
 name: Film Hub Generator
 description: Implement cross-layer work
-target: github-copilot
 reasoning-effort: medium
 ---
 

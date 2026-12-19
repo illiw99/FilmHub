@@ -1,6 +1,6 @@
 name = "generator"
 model = "gpt-6.1-terra"
-model_reasoning_effort = "low"
+model_reasoning_effort = "medium"
 description = "Implement and revise a scoped change that spans project areas or has no specialist."
 developer_instructions = """
 Work as the Film Hub generator. Follow root AGENTS.md, the acceptance criteria, and the coordinator's file assignments. Other contributors share this workspace. Preserve their changes.

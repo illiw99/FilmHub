@@ -19,9 +19,9 @@ flowchart TD
 
 | Work | Role | Model and reasoning effort |
 | --- | --- | --- |
-| Implement and revise assigned files | `backend`, `frontend`, `infrastructure`, or cross-layer `generator` | `gpt-6.1-terra`, low |
-| Design and run checks, evaluate corrections | `verifier` | `gpt-6.2-sol`, medium |
-| Evaluate changes involving uploads, media access, data integrity, security or broad API contracts | `reviewer` | `gpt-6.2-sol`, medium |
+| Implement and revise assigned files | `backend`, `frontend`, `infrastructure`, or cross-layer `generator` | `gpt-6.1-terra`, medium |
+| Design and run checks, evaluate corrections | `verifier` | `gpt-6.2-sol`, high |
+| Evaluate changes involving uploads, media access, data integrity, security or broad API contracts | `reviewer` | `gpt-6.2-sol`, high |
 
 For a visual change, give both roles the reference image when available, along
 with the viewport and UI state to compare. The evaluator checks a render against
@@ -37,6 +37,7 @@ correction. A missing prerequisite for required verification keeps the task open
 ## Configuration and validation
 
 Start a new Codex session in the trusted project to load the configuration.
+The project default reasoning effort is high; the researcher inherits its model and effort.
 Each coding and evaluation role specifies its model and reasoning effort
 directly in its [role file](../.codex/agents/). The default session concurrency is two children in [config.toml](../.codex/config.toml);
 a session may allow more across independent tasks. The workflow still limits each task

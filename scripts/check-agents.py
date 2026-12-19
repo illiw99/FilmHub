@@ -8,6 +8,7 @@ import tomllib
 def main():
     root = Path(__file__).resolve().parents[1]
     config = tomllib.loads((root / ".codex/config.toml").read_text())
+    assert config["model_reasoning_effort"] == "high"
     assert config["agents"]["enabled"] is True, "Subagents must be enabled"
     limit = config["agents"]["max_concurrent_threads_per_session"]
     assert type(limit) is int and limit >= 2, (
@@ -15,8 +16,8 @@ def main():
     )
     implementation_roles = {"generator", "backend", "frontend", "infrastructure"}
     evaluator_roles = {"verifier", "reviewer"}
-    pins = {name: ("gpt-6.1-terra", "low") for name in implementation_roles}
-    pins.update({name: ("gpt-6.2-sol", "medium") for name in evaluator_roles})
+    pins = {name: ("gpt-6.1-terra", "medium") for name in implementation_roles}
+    pins.update({name: ("gpt-6.2-sol", "high") for name in evaluator_roles})
     names = set()
     for path in sorted((root / ".codex/agents").glob("*.toml")):
         role = tomllib.loads(path.read_text())

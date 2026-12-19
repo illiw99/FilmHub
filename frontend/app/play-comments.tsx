@@ -1,4 +1,5 @@
 "use client";
+import { Button } from "./ui";
 import { apiFetch } from "./api-client";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useLocale, type TranslationKey } from "./locale";
@@ -96,24 +97,24 @@ export default function PlayComments({ api, filmId }: { api: string; filmId: str
             placeholder={t("Discuss this play with your team…")}
           />
         </label>
-        <button className="secondary" disabled={loading || failed || saving} type="submit">
+        <Button variant="secondary" disabled={loading || failed || saving} type="submit">
           {t(saving ? "Posting…" : "Post comment")}
-        </button>
+        </Button>
       </form>
       {loading ? (
         <p role="status" className="muted">
           {t("Loading comments…")}
         </p>
       ) : failed ? (
-        <button
-          className="secondary"
+        <Button
+          variant="secondary"
           onClick={() => {
             setError("");
             setReload((value) => value + 1);
           }}
         >
           {t("Retry comments")}
-        </button>
+        </Button>
       ) : (
         <div className="commentList">
           {comments.length === 0 ? (

@@ -1,4 +1,5 @@
 "use client";
+import { Button } from "./ui";
 
 import SegmentedChoice, { playChoices } from "./segmented-choice";
 
@@ -215,14 +216,14 @@ export default function PlaybookManager({
             <li key={item.id}>
               {item.value}
               {canEdit && (
-                <button
-                  className="secondary"
+                <Button
+                  variant="secondary"
                   type="button"
                   aria-label={locale === "de" ? `${item.value} löschen` : `Delete ${item.value}`}
                   onClick={() => void removeOption(item.id)}
                 >
                   {t("Delete")}
-                </button>
+                </Button>
               )}
             </li>
           ))}
@@ -241,8 +242,8 @@ export default function PlaybookManager({
               }
             }}
           />
-          <button
-            className="secondary"
+          <Button
+            variant="secondary"
             type="button"
             disabled={!optionValue.trim()}
             onClick={() => {
@@ -250,7 +251,7 @@ export default function PlaybookManager({
             }}
           >
             {t("Add choice")}
-          </button>
+          </Button>
         </div>
       )}
       <p>{t("Prepare reusable plays for logging across your team’s games.")}</p>
@@ -271,9 +272,9 @@ export default function PlaybookManager({
       {loading ? (
         <p role="status">{t("Loading playbook…")}</p>
       ) : error && !presets.length ? (
-        <button className="secondary" type="button" onClick={() => setReload((n) => n + 1)}>
+        <Button variant="secondary" type="button" onClick={() => setReload((n) => n + 1)}>
           {t("Retry loading playbook")}
-        </button>
+        </Button>
       ) : null}
       {error && <p role="alert">{errorLabel(error)}</p>}
       {!loading && !error && !available.length && (
@@ -290,8 +291,8 @@ export default function PlaybookManager({
                 .filter(Boolean)
                 .join(" / ")}
               {canEdit && (
-                <button
-                  className="secondary"
+                <Button
+                  variant="secondary"
                   type="button"
                   disabled={busy}
                   aria-label={locale === "de" ? `${preset.name} bearbeiten` : `Edit ${preset.name}`}
@@ -303,11 +304,11 @@ export default function PlaybookManager({
                   }}
                 >
                   {t("Edit")}
-                </button>
+                </Button>
               )}
               {canEdit && (
-                <button
-                  className="secondary"
+                <Button
+                  variant="secondary"
                   type="button"
                   disabled={busy}
                   onClick={() => {
@@ -316,7 +317,7 @@ export default function PlaybookManager({
                   aria-label={locale === "de" ? `${preset.name} löschen` : `Delete ${preset.name}`}
                 >
                   {t("Delete")}
-                </button>
+                </Button>
               )}
             </li>
           ))}
@@ -370,17 +371,17 @@ export default function PlaybookManager({
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
-            <button
-              className="secondary"
+            <Button
+              variant="secondary"
               type="button"
               disabled={busy || !name.trim() || !Object.values(values).some((v) => v.trim())}
               onClick={() => void save()}
             >
               {t(editing ? "Update preset" : "Save preset")}
-            </button>
+            </Button>
             {editing && (
-              <button
-                className="secondary"
+              <Button
+                variant="secondary"
                 type="button"
                 disabled={busy}
                 onClick={() => {
@@ -391,7 +392,7 @@ export default function PlaybookManager({
                 }}
               >
                 {t("Cancel edit")}
-              </button>
+              </Button>
             )}
           </div>
         </>

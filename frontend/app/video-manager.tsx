@@ -1,4 +1,5 @@
 "use client";
+import { Button } from "./ui";
 
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { apiJson, ApiResponseError } from "./api-client";
@@ -278,9 +279,9 @@ export default function VideoManager({
           )}
         </p>
         <div className="videoBulkControls">
-          <button
+          <Button
             type="button"
-            className="secondary"
+            variant="secondary"
             disabled={busy || loading || !selectable.length}
             onClick={() => {
               setSelection(selectableIds.slice(0, 1000));
@@ -293,10 +294,10 @@ export default function VideoManager({
                 ? " (erste 1.000)"
                 : " (first 1,000)"
               : ""}
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
-            className="secondary"
+            variant="secondary"
             disabled={busy || !chosen.length}
             onClick={() => {
               setSelection([]);
@@ -304,7 +305,7 @@ export default function VideoManager({
             }}
           >
             {t("Clear selection")}
-          </button>
+          </Button>
           <span role="status">
             {chosen.length} {t("selected")}
           </span>
@@ -325,22 +326,22 @@ export default function VideoManager({
               ))}
             </select>
           </label>
-          <button
+          <Button
             type="button"
-            className="secondary"
+            variant="secondary"
             disabled={busy || !target || !chosen.length}
             onClick={() => void moveSelected()}
           >
             {t("Move selected videos")}
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
-            className="secondary"
+            variant="secondary"
             disabled={busy || !chosen.length || processingSelected}
             onClick={() => void deleteSelected()}
           >
             {t("Delete selected videos")}
-          </button>
+          </Button>
         </div>
         {processingSelected && (
           <p>{t("Wait for processing to finish before deleting selected videos.")}</p>

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Button } from "./ui";
 import { apiJson } from "./api-client";
 import type { Film, Game } from "./types";
 import { useLocale } from "./locale";
@@ -72,15 +73,15 @@ export default function ClipActions({
     >
       <div className="dialogHeading">
         <h2 id="clip-action-title">{film.title}</h2>
-        <button
-          className="secondary"
+        <Button
+          variant="secondary"
           disabled={busy}
           onClick={onClose}
           aria-label={t("Close clip actions")}
           title={t("Close clip actions")}
         >
           ×
-        </button>
+        </Button>
       </div>
       <fieldset disabled={busy}>
         <form
@@ -98,9 +99,9 @@ export default function ClipActions({
               onChange={(e) => setTitle(e.target.value)}
             />
           </label>
-          <button className="secondary" disabled={!title.trim() || title.trim() === film.title}>
+          <Button variant="secondary" disabled={!title.trim() || title.trim() === film.title}>
             {t("Rename clip")}
-          </button>
+          </Button>
         </form>
         <form
           onSubmit={(e) => {
@@ -117,19 +118,19 @@ export default function ClipActions({
             {t("Play tags (comma separated)")}
             <input value={tags} onChange={(e) => setTags(e.target.value)} />
           </label>
-          <button className="secondary">{t("Save tags")}</button>
+          <Button variant="secondary">{t("Save tags")}</Button>
         </form>
         <label>{t("Game order")}</label>
         <div className="orderButtons">
-          <button
-            className="secondary"
+          <Button
+            variant="secondary"
             disabled={index <= 0 || plays.some((play) => play.status === "deleting")}
             onClick={() => reorder(-1)}
           >
             ↑ {t("Earlier")}
-          </button>
-          <button
-            className="secondary"
+          </Button>
+          <Button
+            variant="secondary"
             disabled={
               index < 0 ||
               index >= plays.length - 1 ||
@@ -138,7 +139,7 @@ export default function ClipActions({
             onClick={() => reorder(1)}
           >
             ↓ {t("Later")}
-          </button>
+          </Button>
         </div>
         <form
           onSubmit={(e) => {
@@ -161,12 +162,12 @@ export default function ClipActions({
                 ))}
             </select>
           </label>
-          <button className="secondary" disabled={!destination}>
+          <Button variant="secondary" disabled={!destination}>
             {t(film.game_id ? "Move clip" : "Assign to game")}
-          </button>
+          </Button>
         </form>
-        <button
-          className="secondary"
+        <Button
+          variant="secondary"
           disabled={film.status === "processing" || film.status === "deleting"}
           onClick={() => {
             onClose();
@@ -174,7 +175,7 @@ export default function ClipActions({
           }}
         >
           {t("Delete clip")}
-        </button>
+        </Button>
       </fieldset>
       {error && <p role="alert">{error}</p>}
     </dialog>

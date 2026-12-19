@@ -1,4 +1,5 @@
 "use client";
+import { Button } from "./ui";
 import { scoutLabels } from "./game-stats";
 import { useEffect, useState, type FormEvent } from "react";
 import { apiFetch, apiJson } from "./api-client";
@@ -303,9 +304,9 @@ export default function AdminConsole({
           <h1 id="admin-title">{t("Maintainer console")}</h1>
           <p>{t("Manage access and review application activity.")}</p>
         </div>
-        <button className="secondary" onClick={onClose}>
+        <Button variant="secondary" onClick={onClose}>
           {t("Back to Film Hub")}
-        </button>
+        </Button>
       </header>
       <div className="adminMobileNavigation">
         <label className="srOnly" htmlFor="admin-section-select">
@@ -382,8 +383,8 @@ export default function AdminConsole({
             readOnly
             onFocus={(event) => event.currentTarget.select()}
           />
-          <button
-            className="secondary"
+          <Button
+            variant="secondary"
             onClick={async () => {
               try {
                 await navigator.clipboard.writeText(link.link);
@@ -394,10 +395,10 @@ export default function AdminConsole({
             }}
           >
             {t("Copy link")}
-          </button>
-          <button className="secondary" onClick={() => setLink(null)}>
+          </Button>
+          <Button variant="secondary" onClick={() => setLink(null)}>
             {t("Dismiss")}
-          </button>
+          </Button>
         </section>
       )}
       {loading ? (
@@ -451,7 +452,7 @@ export default function AdminConsole({
                     <option value="player">{t("Player")}</option>
                     <option value="coach">{t("Coach")}</option>
                   </select>
-                  <button className="primary">{t("Create member")}</button>
+                  <Button variant="primary">{t("Create member")}</Button>
                 </fieldset>
               </form>
             </section>
@@ -471,9 +472,9 @@ export default function AdminConsole({
                   {t("New team name")}
                   <input name="name" required maxLength={120} />
                 </label>
-                <button className="secondary" disabled={busy}>
+                <Button variant="secondary" disabled={busy}>
                   {t("Create team")}
-                </button>
+                </Button>
               </form>
               {teams.map((team) => (
                 <form
@@ -489,9 +490,9 @@ export default function AdminConsole({
                     {t("Team name")}
                     <input name="name" required maxLength={120} defaultValue={team.name} />
                   </label>
-                  <button className="secondary" disabled={busy}>
+                  <Button variant="secondary" disabled={busy}>
                     {t("Rename team")}
-                  </button>
+                  </Button>
                   <div className="adminTeamTransfer">
                     <label htmlFor={`destination-${team.id}`}>{t("Transfer to team")}</label>
                     <select
@@ -511,9 +512,9 @@ export default function AdminConsole({
                           </option>
                         ))}
                     </select>
-                    <button
+                    <Button
                       type="button"
-                      className="secondary"
+                      variant="secondary"
                       disabled={busy || teams.length < 2}
                       onClick={(event) => {
                         const form = event.currentTarget.form;
@@ -534,7 +535,7 @@ export default function AdminConsole({
                       }}
                     >
                       {t("Delete team")}
-                    </button>
+                    </Button>
                   </div>
                 </form>
               ))}
@@ -543,9 +544,9 @@ export default function AdminConsole({
           {tab === "users" && (
             <>
               <h2>{t("Accounts")}</h2>
-              <button className="primary" onClick={() => setTab("invitations")}>
+              <Button variant="primary" onClick={() => setTab("invitations")}>
                 {t("Invite a teammate")}
-              </button>
+              </Button>
               {Object.entries(tagDrafts)
                 .filter(([id, draft]) => {
                   const user = users.find((item) => item.id === id);
@@ -568,8 +569,8 @@ export default function AdminConsole({
                     <p>
                       {t("Your draft")}: {draft.value || "—"}
                     </p>
-                    <button
-                      className="secondary"
+                    <Button
+                      variant="secondary"
                       type="button"
                       onClick={() => {
                         setTagDrafts((drafts) => {
@@ -582,7 +583,7 @@ export default function AdminConsole({
                       }}
                     >
                       {t("Discard draft")}
-                    </button>
+                    </Button>
                   </section>
                 ))}
               <div className="adminRosterFilters">
@@ -722,8 +723,8 @@ export default function AdminConsole({
                           </select>
                         </td>
                         <td>
-                          <button
-                            className="secondary"
+                          <Button
+                            variant="secondary"
                             disabled={busy}
                             aria-label={
                               locale === "de"
@@ -744,7 +745,7 @@ export default function AdminConsole({
                             }}
                           >
                             {t(user.is_maintainer ? "Maintainer" : "Team member")}
-                          </button>
+                          </Button>
                         </td>
                         <td>{t(user.disabled ? "Disabled" : "Active")}</td>
                         <td>
@@ -797,8 +798,8 @@ export default function AdminConsole({
                                 disabled={busy}
                                 aria-invalid={tagError?.userId === user.id}
                               />
-                              <button
-                                className="secondary"
+                              <Button
+                                variant="secondary"
                                 disabled={
                                   busy ||
                                   !tagDrafts[user.id] ||
@@ -806,7 +807,7 @@ export default function AdminConsole({
                                 }
                               >
                                 {t("Save tags")}
-                              </button>
+                              </Button>
                               {tagError?.userId === user.id && (
                                 <div className="memberTagsError" role="alert">
                                   {tagError.conflict
@@ -817,9 +818,9 @@ export default function AdminConsole({
                                         "Use up to 20 unique tags, each 1–40 characters, separated by commas. No empty tags or control characters.",
                                       )}
                                   {tagError.conflict && (
-                                    <button
+                                    <Button
                                       type="button"
-                                      className="secondary"
+                                      variant="secondary"
                                       disabled={busy}
                                       onClick={async () => {
                                         setBusy(true);
@@ -852,7 +853,7 @@ export default function AdminConsole({
                                       }}
                                     >
                                       {t("Reload roster")}
-                                    </button>
+                                    </Button>
                                   )}
                                   {tagError.conflict && tagReview?.userId === user.id && (
                                     <div>
@@ -863,9 +864,9 @@ export default function AdminConsole({
                                       <p>
                                         {t("Your draft")}: {tagDrafts[user.id]?.value || "—"}
                                       </p>
-                                      <button
+                                      <Button
                                         type="button"
-                                        className="secondary"
+                                        variant="secondary"
                                         disabled={busy}
                                         onClick={() => {
                                           const draft = tagDrafts[user.id];
@@ -878,7 +879,7 @@ export default function AdminConsole({
                                         }}
                                       >
                                         {t("Replace saved tags")}
-                                      </button>
+                                      </Button>
                                     </div>
                                   )}
                                 </div>
@@ -909,13 +910,13 @@ export default function AdminConsole({
                                     {t("Email")}
                                     <input type="email" name="email" required maxLength={254} />
                                   </label>
-                                  <button className="secondary" disabled={busy}>
+                                  <Button variant="secondary" disabled={busy}>
                                     {t("Set email")}
-                                  </button>
+                                  </Button>
                                 </form>
                               )}
-                              <button
-                                className="secondary"
+                              <Button
+                                variant="secondary"
                                 disabled={busy}
                                 onClick={() => {
                                   if (
@@ -931,9 +932,9 @@ export default function AdminConsole({
                                 }}
                               >
                                 {t(user.disabled ? "Enable" : "Disable")}
-                              </button>
-                              <button
-                                className="secondary"
+                              </Button>
+                              <Button
+                                variant="secondary"
                                 disabled={busy}
                                 onClick={() => {
                                   if (
@@ -947,16 +948,16 @@ export default function AdminConsole({
                                 }}
                               >
                                 {t("Revoke sessions")}
-                              </button>
-                              <button
-                                className="secondary"
+                              </Button>
+                              <Button
+                                variant="secondary"
                                 disabled={busy || user.disabled}
                                 onClick={() =>
                                   void mutate(`users/${user.id}/reset-password`, "POST")
                                 }
                               >
                                 {t("Reset link")}
-                              </button>
+                              </Button>
                             </div>
                           </details>
                         </td>
@@ -991,7 +992,7 @@ export default function AdminConsole({
                     <option value="player">{t("Player")}</option>
                     <option value="coach">{t("Coach")}</option>
                   </select>
-                  <button className="primary">{t("Send invitation")}</button>
+                  <Button variant="primary">{t("Send invitation")}</Button>
                 </fieldset>
               </form>
               <h2>{t("Invitations")}</h2>
@@ -1016,15 +1017,15 @@ export default function AdminConsole({
                               : ""}
                         </small>
                       </div>
-                      <button
-                        className="secondary"
+                      <Button
+                        variant="secondary"
                         disabled={busy || !!item.used || !!item.used_at || !!item.cancelled_at}
                         onClick={() => void mutate(`invitations/${item.id}`, "DELETE")}
                       >
                         {t("Cancel invitation")}
-                      </button>
-                      <button
-                        className="secondary"
+                      </Button>
+                      <Button
+                        variant="secondary"
                         disabled={busy}
                         onClick={() =>
                           void mutate("invitations", "POST", {
@@ -1035,7 +1036,7 @@ export default function AdminConsole({
                         }
                       >
                         {t("Reissue link")}
-                      </button>
+                      </Button>
                     </li>
                   ))}
                 </ul>
@@ -1176,8 +1177,8 @@ export default function AdminConsole({
           )}
         </div>
       )}
-      <button
-        className="secondary"
+      <Button
+        variant="secondary"
         disabled={busy || loading}
         onClick={() => {
           setError("");
@@ -1188,7 +1189,7 @@ export default function AdminConsole({
         }}
       >
         {t("Refresh")}
-      </button>
+      </Button>
     </section>
   );
 }

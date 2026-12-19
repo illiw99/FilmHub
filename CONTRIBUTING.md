@@ -72,3 +72,7 @@ Use `.env.example` and `.env.home.example` to describe configuration.
 - Keep generated build output and unrelated files out of the diff.
 
 See [SECURITY.md](SECURITY.md) for privately reporting vulnerabilities.
+
+## UI consistency
+
+Use the [UI style guide](docs/style-guide.md) and review the [UI audit](docs/ui-audit.md) before introducing new visual patterns.

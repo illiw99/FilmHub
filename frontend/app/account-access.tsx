@@ -1,4 +1,5 @@
 "use client";
+import { Button } from "./ui";
 import { useState, type FormEvent } from "react";
 import { apiJson } from "./api-client";
 import ThemeToggle from "./theme-toggle";
@@ -181,7 +182,7 @@ export default function AccountAccess({
                 )}
               </>
             )}
-            <button className="primary" type="submit">
+            <Button variant="primary" type="submit">
               {t(
                 busy
                   ? "Please wait…"
@@ -193,7 +194,7 @@ export default function AccountAccess({
                         ? "Update password"
                         : "Sign in",
               )}
-            </button>
+            </Button>
           </fieldset>
         </form>
         {(mode === "login" || forgot) && (

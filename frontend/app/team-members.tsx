@@ -1,4 +1,5 @@
 "use client";
+import { Button } from "./ui";
 
 import { useState, type FormEvent } from "react";
 import { apiJson } from "./api-client";
@@ -72,17 +73,17 @@ export default function TeamMembers({
           <h1 id="team-members-title">{t("Team members")}</h1>
           <p>{teamName}</p>
         </div>
-        <button className="secondary" onClick={onClose}>
+        <Button variant="secondary" onClick={onClose}>
           {t("Back to Film Hub")}
-        </button>
+        </Button>
       </header>
       <div className="teamMemberModes" role="group" aria-label={t("Member registration")}>
         {(["invite", "create"] as const).map((item) => (
-          <button
+          <Button
             key={item}
             type="button"
             disabled={busy}
-            className="secondary"
+            variant="secondary"
             aria-pressed={mode === item}
             onClick={() => {
               setMode(item);
@@ -92,7 +93,7 @@ export default function TeamMembers({
             }}
           >
             {t(item === "invite" ? "Invite a teammate" : "Create member")}
-          </button>
+          </Button>
         ))}
       </div>
       {error && (
@@ -120,8 +121,8 @@ export default function TeamMembers({
             readOnly
             onFocus={(event) => event.currentTarget.select()}
           />
-          <button
-            className="secondary"
+          <Button
+            variant="secondary"
             onClick={async () => {
               try {
                 await navigator.clipboard.writeText(link.link);
@@ -132,10 +133,10 @@ export default function TeamMembers({
             }}
           >
             {t("Copy link")}
-          </button>
-          <button className="secondary" onClick={() => setLink(null)}>
+          </Button>
+          <Button variant="secondary" onClick={() => setLink(null)}>
             {t("Dismiss")}
-          </button>
+          </Button>
         </section>
       )}
       <div className="adminPanel">
@@ -178,9 +179,9 @@ export default function TeamMembers({
               <option value="player">{t("Player")}</option>
               <option value="coach">{t("Coach")}</option>
             </select>
-            <button className="primary">
+            <Button variant="primary">
               {t(mode === "invite" ? "Send invitation" : "Create member")}
-            </button>
+            </Button>
           </fieldset>
         </form>
       </div>

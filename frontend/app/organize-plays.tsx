@@ -1,4 +1,5 @@
 "use client";
+import { Button } from "./ui";
 import { useState } from "react";
 import { apiJson } from "./api-client";
 import SessionForm from "./session-form";
@@ -83,9 +84,9 @@ export default function OrganizePlays({
       )}
       <fieldset disabled={disabled || !api}>
         <div className="organizeActions">
-          <button
+          <Button
             type="button"
-            className="secondary"
+            variant="secondary"
             onClick={() => setSelected(candidates.slice(0, 1000).map((film) => film.id))}
           >
             {t("Select all")}
@@ -94,10 +95,10 @@ export default function OrganizePlays({
                 ? " (erste 1.000)"
                 : " (first 1,000)"
               : ""}
-          </button>
-          <button type="button" className="secondary" onClick={() => setSelected([])}>
+          </Button>
+          <Button type="button" variant="secondary" onClick={() => setSelected([])}>
             {t("Clear selection")}
-          </button>
+          </Button>
           <span>
             {chosen.length} {locale === "de" ? "ausgewählt" : "selected"}
           </span>
@@ -134,19 +135,19 @@ export default function OrganizePlays({
             </option>
           ))}
         </select>
-        <button type="button" className="secondary" onClick={() => setCreateNew((value) => !value)}>
+        <Button type="button" variant="secondary" onClick={() => setCreateNew((value) => !value)}>
           {t(createNew ? "Close new session" : "Create a new session")}
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
-          className="primary"
+          variant="primary"
           disabled={!target || !chosen.length || chosen.length > 1000}
           onClick={assign}
         >
           {locale === "de"
             ? `${chosen.length || "Ausgewählte"} ${chosen.length === 1 ? "Spielzug" : "Spielzüge"} zuordnen`
             : `Assign ${chosen.length || "selected"} plays`}
-        </button>
+        </Button>
       </fieldset>
       {createNew && (
         <SessionDialog

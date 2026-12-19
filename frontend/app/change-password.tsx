@@ -1,4 +1,5 @@
 "use client";
+import { Button } from "./ui";
 
 import { useState, type FormEvent } from "react";
 import { apiJson } from "./api-client";
@@ -79,13 +80,13 @@ export default function ChangePassword({ api, onClose }: { api: string; onClose:
           </p>
         )}
         {saved && <p role="status">{t("Password changed.")}</p>}
-        <button className="primary" type="submit" disabled={busy}>
+        <Button variant="primary" type="submit" disabled={busy}>
           {t(busy ? "Saving…" : "Change password")}
-        </button>
+        </Button>
       </form>
-      <button type="button" className="secondary" disabled={busy} onClick={onClose}>
+      <Button type="button" variant="secondary" disabled={busy} onClick={onClose}>
         {t("Back to film")}
-      </button>
+      </Button>
     </section>
   );
 }

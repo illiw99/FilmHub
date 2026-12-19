@@ -1,4 +1,5 @@
 "use client";
+import { Button } from "./ui";
 
 import { useEffect, useState } from "react";
 import { useLocale } from "./locale";
@@ -96,25 +97,25 @@ export default function SavedViews({
           ))}
         </select>
       </label>
-      <button
+      <Button
         type="button"
-        className="secondary"
+        variant="secondary"
         disabled={!current}
         aria-label={t("Load view")}
         title={t("Load view")}
         onClick={() => current && onRestore(structuredClone(current.filters))}
       >
         ↺
-      </button>
+      </Button>
       {canEdit && (
         <>
           <label>
             {t("View name")}
             <input value={name} onChange={(event) => setName(event.target.value)} />
           </label>
-          <button
+          <Button
             type="button"
-            className="secondary"
+            variant="secondary"
             disabled={!name.trim() || !teamKey}
             aria-label={t("Save view")}
             title={t("Save view")}
@@ -128,10 +129,10 @@ export default function SavedViews({
             }}
           >
             +
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
-            className="secondary"
+            variant="secondary"
             disabled={!current || !name.trim()}
             aria-label={t("Rename view")}
             title={t("Rename view")}
@@ -144,10 +145,10 @@ export default function SavedViews({
             }
           >
             ✎
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
-            className="secondary"
+            variant="secondary"
             disabled={!current}
             aria-label={t("Delete view")}
             title={t("Delete view")}
@@ -159,7 +160,7 @@ export default function SavedViews({
             }}
           >
             ×
-          </button>
+          </Button>
         </>
       )}
       {error && <span role="alert">{t("Could not save views in this browser.")}</span>}

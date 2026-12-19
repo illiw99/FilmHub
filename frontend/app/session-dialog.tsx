@@ -1,4 +1,5 @@
 "use client";
+import { Button } from "./ui";
 
 import { useEffect, useRef, type ReactNode } from "react";
 import { useLocale } from "./locale";
@@ -39,9 +40,9 @@ export default function SessionDialog({
     >
       <header className="dialogHeading">
         <h2 id="session-dialog-title">{title}</h2>
-        <button type="button" className="secondary" disabled={busy} onClick={onClose}>
+        <Button type="button" variant="secondary" disabled={busy} onClick={onClose}>
           {t("Close")}
-        </button>
+        </Button>
       </header>
       {children}
     </dialog>

@@ -6018,3 +6018,64 @@ html[data-theme] .filmApp .drawingTextBox textarea {
 .reviewDetails > .playCommentsPanel:not([hidden]) .playComments {
   border-radius: 0 0 12px 12px;
 }
+
+/* Opt-in shared primitives. Specialized player and logger controls keep their own layout. */
+:root {
+  --ui-space-1: 4px;
+  --ui-space-2: 8px;
+  --ui-space-3: 12px;
+  --ui-space-4: 16px;
+  --ui-radius-control: 8px;
+  --ui-radius-panel: 10px;
+  --ui-icon-target: 40px;
+  --ui-field-min: 220px;
+}
+.uiIconButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--ui-icon-target);
+  min-height: var(--ui-icon-target);
+  padding: var(--ui-space-2);
+  border: 1px solid var(--theme-border);
+  border-radius: var(--ui-radius-control);
+  background: var(--theme-raised);
+  color: var(--theme-text);
+}
+.uiField {
+  display: grid;
+  gap: var(--ui-space-1);
+  min-width: 0;
+}
+.uiField > label {
+  margin: 0;
+}
+.uiField > :is(input, select, textarea) {
+  width: 100%;
+  margin: 0;
+}
+.uiFormGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--ui-field-min)), 1fr));
+  gap: var(--ui-space-3);
+}
+.uiActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ui-space-2);
+}
+.uiPanel {
+  padding: var(--ui-space-4);
+  border: 1px solid var(--theme-border);
+  border-radius: var(--ui-radius-panel);
+  background: var(--theme-surface);
+  color: var(--theme-text);
+}
+.uiFeedback {
+  margin: 0;
+  color: var(--theme-muted);
+}
+.uiFeedback--error {
+  color: var(--theme-danger);
+}

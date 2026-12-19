@@ -1,4 +1,5 @@
 "use client";
+import { Button } from "./ui";
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import type { Film } from "./types";
 import { apiJson } from "./api-client";
@@ -246,14 +247,14 @@ export default function UploadPlays({
               onChange={(event) => setPcloudLink(event.target.value)}
               placeholder="https://u.pcloud.link/publink/show?code=…"
             />
-            <button
+            <Button
               type="button"
-              className="secondary"
+              variant="secondary"
               disabled={disabled || pcloudBusy || !pcloudLink.trim()}
               onClick={resolvePcloud}
             >
               {t(pcloudBusy ? "Checking link…" : "Get video download")}
-            </button>
+            </Button>
           </div>
           {pcloudError && <p role="alert">{pcloudError}</p>}
           {pcloudDownload && (
@@ -330,13 +331,13 @@ export default function UploadPlays({
                   />
                 )}
                 {item.status === "failed" && (
-                  <button
-                    className="secondary"
+                  <Button
+                    variant="secondary"
                     disabled={busy || disabled}
                     onClick={() => upload(item.id)}
                   >
                     {t("Retry")} {item.file.name}
-                  </button>
+                  </Button>
                 )}
                 {item.error && (
                   <span role="alert" className="inlineError">
@@ -346,8 +347,8 @@ export default function UploadPlays({
               </div>
               {!items.some((entry) => entry.status === "uploaded") && (
                 <div className="orderButtons">
-                  <button
-                    className="secondary"
+                  <Button
+                    variant="secondary"
                     aria-label={
                       locale === "de"
                         ? `${item.file.name} nach vorne`
@@ -358,9 +359,9 @@ export default function UploadPlays({
                     onClick={() => move(index, -1)}
                   >
                     ↑
-                  </button>
-                  <button
-                    className="secondary"
+                  </Button>
+                  <Button
+                    variant="secondary"
                     aria-label={
                       locale === "de"
                         ? `${item.file.name} nach hinten`
@@ -371,13 +372,13 @@ export default function UploadPlays({
                     onClick={() => move(index, 1)}
                   >
                     ↓
-                  </button>
+                  </Button>
                 </div>
               )}
               {item.status !== "uploaded" && (
-                <button
+                <Button
                   type="button"
-                  className="secondary"
+                  variant="secondary"
                   disabled={busy}
                   aria-label={`${t("Remove from queue")}: ${item.file.name}`}
                   title={t("Remove from queue")}
@@ -386,7 +387,7 @@ export default function UploadPlays({
                   }
                 >
                   ×
-                </button>
+                </Button>
               )}
             </li>
           ))}
@@ -398,8 +399,8 @@ export default function UploadPlays({
         </p>
       )}
       <div className="queueActions">
-        <button
-          className="secondary"
+        <Button
+          variant="secondary"
           disabled={busy || disabled || !remaining}
           onClick={() => upload()}
         >
@@ -408,17 +409,17 @@ export default function UploadPlays({
             : locale === "de"
               ? `${remaining} ${remaining === 1 ? "Clip" : "Clips"} hochladen`
               : `Upload ${remaining} ${remaining === 1 ? "clip" : "clips"}`}
-        </button>
+        </Button>
         {busy && (
-          <button
-            className="secondary"
+          <Button
+            variant="secondary"
             onClick={() => {
               stop.current = true;
               setMessage(t("Will stop after the current file finishes."));
             }}
           >
             {t("Stop after current file")}
-          </button>
+          </Button>
         )}
       </div>
     </section>

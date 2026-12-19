@@ -19,6 +19,7 @@ when moving responsibilities; read only the paths needed for a task.
 | Shared Clips/All plays filter UI and matching, review stars (Review tag) | `frontend/app/play-filters.tsx`, `frontend/app/page.tsx`, `frontend/app/play-metadata.tsx` |
 | Frame-anchored video drawing and text annotation scenes, editor and API | `frontend/app/video-drawings.tsx`, `frontend/app/use-drawing-autosave.ts`, `backend/app/drawings.py` |
 | Player, keyboard controls and end-of-play callback | `frontend/app/film-review.tsx` |
+| Reusable UI primitives, styles and per-file audit | `frontend/app/ui.tsx`, `docs/style-guide.md`, `docs/ui-audit.md` |
 | Styling and page shell | `frontend/app/globals.css`, `frontend/app/layout.tsx` |
 | Runtime browser API address | `frontend/app/config/route.ts` |
 | Frontend liveness | `frontend/app/health/route.ts` |

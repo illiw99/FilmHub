@@ -1,0 +1,82 @@
+# UI inventory and reuse audit
+
+Scope: all tracked first-party frontend source, styles and text configuration
+were scanned for visual patterns, with targeted reading of representative interactions and styles; this is not a line-by-line code review. Lockfile, generated `next-env.d.ts`, image assets,
+dependencies and build output are inventory-only, not inspected as source.
+The remaining repository is inventoried by area below, not reviewed line by
+line for visual extraction. No environment files or footage were read.
+
+## Extraction decisions
+
+Existing `primary` and `secondary` classes recur across account, session,
+comments, uploads, team, admin, playbook, saved views and clip actions. The
+typed `Button` exposes those exact classes and preserves native type/disabled
+behavior; existing contextual CSS continues to apply. New screens can opt into
+`Field`, `FormGrid`, `Actions`, `Panel`, `Feedback` and `IconButton`.
+The [scaffold](../frontend/examples/ui-example.tsx) demonstrates these without
+publishing a developer page. Searchable and segmented choices already share
+behavior; retaining them avoids duplicating keyboard semantics.
+
+Do not force player transport, drawing palette, tables, tabs, filter controls,
+or video overlay cards into generic action components. They have specialized
+focus, geometry, playback and accessibility semantics. In particular, the
+coach-approved logger spacing is deliberately unchanged. Future candidates:
+shared form-field validation, asynchronous save feedback, dialogs and table
+actions after their behaviors and focus/ownership contracts are aligned.
+There is no generic skeleton loader yet: existing screens use distinct status
+and empty-state semantics and should not be made visually similar at the cost
+of misleading state. A screen scaffold is provided instead.
+
+## Frontend per-file disposition
+
+| File | Disposition |
+| --- | --- |
+| `account-access.tsx` | Shared Button for primary action; auth state stays local. |
+| `account-session.tsx` | Session context, no visual primitive. |
+| `admin-console.tsx` | Reused standard actions; forms and audit tables stay domain-specific. |
+| `all-plays.tsx` | Library filters and player-specific layout; preserve. |
+| `api-client.ts`, `api-url.ts` | API plumbing, not visual. |
+| `brand-mark.tsx` | Brand asset, intentional. |
+| `change-password.tsx` | Standard primary and secondary actions. |
+| `clip-actions.tsx` | Shared actions; move/delete behavior remains local. |
+| `config/route.ts`, `health/route.ts` | Runtime routes, not UI. |
+| `conversion-progress.tsx` | Processing-specific feedback; keep progress semantics. |
+| `film-navigation.ts` | Navigation state, not visual. |
+| `film-review.tsx` | Player transport and fullscreen controls are specialized. |
+| `game-stats.tsx` | Report cells and chart-like controls have custom semantics. |
+| `globals.css` | Theme source and existing context-specific styles; new primitives are opt-in. |
+| `layout.tsx` | Theme initialization and global shell, preserve. |
+| `locale-switch.tsx`, `locale.tsx` | Shared localization controls and translated strings. |
+| `organize-plays.tsx` | Standard actions reused; bulk selection remains local. |
+| `page.tsx` | Main library shell, bespoke navigation and layout; avoid broad rewrite. |
+| `play-comments.tsx` | Standard actions reused; feedback remains domain-specific. |
+| `play-filters.tsx` | Shared filter model and selection UI, already reused. |
+| `play-metadata.tsx` | Approved logger layout and autosave; preserve. |
+| `playbook-manager.tsx` | Standard actions reused; preset controls remain specialized. |
+| `playbook-options.tsx` | Data hook, not visual. |
+| `playbook.css` | Specialized playbook/logger layouts. |
+| `saved-views.tsx` | Standard actions reused; persistence stays local. |
+| `scout-sheet.tsx`, `scout-sheet.css` | Spreadsheet, row save/keyboard contracts; retain. |
+| `searchable-choice.tsx` | Already-shared autocomplete; preserve keyboard behavior. |
+| `segmented-choice.tsx` | Already-shared segmented selection; preserve native interaction. |
+| `session-dialog.tsx` | Shared close action; dialog remains session-specific. |
+| `session-form.tsx` | Shared actions; specialized type and tag inputs remain. |
+| `sessions/[sessionId]/page.tsx` | Route entry, not a component pattern. |
+| `team-members.tsx` | Shared actions; invitation and permissions remain local. |
+| `theme-toggle.tsx` | Theme/palette settings, specialized. |
+| `types.ts` | Shared data contracts, not visual. |
+| `upload-plays.tsx`, `video-manager.tsx` | Shared actions; upload queue and file controls remain specialized. |
+| `use-drawing-autosave.ts`, `video-drawings.tsx` | Annotation persistence, overlays and palette are specialized. |
+| `ui.tsx`, `examples/ui-example.tsx` | New opt-in primitives and copyable scaffold. |
+| `.dockerignore`, `.prettierignore`, `.prettierrc.json`, `AGENTS.md` | Tool/config instructions; not visual objects. |
+| `Dockerfile`, `Dockerfile.home` | Runtime packaging; not UI objects. |
+| `next.config.ts`, `package.json`, `tsconfig.json` | Framework/tool configuration; no new dependencies. |
+| `next-env.d.ts`, `package-lock.json`, `public/.gitkeep`, icons/images | Generated/lockfile/asset inventory only. |
+
+## Other repository areas (inventory, not deep visual review)
+
+Backend API, models, migrations and tests own data/security rather than UI
+styling. Compose, deployment and devcontainer files own runtime setup. Scripts
+own setup and checks; browser regressions exercise UI. Docs describe product,
+operations and contributor practices. No change to those responsibilities is
+required to define UI building blocks.

@@ -1,4 +1,5 @@
 "use client";
+import { Button } from "./ui";
 import type { Choice } from "./segmented-choice";
 import { useId, useState, type FormEvent, type KeyboardEvent } from "react";
 import { apiJson } from "./api-client";
@@ -191,9 +192,9 @@ export default function SessionForm({
                 list={`tag-suggestions-${id}`}
                 placeholder={t("Women, Men, U16…")}
               />
-              <button type="button" className="secondary" onClick={addTag}>
+              <Button type="button" variant="secondary" onClick={addTag}>
                 {t("Add tag")}
-              </button>
+              </Button>
             </div>
             <div className="sessionTags">
               {tags.map((tag) => (
@@ -252,13 +253,13 @@ export default function SessionForm({
         )}
         <footer className="sessionFormActions">
           {onCancel && (
-            <button type="button" className="secondary" onClick={onCancel}>
+            <Button type="button" variant="secondary" onClick={onCancel}>
               {t("Cancel")}
-            </button>
+            </Button>
           )}
-          <button type="submit" className="primary">
+          <Button type="submit" variant="primary">
             {t(saving ? "Saving…" : session ? "Save session" : "Create session")}
-          </button>
+          </Button>
         </footer>
       </fieldset>
     </form>

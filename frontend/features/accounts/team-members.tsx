@@ -1,4 +1,5 @@
 "use client";
+import SegmentedChoice from "../../components/segmented-choice";
 import { Button } from "../../components/ui";
 
 import { useState, type FormEvent } from "react";
@@ -77,25 +78,24 @@ export default function TeamMembers({
           {t("Back to Film Hub")}
         </Button>
       </header>
-      <div className="teamMemberModes" role="group" aria-label={t("Member registration")}>
-        {(["invite", "create"] as const).map((item) => (
-          <Button
-            key={item}
-            type="button"
-            disabled={busy}
-            variant="secondary"
-            aria-pressed={mode === item}
-            onClick={() => {
-              setMode(item);
-              setError("");
-              setMessage("");
-              setLink(null);
-            }}
-          >
-            {t(item === "invite" ? "Invite a teammate" : "Create member")}
-          </Button>
-        ))}
-      </div>
+      <SegmentedChoice
+        className="teamMemberModes"
+        label={t("Member registration")}
+        showLabel={false}
+        required
+        disabled={busy}
+        value={mode}
+        options={[
+          { value: "invite", label: "Invite a teammate" },
+          { value: "create", label: "Create member" },
+        ]}
+        onChange={(next) => {
+          setMode(next === "create" ? "create" : "invite");
+          setError("");
+          setMessage("");
+          setLink(null);
+        }}
+      />
       {error && (
         <p className="notice error" role="alert">
           {error}

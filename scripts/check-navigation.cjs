@@ -4372,3 +4372,28 @@ test('column picker stays within viewport across narrow widths and themes', asyn
     }
   }
 });
+
+test('phone report controls leave enough room for localized report options', async t => {
+  const { page } = await fixture(t);
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto(base + '/sessions/fixture-session?play=fixture-play-1');
+  await selected(page, 1);
+  await page.getByRole('button', { name: 'Stats', exact: true }).click();
+  for (const language of ['en', 'de']) {
+    await page.getByLabel(/^(Language|Sprache)$/).selectOption(language);
+    const controls = page.locator('.reportControls');
+    const compare = controls.locator('select').nth(1);
+    const show = controls.locator('select').nth(2);
+    await show.selectOption('share');
+    for (const select of [compare, show]) {
+      assert.ok(await select.evaluate(el => {
+        const styles = getComputedStyle(el);
+        const context = document.createElement('canvas').getContext('2d');
+        context.font = styles.font;
+        const textWidth = context.measureText(el.selectedOptions[0].textContent).width;
+        return textWidth + parseFloat(styles.paddingLeft) + 24 <= el.clientWidth;
+      }));
+    }
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  }
+});

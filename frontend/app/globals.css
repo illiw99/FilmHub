@@ -4383,7 +4383,8 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
   align-items: end;
 }
 .reportControls label {
-  flex: 1 1 125px;
+  flex: 1 1 var(--ui-field-min);
+  min-width: 0;
   margin: 0;
 }
 .reportControls select {
@@ -5549,12 +5550,14 @@ html[data-theme] .filmApp .appearanceControls select {
 }
 
 .teamMemberModes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
+  margin-bottom: var(--ui-space-4);
 }
-.teamMemberModes [aria-pressed="true"] {
-  outline: 2px solid var(--theme-focus);
+.teamMemberModes .segments {
+  max-width: 100%;
+}
+.teamMemberModes .segments button {
+  min-height: var(--ui-icon-target);
+  white-space: normal;
 }
 
 .uploadSources {

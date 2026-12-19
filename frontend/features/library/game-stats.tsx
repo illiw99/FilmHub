@@ -1,3 +1,4 @@
+import { Button } from "../../components/ui";
 import SegmentedChoice, { playChoices } from "../../components/segmented-choice";
 
 import { useState } from "react";
@@ -385,9 +386,9 @@ export default function GameStats({
             <option value="share">{t("Count and % of column")}</option>
           </select>
         </label>
-        <button className="secondary" onClick={exportReport}>
+        <Button variant="secondary" type="button" onClick={exportReport}>
           {t("Export CSV")}
-        </button>
+        </Button>
       </div>
       <div className="reportScroll">
         <table className="scoutReport">

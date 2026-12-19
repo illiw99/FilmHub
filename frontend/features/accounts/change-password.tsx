@@ -1,12 +1,11 @@
 "use client";
-import ActionIcon from "../../components/action-icon";
 import { Button } from "../../components/ui";
 
 import { useState, type FormEvent } from "react";
 import { apiJson } from "../../lib/api-client";
 import { useLocale } from "../../lib/locale";
 
-export default function ChangePassword({ api, onClose }: { api: string; onClose: () => void }) {
+export default function ChangePassword({ api }: { api: string }) {
   const { t } = useLocale();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -39,8 +38,8 @@ export default function ChangePassword({ api, onClose }: { api: string; onClose:
     }
   }
   return (
-    <section className="accessCard" aria-labelledby="change-password-heading">
-      <h1 id="change-password-heading">{t("Change password")}</h1>
+    <section className="accessCard passwordSettings" aria-labelledby="change-password-heading">
+      <h2 id="change-password-heading">{t("Change password")}</h2>
       <p>{t("Other sessions will be signed out.")}</p>
       <form onSubmit={submit}>
         <label htmlFor="current-password">{t("Current password")}</label>
@@ -89,16 +88,6 @@ export default function ChangePassword({ api, onClose }: { api: string; onClose:
           {t(busy ? "Saving…" : "Change password")}
         </Button>
       </form>
-      <Button
-        type="button"
-        variant="secondary"
-        className="labelledTool"
-        disabled={busy}
-        onClick={onClose}
-      >
-        <ActionIcon name="back" />
-        {t("Back to film")}
-      </Button>
     </section>
   );
 }

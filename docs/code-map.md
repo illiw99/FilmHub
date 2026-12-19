@@ -23,6 +23,7 @@ when moving responsibilities; read only the paths needed for a task.
 | Styling and page shell | `frontend/app/globals.css`, `frontend/app/layout.tsx` |
 | Runtime browser API address | `frontend/app/config/route.ts` |
 | Frontend liveness | `frontend/app/health/route.ts` |
+| Profile page, initials, preferences and private photo uploads | `frontend/app/profile/page.tsx`, `frontend/features/accounts/profile-page.tsx`, `frontend/features/accounts/profile-avatar.tsx`, `frontend/app/profile.css`, `backend/app/avatars.py` |
 | Login, invitation acceptance, password reset and signed-in password change | `frontend/features/accounts/account-access.tsx`, `frontend/features/accounts/change-password.tsx`, `frontend/lib/api-client.ts`, `backend/app/accounts.py` |
 | Maintainer team, user and invitation console and coach team onboarding | `frontend/features/accounts/admin-console.tsx`, `frontend/features/accounts/team-members.tsx` |
 | Accounts, sessions, invitations, audit and bootstrap | `backend/app/accounts.py`, `backend/app/account_models.py` |

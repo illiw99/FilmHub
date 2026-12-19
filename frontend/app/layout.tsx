@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import "./profile.css";
 import AccountSession from "../features/accounts/account-session";
 import { LocaleProvider } from "../lib/locale";
 export const metadata: Metadata = { title: "Film Hub", description: "Your local team film room" };

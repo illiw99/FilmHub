@@ -388,6 +388,7 @@ export default function VideoDrawings({
         !canEdit ||
         editing ||
         !active ||
+        videoRef.current?.closest("[hidden]") ||
         !videoRef.current?.paused ||
         (presentedTime.current !== active.time_us &&
           Math.abs(videoRef.current.currentTime - active.time_us / 1000000) > 0.001)

@@ -352,7 +352,7 @@ test('a shared clip link survives sign-in', async t => {
   await page.locator('#account-password').fill('synthetic fixture password');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await selected(page, 2);
-  await page.getByLabel('Team menu').click();
+  await page.getByLabel('My profile').click();
   await page.getByRole('button', { name: 'Log out', exact: true }).click();
   await page.locator('#account-email').waitFor();
   assert.equal(new URL(page.url()).pathname, '/');
@@ -424,8 +424,8 @@ test('the upload panel exposes pCloud and retains its queue across clip changes'
   await page.locator('#add-plays-panel .chooseFiles').click();
   await (await chooser).setFiles({ name: 'synthetic.mp4', mimeType: 'video/mp4', buffer: Buffer.from('fixture') });
   await page.locator('.queueFile strong').filter({ hasText: 'synthetic.mp4' }).waitFor();
-  await page.getByLabel('Team menu').click();
-  await page.getByRole('button', { name: 'Change password', exact: true }).click();
+  await page.getByLabel('My profile').click();
+  await page.getByRole('tab', { name: 'Security', exact: true }).click();
   await page.getByRole('heading', { name: 'Change password' }).waitFor();
   assert.equal(await panel.isVisible(), false);
   await page.getByRole('button', { name: 'Back to film' }).click();
@@ -1773,7 +1773,7 @@ test('maintainer can create and rename a team, choose it for an invite and assig
   });
   const button = name=>page.getByRole('button',{name,exact:true});
   await page.goto(base);
-  await page.getByLabel('Team menu',{exact:true}).click();
+  await page.getByLabel('My profile',{exact:true}).click();
   await button('Admin console').click();
   await page.getByRole('tab',{name:'Teams',exact:true}).click();
   await page.getByLabel('New team name').fill('Varsity');
@@ -1856,7 +1856,7 @@ test('library tabs preserve order, selection and geometry for coaches and player
     await page.goto(base);
     const nav = page.getByRole('tablist', {name:'Library sections'});
     await nav.waitFor();
-    await page.getByLabel('Team menu').waitFor();
+    await page.getByLabel('My profile').waitFor();
     if (role === 'coach') await page.locator('.manageVideosTab').waitFor();
     for (const locale of ['en','de']) {
       if (locale === 'de') await page.getByLabel('Language').selectOption('de');
@@ -2081,7 +2081,7 @@ managerTest('logout combines pending upload and playbook warnings and resets the
   await manager.locator('input[type=file]').setInputFiles({name:'pending.webm', mimeType:'video/webm', buffer:Buffer.from('fixture')});
   await page.getByRole('button', {name:'Playbook', exact:true}).click();
   await page.getByLabel('Preset name').fill('Draft');
-  await page.getByLabel('Team menu').click();
+  await page.getByLabel('My profile').click();
   await page.getByRole('button', {name:'Log out', exact:true}).click();
   assert.equal(dialogs.length, 1);
   assert.match(dialogs[0], /pending uploads/);
@@ -2111,7 +2111,7 @@ managerTest('logout combines pending upload and playbook warnings in German', as
   await page.getByRole('button', {name:'Playbook', exact:true}).click();
   await page.getByLabel('Preset name').fill('Draft');
   await page.getByLabel('Language').selectOption('de');
-  await page.getByLabel('Teammenü').click();
+  await page.getByLabel('Mein Profil').click();
   await page.getByRole('button', {name:'Abmelden', exact:true}).click();
   assert.equal(dialogs.length, 1);
   assert.match(dialogs[0], /ausstehende Uploads/);
@@ -3020,14 +3020,14 @@ test('compact German session dialog and header controls remain aligned', async t
   await page.keyboard.press('Escape');
   assert.equal(await dialog.count(), 0);
   assert.equal(await page.getByLabel('Sprache').inputValue(), 'de');
-  assert.equal(await page.locator('.teamMenu summary').getAttribute('aria-label'), 'Teammenü');
+  assert.equal(await page.locator('.profileButton').getAttribute('aria-label'), 'Mein Profil');
 });
 
 test('all plays filter tracks, palette and brand follow semantic tokens', async t => {
   const { page } = await fixture(t);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(base);
-  await page.locator('.teamMenu').waitFor();
+  await page.locator('.profileButton').waitFor();
   assert.equal(await page.locator('.teamBrand .brandMark').count(), 1);
   const icon = await page.locator('link[rel="icon"]').getAttribute('href');
   const response = await page.request.get(new URL(icon, base).href);
@@ -3061,7 +3061,7 @@ test('all plays filter tracks, palette and brand follow semantic tokens', async 
   }
 });
 
-test('header and session actions have equal tracks in German on desktop and phone', async t => {
+test('language and profile controls align with equal session action tracks in German on desktop and phone', async t => {
   const { page } = await fixture(t);
   for (const width of [320, 1440]) {
     await page.setViewportSize({ width, height: 900 });
@@ -3073,13 +3073,15 @@ test('header and session actions have equal tracks in German on desktop and phon
     assert.equal(await language.inputValue(), 'en');
     await page.keyboard.press('End');
     assert.equal(await language.inputValue(), 'de');
-    const menu = page.locator('.teamMenu summary');
-    assert.equal(await menu.getAttribute('aria-label'), 'Teammenü');
-    assert.equal(await menu.getAttribute('title'), 'Teammenü');
-    const controls = await page.locator('.accountActions > .localeSwitch select, .accountActions > .teamMenu > summary').evaluateAll(elements => elements.map(element => {
+    const menu = page.locator('.profileButton');
+    assert.equal(await menu.getAttribute('aria-label'), 'Mein Profil');
+    assert.equal(await menu.getAttribute('title'), 'Mein Profil');
+    const controls = await page.locator('.accountActions > .localeSwitch select, .accountActions > .profileButton').evaluateAll(elements => elements.map(element => {
       const rect = element.getBoundingClientRect(); return [rect.width, rect.height, rect.top];
     }));
-    assert.deepEqual(controls.map(rect => rect.slice(0, 2)), [[44,44], [44,44]]);
+    assert.equal(controls.length, 2);
+    assert.ok(controls[0][0] >= 44 && controls[0][1] === 44);
+    assert.deepEqual(controls[1].slice(0,2), [44,44]);
     assert.equal(new Set(controls.map(rect => rect[2])).size, 1);
     await page.getByRole('button', { name: 'Neue Einheit', exact: true }).click();
     const actions = await page.locator('.sessionDialog footer button').evaluateAll(elements => elements.map(element => {
@@ -3238,7 +3240,7 @@ test('German maintainer console localizes teams, role access, invites and audit'
   const button = name => page.getByRole('button', {name, exact:true});
   await page.goto(base);
   await page.getByLabel(/^(Language|Sprache)$/).selectOption('de');
-  await page.getByLabel('Teammenü', {exact:true}).click();
+  await page.getByLabel('Mein Profil', {exact:true}).click();
   await button('Admin-Konsole').click();
   await page.getByRole('heading', {name:'Admin-Konsole', exact:true}).waitFor();
   assert.equal(await page.locator('html').getAttribute('lang'), 'de');
@@ -3472,13 +3474,20 @@ test('appearance preferences work independently in both account states and langu
     await page.emulateMedia({colorScheme:'dark'});
     await page.goto(base);
     if (!signedIn) await page.getByRole('button', {name:'Sign in', exact:true}).waitFor();
-    await page.locator('.teamMenu summary').waitFor();
+    const opener = page.locator(signedIn ? '.profileButton' : '.appearanceMenu summary');
+    await opener.waitFor();
+    async function openPreferences() {
+      if (signedIn) {
+        if (new URL(page.url()).pathname !== '/profile') await opener.press('Enter');
+        await page.getByRole('tab', {name:/^(Preferences|Einstellungen)$/}).click();
+      } else {
+        await opener.press('Enter');
+      }
+    }
     assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
     for (const [locale, modeLabel, paletteLabel] of [['en','Mode','Palette'], ['de','Modus','Farbpalette']]) {
       await page.getByLabel(/^(Language|Sprache)$/).selectOption(locale);
-      const summary = page.locator('.teamMenu summary');
-      await summary.focus();
-      await page.keyboard.press('Enter');
+      await openPreferences();
       await page.getByLabel(modeLabel).selectOption('light');
       await page.getByLabel(paletteLabel).selectOption('orange');
       assert.equal(await page.locator('html').getAttribute('data-theme'), 'light');
@@ -3487,14 +3496,14 @@ test('appearance preferences work independently in both account states and langu
       await page.reload();
       assert.equal(await page.locator('html').getAttribute('data-theme'), 'light');
       assert.equal(await page.locator('html').getAttribute('data-palette'), 'orange');
-      await page.locator('.teamMenu summary').click();
+      await openPreferences();
       await page.getByLabel(modeLabel).selectOption('dark');
       assert.equal(await page.locator('html').getAttribute('data-palette'), 'orange');
       await page.getByLabel(paletteLabel).selectOption('charcoal');
       assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       if (process.env.FILMHUB_RENDER_DIR) await page.screenshot({path:`${process.env.FILMHUB_RENDER_DIR}/appearance-${signedIn}-${locale}-dark.png`,fullPage:true});
-      await page.locator('.teamMenu summary').click();
+      if (signedIn) await opener.click(); else await opener.press('Enter');
     }
   }
 });
@@ -3800,6 +3809,122 @@ for (const mode of ['unauthorized', 'forbidden', 'session-expired']) {
   });
 }
 
+test('profile avatar upload, replacement, reload and removal respect the signed-in user', async t => {
+  const { page, identity } = await fixture(t);
+  identity.username = 'Alexander Willert';
+  identity.email = 'alexander@example.test';
+  const photo = require('node:fs').readFileSync(require.resolve('../frontend/app/apple-icon.png'));
+  let writes = 0;
+  await page.route('**/mock-api/api/me/avatar**', route => {
+    const request = route.request();
+    if (request.method() === 'GET') {
+      assert.equal(new URL(request.url()).searchParams.get('v'), identity.avatar_version);
+      return route.fulfill({ contentType:'image/png', body:photo });
+    }
+    if (request.method() === 'DELETE') {
+      identity.avatar_version = null;
+      return route.fulfill({status:204});
+    }
+    assert.equal(request.method(), 'PUT');
+    assert.equal(request.headers()['content-type'], 'image/png');
+    assert.deepEqual(request.postDataBuffer(), photo);
+    identity.avatar_version = 'photo-' + (++writes);
+    return route.fulfill({json:{avatar_version:identity.avatar_version}});
+  });
+  const button = name => page.getByRole('button', {name, exact:true});
+  await page.goto(base);
+  const avatar = button('My profile');
+  assert.equal(await avatar.innerText(), 'AW');
+  await avatar.click();
+  await page.waitForURL(base+'/profile');
+  await page.getByText(identity.email, {exact:true}).waitFor();
+  const picker = page.locator('.avatarEditor input[type=file]');
+  await picker.setInputFiles({name:'invalid.txt', mimeType:'text/plain', buffer:Buffer.from('invalid')});
+  await page.getByRole('alert').filter({hasText:'JPEG, PNG or WebP'}).waitFor();
+  assert.equal(writes, 0);
+  for (const action of ['Upload photo','Change photo']) {
+    const chooser = page.waitForEvent('filechooser');
+    await button(action).click();
+    await (await chooser).setFiles({name:'photo.png',mimeType:'image/png',buffer:photo});
+    await page.waitForFunction(version => {
+      const images = [...document.querySelectorAll('.profileAvatar img')];
+      return images.length === 2 && images.every(img => img.naturalWidth && img.src.endsWith(version));
+    }, action === 'Upload photo' ? 'photo-1' : 'photo-2');
+  }
+  await page.reload();
+  await avatar.locator('img').waitFor();
+  await button('Remove photo').click();
+  await button('Upload photo').waitFor();
+  assert.equal(await avatar.innerText(), 'AW');
+  await page.reload();
+  assert.equal(await avatar.innerText(), 'AW');
+});
+
+test('pending photo changes stay locked across profile navigation and recover on failure', async t => {
+  const { page } = await fixture(t);
+  const photo = require('node:fs').readFileSync(require.resolve('../frontend/app/apple-icon.png'));
+  const button = name => page.getByRole('button', {name, exact:true});
+  let release;
+  let writes = 0;
+  await page.route('**/mock-api/api/me/avatar**', async route => {
+    if (route.request().method() === 'GET')
+      return route.fulfill({ contentType:'image/png', body:photo });
+    writes++;
+    await new Promise(resolve => { release = resolve; });
+    if (writes === 1) return route.fulfill({json:{avatar_version:'first'}});
+    return route.fulfill({status:503, json:{}});
+  });
+  await page.goto(base);
+  await button('My profile').click();
+  for (const method of ['PUT','DELETE']) {
+    const started = page.waitForRequest(r => r.method() === method && r.url().endsWith('/api/me/avatar'));
+    if (method === 'PUT')
+      await page.locator('.avatarEditor input[type=file]').setInputFiles({ name:'photo.png', mimeType:'image/png', buffer:photo });
+    else await button('Remove photo').click();
+    await started;
+    await button('Back to film').click();
+    await page.getByRole('tab', {name:'Sessions',exact:true}).waitFor();
+    await button('My profile').click();
+    await page.locator('.avatarEditor').waitFor();
+    assert.ok(await page.locator('.avatarEditor input[type=file]').isDisabled());
+    for (const action of await page.locator('.avatarActions button').all()) assert.ok(await action.isDisabled());
+    release();
+    await page.waitForFunction(()=>!document.querySelector('.avatarEditor input[type=file]').disabled);
+    await button('Change photo').waitFor();
+    assert.ok(await button('Remove photo').isEnabled());
+  }
+  await page.locator('.avatarEditor').getByRole('alert').waitFor();
+  assert.equal(writes, 2);
+  assert.match(await page.locator('.profileButton img').getAttribute('src'), /v=first$/);
+});
+
+test('profile tabs preserve the film selection and filters without playing the hidden video', async t => {
+  const {page} = await fixture(t);
+  await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');
+  await selected(page,1);
+  await page.locator('.clipFilterRegister .reviewFilter').click();
+  await selected(page,2);
+  await mockDrawingVideo(page);
+  await page.locator('video').evaluate(video => video.play());
+  await page.getByRole('button', {name:'My profile'}).click();
+  await page.getByRole('tab', {name:'Profile', exact:true}).waitFor();
+  await page.keyboard.press('Space');
+  assert.ok(await page.locator('video').evaluate(video => video.paused));
+  await page.getByRole('tab', {name:'Profile', exact:true}).press('ArrowRight');
+  await page.getByRole('button', {name:'Deutsch'}).click();
+  await page.getByRole('tab', {name:'Sicherheit'}).click();
+  await page.getByLabel('Aktuelles Passwort').waitFor();
+  await page.goBack();
+  await page.locator('.clipFilterRegister .reviewFilter').waitFor();
+  assert.equal(new URL(page.url()).searchParams.get('play'), 'fixture-play-2');
+  assert.equal(await page.locator('.reviewFilter').getAttribute('aria-pressed'),'true');
+  await page.goForward();
+  await page.getByRole('heading', {name:'Mein Profil'}).waitFor();
+  await page.getByRole('button', {name:'Zurück zum Film'}).click();
+  await page.locator('.clipFilterRegister .reviewFilter').waitFor();
+  assert.equal(await page.locator('.clipMetadataTable tbody tr').count(),1);
+});
+
 test('account coach can invite and directly create team members by email', async t => {
   const {page} = await fixture(t);
   let created, invited, delivered = false;
@@ -3812,7 +3937,7 @@ test('account coach can invite and directly create team members by email', async
     return route.fulfill({status:201, json:{link:'https://example.test/#invite=secret', expires_at:'2030-01-01T00:00:00Z', delivered}});
   });
   await page.goto(base);
-  await page.getByLabel('Team menu', {exact:true}).click();
+  await page.getByLabel('My profile', {exact:true}).click();
   await page.getByRole('button', {name:'Team members', exact:true}).click();
   await page.getByRole('heading', {name:'Team members'}).waitFor();
   await page.getByLabel('Email', {exact:true}).fill('invite@example.com');
@@ -3848,7 +3973,7 @@ test('players and non-account coaches cannot access team member creation', async
     const {page} = await fixture(t, true, role);
     if (role === 'coach') await page.route('**/mock-api/api/me', r => r.fulfill({json:{username:'Proxy coach', role:'coach', mode:'proxy', team_id:'fixture-team'}}));
     await page.goto(base);
-    await page.getByLabel('Team menu', {exact:true}).click();
+    await page.getByLabel('My profile', {exact:true}).click();
     assert.equal(await page.getByRole('button', {name:'Team members', exact:true}).count(), 0);
   }
 });
@@ -3861,8 +3986,8 @@ test('account password change validates confirmation and submits current passwor
     return route.fulfill({ json: { ok: true } });
   });
   await page.goto(base);
-  await page.getByLabel('Team menu').click();
-  await page.getByRole('button', { name: 'Change password', exact: true }).click();
+  await page.getByLabel('My profile').click();
+  await page.getByRole('tab', { name: 'Security', exact: true }).click();
   const submit = page.locator('form').getByRole('button', { name: 'Change password' });
   const style = await submit.evaluate(el => { const s = getComputedStyle(el), r = el.getBoundingClientRect(); return {height:r.height, radius:parseFloat(s.borderRadius), background:s.backgroundColor}; });
   assert.ok(style.height >= 40 && style.radius < style.height / 2 && style.background !== 'rgba(0, 0, 0, 0)');

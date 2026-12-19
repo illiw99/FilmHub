@@ -1,0 +1,274 @@
+/* Keep the browser's keyboard, mobile picker and language semantics. */
+.filmApp .localeSwitch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
+}
+.localeSwitch .actionIcon {
+  position: absolute;
+  pointer-events: none;
+  color: var(--theme-muted);
+}
+.localeSwitch .actionIcon:first-child {
+  left: 12px;
+}
+.localeSwitch .actionIcon:last-child {
+  right: 10px;
+  width: 15px;
+}
+html[data-theme] .filmApp .localeSwitch select {
+  appearance: none;
+  cursor: pointer;
+  height: 44px;
+  width: 130px;
+  padding: 0 28px 0 38px;
+  margin: 0;
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-border);
+  border-radius: 22px;
+  font-size: 13px;
+  font-weight: 600;
+}
+html[data-theme] .filmApp .localeSwitch select:hover {
+  border-color: var(--theme-accent);
+}
+@supports (appearance: base-select) {
+  html[data-theme] .filmApp .localeSwitch select,
+  .localeSwitch select::picker(select) {
+    appearance: base-select;
+  }
+  html[data-theme] .filmApp .localeSwitch select {
+    align-items: center;
+  }
+  .localeSwitch select::picker-icon {
+    display: none;
+  }
+  .localeSwitch select::picker(select) {
+    margin-top: 6px;
+    background: var(--theme-surface);
+    border: 1px solid var(--theme-border);
+    border-radius: 12px;
+    padding: 4px;
+    color: var(--theme-text);
+    box-shadow: 0 8px 24px #0002;
+  }
+  .localeSwitch option {
+    padding: 10px 12px;
+    min-height: 40px;
+    border-radius: 8px;
+    font-size: 14px;
+    cursor: pointer;
+  }
+  .localeSwitch option:checked {
+    background: var(--theme-selected);
+    color: var(--theme-accent);
+    font-weight: 600;
+  }
+  .localeSwitch option:hover,
+  .localeSwitch option:focus-visible {
+    outline: 1px solid var(--theme-focus);
+    outline-offset: -2px;
+  }
+}
+.profileButton {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  border-radius: 50%;
+  flex: none;
+}
+.profileButton:hover,
+.profileButton[aria-current] {
+  outline: 2px solid var(--theme-accent);
+  outline-offset: 2px;
+}
+.profileAvatar {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--theme-selected);
+  color: var(--theme-accent);
+  font-size: 15px;
+  font-weight: 700;
+  box-shadow: inset 0 0 0 1px var(--theme-border);
+  overflow: hidden;
+}
+.profileAvatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.profilePage {
+  max-width: 640px;
+  margin: clamp(12px, 3vh, 32px) auto;
+}
+.profileHeading,
+.avatarEditor,
+.avatarActions,
+.profileTabs {
+  display: flex;
+  align-items: center;
+}
+.profileHeading {
+  margin-bottom: var(--ui-space-4);
+  flex-wrap: wrap;
+  gap: var(--ui-space-2);
+  justify-content: space-between;
+}
+.profileHeading h1 {
+  margin: 0;
+  font-size: clamp(23px, 4vw, 30px);
+  letter-spacing: -0.035em;
+}
+.profileSurface {
+  overflow-wrap: anywhere;
+  border: 1px solid var(--theme-border);
+  background: var(--theme-surface);
+  border-radius: var(--ui-radius-panel);
+}
+.profileTabs {
+  border-bottom: 1px solid var(--theme-border);
+  padding-inline: var(--ui-space-3);
+}
+.profileTabs button {
+  flex: 1;
+  min-height: 48px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 3px solid transparent;
+  background: transparent;
+  color: var(--theme-muted);
+  font: inherit;
+  font-weight: 600;
+}
+.profileTabs button[aria-selected="true"] {
+  border-bottom-color: var(--theme-accent);
+  color: var(--theme-accent);
+}
+.profileSurface > [role="tabpanel"] {
+  padding: clamp(16px, 3vw, 28px);
+}
+.avatarEditor {
+  gap: 20px;
+}
+.avatarEditor .profileAvatar {
+  width: 88px;
+  flex: none;
+  font-size: 30px;
+}
+.avatarActions {
+  gap: var(--ui-space-2);
+  flex-wrap: wrap;
+}
+.avatarActions input[hidden] {
+  display: none;
+}
+.profilePage button {
+  cursor: pointer;
+  min-height: 40px;
+}
+.profilePage button:disabled {
+  cursor: not-allowed;
+}
+.profilePage .avatarActions button {
+  margin: 0;
+  width: auto;
+  padding: 10px 14px;
+}
+.avatarControls small {
+  display: block;
+  margin-top: var(--ui-space-2);
+}
+.profilePage .avatarControls [role="alert"] {
+  color: var(--theme-danger);
+}
+.profileFacts {
+  margin: 20px 0 0;
+}
+.profileFacts > div {
+  padding-block: 14px;
+  border-top: 1px solid var(--theme-border);
+  display: grid;
+  grid-template-columns: minmax(84px, 30%) minmax(0, 1fr);
+  gap: var(--ui-space-3);
+}
+.profileFacts dt {
+  color: var(--theme-muted);
+}
+.profileFacts dd {
+  margin: 0;
+  font-weight: 600;
+}
+.profilePage .profileLogout,
+.profileFacts + button {
+  margin-top: var(--ui-space-3);
+}
+.profilePage .passwordSettings {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.profilePage .passwordSettings h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.profileLanguage {
+  display: grid;
+  gap: var(--ui-space-3);
+  padding-bottom: 20px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid var(--theme-border);
+}
+.profileLanguage .playToggle {
+  height: auto;
+}
+.profilePage .appearanceControls {
+  gap: var(--ui-space-4);
+}
+.profilePage .appearanceControls label {
+  font-size: 14px;
+  gap: 6px;
+}
+@media (max-width: 480px) {
+  html[data-theme] .filmApp .localeSwitch select {
+    width: 96px;
+    padding: 0 22px 0 12px;
+  }
+  .localeSwitch .actionIcon:first-child {
+    display: none;
+  }
+  .appTopbar .teamBrand:has(> span) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 1px 6px;
+  }
+  .teamBrand .brandMark {
+    grid-row: span 2;
+  }
+  .appTopbar .teamBrand > span:last-child {
+    border: 0;
+    padding: 0;
+    font-size: 12px;
+  }
+  .profileTabs {
+    padding-inline: 4px;
+  }
+  .profileTabs button {
+    flex: 1 1 auto;
+    font-size: 13px;
+  }
+  .avatarEditor {
+    align-items: flex-start;
+    gap: 14px;
+  }
+  .avatarEditor .profileAvatar {
+    width: 64px;
+    font-size: 22px;
+  }
+}

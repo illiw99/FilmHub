@@ -2,7 +2,8 @@
 
 import ActionIcon from "../components/action-icon";
 import ColumnPicker from "../features/library/column-picker";
-import ChangePassword from "../features/accounts/change-password";
+import ProfilePage from "../features/accounts/profile-page";
+import { Avatar } from "../features/accounts/profile-avatar";
 import SegmentedChoice from "../components/segmented-choice";
 import AccountAccess from "../features/accounts/account-access";
 import {
@@ -122,7 +123,11 @@ export default function Home() {
   const [needsLogin, setNeedsLogin] = useState(false);
   const [authAction, setAuthAction] = useState<"login" | "invite" | "reset">("login");
   const [authToken, setAuthToken] = useState("");
-  const [passwordOpen, setPasswordOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [profileError, setProfileError] = useState("");
+  const profileOrigin = useRef<string | null>(null);
+  const profileButton = useRef<HTMLButtonElement>(null);
   const [adminOpen, setAdminOpen] = useState(false);
   const [identity, setIdentity] = useState<Identity | null>(null);
   const scoutDraftStore = useScoutDraftStore(
@@ -317,7 +322,7 @@ export default function Home() {
   );
 
   function applyLocation(location: FilmLocation) {
-    setPasswordOpen(false);
+    setProfileOpen(window.location.pathname === "/profile");
     setCreating(false);
     setEditingGame(false);
     setGameView("clips");
@@ -378,8 +383,46 @@ export default function Home() {
     }
   }
 
+  function openProfile() {
+    profileOrigin.current = window.location.pathname + window.location.search;
+    window.history.pushState({ filmhubProfile: profileOrigin.current }, "", "/profile");
+    setProfileOpen(true);
+  }
+
+  function closeProfile() {
+    if (profileOrigin.current && window.history.state?.filmhubProfile) {
+      window.history.back();
+    } else {
+      window.history.replaceState(null, "", "/");
+      setProfileOpen(false);
+      profileButton.current?.focus();
+    }
+  }
+
   useEffect(() => {
-    function restoreLocation() {
+    if (!profileOpen) return;
+    setProfileError("");
+    setPlayIntent(false);
+    document.querySelectorAll("video").forEach((video) => video.pause());
+    window.scrollTo({ top: 0 });
+  }, [profileOpen]);
+
+  useEffect(() => {
+    function restoreLocation(event?: PopStateEvent) {
+      if (window.location.pathname === "/profile") {
+        if (event?.state?.filmhubProfile) profileOrigin.current = event.state.filmhubProfile;
+        setProfileOpen(true);
+        return;
+      }
+      // Back from the profile reveals the same mounted room, including pending uploads.
+      const fromProfile =
+        window.location.pathname + window.location.search === profileOrigin.current;
+      profileOrigin.current = null;
+      if (fromProfile) {
+        setProfileOpen(false);
+        profileButton.current?.focus({ preventScroll: true });
+        return;
+      }
       applyLocation(readFilmLocation(new URL(window.location.href)));
     }
     restoreLocation();
@@ -532,12 +575,13 @@ export default function Home() {
       if (identity?.mode !== "accounts") return;
       revision.current += 1;
       setIdentity(null);
+      profileOrigin.current = null;
       setFilms([]);
       setGames([]);
       setDrafts({});
       setDrawingDrafts({});
       setDrawingSessions({});
-      setPasswordOpen(false);
+      setProfileOpen(false);
       setNeedsLogin(true);
       setAuthAction("login");
       setAuthToken("");
@@ -599,7 +643,7 @@ export default function Home() {
       setFilms([]);
       setGames([]);
       if (status.mode === "accounts") {
-        setPasswordOpen(false);
+        setProfileOpen(false);
         setNeedsLogin(true);
         return;
       }
@@ -643,7 +687,7 @@ export default function Home() {
         setAuthAction(fragment.has("invite") ? "invite" : "reset");
         setAuthToken(token);
         history.replaceState(null, "", location.pathname + location.search);
-        setPasswordOpen(false);
+        setProfileOpen(false);
         setNeedsLogin(true);
         return;
       }
@@ -663,7 +707,7 @@ export default function Home() {
       setAuthAction(fragment.has("invite") ? "invite" : "reset");
       setAuthToken(token);
       history.replaceState(null, "", location.pathname + location.search);
-      setPasswordOpen(false);
+      setProfileOpen(false);
       setNeedsLogin(true);
     }
     window.addEventListener("hashchange", accessLink);
@@ -797,6 +841,7 @@ export default function Home() {
       await apiJson(`${api}/auth/logout`, { method: "POST" });
       revision.current += 1;
       setIdentity(null);
+      profileOrigin.current = null;
       setPlaybookDirty(false);
       setPlaybookMounted(false);
       setLibraryTab("games");
@@ -810,10 +855,10 @@ export default function Home() {
       setScreen("library");
       setAuthAction("login");
       setAuthToken("");
-      setPasswordOpen(false);
+      setProfileOpen(false);
       setNeedsLogin(true);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t("Could not sign out."));
+      setProfileError(e instanceof Error ? e.message : t("Could not sign out."));
     } finally {
       setBusy(false);
     }
@@ -938,67 +983,57 @@ export default function Home() {
           <LocaleSwitch />
           {!identity && <ThemeToggle standalone />}
           {identity && (
-            <details className="teamMenu">
-              <summary aria-label={t("Team menu")} title={t("Team menu")}>
-                ⋯
-              </summary>
-              <div>
-                <span>
-                  {identity.username} ·{" "}
-                  {locale === "de"
-                    ? t(identity.role === "coach" ? "Coach" : "Player")
-                    : identity.role}
-                </span>
-                <ThemeToggle />
-                {(identity.is_maintainer ||
-                  (identity.mode === "accounts" &&
-                    identity.role === "coach" &&
-                    identity.team_id)) && (
-                  <button
-                    className="secondary"
-                    disabled={playbookBusy}
-                    onClick={(e) => {
-                      if (!adminOpen && playbookMounted && !leavePlaybook()) return;
-                      if (adminOpen && libraryTab === "playbook") setPlaybookMounted(true);
-                      e.currentTarget.closest("details")?.removeAttribute("open");
-                      setAdminOpen(!adminOpen);
-                    }}
-                  >
-                    {t(
-                      adminOpen
-                        ? "Back to film"
-                        : identity.is_maintainer
-                          ? "Admin console"
-                          : "Team members",
-                    )}
-                  </button>
-                )}
-                {identity.mode === "accounts" && (
-                  <button
-                    className="secondary"
-                    disabled={busy || playbookBusy}
-                    onClick={(event) => {
-                      event.currentTarget.closest("details")?.removeAttribute("open");
-                      setPasswordOpen(true);
-                    }}
-                  >
-                    {t("Change password")}
-                  </button>
-                )}
-                {identity.mode === "accounts" && (
-                  <button className="secondary" disabled={busy || playbookBusy} onClick={signOut}>
-                    {t("Log out")}
-                  </button>
-                )}
-              </div>
-            </details>
+            <button
+              type="button"
+              ref={profileButton}
+              className="profileButton"
+              aria-label={t("My profile")}
+              title={t("My profile")}
+              aria-current={profileOpen ? "page" : undefined}
+              onClick={profileOpen ? closeProfile : openProfile}
+            >
+              <Avatar api={api} identity={identity} />
+            </button>
           )}
         </div>
       </div>
-      {passwordOpen && identity?.mode === "accounts" && (
-        <ChangePassword api={api} onClose={() => setPasswordOpen(false)} />
+      {(profileOpen || photoBusy) && identity && (
+        <div hidden={!profileOpen}>
+          <ProfilePage
+            key={identity.user_id ?? identity.username}
+            api={api}
+            identity={identity}
+            busy={busy || playbookBusy}
+            error={profileError}
+            photoBusy={photoBusy}
+            onPhotoBusyChange={setPhotoBusy}
+            onPhotoChange={(version) => {
+              setIdentity((current) => {
+                if (
+                  !current ||
+                  current.mode !== identity.mode ||
+                  (current.user_id ?? current.username) !== (identity.user_id ?? identity.username)
+                )
+                  return current;
+                return { ...current, avatar_version: version };
+              });
+            }}
+            onClose={closeProfile}
+            onSignOut={signOut}
+            onManage={
+              identity.is_maintainer ||
+              (identity.mode === "accounts" && identity.role === "coach" && identity.team_id)
+                ? () => {
+                    if (!adminOpen && playbookMounted && !leavePlaybook()) return;
+                    setAdminOpen(true);
+                    closeProfile();
+                  }
+                : undefined
+            }
+          />
+        </div>
       )}
-      <div hidden={passwordOpen}>
+      <div hidden={profileOpen && !!identity}>
         {adminOpen && identity?.is_maintainer ? (
           <AdminConsole
             api={api}
@@ -2091,7 +2126,7 @@ export default function Home() {
       {playbookMounted && (
         <div
           hidden={
-            passwordOpen ||
+            profileOpen ||
             screen !== "library" ||
             libraryTab !== "playbook" ||
             adminOpen ||
@@ -2112,7 +2147,7 @@ export default function Home() {
           id="library-panel-videos"
           aria-labelledby="library-tab-videos"
           hidden={
-            passwordOpen ||
+            profileOpen ||
             screen !== "library" ||
             libraryTab !== "videos" ||
             adminOpen ||

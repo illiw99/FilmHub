@@ -57,6 +57,8 @@ export type Film = {
   comment: string;
 };
 export type Identity = {
+  user_id?: string | null;
+  avatar_version?: string | null;
   username: string;
   role: "coach" | "player";
   mode: "development" | "proxy" | "accounts";

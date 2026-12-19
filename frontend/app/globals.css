@@ -3116,19 +3116,6 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
   padding: var(--ui-space-2) 0;
   background: var(--theme-bg, #0c1515);
 }
-.localeSwitch {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 12px;
-}
-.localeSwitch select {
-  color: inherit;
-  background: var(--theme-input, #0d1a17);
-  border: 1px solid var(--theme-border, #355044);
-  border-radius: 6px;
-  padding: 5px;
-}
 .sessionForm select,
 .organizePlays select,
 .sessionFilters select {
@@ -3331,12 +3318,6 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
   .sessionFormColumns {
     grid-template-columns: 1fr;
     grid-template-areas: "title" "participants" "date" "tags" "season" "event" "notes";
-  }
-  .localeSwitch {
-    font-size: 0;
-  }
-  .localeSwitch select {
-    font-size: 14px;
   }
   .sessionFormGrid {
     grid-template-columns: 1fr;
@@ -4881,10 +4862,6 @@ html[data-theme] .filmApp .reviewFilter[aria-pressed="true"] {
   width: auto;
   flex-wrap: nowrap;
 }
-.filmApp .localeSwitch {
-  margin: 0;
-}
-html[data-theme] .filmApp .localeSwitch select,
 html[data-theme] .filmApp .themeToggle,
 .teamMenu summary {
   height: 44px;
@@ -4894,21 +4871,6 @@ html[data-theme] .filmApp .themeToggle,
   border-radius: 8px;
   background: var(--theme-raised);
   color: var(--theme-text);
-}
-html[data-theme] .filmApp .localeSwitch select {
-  width: 44px;
-  appearance: none;
-  padding: 0 13px 0 5px;
-  background-image:
-    linear-gradient(45deg, transparent 50%, currentColor 50%),
-    linear-gradient(135deg, currentColor 50%, transparent 50%);
-  background-position:
-    right 7px center,
-    right 4px center;
-  background-size: 3px 3px;
-  background-repeat: no-repeat;
-  font-size: 12px;
-  font-weight: 600;
 }
 html[data-theme] .filmApp .themeToggle {
   display: grid;

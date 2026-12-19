@@ -421,7 +421,7 @@ export default function FilmReview({
       )
         return;
       const video = player.current;
-      if (!video || event.repeat) return;
+      if (!video || video.closest("[hidden]") || event.repeat) return;
       if (event.code === "Space" || (event.key === "Enter" && drawingEditing)) {
         event.preventDefault();
         togglePlayback();

@@ -148,7 +148,7 @@ for (const locale of ["en", "de"]) {
     try {
       await page.goto(base);
       await page
-        .getByLabel(locale === "de" ? "Teammenü" : "Team menu", { exact: true })
+        .getByLabel(locale === "de" ? "Mein Profil" : "My profile", { exact: true })
         .click();
       await page
         .getByRole("button", {

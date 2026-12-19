@@ -14,10 +14,19 @@ checks that ownership. A global maintainer manages accounts and invitations but
 needs a team membership to view its library. The first maintainer receives a
 coach membership during bootstrap. In the maintainer console, **Teams** creates and renames a team. **Users** shows the assigned team and role. Transferring an account ends its active sessions. On its next login the account opens the new team’s library. The old team keeps its games and footage.
 
-Maintainers can open **Admin console** to invite people, change team roles,
+Select your photo or initials in the top right to open **My profile** (`/profile`).
+**Profile** shows your account and team details. Upload, replace or remove a
+JPEG, PNG or WebP photo (still image, up to 5 MB and 16 megapixels).
+Only a square 256×256 copy is stored in the database, not the original file.
+Photos belong to the signed-in identity, not to the team. Without a photo,
+the avatar uses initials. **Preferences** controls language and appearance
+on this browser. In account mode, **Security** lets you change your password.
+Migration `0020` adds the profile photo table.
+
+From the profile, maintainers can open **Admin console** to invite people, change team roles,
 grant/revoke maintainer access, disable accounts, revoke sessions and issue reset
 links. The last active maintainer cannot be disabled or demoted. Only maintainers
-can manage accounts globally. A coach in account mode can invite or directly create members for their own team using **Team members** in the team menu. Players cannot create or invite accounts. A coach cannot access the maintainer console or change existing members through this screen.
+can manage accounts globally. A coach in account mode can invite or directly create members for their own team using **My profile → Team members**. Players cannot create or invite accounts. A coach cannot access the maintainer console or change existing members through this screen.
 The account roster can be searched by name or email and filtered by team, role
 and account status. **Create member** creates an account directly with an email,
 password, team and role. Passwords require at least 12 characters. The member
@@ -60,8 +69,8 @@ or attached by a coach; contact a maintainer instead.
 
 ## Invitations and email delivery
 
-In the maintainer console, select Invitations and choose a team, or in the coach
-team menu select Team members. Enter the recipient's email and role, and
+In the maintainer console, select Invitations and choose a team, or as a coach
+select **My profile → Team members**. Enter the recipient's email and role, and
 send an invitation. When SMTP is configured and delivery succeeds, the recipient
 receives it by email. If delivery is unavailable or fails, copy the link and send
 it privately yourself. The recipient

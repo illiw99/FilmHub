@@ -16,7 +16,6 @@ from sqlalchemy import func, select, text, update
 from sqlalchemy.orm import Session
 
 from . import config
-from .account_models import Team
 from .db import engine, get_db as health_db
 from .models import Clip, Comment, Film, Game, PlayPreset, PlaybookOption
 
@@ -38,7 +37,8 @@ app.add_middleware(
     expose_headers=["Content-Range", "Accept-Ranges"],
 )
 
-from .accounts import Identity, identity, router as account_router, audit
+from .accounts import Identity, identity, profile_identity, router as account_router, audit
+from .avatars import router as avatar_router
 from .team_access import get_db
 
 
@@ -114,8 +114,7 @@ def resolve_pcloud_link(payload: PCloudLinkInput):
 
 @api.get("/api/me", response_model=Identity)
 def me(user: Identity = Depends(identity), db: Session = Depends(health_db)):
-    team = db.get(Team, user.team_id) if user.team_id else None
-    return user.model_copy(update={"team_name": team.name if team else None})
+    return profile_identity(user, db)
 
 
 def lock_order(db: Session):
@@ -973,6 +972,7 @@ def delete_film(film_id: str, db: Session = Depends(get_db), user: Identity = De
 
 app.include_router(api)
 app.include_router(account_router)
+app.include_router(avatar_router)
 from .drawings import router as drawing_router
 
 app.include_router(drawing_router)

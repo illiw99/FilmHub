@@ -1,5 +1,16 @@
 from datetime import datetime, timezone
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, JSON, String, Text, UniqueConstraint
+from sqlalchemy import (
+    CheckConstraint,
+    LargeBinary,
+    Boolean,
+    DateTime,
+    ForeignKey,
+    Integer,
+    JSON,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 from .db import Base
 
@@ -24,6 +35,21 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(Text)
     disabled: Mapped[bool] = mapped_column(Boolean, default=False)
     is_maintainer: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class ProfileAvatar(Base):
+    __tablename__ = "profile_avatars"
+    __table_args__ = (
+        CheckConstraint(
+            "(account_id IS NULL) <> (external_id IS NULL)", name="ck_profile_avatar_owner"
+        ),
+    )
+    version: Mapped[str] = mapped_column(String(36), primary_key=True)
+    account_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), unique=True
+    )
+    external_id: Mapped[str | None] = mapped_column(String(140), unique=True)
+    image: Mapped[bytes] = mapped_column(LargeBinary)
 
 
 class Membership(Base):

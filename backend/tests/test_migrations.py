@@ -108,7 +108,8 @@ def test_migration_upgrade_downgrade(tmp_path):
         )["type"],
         BigInteger,
     )
-    assert {"films", "clips", "games"} <= set(inspect(engine).get_table_names())
+    assert {"films", "clips", "games", "profile_avatars"} <= set(inspect(engine).get_table_names())
+    assert inspect(engine).get_foreign_keys("profile_avatars")[0]["referred_table"] == "users"
     with engine.begin() as connection:
         assert (
             connection.execute(text("SELECT game_id FROM films WHERE id='legacy'")).scalar() is None
@@ -130,6 +131,7 @@ def test_migration_upgrade_downgrade(tmp_path):
     assert any(fk["referred_table"] == "games" for fk in inspect(engine).get_foreign_keys("films"))
     migrate("downgrade", "0003")
     assert "games" not in inspect(engine).get_table_names()
+    assert "profile_avatars" not in inspect(engine).get_table_names()
     assert "game_id" not in {column["name"] for column in inspect(engine).get_columns("films")}
     with engine.connect() as connection:
         assert (
@@ -155,7 +157,8 @@ def test_migration_upgrade_downgrade(tmp_path):
     migrate("downgrade", "base")
     assert "films" not in inspect(engine).get_table_names()
     migrate("upgrade", "head")
-    assert {"films", "clips", "games"} <= set(inspect(engine).get_table_names())
+    assert {"films", "clips", "games", "profile_avatars"} <= set(inspect(engine).get_table_names())
+    assert inspect(engine).get_foreign_keys("profile_avatars")[0]["referred_table"] == "users"
     engine.dispose()
 
 

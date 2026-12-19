@@ -24,6 +24,7 @@ from .account_models import (
     Audit,
     LoginSession,
     Membership,
+    ProfileAvatar,
     Team,
     User,
     now,
@@ -124,6 +125,23 @@ class Identity(BaseModel):
     team_id: str | None = INITIAL_TEAM
     team_name: str | None = None
     user_id: str | None = None
+    avatar_version: str | None = None
+
+    def avatar_owner(self) -> dict[str, str]:
+        if self.mode == "accounts":
+            if not self.user_id:
+                raise HTTPException(401, "Please sign in.")
+            return {"account_id": self.user_id}
+        return {"external_id": f"{self.mode}:{self.username}"}
+
+
+def profile_identity(user: Identity, db: Session):
+    # Only profile responses need the revision; avoid loading images on ordinary API requests.
+    team = db.get(Team, user.team_id) if user.team_id else None
+    version = db.scalar(select(ProfileAvatar.version).filter_by(**user.avatar_owner()))
+    return user.model_copy(
+        update={"team_name": team.name if team else None, "avatar_version": version}
+    )
 
 
 def csrf(request: Request):
@@ -426,7 +444,7 @@ def login(payload: Login, response: Response, request: Request, db: Session = De
     membership = db.scalar(
         select(Membership).where(Membership.user_id == user.id).order_by(Membership.team_id)
     )
-    return Identity(
+    signed_in = Identity(
         username=user.name,
         role=membership.role if membership else "player",
         mode="accounts",
@@ -435,6 +453,7 @@ def login(payload: Login, response: Response, request: Request, db: Session = De
         team_id=membership.team_id if membership else None,
         user_id=user.id,
     )
+    return profile_identity(signed_in, db)
 
 
 @router.post("/auth/logout", dependencies=[Depends(account_mode)])
@@ -505,7 +524,7 @@ def accept(payload: Accept, response: Response, db: Session = Depends(get_db)):
     except IntegrityError:
         db.rollback()
         raise HTTPException(409, "This account already exists. Ask a maintainer for access.")
-    return Identity(
+    signed_in = Identity(
         username=user.name,
         email=user.email,
         role=token.role,
@@ -513,6 +532,7 @@ def accept(payload: Accept, response: Response, db: Session = Depends(get_db)):
         team_id=token.team_id,
         user_id=user.id,
     )
+    return profile_identity(signed_in, db)
 
 
 @router.post("/auth/change-password", dependencies=[Depends(account_mode)])

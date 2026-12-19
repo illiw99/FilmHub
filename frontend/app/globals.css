@@ -2134,11 +2134,13 @@ html[data-theme] .filmApp .inlineError,
 html[data-theme] .reelInfo .status-failed {
   color: var(--theme-danger);
 }
+html[data-theme] .filmApp :is(.adminConsole, .accessCard) .notice,
 html[data-theme] .filmApp > .notice,
 html[data-theme] .filmApp #library-panel-games > .notice {
   background: var(--theme-selected);
   color: var(--theme-text);
 }
+html[data-theme] .filmApp :is(.adminConsole, .accessCard) .notice:is(.error, [role="alert"]),
 html[data-theme] .filmApp > .notice.error,
 html[data-theme] .filmApp #library-panel-games > .notice.error {
   background: var(--theme-surface);
@@ -2839,8 +2841,20 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
   border: 1px solid var(--theme-border, #355044);
   border-radius: 10px;
 }
-.adminConsole > .secondary {
-  margin-top: 20px;
+.adminHeaderTools,
+.linkCopyRow {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+}
+.linkCopyRow {
+  max-width: 38rem;
+  margin-bottom: var(--ui-space-2);
+}
+.linkCopyRow input {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
 }
 @media (max-width: 600px) {
   .accessCard {
@@ -4231,8 +4245,22 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
 .teamMenu > div span {
   overflow-wrap: anywhere;
 }
-.gameList {
-  border-top: 1px solid var(--theme-border);
+.gameList:has(.gameRow),
+.videoManagerList:not(:empty),
+.adminTableWrap {
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-border);
+  border-radius: var(--ui-radius-panel);
+}
+.gameRow:first-child {
+  border-top-left-radius: inherit;
+  border-top-right-radius: inherit;
+}
+.gameRow:last-child,
+.videoManagerList li:last-child {
+  border-bottom: 0;
+  border-bottom-left-radius: inherit;
+  border-bottom-right-radius: inherit;
 }
 .gameRow {
   width: 100%;
@@ -4755,6 +4783,16 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
   gap: 6px;
   margin-bottom: 10px;
 }
+.savedViewTools {
+  display: flex;
+  align-items: end;
+  gap: var(--ui-space-1);
+  min-width: 0;
+  max-width: 100%;
+}
+.savedViewTools .uiIconButton {
+  flex: none;
+}
 .savedViews label {
   display: grid;
   gap: 3px;
@@ -5012,7 +5050,13 @@ html[data-theme] .filmApp .themeToggle {
   box-shadow: 0 10px 40px #0003;
 }
 .allPlays .savedViews label {
-  flex: 0 1 180px;
+  width: 180px;
+}
+@media (max-width: 480px) {
+  .savedViewTools,
+  .allPlays .savedViews label {
+    width: 100%;
+  }
 }
 .allPlays .savedViews input,
 .allPlays .savedViews select {
@@ -5263,6 +5307,18 @@ html[data-theme] .filmApp .appearanceControls select {
 }
 .adminPanel {
   min-width: 0;
+  padding: clamp(12px, 2vw, 24px);
+  border: 1px solid var(--theme-border);
+  border-radius: var(--ui-radius-panel);
+  background: var(--theme-surface);
+}
+.teamRegistration,
+.issuedLink {
+  max-width: 38rem;
+}
+.adminTable thead th,
+.scoutReport thead th {
+  background: var(--theme-raised);
 }
 .adminPanel h2 {
   margin: 0 0 0.75rem;
@@ -5524,9 +5580,30 @@ html[data-theme] .filmApp .appearanceControls select {
   width: 19px;
   height: 19px;
 }
-.libraryNewSession span {
-  font-size: 24px;
-  line-height: 1;
+.manageVideosTab,
+.labelledTool,
+.accessCard > .labelledTool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ui-space-2);
+}
+.toolLabel {
+  display: none;
+}
+@media (min-width: 600px) {
+  .toolLabel {
+    display: inline;
+  }
+  .libraryFilters .libraryNewSession {
+    gap: var(--ui-space-2);
+    flex-basis: auto;
+    width: auto;
+    padding-inline: var(--ui-space-3);
+  }
+  .watchHeaderActions .uploadIconButton {
+    gap: var(--ui-space-2);
+  }
 }
 .libraryFilterActive {
   position: absolute;
@@ -6072,6 +6149,10 @@ html[data-theme] .filmApp .drawingTextBox textarea {
   --ui-icon-target: 40px;
   --ui-field-min: 220px;
 }
+.actionIcon {
+  flex: none;
+  pointer-events: none;
+}
 .uiIconButton {
   display: inline-flex;
   align-items: center;
@@ -6083,6 +6164,14 @@ html[data-theme] .filmApp .drawingTextBox textarea {
   border-radius: var(--ui-radius-control);
   background: var(--theme-raised);
   color: var(--theme-text);
+}
+.uiIconButton:not(:disabled):hover {
+  background: var(--theme-selected);
+  border-color: var(--theme-accent);
+}
+.uiIconButton:focus-visible {
+  outline: 2px solid var(--theme-focus);
+  outline-offset: 2px;
 }
 .uiField {
   display: grid;

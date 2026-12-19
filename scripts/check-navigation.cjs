@@ -186,8 +186,10 @@ test('saved view controls localize and stay within the filter register', async t
     await page.setViewportSize({width, height: 900});
     for (const locale of ['en', 'de']) {
       await page.getByLabel(/^(Language|Sprache)$/).selectOption(locale);
-      const save = page.getByRole('button', {name: locale === 'de' ? 'Ansicht speichern' : 'Save view'});
-      assert.equal((await save.textContent()).trim(), '+');
+      const name = locale === 'de' ? 'Ansicht speichern' : 'Save view';
+      const save = page.getByRole('button', {name, exact:true});
+      assert.equal(await save.getAttribute('title'), name);
+      assert.equal(await save.locator('svg[aria-hidden="true"]').isVisible(), true);
       const button = await save.boundingBox();
       const register = await page.locator('.clipFilterRegister').boundingBox();
       assert.ok(button.x >= register.x && button.x + button.width <= register.x + register.width);

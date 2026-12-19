@@ -416,26 +416,28 @@ export default function ScoutSheet({ films, api, onUpdated, onSelect, gameId, dr
           <h2>{t("Scouting workbook")}</h2>
           <p>{t("Tab across · Alt + ↑/↓ between clips · Enter saves a text entry")}</p>
         </div>
-        <span aria-live="polite">
-          {dirtyCount
-            ? locale === "de"
-              ? `${dirtyCount} ungespeicherte${dirtyCount === 1 ? "s Feld" : " Felder"}`
-              : `${dirtyCount} unsaved field${dirtyCount === 1 ? "" : "s"}`
-            : t("All changes saved")}
-        </span>
-        <button
-          type="button"
-          className="secondary scoutRetryAll"
-          aria-disabled={retryable.length === 0}
-          onClick={() => {
-            for (const film of retryable) {
-              blockedRows.current.delete(film.id);
-              void save(film);
-            }
-          }}
-        >
-          {t("Retry all")}
-        </button>
+        <div className="scoutSaveTools">
+          <span aria-live="polite">
+            {dirtyCount
+              ? locale === "de"
+                ? `${dirtyCount} ungespeicherte${dirtyCount === 1 ? "s Feld" : " Felder"}`
+                : `${dirtyCount} unsaved field${dirtyCount === 1 ? "" : "s"}`
+              : t("All changes saved")}
+          </span>
+          <button
+            type="button"
+            className="secondary scoutRetryAll"
+            aria-disabled={retryable.length === 0}
+            onClick={() => {
+              for (const film of retryable) {
+                blockedRows.current.delete(film.id);
+                void save(film);
+              }
+            }}
+          >
+            {t("Retry all")}
+          </button>
+        </div>
       </header>
       <div className="gameViews scoutGroups" aria-label={t("Scouting fields")}>
         {columns.map((column) => (

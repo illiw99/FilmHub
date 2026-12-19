@@ -1,4 +1,5 @@
 "use client";
+import ActionIcon from "../../components/action-icon";
 import { Button } from "../../components/ui";
 
 import { useState, type FormEvent } from "react";
@@ -73,18 +74,29 @@ export default function ChangePassword({ api, onClose }: { api: string; onClose:
         />
         <small>{t("Use a unique password with at least 12 characters.")}</small>
         {error && (
-          <p role="alert">
+          <p className="notice error" role="alert">
             {error === "Current password is incorrect."
               ? t("Current password is incorrect.")
               : error}
           </p>
         )}
-        {saved && <p role="status">{t("Password changed.")}</p>}
+        {saved && (
+          <p className="notice" role="status">
+            {t("Password changed.")}
+          </p>
+        )}
         <Button variant="primary" type="submit" disabled={busy}>
           {t(busy ? "Saving…" : "Change password")}
         </Button>
       </form>
-      <Button type="button" variant="secondary" disabled={busy} onClick={onClose}>
+      <Button
+        type="button"
+        variant="secondary"
+        className="labelledTool"
+        disabled={busy}
+        onClick={onClose}
+      >
+        <ActionIcon name="back" />
         {t("Back to film")}
       </Button>
     </section>

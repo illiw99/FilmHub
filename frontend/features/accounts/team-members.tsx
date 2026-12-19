@@ -1,6 +1,7 @@
 "use client";
+import ActionIcon from "../../components/action-icon";
 import SegmentedChoice from "../../components/segmented-choice";
-import { Button } from "../../components/ui";
+import { Button, IconButton } from "../../components/ui";
 
 import { useState, type FormEvent } from "react";
 import { apiJson } from "../../lib/api-client";
@@ -74,72 +75,75 @@ export default function TeamMembers({
           <h1 id="team-members-title">{t("Team members")}</h1>
           <p>{teamName}</p>
         </div>
-        <Button variant="secondary" onClick={onClose}>
+        <Button variant="secondary" className="labelledTool" onClick={onClose}>
+          <ActionIcon name="back" />
           {t("Back to Film Hub")}
         </Button>
       </header>
-      <SegmentedChoice
-        className="teamMemberModes"
-        label={t("Member registration")}
-        showLabel={false}
-        required
-        disabled={busy}
-        value={mode}
-        options={[
-          { value: "invite", label: "Invite a teammate" },
-          { value: "create", label: "Create member" },
-        ]}
-        onChange={(next) => {
-          setMode(next === "create" ? "create" : "invite");
-          setError("");
-          setMessage("");
-          setLink(null);
-        }}
-      />
-      {error && (
-        <p className="notice error" role="alert">
-          {error}
-        </p>
-      )}
-      {message && (
-        <p className="notice" role="status">
-          {t(message)}
-        </p>
-      )}
-      {link && (
-        <section className="issuedLink" aria-label={t("Private access link")}>
-          <h2>{t("Share this link privately")}</h2>
-          <p>
-            {locale === "de"
-              ? `Dieser Link funktioniert einmalig und läuft am ${new Date(link.expires_at).toLocaleString("de-DE")} ab.`
-              : `This link works once and expires ${new Date(link.expires_at).toLocaleString()}.`}{" "}
-            {t("It is only shown now.")}
+      <div className="adminPanel teamRegistration">
+        <SegmentedChoice
+          className="teamMemberModes"
+          label={t("Member registration")}
+          showLabel={false}
+          required
+          disabled={busy}
+          value={mode}
+          options={[
+            { value: "invite", label: "Invite a teammate" },
+            { value: "create", label: "Create member" },
+          ]}
+          onChange={(next) => {
+            setMode(next === "create" ? "create" : "invite");
+            setError("");
+            setMessage("");
+            setLink(null);
+          }}
+        />
+        {error && (
+          <p className="notice error" role="alert">
+            {error}
           </p>
-          <input
-            aria-label={t("Single-use access link")}
-            value={link.link}
-            readOnly
-            onFocus={(event) => event.currentTarget.select()}
-          />
-          <Button
-            variant="secondary"
-            onClick={async () => {
-              try {
-                await navigator.clipboard.writeText(link.link);
-                setMessage("Link copied.");
-              } catch {
-                setMessage("Select the link above and copy it manually.");
-              }
-            }}
-          >
-            {t("Copy link")}
-          </Button>
-          <Button variant="secondary" onClick={() => setLink(null)}>
-            {t("Dismiss")}
-          </Button>
-        </section>
-      )}
-      <div className="adminPanel">
+        )}
+        {message && (
+          <p className="notice" role="status">
+            {t(message)}
+          </p>
+        )}
+        {link && (
+          <section className="issuedLink" aria-label={t("Private access link")}>
+            <h2>{t("Share this link privately")}</h2>
+            <p>
+              {locale === "de"
+                ? `Dieser Link funktioniert einmalig und läuft am ${new Date(link.expires_at).toLocaleString("de-DE")} ab.`
+                : `This link works once and expires ${new Date(link.expires_at).toLocaleString()}.`}{" "}
+              {t("It is only shown now.")}
+            </p>
+            <div className="linkCopyRow">
+              <input
+                aria-label={t("Single-use access link")}
+                value={link.link}
+                readOnly
+                onFocus={(event) => event.currentTarget.select()}
+              />
+              <IconButton
+                label={t("Copy link")}
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(link.link);
+                    setMessage("Link copied.");
+                  } catch {
+                    setMessage("Select the link above and copy it manually.");
+                  }
+                }}
+              >
+                <ActionIcon name="copy" />
+              </IconButton>
+            </div>
+            <Button variant="secondary" onClick={() => setLink(null)}>
+              {t("Dismiss")}
+            </Button>
+          </section>
+        )}
         <h2>{t(mode === "invite" ? "Invite a teammate" : "Create member")}</h2>
         <p>
           {t(

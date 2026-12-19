@@ -101,7 +101,6 @@ export default function AccountAccess({
         </div>
       </div>
       <section className="accessCard" aria-labelledby="access-title">
-        <span className="roomEyebrow">{t("PRIVATE TEAM ACCESS")}</span>
         <h1 id="access-title">{t(title)}</h1>
         <p>
           {t(

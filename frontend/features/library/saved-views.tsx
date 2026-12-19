@@ -1,5 +1,6 @@
 "use client";
-import { Button } from "../../components/ui";
+import ActionIcon from "../../components/action-icon";
+import { IconButton } from "../../components/ui";
 
 import { useEffect, useState } from "react";
 import { useLocale } from "../../lib/locale";
@@ -79,46 +80,42 @@ export default function SavedViews({
   }
   return (
     <div className="savedViews">
-      <label>
-        {t("Saved views")}
-        <select
-          aria-label={t("Saved views")}
-          value={selected}
-          onChange={(event) => {
-            setSelected(event.target.value);
-            setName(views.find((view) => view.id === event.target.value)?.name || "");
-          }}
+      <div className="savedViewTools">
+        <label>
+          {t("Saved views")}
+          <select
+            aria-label={t("Saved views")}
+            value={selected}
+            onChange={(event) => {
+              setSelected(event.target.value);
+              setName(views.find((view) => view.id === event.target.value)?.name || "");
+            }}
+          >
+            <option value="">{t("Choose view")}</option>
+            {views.map((view) => (
+              <option key={view.id} value={view.id}>
+                {view.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <IconButton
+          disabled={!current}
+          label={t("Load view")}
+          onClick={() => current && onRestore(structuredClone(current.filters))}
         >
-          <option value="">{t("Choose view")}</option>
-          {views.map((view) => (
-            <option key={view.id} value={view.id}>
-              {view.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <Button
-        type="button"
-        variant="secondary"
-        disabled={!current}
-        aria-label={t("Load view")}
-        title={t("Load view")}
-        onClick={() => current && onRestore(structuredClone(current.filters))}
-      >
-        ↺
-      </Button>
+          <ActionIcon name="refresh" />
+        </IconButton>
+      </div>
       {canEdit && (
-        <>
+        <div className="savedViewTools">
           <label>
             {t("View name")}
             <input value={name} onChange={(event) => setName(event.target.value)} />
           </label>
-          <Button
-            type="button"
-            variant="secondary"
+          <IconButton
             disabled={!name.trim() || !teamKey}
-            aria-label={t("Save view")}
-            title={t("Save view")}
+            label={t("Save view")}
             onClick={() => {
               const view = {
                 id: crypto.randomUUID(),
@@ -128,14 +125,11 @@ export default function SavedViews({
               if (write((latest) => [...latest, view])) setSelected(view.id);
             }}
           >
-            +
-          </Button>
-          <Button
-            type="button"
-            variant="secondary"
+            <ActionIcon name="save" />
+          </IconButton>
+          <IconButton
             disabled={!current || !name.trim()}
-            aria-label={t("Rename view")}
-            title={t("Rename view")}
+            label={t("Rename view")}
             onClick={() =>
               write((latest) =>
                 latest.map((view) =>
@@ -144,14 +138,11 @@ export default function SavedViews({
               )
             }
           >
-            ✎
-          </Button>
-          <Button
-            type="button"
-            variant="secondary"
+            <ActionIcon name="rename" />
+          </IconButton>
+          <IconButton
             disabled={!current}
-            aria-label={t("Delete view")}
-            title={t("Delete view")}
+            label={t("Delete view")}
             onClick={() => {
               if (write((latest) => latest.filter((view) => view.id !== selected))) {
                 setSelected("");
@@ -159,9 +150,9 @@ export default function SavedViews({
               }
             }}
           >
-            ×
-          </Button>
-        </>
+            <ActionIcon name="trash" />
+          </IconButton>
+        </div>
       )}
       {error && <span role="alert">{t("Could not save views in this browser.")}</span>}
     </div>

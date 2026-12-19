@@ -1,3 +1,4 @@
+import ActionIcon from "../../components/action-icon";
 import { Button } from "../../components/ui";
 import SegmentedChoice, { playChoices } from "../../components/segmented-choice";
 
@@ -386,7 +387,8 @@ export default function GameStats({
             <option value="share">{t("Count and % of column")}</option>
           </select>
         </label>
-        <Button variant="secondary" type="button" onClick={exportReport}>
+        <Button variant="secondary" className="labelledTool" type="button" onClick={exportReport}>
+          <ActionIcon name="download" />
           {t("Export CSV")}
         </Button>
       </div>

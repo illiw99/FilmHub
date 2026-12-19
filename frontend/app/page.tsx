@@ -1,5 +1,6 @@
 "use client";
 
+import ActionIcon from "../components/action-icon";
 import ColumnPicker from "../features/library/column-picker";
 import ChangePassword from "../features/accounts/change-password";
 import SegmentedChoice from "../components/segmented-choice";
@@ -1099,7 +1100,8 @@ export default function Home() {
                   title={t("Manage videos")}
                   onClick={() => chooseLibraryTab("videos")}
                 >
-                  ▤
+                  <ActionIcon name="film" />
+                  <span className="toolLabel">{t("Manage videos")}</span>
                 </button>
               )}
             </nav>
@@ -1251,7 +1253,8 @@ export default function Home() {
                           setCreating(true);
                         }}
                       >
-                        <span aria-hidden="true">+</span>
+                        <ActionIcon name="add" />
+                        <span className="toolLabel">{t("New session")}</span>
                       </button>
                     )}
                   </div>
@@ -1451,6 +1454,7 @@ export default function Home() {
                     >
                       <path d="M12 16V3m-5 5 5-5 5 5M4 16v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4" />
                     </svg>
+                    <span className="toolLabel">{t("Add clips")}</span>
                   </button>
                 )}
                 <button
@@ -1460,20 +1464,7 @@ export default function Home() {
                   aria-label={t("← Library")}
                   title={t("← Library")}
                 >
-                  <svg
-                    width="18"
-                    height="18"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.8"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="m15 18-6-6 6-6" />
-                    <path d="M9 12h11" />
-                  </svg>
+                  <ActionIcon name="back" />
                 </button>
               </div>
             </header>

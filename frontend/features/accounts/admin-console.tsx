@@ -1,5 +1,6 @@
 "use client";
-import { Button } from "../../components/ui";
+import ActionIcon from "../../components/action-icon";
+import { Button, IconButton } from "../../components/ui";
 import { scoutLabels } from "../library/game-stats";
 import { useEffect, useState, type FormEvent } from "react";
 import { apiFetch, apiJson } from "../../lib/api-client";
@@ -300,13 +301,27 @@ export default function AdminConsole({
     <section className="adminConsole" aria-labelledby="admin-title">
       <header className="adminHeading">
         <div>
-          <span className="roomEyebrow">{t("APPLICATION ADMINISTRATION")}</span>
           <h1 id="admin-title">{t("Maintainer console")}</h1>
-          <p>{t("Manage access and review application activity.")}</p>
         </div>
-        <Button variant="secondary" onClick={onClose}>
-          {t("Back to Film Hub")}
-        </Button>
+        <div className="adminHeaderTools">
+          <IconButton
+            label={t("Refresh")}
+            disabled={busy || loading}
+            onClick={() => {
+              setError("");
+              setLoading(true);
+              refresh()
+                .catch((e) => setError(e.message))
+                .finally(() => setLoading(false));
+            }}
+          >
+            <ActionIcon name="refresh" />
+          </IconButton>
+          <Button variant="secondary" className="labelledTool" onClick={onClose}>
+            <ActionIcon name="back" />
+            {t("Back to Film Hub")}
+          </Button>
+        </div>
       </header>
       <div className="adminMobileNavigation">
         <label className="srOnly" htmlFor="admin-section-select">
@@ -377,25 +392,27 @@ export default function AdminConsole({
               : `This link works once and expires ${new Date(link.expires_at).toLocaleString()}. `}
             {t("It is only shown now.")}
           </p>
-          <input
-            aria-label={t("Single-use access link")}
-            value={link.link}
-            readOnly
-            onFocus={(event) => event.currentTarget.select()}
-          />
-          <Button
-            variant="secondary"
-            onClick={async () => {
-              try {
-                await navigator.clipboard.writeText(link.link);
-                setMessage(t("Link copied."));
-              } catch {
-                setMessage(t("Select the link above and copy it manually."));
-              }
-            }}
-          >
-            {t("Copy link")}
-          </Button>
+          <div className="linkCopyRow">
+            <input
+              aria-label={t("Single-use access link")}
+              value={link.link}
+              readOnly
+              onFocus={(event) => event.currentTarget.select()}
+            />
+            <IconButton
+              label={t("Copy link")}
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(link.link);
+                  setMessage(t("Link copied."));
+                } catch {
+                  setMessage(t("Select the link above and copy it manually."));
+                }
+              }}
+            >
+              <ActionIcon name="copy" />
+            </IconButton>
+          </div>
           <Button variant="secondary" onClick={() => setLink(null)}>
             {t("Dismiss")}
           </Button>
@@ -1177,19 +1194,6 @@ export default function AdminConsole({
           )}
         </div>
       )}
-      <Button
-        variant="secondary"
-        disabled={busy || loading}
-        onClick={() => {
-          setError("");
-          setLoading(true);
-          refresh()
-            .catch((e) => setError(e.message))
-            .finally(() => setLoading(false));
-        }}
-      >
-        {t("Refresh")}
-      </Button>
     </section>
   );
 }

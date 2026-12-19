@@ -1,4 +1,5 @@
 "use client";
+import ActionIcon from "../../components/action-icon";
 import { Button } from "../../components/ui";
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import type { Film } from "../../lib/types";
@@ -232,7 +233,7 @@ export default function UploadPlays({
             title={t("Close upload panel")}
             onClick={onClose}
           >
-            ×
+            <ActionIcon name="close" />
           </button>
         )}
       </div>

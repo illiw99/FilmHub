@@ -1,5 +1,6 @@
+import ActionIcon from "../../components/action-icon";
 import { useEffect, useRef, useState } from "react";
-import { Button } from "../../components/ui";
+import { Button, IconButton } from "../../components/ui";
 import { apiJson } from "../../lib/api-client";
 import type { Film, Game } from "../../lib/types";
 import { useLocale } from "../../lib/locale";
@@ -73,15 +74,9 @@ export default function ClipActions({
     >
       <div className="dialogHeading">
         <h2 id="clip-action-title">{film.title}</h2>
-        <Button
-          variant="secondary"
-          disabled={busy}
-          onClick={onClose}
-          aria-label={t("Close clip actions")}
-          title={t("Close clip actions")}
-        >
-          ×
-        </Button>
+        <IconButton label={t("Close clip actions")} disabled={busy} onClick={onClose}>
+          <ActionIcon name="close" />
+        </IconButton>
       </div>
       <fieldset disabled={busy}>
         <form

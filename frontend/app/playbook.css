@@ -135,6 +135,7 @@
 }
 
 .entryCurrentClip {
+  overflow-wrap: anywhere;
   margin: 0;
   padding: 0.6rem 1rem;
   border-bottom: 1px solid var(--border, #d0d5dd);

@@ -2145,10 +2145,10 @@ html[data-theme] .filmApp #library-panel-games > .notice.error {
   border: 1px solid var(--theme-danger);
   color: var(--theme-danger);
 }
-html[data-theme] .filmApp > .empty {
+html[data-theme] .filmApp .empty {
   border-color: var(--theme-border);
 }
-html[data-theme] .filmApp > .empty p,
+html[data-theme] .filmApp .empty p,
 html[data-theme] .filmApp .commentList time {
   color: var(--theme-muted);
 }
@@ -3825,7 +3825,7 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
     align-items: start;
   }
   .reviewWorkspace > .reviewDetails > section.playMetadata .playMetadataFields {
-    grid-template-rows: repeat(3, max-content) minmax(70px, 1fr);
+    grid-template-rows: none;
   }
   .reviewWorkspace > .reviewDetails > .playMetadata .playCommentField {
     align-self: stretch;
@@ -5962,7 +5962,8 @@ html[data-theme] .filmApp .drawingTextBox textarea {
   margin-top: 12px;
 }
 @media (min-width: 1100px) {
-  .reviewWorkspace:not(.wideVideoView) > .reviewDetails {
+  /* Only an attached sidebar takes its height from the neighbouring video. */
+  .filmApp:not(.focusedPlayEntry) .reviewWorkspace:not(.wideVideoView) > .reviewDetails {
     height: 0;
     min-height: 100%;
     overflow-y: auto;
@@ -6028,6 +6029,12 @@ html[data-theme] .filmApp .drawingTextBox textarea {
 .drawingTextBox[data-light-surface="true"] .drawingCardHeader button:focus-visible {
   background: #18233720;
   color: #121923;
+}
+
+/* Read-only tabs sit above the details, not in the coach form's flexible space. */
+.reviewDetails > section.playMetadata > .playLogTabs {
+  flex: none;
+  margin-bottom: var(--ui-space-2);
 }
 
 /* Comments shares the logger's tab bar instead of a separate empty panel. */

@@ -2153,6 +2153,11 @@ test('scout controls, reusable choices and wide detached entry work together', a
   const positions = await popup.locator('.playLogSection').evaluateAll(sections => sections.map(section => ({visible:getComputedStyle(section).display !== 'none', x:section.getBoundingClientRect().x})));
   assert.ok(positions.every(item => item.visible));
   assert.ok(positions[0].x < positions[1].x && positions[1].x < positions[2].x);
+  // A field with a layout box can still be clipped by a zero-height ancestor.
+  assert.ok(await popup.locator('input[name=distance]').evaluate(input => {
+    const box = input.getBoundingClientRect();
+    return document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) === input;
+  }), 'the detached board must expose its fields before any keyboard or scroll action');
   await popup.locator('input[name=assignment]').fill('Contain');
   await popup.locator('textarea[name=defense_note]').fill('Hold edge');
   await popup.waitForFunction(() => document.querySelector('.playMetadata [role=status]')?.textContent === 'Saved');

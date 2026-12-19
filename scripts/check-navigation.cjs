@@ -1896,9 +1896,11 @@ test('library tabs preserve order, selection and geometry for coaches and player
             if (!initialTracks) initialTracks = tracks;
             else assert.deepEqual(tracks, initialTracks, 'selection must not shift tab tracks');
             assert.ok(bounds.tabs.every(r => r.width >= 44 && r.height >= 44), JSON.stringify(bounds));
-            const last = bounds.tabs.at(-1);
-            assert.ok(Math.abs(bounds.nav.right - last.right - 8) < 1, JSON.stringify(bounds));
-            if (role === 'coach') assert.ok(last.width >= 44 && last.height >= 44, JSON.stringify(bounds));
+            const [sessions, allPlays, manageVideos] = bounds.tabs;
+            assert.ok(Math.abs(sessions.left - bounds.nav.left - 8) < 1, JSON.stringify(bounds));
+            assert.ok(allPlays.left - sessions.right <= 8, JSON.stringify(bounds));
+            if (role === 'coach')
+              assert.ok(Math.abs(bounds.nav.right - manageVideos.right - 8) < 1, JSON.stringify(bounds));
           }
         }
       }
@@ -3083,6 +3085,11 @@ test('language and profile controls align with equal session action tracks in Ge
     assert.ok(controls[0][0] >= 44 && controls[0][1] === 44);
     assert.deepEqual(controls[1].slice(0,2), [44,44]);
     assert.equal(new Set(controls.map(rect => rect[2])).size, 1);
+    const avatar = await menu.locator('.profileAvatar').boundingBox();
+    assert.equal(avatar.width, 32);
+    assert.equal(avatar.height, 32);
+    assert.equal(await language.evaluate(el => getComputedStyle(el.parentElement, '::before').height), '32px');
+    assert.ok(controls[0][0] <= (width === 320 ? 86 : 112));
     await page.getByRole('button', { name: 'Neue Einheit', exact: true }).click();
     const actions = await page.locator('.sessionDialog footer button').evaluateAll(elements => elements.map(element => {
       const rect = element.getBoundingClientRect(); return { x: rect.x, right: rect.right, y: rect.y, width: rect.width, height: rect.height };

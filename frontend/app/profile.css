@@ -1,6 +1,34 @@
-/* Keep the browser's keyboard, mobile picker and language semantics. */
-.filmApp .localeSwitch {
+/* Compact faces, with the full 44px target for touch and keyboard use. */
+.accountActions {
+  --control-face: 32px;
+}
+.localeSwitch,
+.appearanceMenu summary {
   position: relative;
+  isolation: isolate;
+}
+.localeSwitch::before,
+.appearanceMenu summary::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  margin: auto;
+  height: var(--control-face);
+  box-sizing: border-box;
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-border);
+  border-radius: var(--control-face);
+  pointer-events: none;
+}
+.appearanceMenu summary::before {
+  width: var(--control-face);
+}
+.localeSwitch:hover::before,
+.appearanceMenu summary:hover::before {
+  border-color: var(--theme-accent);
+}
+.filmApp .localeSwitch {
   display: inline-flex;
   align-items: center;
   margin: 0;
@@ -11,27 +39,25 @@
   color: var(--theme-muted);
 }
 .localeSwitch .actionIcon:first-child {
-  left: 12px;
+  left: 10px;
+  width: 15px;
 }
 .localeSwitch .actionIcon:last-child {
-  right: 10px;
-  width: 15px;
+  right: 8px;
+  width: 13px;
 }
 html[data-theme] .filmApp .localeSwitch select {
   appearance: none;
   cursor: pointer;
   height: 44px;
-  width: 130px;
-  padding: 0 28px 0 38px;
+  width: 112px;
+  padding: 0 22px 0 31px;
   margin: 0;
-  background: var(--theme-surface);
-  border: 1px solid var(--theme-border);
+  background: transparent;
+  border: 0;
   border-radius: 22px;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
-}
-html[data-theme] .filmApp .localeSwitch select:hover {
-  border-color: var(--theme-accent);
 }
 @supports (appearance: base-select) {
   html[data-theme] .filmApp .localeSwitch select,
@@ -45,7 +71,7 @@ html[data-theme] .filmApp .localeSwitch select:hover {
     display: none;
   }
   .localeSwitch select::picker(select) {
-    margin-top: 6px;
+    margin-top: 0;
     background: var(--theme-surface);
     border: 1px solid var(--theme-border);
     border-radius: 12px;
@@ -72,27 +98,30 @@ html[data-theme] .filmApp .localeSwitch select:hover {
   }
 }
 .profileButton {
-  display: block;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
   padding: 0;
   border: 0;
   background: none;
   border-radius: 50%;
   flex: none;
 }
-.profileButton:hover,
-.profileButton[aria-current] {
+.profileButton:hover .profileAvatar,
+.profileButton[aria-current] .profileAvatar {
   outline: 2px solid var(--theme-accent);
   outline-offset: 2px;
 }
 .profileAvatar {
   display: grid;
   place-items: center;
-  width: 44px;
+  width: var(--control-face);
   aspect-ratio: 1;
   border-radius: 50%;
   background: var(--theme-selected);
   color: var(--theme-accent);
-  font-size: 15px;
+  font-size: 12px;
   font-weight: 700;
   box-shadow: inset 0 0 0 1px var(--theme-border);
   overflow: hidden;
@@ -237,8 +266,8 @@ html[data-theme] .filmApp .localeSwitch select:hover {
 }
 @media (max-width: 480px) {
   html[data-theme] .filmApp .localeSwitch select {
-    width: 96px;
-    padding: 0 22px 0 12px;
+    width: 86px;
+    padding: 0 20px 0 10px;
   }
   .localeSwitch .actionIcon:first-child {
     display: none;

@@ -17,26 +17,64 @@ The checker below targets the default, non-embedded configuration.
 
 ## Nginx Proxy Manager
 
-1. Open **Hosts → Proxy Hosts → Film Hub hostname → Edit**. Save a copy of the
-   current configuration. Check the existing Advanced settings, custom
-   locations, any global snippets and any CDN for headers already set. Merge
-   existing protections into one policy; don't paste a second CSP or weaken
-   an existing HSTS policy.
-2. In **SSL**, keep a valid certificate and **Force SSL** enabled. This
-   snippet manages HSTS itself. Do not combine it with the built-in HSTS
-   switch: some versions generate location-level `add_header` directives
-   which replace inherited headers. If switching from an existing policy,
-   preserve its reviewed value in the snippet in the same change.
-3. In the **Advanced** field for this **one proxy host**, merge the contents
-   of [filmhub-security-headers.conf](../deploy/filmhub-security-headers.conf).
-   Keep the existing root and `/backend/` forwarding, authentication and upload
-   settings. Do **not** paste the entire server template, duplicate a location,
-   edit generated files, or use the global `server_proxy.conf` for one site.
-4. Save, check that the host stays online, and run the checks below. If a
-   location misses headers, inspect the effective configuration locally
-   (`nginx -T` inside the proxy container). Do not share its raw output; it may
-   contain secrets. Resolve any location-specific `add_header` overrides,
-   including those added by other features, and retest every path.
+**The header snippet is not a complete proxy configuration. Never replace
+the Advanced field with it.** A working site needs two upstreams. Save a copy
+of **Details**, **Custom Locations**, **Access List**, **SSL** and **Advanced**
+for this host before making changes. Do not share private keys or passwords.
+
+### Check the routes first
+
+In **Hosts → Proxy Hosts → Film Hub hostname → Edit**, preserve these routes:
+
+| Public request | Destination | Expected result |
+| --- | --- | --- |
+| `/` | Existing frontend, normally port 3000 | HTML, 200 |
+| `/backend/auth/session` | FastAPI `/auth/session`, normally port 8000 | JSON, 200 |
+| `/backend/api/me` | FastAPI `/api/me` | 401 when signed out in accounts mode, 200 when signed in |
+
+If the API paths return a **Next.js HTML 404**, requests are reaching the
+frontend. Restore the last working `/backend/` route before changing headers.
+This is not an empty library or a reason to reset the database.
+
+- Look in **both** Custom Locations and Advanced. Keep exactly one
+  `/backend/` location. Its upstream URL must end in `/` to strip the prefix.
+  For Film Hub account login, the [accounts example](../deploy/nginx-filmhub-accounts.conf)
+  shows the location, upload limits, streaming settings and identity headers.
+  With proxy authentication, preserve the [authenticated route](../deploy/nginx-filmhub.conf)
+  and its access controls; never substitute an unauthenticated location.
+- Use the **actual API target**. Only on the [shared Docker network](../compose.nginx-network.yaml)
+  is the example API URL `http://filmhub-api:8000/` and the web target
+  `filmhub-web:3000`. Inside a separate proxy container, `127.0.0.1` denotes the
+  proxy itself. Do not publish private ports to the Internet to fix routing.
+
+### Apply and verify headers
+
+1. Keep a valid certificate and **Force SSL** enabled. Merge existing
+   protections into a single policy. Preserve any stronger existing HSTS
+   value; when the snippet owns HSTS, turn off NPM's overlapping HSTS switch
+   in the same change.
+2. **Append** the [header snippet](../deploy/filmhub-security-headers.conf)
+   once at server level in **Advanced**, keeping both upstreams and their
+   authentication intact. Do not paste a full server template, duplicate
+   the CSP reporting location or edit global/generated files.
+3. Check how your NPM version builds the root location. The [default proxy
+   include](https://github.com/NginxProxyManager/nginx-proxy-manager/blob/develop/docker/rootfs/etc/nginx/conf.d/include/proxy.conf)
+   adds `X-Served-By` with `add_header`. Under normal Nginx inheritance,
+   **even this unrelated header can suppress all server-level headers**.
+   A successful check on the reporting endpoint alone is not enough.
+4. If the root is affected, use **Custom Locations → Add Location** with
+   path `/`, the same scheme, frontend hostname/IP and port as **Details**.
+   Edit an existing root instead of adding a duplicate. Preserve access
+   restrictions, WebSockets and any custom forwarding settings. In versions
+   using the [NPM location generator](https://github.com/NginxProxyManager/nginx-proxy-manager/blob/develop/backend/internal/nginx.js)
+   this replaces the generated default location; its [custom template](https://github.com/NginxProxyManager/nginx-proxy-manager/blob/develop/backend/templates/_location.conf)
+   does not use the default proxy include. Leave the API location separate.
+5. Confirm that the host stays online, authentication is unchanged, and
+   **all** [public checks](#verify-the-public-response) pass. If any path
+   still lacks headers, inspect `nginx -T` locally inside the proxy container
+   for location-level `add_header` overrides, including asset caching or HSTS.
+   Do not share raw configuration output; it can contain secrets. Roll back
+   to the working configuration if routing or access controls change.
 
 ## Standalone Nginx
 

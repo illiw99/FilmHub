@@ -2635,6 +2635,54 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
   line-height: 1.6;
   color: var(--theme-muted, #b4c4bc);
 }
+.startupScreen {
+  display: grid;
+  min-height: 100dvh;
+  grid-template-rows: auto 1fr;
+  grid-template-columns: minmax(0, 1fr);
+}
+.startupCard,
+.startupLoading {
+  place-self: center;
+  text-align: center;
+  text-wrap: pretty;
+}
+.startupLoading {
+  color: var(--theme-muted);
+}
+.startupCard {
+  padding: clamp(20px, 4vw, 36px);
+  box-shadow: 0 8px 36px #0000000a;
+}
+.startupIcon {
+  display: inline-grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  color: var(--theme-danger);
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.startupIcon .actionIcon {
+  height: 26px;
+  width: 26px;
+}
+.startupCard h1 {
+  margin: 18px 0 10px;
+  font-size: clamp(22px, 4vw, 27px);
+  text-wrap: balance;
+}
+.startupCard p {
+  margin: 0;
+  font-size: 15px;
+}
+.startupCard .primary {
+  min-height: 44px;
+  padding-inline: 22px;
+  margin-top: 24px;
+  border-radius: var(--ui-radius-control);
+  font-weight: 600;
+}
 .accessCard fieldset,
 .inviteForm fieldset {
   border: 0;

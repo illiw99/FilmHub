@@ -1,0 +1,69 @@
+import type { Film, Game, Identity } from "./types";
+
+// A misrouted request may return a successful HTTP response with an unrelated
+// payload. Never publish partial data or turn a malformed response into [].
+export function validIdentity(me: Identity) {
+  return (
+    !!me &&
+    typeof me.username === "string" &&
+    ["accounts", "proxy", "development"].includes(me.mode) &&
+    ["coach", "player"].includes(me.role) &&
+    (me.email === undefined || typeof me.email === "string") &&
+    (me.is_maintainer === undefined || typeof me.is_maintainer === "boolean") &&
+    // Only explicit null means an accounts user has no team membership.
+    (me.mode !== "accounts" || me.team_id !== undefined) &&
+    (me.team_id == null || (typeof me.team_id === "string" && me.team_id.length > 0)) &&
+    [me.team_name, me.user_id, me.avatar_version].every(
+      (value) => value == null || typeof value === "string",
+    )
+  );
+}
+
+function validItem(item: Film | Game) {
+  return (
+    !!item &&
+    typeof item.id === "string" &&
+    typeof item.title === "string" &&
+    typeof item.created_at === "string" &&
+    typeof item.opponent === "string" &&
+    typeof item.notes === "string" &&
+    Array.isArray(item.tags) &&
+    item.tags.every((tag) => typeof tag === "string")
+  );
+}
+
+export function validLibrary(films: Film[], games: Game[]) {
+  return (
+    Array.isArray(films) &&
+    Array.isArray(games) &&
+    films.every(
+      (film) =>
+        validItem(film) &&
+        typeof film.status === "string" &&
+        Number.isInteger(film.position) &&
+        Number.isInteger(film.size_bytes) &&
+        (film.down === null || Number.isInteger(film.down)) &&
+        (film.distance === null || Number.isInteger(film.distance)) &&
+        (film.processing_progress === null || Number.isFinite(film.processing_progress)) &&
+        (film.pass_outcome === null || typeof film.pass_outcome === "string") &&
+        typeof film.processing_error === "string" &&
+        (film.game_id === null || typeof film.game_id === "string") &&
+        !!film.scout &&
+        typeof film.scout === "object" &&
+        !Array.isArray(film.scout) &&
+        Object.values(film.scout).every((value) => typeof value === "string") &&
+        [film.formation, film.offense_call, film.defense_call, film.result, film.comment].every(
+          (value) => typeof value === "string",
+        ),
+    ) &&
+    games.every(
+      (game) =>
+        validItem(game) &&
+        (game.played_on == null || typeof game.played_on === "string") &&
+        (game.season == null || typeof game.season === "string") &&
+        [game.session_type, game.event, game.participants].every(
+          (value) => typeof value === "string",
+        ),
+    )
+  );
+}

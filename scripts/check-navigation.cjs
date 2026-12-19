@@ -36,7 +36,7 @@ async function fixture(t, signedIn = true, role = 'coach', hasTouch = false) {
   const identity = { username: 'Fixture Coach', role, mode: 'accounts', team_id: 'fixture-team', team_name: 'Harriers', is_maintainer: false };
   const drawings = [];
   const comments = [];
-  const games = [{ id: 'fixture-session', title: 'Practice Fixture', opponent: '', created_at: '2026-01-01', session_type: 'training', event: '', participants: '', played_on: null, notes: '', tags: [] }];
+  const games = [{ id: 'fixture-session', title: 'Practice Fixture', opponent: '', created_at: '2026-01-01', session_type: 'training', season: '', event: '', participants: '', played_on: null, notes: '', tags: [] }];
   const films = ['First play', 'Second play', 'Third play', 'Unassigned play'].map((title, index) => ({
     id: `fixture-play-${index + 1}`, game_id: index === 3 ? null : 'fixture-session', position: index + 1,
     title, opponent: '', notes: '', size_bytes: 100, created_at: '2026-01-01', status: 'original',
@@ -1606,15 +1606,15 @@ test('players see stat sample sizes and trend markers without editing controls',
 });
 
 test('a formation draft preserves scouting fields changed by another coach during a refresh', async t => {
-  const {page} = await fixture(t);
+  const {page, films} = await fixture(t);
   let refresh = false, formation = '';
   await page.route('**/mock-api/api/films/shared', async route => {
     formation = route.request().postDataJSON().formation;
-    await route.fulfill({json:{id:'shared',title:'Shared play',game_id:'fixture-session',position:1,status:'original',created_at:'2026-01-01',formation,offense_call:'',defense_call:'',result:'',scout:{},down:null,distance:null,pass_outcome:null,tags:[],comment:''}});
+    await route.fulfill({json:{...films[0],id:'shared',title:'Shared play',game_id:'fixture-session',position:1,status:'original',created_at:'2026-01-01',formation,offense_call:'',defense_call:'',result:'',scout:{},down:null,distance:null,pass_outcome:null,tags:[],comment:''}});
   });
   await page.route('**/mock-api/api/films', async route => {
     const original = {
-      id:'shared', title:'Shared play', game_id:'fixture-session', position:1, created_at:'2026-01-01', status:'original',
+      ...films[0], id:'shared', title:'Shared play', game_id:'fixture-session', position:1, created_at:'2026-01-01', status:'original',
       result:'', down:null, distance:null, formation, offense_call:'', defense_call:'', tags:[], comment:'',
       scout: refresh ? {receiver:'Updated by teammate'} : {}, pass_outcome:null,
     };
@@ -1918,42 +1918,163 @@ test('return to same film with old response held',async t=>{
  release();await page.waitForTimeout(1000); assert.equal(await field.inputValue(),'Final');
 });
 
+async function startupFailure(page) {
+  const alert = page.getByRole('alert');
+  await alert.getByRole('heading', {name:'Film Hub is unavailable'}).waitFor();
+  assert.equal(await page.locator('.libraryScreen, .watchScreen, .profileButton, .gameList, [role=tab], #library-search').count(), 0);
+  assert.doesNotMatch(await page.locator('body').innerText(), /No sessions yet|private-fixture|Unexpected token|<html>|Failed to fetch/i);
+  return page.getByRole('button', {name:'Retry', exact:true});
+}
+
 test('session load errors use theme colors and remain until refresh succeeds', async t => {
-  const {page, games} = await fixture(t);
+  const {page, games, counts} = await fixture(t);
   let failing = true;
   await page.route('**/mock-api/api/games', route => failing
-    ? route.fulfill({status: 503, json: {detail: 'Unavailable'}})
-    : route.fulfill({json: games}));
+    ? route.fulfill({status:503, json:{detail:'private-fixture'}})
+    : route.fulfill({json:games}));
   await page.goto(base);
-  const alert = page.locator('#library-panel-games > .notice.error');
-  await alert.waitFor();
-  for (const theme of ['light', 'dark']) {
-    await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
-    const styles = await alert.evaluate(el => {
-      const style = getComputedStyle(el);
+  const retry = await startupFailure(page);
+  for (const [theme, width] of [['light',1440], ['dark',320]]) {
+    await page.setViewportSize({width,height:640});
+    await page.locator('.appearanceMenu summary').click();
+    await page.getByRole('combobox', {name:'Mode'}).selectOption(theme);
+    await page.locator('.appearanceMenu summary').click();
+    const card = page.locator('.startupCard');
+    const styles = await card.evaluate(el => {
       const probe = document.createElement('span');
-      probe.style.cssText = 'color:var(--theme-danger);background:var(--theme-surface)';
+      probe.style.cssText = 'background:var(--theme-surface);color:var(--theme-text);border:1px solid var(--theme-border)';
       el.appendChild(probe);
-      const expected = getComputedStyle(probe);
-      const result = {background:style.backgroundColor, color:style.color, border:style.borderTopColor,
-        borderWidth:style.borderTopWidth, borderStyle:style.borderTopStyle,
-        expectedBackground:expected.backgroundColor, expectedColor:expected.color};
+      const colors = node => {
+        const {backgroundColor, color, borderTopColor} = getComputedStyle(node);
+        return [backgroundColor,color,borderTopColor];
+      };
+      const result = {actual:colors(el), expected:colors(probe)};
       probe.remove();
       return result;
     });
-    assert.equal(styles.background, styles.expectedBackground, theme);
-    assert.equal(styles.color, styles.expectedColor, theme);
-    assert.equal(styles.border, styles.expectedColor, theme);
-    assert.equal(styles.borderWidth, '1px', theme);
-    assert.equal(styles.borderStyle, 'solid', theme);
+    assert.deepEqual(styles.actual, styles.expected);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   }
-  await page.getByRole('tab', {name:'Clip library', exact:true}).click();
-  await page.getByRole('tab', {name:'Sessions', exact:true}).click();
-  assert.equal(await alert.isVisible(), true);
+  await page.getByLabel('Language', {exact:true}).selectOption('de');
+  await page.getByRole('heading', {name:'Film Hub ist nicht verfügbar'}).waitFor();
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  const attempts = counts.me;
+  const failed = page.waitForResponse('**/mock-api/api/games');
+  await page.getByRole('button', {name:'Erneut versuchen', exact:true}).press('Enter');
+  await failed;
+  await page.getByRole('heading', {name:'Film Hub ist nicht verfügbar'}).waitFor();
+  assert.equal(counts.me, attempts + 1);
+  await page.getByLabel('Sprache', {exact:true}).selectOption('en');
   failing = false;
-  await alert.getByRole('button', {name:'Refresh library'}).click();
-  await alert.waitFor({state:'hidden'});
+  await retry.click();
   await page.getByRole('button', {name:/Practice Fixture/}).waitFor();
+  assert.equal(await page.locator('.startupScreen').count(), 0);
+  assert.equal(counts.documents, 1);
+});
+
+test('startup hides the library while connecting and recovers a deep link from a proxy HTML 404', async t => {
+  const {page, counts} = await fixture(t);
+  const target = base + '/sessions/fixture-session?play=fixture-play-2';
+  let offline = true, release;
+  const gate = new Promise(resolve => { release = resolve; });
+  await page.route('**/config', route => route.fulfill({json:{apiUrl:offline ? '/backend' : '/mock-api'}}));
+  await page.route('**/backend/**', async route => {
+    if (route.request().url().endsWith('/api/me')) await gate;
+    await route.fulfill({status:404, contentType:'text/html', body:'<html>private-fixture</html>'});
+  });
+  const request = page.waitForRequest('**/backend/api/me');
+  await page.goto(target);
+  await request;
+  await page.getByRole('status').filter({hasText:'Connecting to Film Hub…'}).waitFor();
+  assert.equal(await page.locator('.libraryScreen, .watchScreen, .gameList, .libraryTabs').count(), 0);
+  release();
+  const retry = await startupFailure(page);
+  assert.equal(page.url(), target);
+  offline = false;
+  await retry.click();
+  await selected(page, 2);
+  assert.equal(counts.documents, 1);
+});
+
+for (const [description, path, response] of [
+  ['invalid configuration', '/config', {json:{apiUrl:null}}],
+  ['network error', '/mock-api/api/me', null],
+  ['invalid identity', '/mock-api/api/me', {json:{}}],
+  ['non-JSON films', '/mock-api/api/films', {contentType:'text/html', body:'<html>private-fixture</html>'}],
+  ['invalid film list', '/mock-api/api/films', {json:{detail:'private-fixture'}}],
+  ['invalid session record', '/mock-api/api/games', {json:[null]}],
+]) {
+  test('startup handles ' + description + ' without showing a false empty library', async t => {
+    const {page} = await fixture(t);
+    const endpoint = '**' + path;
+    await page.route(endpoint, route => response ? route.fulfill(response) : route.abort());
+    await page.goto(base);
+    const retry = await startupFailure(page);
+    await page.unroute(endpoint);
+    await retry.click();
+    await page.getByRole('button', {name:/Practice Fixture/}).waitFor();
+  });
+}
+
+test('startup rejects malformed play fields before rendering the selected clip', async t => {
+  const {page, films} = await fixture(t);
+  const target = base + '/sessions/fixture-session?play=fixture-play-1';
+  const original = films[0];
+  for (const field of ['down', 'distance', 'processing_error', 'opponent', 'notes', 'processing_progress', 'size_bytes', 'pass_outcome']) {
+    films[0] = {...original, [field]:{bad:1}};
+    await page.goto(target);
+    await startupFailure(page);
+    assert.equal(page.url(), target, field);
+  }
+  films[0] = {...original, down:null, distance:null};
+  await page.getByRole('button', {name:'Retry', exact:true}).click();
+  await selected(page, 1);
+});
+
+test('startup rejects invalid profile data and a missing accounts team ID', async t => {
+  const {page, identity, counts} = await fixture(t);
+  const team = identity.team_id;
+  delete identity.team_id;
+  await page.goto(base);
+  await startupFailure(page);
+  identity.team_id = team;
+  identity.email = {bad:1};
+  await page.goto(base + '/profile');
+  const retry = await startupFailure(page);
+  assert.equal(counts.films, 0);
+  Object.assign(identity, {email:'coach@example.test', avatar_version:null, user_id:null});
+  await retry.click();
+  await page.locator('.profilePage').waitFor();
+});
+
+test('startup failure after sign-in preserves the requested clip without a second login', async t => {
+  const {page, counts} = await fixture(t, false);
+  const target = base + '/sessions/fixture-session?play=fixture-play-3';
+  await page.route('**/mock-api/api/films', route => route.fulfill({status:502, body:'private-fixture'}), {times:1});
+  await page.goto(target);
+  await page.getByLabel('Email', {exact:true}).fill('coach@example.test');
+  await page.getByLabel('Password', {exact:true}).fill('synthetic-password');
+  await page.getByRole('button', {name:'Sign in', exact:true}).click();
+  const retry = await startupFailure(page);
+  assert.equal(page.url(), target);
+  await retry.click();
+  await selected(page, 3);
+  assert.equal(counts.documents, 1);
+});
+
+test('startup distinguishes an empty library from a maintainer without a team', async t => {
+  const {page, films, games, identity, counts} = await fixture(t);
+  films.length = games.length = 0;
+  await page.goto(base);
+  await page.getByText('No sessions yet.', {exact:true}).waitFor();
+  assert.equal(await page.locator('.startupScreen').count(), 0);
+  Object.assign(identity, {team_id:null, team_name:null, is_maintainer:true, role:'player'});
+  await page.reload();
+  await page.getByRole('heading', {name:'Your account is ready'}).waitFor();
+  await page.getByRole('button', {name:'My profile'}).click();
+  await page.getByRole('button', {name:'Admin console'}).waitFor();
+  assert.equal(counts.films, 1);
+  assert.equal(counts.games, 1);
 });
 
 test('library tabs preserve order, selection and geometry for coaches and players', async t => {

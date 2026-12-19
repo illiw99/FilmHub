@@ -592,6 +592,12 @@ const german = {
   "That play is unavailable.": "Dieser Spielzug ist nicht verfügbar.",
   "Sign in through your team’s film address to access the library.":
     "Melde dich über die Film-Adresse deines Teams an, um auf die Bibliothek zuzugreifen.",
+  "Connecting to Film Hub…": "Verbindung zu Film Hub wird hergestellt…",
+  "Film Hub is unavailable": "Film Hub ist nicht verfügbar",
+  "Check your connection and try again. If the problem continues, contact your team administrator.":
+    "Prüfe deine Verbindung und versuche es erneut. Wenn das Problem weiterhin besteht, wende dich an deine Teamleitung.",
+  "Could not refresh the library. Please try again.":
+    "Die Bibliothek konnte nicht aktualisiert werden. Bitte versuche es erneut.",
   "Could not check your account. Please try again.":
     "Dein Konto konnte nicht geprüft werden. Bitte versuche es erneut.",
   "Could not load the library. Check the API and database migrations.":

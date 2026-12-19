@@ -17,6 +17,7 @@ import {
 import AdminConsole from "../features/accounts/admin-console";
 import TeamMembers from "../features/accounts/team-members";
 import { apiFetch, apiJson } from "../lib/api-client";
+import { validIdentity, validLibrary } from "../lib/library-response";
 import { normalizeApiUrl } from "../lib/api-url";
 import { useEffect, useRef, useState } from "react";
 import SessionForm, { sessionDate, sessionTypes } from "../features/library/session-form";
@@ -244,6 +245,7 @@ export default function Home() {
   }, [drafts, drawingDrafts, pendingUploads]);
   const [showUpload, setShowUpload] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [startupIssue, setStartupIssue] = useState<"unavailable" | "proxy" | null>(null);
   const [busy, setBusy] = useState(false);
   const [playIntent, setPlayIntent] = useState(false);
   const [wideView, setWideView] = useState(false);
@@ -644,13 +646,15 @@ export default function Home() {
         setNeedsLogin(true);
         return;
       }
-      throw new Error(t("Sign in through your team’s film address to access the library."));
+      setStartupIssue(status.mode === "proxy" ? "proxy" : "unavailable");
+      return;
     }
     if (!meResponse.ok) throw new Error(t("Could not check your account. Please try again."));
     const me: Identity = await meResponse.json();
-    setIdentity(me);
-    setNeedsLogin(false);
+    if (!validIdentity(me)) throw new Error(t("Could not check your account. Please try again."));
     if (me.mode === "accounts" && !me.team_id) {
+      setIdentity(me);
+      setNeedsLogin(false);
       setFilms([]);
       setGames([]);
       return;
@@ -658,20 +662,31 @@ export default function Home() {
     const responses = await Promise.all(
       ["films", "games"].map((path) => apiFetch(`${base}/api/${path}`)),
     );
+    if (me.mode === "accounts" && responses.some((response) => response.status === 401)) {
+      setProfileOpen(false);
+      setNeedsLogin(true);
+      return;
+    }
     if (responses.some((response) => !response.ok))
       throw new Error(t("Could not load the library. Check the API and database migrations."));
     const [nextFilms, nextGames]: [Film[], Game[]] = await Promise.all([
       responses[0].json(),
       responses[1].json(),
     ]);
+    if (!validLibrary(nextFilms, nextGames))
+      throw new Error(t("Could not load the library. Check the API and database migrations."));
     if (snapshot === revision.current) {
+      // Only reveal the signed-in workspace once both collections are usable.
+      setIdentity(me);
+      setNeedsLogin(false);
       setFilms(nextFilms);
       setGames(nextGames);
     }
   }
 
-  async function initialize() {
+  async function initialize(refresh = false) {
     setLoading(true);
+    setStartupIssue(null);
     try {
       const response = await apiFetch("/config");
       if (!response.ok) throw new Error(t("Could not load API configuration."));
@@ -689,12 +704,17 @@ export default function Home() {
         return;
       }
       await load(apiUrl);
+    } catch {
+      // Keep existing work mounted on a failed manual refresh. Never display
+      // the response body, URL or native parser errors from an upstream proxy.
+      if (refresh) setError(t("Could not refresh the library. Please try again."));
+      else setStartupIssue("unavailable");
     } finally {
       setLoading(false);
     }
   }
   useEffect(() => {
-    initialize().catch((e) => setError(e.message));
+    void initialize();
   }, []);
   useEffect(() => {
     function accessLink() {
@@ -943,20 +963,82 @@ export default function Home() {
         api={api}
         action={authAction}
         token={authToken}
-        onSignedIn={(me) => {
+        onSignedIn={() => {
           applyLocation(readFilmLocation(new URL(window.location.href)));
-          setIdentity(me);
+          setIdentity(null);
+          setFilms([]);
+          setGames([]);
           setNeedsLogin(false);
           setAuthAction("login");
           setAuthToken("");
           setError("");
-          setLoading(true);
-          load()
-            .catch((e) => setError(e.message))
-            .finally(() => setLoading(false));
+          void initialize();
         }}
       />
     );
+
+  const topbar = (
+    <div className="appTopbar">
+      <div className="teamBrand">
+        <BrandMark />
+        <strong>Film Hub</strong>
+        {identity && <span>{identity.team_name || t("Team library")}</span>}
+      </div>
+      <div className="accountActions">
+        {(identity || startupIssue) && <LocaleSwitch />}
+        {!identity && startupIssue && <ThemeToggle standalone />}
+        {identity && (
+          <button
+            type="button"
+            ref={profileButton}
+            className="profileButton"
+            aria-label={t("My profile")}
+            title={t("My profile")}
+            aria-current={profileOpen ? "page" : undefined}
+            onClick={profileOpen ? closeProfile : openProfile}
+          >
+            <Avatar api={api} identity={identity} />
+          </button>
+        )}
+      </div>
+    </div>
+  );
+
+  if (!identity) {
+    return (
+      <main className="filmApp startupScreen">
+        {topbar}
+        {startupIssue ? (
+          <section className="accessCard startupCard" aria-labelledby="startup-title">
+            <div role="alert">
+              <span className="startupIcon">
+                <ActionIcon name="unavailable" />
+              </span>
+              <h1 id="startup-title">{t("Film Hub is unavailable")}</h1>
+              <p>
+                {t(
+                  startupIssue === "proxy"
+                    ? "Sign in through your team’s film address to access the library."
+                    : "Check your connection and try again. If the problem continues, contact your team administrator.",
+                )}
+              </p>
+            </div>
+            <button
+              type="button"
+              className="primary labelledTool"
+              onClick={() => void initialize()}
+            >
+              <ActionIcon name="refresh" /> {t("Retry")}
+            </button>
+          </section>
+        ) : (
+          <p role="status" className="startupLoading">
+            {t("Connecting to Film Hub…")}
+          </p>
+        )}
+      </main>
+    );
+  }
 
   return (
     <main
@@ -971,30 +1053,7 @@ export default function Home() {
           {game?.title ? ` · ${game.title}` : ""}
         </p>
       )}
-      <div className="appTopbar">
-        <div className="teamBrand">
-          <BrandMark />
-          <strong>Film Hub</strong>
-          {identity && <span>{identity.team_name || t("Team library")}</span>}
-        </div>
-        <div className="accountActions">
-          <LocaleSwitch />
-          {!identity && <ThemeToggle standalone />}
-          {identity && (
-            <button
-              type="button"
-              ref={profileButton}
-              className="profileButton"
-              aria-label={t("My profile")}
-              title={t("My profile")}
-              aria-current={profileOpen ? "page" : undefined}
-              onClick={profileOpen ? closeProfile : openProfile}
-            >
-              <Avatar api={api} identity={identity} />
-            </button>
-          )}
-        </div>
-      </div>
+      {topbar}
       {(profileOpen || photoBusy) && identity && (
         <div hidden={!profileOpen}>
           <ProfilePage
@@ -1183,7 +1242,7 @@ export default function Home() {
                         disabled={busy}
                         onClick={() => {
                           setError("");
-                          initialize().catch((e) => setError(e.message));
+                          void initialize(true);
                         }}
                       >
                         {t("Refresh library")}

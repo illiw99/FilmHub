@@ -5734,6 +5734,11 @@ html[data-theme] .filmApp .appearanceControls select {
   text-align: left;
   cursor: pointer;
 }
+.columnSortIndicator {
+  display: inline-block;
+  width: 1.25em;
+  text-align: end;
+}
 .fieldChoiceManager {
   margin-top: 10px;
 }

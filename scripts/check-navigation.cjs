@@ -3908,6 +3908,28 @@ test('removing a custom choice keeps saved plays and does not restore it from hi
   await form.getByRole('option', {name:'Typo', exact:true}).waitFor({state:'detached'});
 });
 
+test('sorting leaves visible clip columns in place', async t => {
+  const { page } = await fixture(t);
+  const headers = page.locator('.clipMetadataTable thead th');
+  const bounds = () => headers.evaluateAll(cells => cells.map(cell => ({
+    left: cell.offsetLeft, width: cell.getBoundingClientRect().width,
+  })));
+  for (const width of [1440, 320]) {
+    await page.setViewportSize({width, height:800});
+    await page.goto(`${base}/sessions/fixture-session?play=fixture-play-1`);
+    await selected(page, 1);
+    const original = await bounds();
+    for (const [label, direction] of [
+      ['Down & Distance', 'ascending'], ['Down & Distance', 'descending'], ['Formation', 'ascending'],
+    ]) {
+      const header = headers.filter({has: page.getByRole('button', {name:'Sort by ' + label, exact:true})});
+      await header.getByRole('button').click();
+      assert.equal(await header.getAttribute('aria-sort'), direction);
+      assert.deepEqual(await bounds(), original, `${width}px: sorting ${label} ${direction}`);
+    }
+  }
+});
+
 test('down and distance sort keeps missing values last and clears when hidden', async t => {
   const { page, films } = await fixture(t);
   Object.assign(films[0], {down:null, distance:null});

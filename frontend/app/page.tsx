@@ -1960,11 +1960,10 @@ export default function Home() {
                                     }
                                   >
                                     {t(label as TranslationKey)}
-                                    {sortColumn?.label === label
-                                      ? sortColumn.direction === "asc"
-                                        ? " ↑"
-                                        : " ↓"
-                                      : ""}
+                                    <span className="columnSortIndicator" aria-hidden="true">
+                                      {sortColumn?.label === label &&
+                                        (sortColumn.direction === "asc" ? "↑" : "↓")}
+                                    </span>
                                   </button>
                                 )}
                               </th>

@@ -179,10 +179,14 @@ export default function AllPlays({
         <div className="allPlaysFilters">
           <fieldset>
             <legend>{t("Sessions")}</legend>
-            <label htmlFor="find-session">{t("Find session")}</label>
+            <label className="srOnly" htmlFor="find-session">
+              {t("Find session")}
+            </label>
             <div className="sessionSearch">
+              <ActionIcon name="search" />
               <input
                 id="find-session"
+                placeholder={t("Find session")}
                 ref={sessionSearchInput}
                 type="search"
                 value={sessionSearch}

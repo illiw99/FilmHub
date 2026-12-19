@@ -3052,6 +3052,47 @@ test('session queue survives a paired clip change and clears its warning on remo
   await guardsUnload(false);
 });
 
+test('session filters align sort, season and choice tracks without squeezing phone labels', async t => {
+  const { page, games } = await fixture(t);
+  games[0].season = '2026';
+  games[0].tags = ['Spring'];
+  games[1].season = '2025';
+  await page.goto(base);
+  await page.getByRole('button', {name:'Filters',exact:true}).click();
+  const panel = page.locator('#session-filters');
+  const sort = panel.getByRole('combobox', {name:'Sort library'});
+  const season = panel.getByRole('combobox', {name:'Season',exact:true});
+  await sort.selectOption('title');
+  await season.selectOption('2026');
+  await page.getByRole('button', {name:/Practice Fixture/}).waitFor();
+  assert.equal(await page.getByRole('button', {name:/Comparison Game/}).count(), 0);
+  await panel.getByRole('button', {name:'Spring'}).click();
+  await page.getByLabel('Language').selectOption('de');
+  for (const width of [320, 375, 420, 768, 1101, 1440]) {
+    await page.setViewportSize({width,height:800});
+    const layout = await panel.evaluate(el => {
+      const [sort,season] = [...el.querySelectorAll('select')].map(e => e.getBoundingClientRect());
+      const choices = [...el.querySelectorAll('.segments button')];
+      const rows = new Map();
+      for (const button of choices) {
+        const {top} = button.getBoundingClientRect();
+        rows.set(top, (rows.get(top) || 0) + 1);
+      }
+      return { sortWidth:sort.width, seasonWidth:season.width, sortTop:sort.top, seasonTop:season.top,
+        rowLengths:[...rows.values()], fit:el.scrollWidth <= el.clientWidth &&
+          choices.every(button => button.scrollWidth <= button.clientWidth + 1) };
+    });
+    assert.ok(layout.fit);
+    assert.ok(Math.abs(layout.sortWidth - layout.seasonWidth) < 1);
+    assert.equal(new Set(layout.rowLengths).size,1);
+    if (width <= 375) assert.ok(layout.sortWidth >= width - 48);
+    else assert.equal(layout.sortTop, layout.seasonTop);
+  }
+  await panel.getByRole('button',{name:'Filter zurücksetzen'}).click();
+  assert.equal(await panel.locator('#library-sort').inputValue(), 'title');
+  await page.getByRole('button', {name:/Comparison Game/}).waitFor();
+});
+
 test('session type filter includes Scout and filters rows by kind', async t => {
   const { page } = await fixture(t);
   const games = [
@@ -3248,6 +3289,16 @@ test('session search retains hidden selections with many sessions at 320px', asy
   await clear.click();
   assert.ok(await sessions.getByLabel('Einheit suchen').evaluate(input=>input===document.activeElement));
   assert.equal(await sessions.getByLabel('Practice Fixture').isChecked(),true);
+  for (const width of [421, 901]) {
+    await page.setViewportSize({width,height:800});
+    assert.ok(await sessions.getByLabel('Einheit suchen').evaluate(input => {
+      const css = getComputedStyle(input);
+      const canvas = document.createElement('canvas').getContext('2d');
+      canvas.font = css.font;
+      return canvas.measureText(input.placeholder).width <=
+        input.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
+    }), 'The session search placeholder fits at the narrowest grid tracks');
+  }
 });
 
 test('localized statistics drill down with canonical values', async t => {
@@ -3843,7 +3894,13 @@ test('compact video toolbar exposes move and delete only for selected videos', a
     assert.ok(await move.isDisabled());
     assert.ok(await remove.isEnabled());
     assert.ok(await toolbar.evaluate(el => el.scrollWidth <= el.clientWidth));
-    assert.ok((await toolbar.boundingBox()).height <= (width === 320 ? 120 : 64));
+    const bounds = await toolbar.boundingBox();
+    const filter = await toolbar.getByRole('combobox',{name:de ? 'Einheiten' : 'Sessions', exact:true}).boundingBox();
+    assert.ok(bounds.height <= (width === 320 ? 156 : 64));
+    if (width === 320) {
+      assert.ok(filter.width >= bounds.width - 20, 'The session filter has its own full-width track');
+      assert.ok(filter.y + filter.height <= (await all.boundingBox()).y);
+    }
     await clear.click();
     assert.equal(await manager.locator('input:checked').count(), 0);
     assert.equal(await remove.count(), 0);

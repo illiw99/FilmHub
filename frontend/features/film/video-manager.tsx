@@ -1,5 +1,6 @@
 "use client";
 import ActionIcon from "../../components/action-icon";
+import SessionSelect from "../../components/session-select";
 import { Button } from "../../components/ui";
 
 import { useEffect, useId, useRef, useState, type MouseEvent } from "react";
@@ -255,8 +256,14 @@ export default function VideoManager({
     <section className="videoManager" aria-label={t("Video management")}>
       <div className="videoBulk" role="group" aria-label={t("Selected videos")}>
         <div className="videoBulkControls">
-          <select
+          <SessionSelect
+            showFilter
             aria-label={t("Sessions")}
+            title={
+              filter === "*"
+                ? t("All sessions")
+                : games.find((game) => game.id === filter)?.title || t("Ungrouped")
+            }
             value={filter}
             disabled={busy || loading}
             onChange={(event) => {
@@ -272,7 +279,7 @@ export default function VideoManager({
                 {game.title}
               </option>
             ))}
-          </select>
+          </SessionSelect>
           <button
             className="videoSelectionAction"
             type="button"
@@ -308,7 +315,7 @@ export default function VideoManager({
         </div>
         {chosen.length > 0 && (
           <div className="videoBulkControls">
-            <select
+            <SessionSelect
               aria-label={t("Destination session")}
               value={target}
               disabled={busy || loading}
@@ -320,7 +327,7 @@ export default function VideoManager({
                   {game.title}
                 </option>
               ))}
-            </select>
+            </SessionSelect>
             <Button
               type="button"
               variant="secondary"

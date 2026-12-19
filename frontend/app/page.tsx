@@ -1,6 +1,7 @@
 "use client";
 
 import ActionIcon from "../components/action-icon";
+import SessionSelect from "../components/session-select";
 import ColumnPicker from "../features/library/column-picker";
 import ProfilePage from "../features/accounts/profile-page";
 import { Avatar } from "../features/accounts/profile-avatar";
@@ -863,6 +864,7 @@ export default function Home() {
     }
   }
 
+  const hasSessionFilters = Boolean(typeFilter || seasonFilter || tagFilters.length);
   const tagSuggestions = [
     ...new Map(
       games.flatMap((item) => item.tags || []).map((tag) => [tag.toLowerCase(), tag]),
@@ -1254,18 +1256,8 @@ export default function Home() {
                       aria-controls="session-filters"
                       onClick={() => setLibraryFiltersOpen(!libraryFiltersOpen)}
                     >
-                      <svg
-                        aria-hidden="true"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.8"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      >
-                        <path d="M4 5h16l-6.5 7.5V19l-3 1v-7.5L4 5Z" />
-                      </svg>
-                      {(typeFilter || seasonFilter || tagFilters.length > 0) && (
+                      <ActionIcon name="filter" />
+                      {hasSessionFilters && (
                         <span className="libraryFilterActive" aria-hidden="true" />
                       )}
                     </button>
@@ -1288,22 +1280,21 @@ export default function Home() {
                   </div>
                   {libraryFiltersOpen && (
                     <div className="sessionFilters" id="session-filters">
-                      {" "}
-                      <label className="srOnly" htmlFor="library-sort">
+                      <label>
                         {t("Sort library")}
+                        <SessionSelect
+                          id="library-sort"
+                          value={librarySort}
+                          onChange={(event) => setLibrarySort(event.target.value)}
+                        >
+                          <option value="recent">{t("Recent")}</option>
+                          <option value="oldest">{t("Oldest first")}</option>
+                          <option value="title">{t("Title A–Z")}</option>
+                        </SessionSelect>
                       </label>
-                      <select
-                        id="library-sort"
-                        value={librarySort}
-                        onChange={(event) => setLibrarySort(event.target.value)}
-                      >
-                        <option value="recent">{t("Recent")}</option>
-                        <option value="oldest">{t("Oldest first")}</option>
-                        <option value="title">{t("Title A–Z")}</option>
-                      </select>
                       <label>
                         {t("Season")}
-                        <select
+                        <SessionSelect
                           value={seasonFilter}
                           onChange={(e) => setSeasonFilter(e.target.value)}
                         >
@@ -1313,7 +1304,7 @@ export default function Home() {
                             .map((season) => (
                               <option key={season}>{season}</option>
                             ))}
-                        </select>
+                        </SessionSelect>
                       </label>
                       <SegmentedChoice
                         label={t("Session type")}
@@ -1321,39 +1312,46 @@ export default function Home() {
                         value={typeFilter}
                         onChange={setTypeFilter}
                       />
-                      <span>{t("Tags")}</span>
-                      <div className="sessionTags">
-                        {tagSuggestions.map((tag) => (
-                          <button
-                            type="button"
-                            key={tag.toLowerCase()}
-                            className="sessionTag"
-                            aria-pressed={tagFilters.includes(tag)}
-                            onClick={() =>
-                              setTagFilters((current) =>
-                                current.includes(tag)
-                                  ? current.filter((item) => item !== tag)
-                                  : [...current, tag],
-                              )
-                            }
-                          >
-                            {tag}
-                          </button>
-                        ))}
-                        {!tagSuggestions.length && <small>{t("No tags yet")}</small>}
-                      </div>
-                      {(typeFilter || seasonFilter || tagFilters.length > 0) && (
-                        <button
-                          type="button"
-                          className="secondary labelledTool"
-                          onClick={() => {
-                            setSeasonFilter("");
-                            setTypeFilter("");
-                            setTagFilters([]);
-                          }}
-                        >
-                          <ActionIcon name="reset" /> {t("Clear filters")}
-                        </button>
+                      {(tagSuggestions.length > 0 || hasSessionFilters) && (
+                        <div className="sessionFilterExtras">
+                          {tagSuggestions.length > 0 && (
+                            <div className="sessionFilterTags">
+                              <span>{t("Tags")}</span>
+                              <div className="sessionTags">
+                                {tagSuggestions.map((tag) => (
+                                  <button
+                                    type="button"
+                                    key={tag.toLowerCase()}
+                                    className="sessionTag"
+                                    aria-pressed={tagFilters.includes(tag)}
+                                    onClick={() =>
+                                      setTagFilters((current) =>
+                                        current.includes(tag)
+                                          ? current.filter((item) => item !== tag)
+                                          : [...current, tag],
+                                      )
+                                    }
+                                  >
+                                    {tag}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                          {hasSessionFilters && (
+                            <button
+                              type="button"
+                              className="secondary labelledTool"
+                              onClick={() => {
+                                setSeasonFilter("");
+                                setTypeFilter("");
+                                setTagFilters([]);
+                              }}
+                            >
+                              <ActionIcon name="reset" /> {t("Clear filters")}
+                            </button>
+                          )}
+                        </div>
                       )}
                     </div>
                   )}

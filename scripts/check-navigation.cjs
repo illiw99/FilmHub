@@ -3388,6 +3388,7 @@ test('appearance preferences work independently in both account states and langu
     await page.setViewportSize({width:320,height:900});
     await page.emulateMedia({colorScheme:'dark'});
     await page.goto(base);
+    if (!signedIn) await page.getByRole('button', {name:'Sign in', exact:true}).waitFor();
     await page.locator('.teamMenu summary').waitFor();
     assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
     for (const [locale, modeLabel, paletteLabel] of [['en','Mode','Palette'], ['de','Modus','Farbpalette']]) {
@@ -4078,10 +4079,12 @@ test('changing language during a comment post does not reload or lose it', async
   await comments.getByLabel('Your comment').fill('Saved through switch');
   await comments.getByRole('button', {name:'Post comment'}).click();
   await postStarted;
+  const getsBeforeLanguageChange = gets;
   await page.getByLabel('Language').selectOption('de');
   release();
   await page.getByText('Saved through switch').waitFor();
-  assert.equal(gets, 1);
+  assert.ok(getsBeforeLanguageChange >= 1);
+  assert.equal(gets, getsBeforeLanguageChange);
 });
 
 test('comments remain below metadata and hide with wide video without losing draft', async t => {

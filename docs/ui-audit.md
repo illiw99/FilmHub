@@ -11,7 +11,7 @@ line for visual extraction. No environment files or footage were read.
 Film Hub has two authored page entries: the [library](../frontend/app/page.tsx)
 and the [session deep link](../frontend/app/sessions/[sessionId]/page.tsx).
 Many screens are role-, hash- or selection-dependent views inside these entries.
-The following review used Chromium with synthetic data (no real accounts or
+The initial layout review used Chromium with synthetic data (no real accounts or
 footage). Film/library views were rendered at 320, 390, 768 and 1440px with
 light and dark samples. Account/administration views were rendered at 320px
 in German/dark and 1366px in English/light.
@@ -26,14 +26,31 @@ in German/dark and 1366px in English/light.
 | Session Clips, column picker, clip actions, drawing tools and comments | Preserve local table scrolling and the dedicated video controls. Player details should start immediately below the tabs rather than being pushed down a video-height panel. |
 | Coach logger (General, Offense, Defense) and detached entry | Preserve the attached logger's field density. Only the attached sidebar should borrow the video's height: the desktop detached board previously showed a clip title but no visible fields. Wrap long filenames in its heading. |
 | Breakdown workbook and Stats | Preserve spreadsheet cell widths, report controls and local scrolling; neither table needs to set the page width. |
-| Ungrouped uploads, missing session and framework not-found page | The ungrouped view uses the clip layout. Use the themed muted text for the unavailable-session explanation in both appearances. The framework 404 has no app controls. |
+| Ungrouped uploads, missing session and framework not-found page | The ungrouped view uses the clip layout. Use the themed muted text for the unavailable-session explanation in both appearances. At the time of this first pass the framework 404 had no app controls; the subsequent review below replaces it. |
 
-Source-only exceptions: the standalone playbook manager is intentionally absent
+For this initial review, the standalone playbook manager was source-only. It is intentionally absent
 from production navigation; the [example form](../frontend/examples/ui-example.tsx)
 is not a route. The runtime config and health routes return data, not pages.
 The review covers the visible layouts, not live uploads, email delivery or
 every asynchronous response. See the [style guide](./style-guide.md#page-format)
 for the conventions applied here.
+
+## Workflow and icon review
+
+A second pass followed the workflow inside the two routes, rather than counting a route as reviewed once its landing screen rendered. Chromium fixtures exercised 60 film/library views and states at 320, 390, 768 and 1440px, plus 18 account/administration states at 320px (German, dark) and 1366px (English, light). The four hidden-manager states below were checked separately. Populated, empty, processing and failure examples were checked with synthetic data. This is a layout review, not a physical-device, live email or external storage test.
+
+| Window / tabs checked | Decision |
+| --- | --- |
+| Sign-in, appearance menu, forgot/reset password, invitation acceptance, signed-in password change and no-team landing | Use the account card title without a second administrative eyebrow. Keep form actions, validation, password rules and the destination of Back in words. |
+| Sessions, filters, empty/no-match/error views, new/edit dialogs and organize unassigned plays | A bordered register groups the sessions; the primary plus gets a visible **New session** label where space allows. Use a named × for dialog dismissal; keep Cancel and submit distinguishable in the footer. |
+| All plays, the three filter tabs, selected play and saved views | Group the picker with Load and the name field with Save, Rename and Delete. Use recognizable icons in these repeated tools, localized names on every button, and separate groups on phones. Keep search, field names and the open-in-session destination explicit. |
+| Manage videos, bulk selection, local upload queue, pCloud source and clip actions | A filmstrip replaces the ambiguous striped glyph in library navigation. The management label appears on wider screens. The list reads as one surface; top-corner dismissal matches the other dialogs. Keep upload sources, assignment, move, retry and deletion instructions in words. |
+| Session Clips, column menu, General/Offense/Defense filters and logger, detached entry (narrow tabs / wide board), player details and discussion | Make **Add clips** explicit where space allows. Preserve selectable column names, author names, entry-window controls, units and role-specific tools; guessing these from icons would slow film review. |
+| Inline, wide and fullscreen playback, pen settings, text annotations, queued/converting/failed clips | Keep playback and drawing tools compact and directly on the video. Preserve processing status, error descriptions and recovery actions; they convey more than a spinner or warning sign alone. |
+| Breakdown: Overview, Situation, Offense, Defense, Outcome; Stats and game comparisons | Group workbook save state with Retry, give report headers a themed surface, and label the download action **Export CSV**. Keep group labels, units, sample sizes and trend semantics. |
+| Team registration (invite/direct create), issued link, account menu and all six maintainer sections including roster row actions | Keep registration and section names visible. Give the active form or register a surface. Place Copy beside its link and Refresh in the console header; keep Back's destination and sensitive actions labelled. Notices use the selected palette instead of a fixed light color. |
+| Missing session, ungrouped clips and unmatched URL | Keep session-specific recovery separate from the [localized 404](../frontend/app/not-found.tsx); the latter uses the Film Hub card and a named return link in the chosen appearance. |
+| Hidden playbook manager | Reviewed Offense/Defense, edit and read-only views in a disposable build using the documented test-only navigation button. Keep preset and team terminology in text; do not expose this manager in production. |
 
 ## Extraction decisions
 

@@ -24,6 +24,13 @@ tables can scroll independently, and long text never pushes a neighbouring
 action off screen. The [screen inventory](./ui-audit.md#screen-layout-review)
 lists the views to visit.
 
+## Text or symbol?
+
+- Use an icon alone for a familiar action whose target is clear: close in a dialog header, copy immediately beside a link, or refresh in a console toolbar. Use [IconButton](../frontend/components/ui.tsx) with a translated name and tooltip. The [action artwork](../frontend/components/action-icon.tsx) inherits the control's color and stays hidden from assistive technology; the button, not the drawing, handles focus and clicks.
+- Keep a visible verb or destination when the symbol could have several meanings. A download arrow beside **Export CSV** tells a coach what file to expect; a back arrow beside **Back to Film Hub** identifies the destination. Use the same icon with a visible label when there is room for **New session**, **Manage videos** or **Add clips**.
+- Do not turn domain vocabulary into pictograms. Unit, down, field group, report breakdown, role and permission choices need readable words. Keep destructive decisions such as deleting a clip, removing a user or cancelling an invitation explicit. Video transport and frame annotation tools use their own controls, sized for the player.
+- Keep related actions with their objects. Group saved-view tools with their selector or name, workbook retry with save status, and copy with the issued link. Don't separate a field from its icon when the row wraps. Use theme surfaces and borders for registers and themed status/error treatments in both appearances.
+
 ## Color, sizing and accessibility
 
 - Use theme semantic tokens (background, surface, raised, input, text, muted,

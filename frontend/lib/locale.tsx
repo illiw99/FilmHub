@@ -556,6 +556,7 @@ const german = {
   "Session unavailable.": "Einheit nicht verfügbar.",
   "This session may have been removed or may not be available to your team.":
     "Diese Einheit wurde möglicherweise entfernt oder ist für dein Team nicht verfügbar.",
+  "Page not found": "Seite nicht gefunden",
   "Return to library": "Zurück zur Bibliothek",
   "End of clips.": "Keine weiteren Clips.",
   "Remove a tag before marking this play for review (20 tags maximum).":

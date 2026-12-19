@@ -178,6 +178,20 @@ test('saved views from two open tabs survive both writes and reload', async t =>
   }
 });
 
+test('unmatched URL uses the selected language and returns to the library', async t => {
+  const { page } = await fixture(t);
+  await page.addInitScript(() => {
+    localStorage.setItem('filmhub-locale', 'de');
+    localStorage.setItem('filmhub-theme', 'dark');
+  });
+  const response = await page.goto(base + '/not-a-film-hub-route');
+  assert.equal(response.status(), 404);
+  await page.getByRole('heading', {name:'Seite nicht gefunden'}).waitFor();
+  assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
+  await page.getByRole('link', {name:'Zurück zur Bibliothek'}).click();
+  await page.getByRole('tab', {name:'Einheiten', exact:true}).waitFor();
+});
+
 test('saved view controls localize and stay within the filter register', async t => {
   const { page } = await fixture(t);
   await page.goto(base);

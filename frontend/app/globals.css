@@ -2899,21 +2899,6 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
 .sessionDialog::backdrop {
   background: rgb(0 0 0 / 65%);
 }
-.allPlaysFilters {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
-  gap: 10px;
-  margin: 10px 0;
-}
-.allPlaysFilters fieldset {
-  min-width: 0;
-  max-height: 180px;
-  overflow: auto;
-  border: 1px solid var(--theme-border, #355044);
-}
-.allPlaysFilters fieldset label {
-  display: block;
-}
 .allPlaysList {
   list-style: none;
   padding: 0;
@@ -5070,10 +5055,6 @@ html[data-theme] .filmApp .themeToggle {
   white-space: nowrap;
 }
 
-/* Saved views sit above the All plays filter tabs. */
-.allPlays .clipFilterRegister .playLogHeader {
-  margin: 0 0 10px;
-}
 .allPlaysViewer .allPlaysHeader,
 .allPlaysViewer .viewer .fullscreenPlayer > .allPlaysHeader {
   display: flex;
@@ -5128,89 +5109,229 @@ html[data-theme] .filmApp .themeToggle {
   background: var(--theme-surface);
   box-shadow: 0 10px 40px #0003;
 }
-.allPlays .savedViews label {
-  width: 180px;
+.allPlays .clipFilterRegister {
+  box-shadow: none;
+  padding: var(--ui-space-3);
 }
-@media (max-width: 480px) {
-  .savedViewTools,
-  .allPlays .savedViews label {
-    width: 100%;
-  }
+.libraryFilterBar {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+}
+.allPlays .allPlaysSearch {
+  position: relative;
+  min-width: 0;
+  flex: 1;
+  margin: 0;
+}
+.allPlaysSearch > .actionIcon,
+.sessionSearch > .actionIcon {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  transform: translateY(-50%);
+  color: var(--theme-muted);
+}
+.allPlays .allPlaysSearch input,
+.allPlaysFilters fieldset .sessionSearch input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: 42px;
+  margin: 0;
+  padding-inline: 38px 10px;
+}
+.filmApp .libraryFilterBar button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 42px;
+  min-height: 42px;
+  padding: 6px 12px;
+  border-radius: var(--ui-radius-control);
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+}
+html[data-theme] .filmApp .libraryFilterBar button[aria-expanded="true"] {
+  background: var(--theme-selected);
+  border-color: var(--theme-focus);
+  color: var(--theme-accent);
+}
+.libraryFilterCount {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  padding: 0 5px;
+  border-radius: 20px;
+  background: var(--theme-accent);
+  color: var(--theme-surface);
+  font-size: 12px;
+  line-height: 20px;
+}
+.libraryResultCount {
+  margin-inline: var(--ui-space-2);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--theme-muted);
+  white-space: nowrap;
+}
+.libraryActiveFilters {
+  display: flex;
+  align-items: start;
+  gap: var(--ui-space-2);
+  margin-top: var(--ui-space-2);
+}
+.libraryChips {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 112px;
+  overflow-y: auto;
+  min-width: 0;
+  padding: 3px;
+  margin: -3px;
+}
+.libraryFilterChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: min(100%, 22rem);
+  min-height: 32px;
+  padding: 4px 10px;
+  color: var(--theme-accent);
+  background: var(--theme-selected);
+  border: 1px solid var(--theme-border);
+  border-radius: 20px;
+  font-size: 13px;
+}
+.libraryFilterChip:hover {
+  border-color: var(--theme-accent);
+}
+.libraryFilterChip span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.libraryFilterChip .actionIcon {
+  width: 15px;
+}
+.allPlaysClear {
+  flex: none;
+  padding: 4px;
+  min-height: 32px;
+  border: 0;
+  background: transparent;
+  color: var(--theme-accent);
+  font-size: 13px;
+  font-weight: 600;
+}
+.allPlaysClear:hover {
+  text-decoration: underline;
+}
+.libraryFilterPanel {
+  margin-top: var(--ui-space-3);
+  border-top: 1px solid var(--theme-border);
+}
+.allPlays .libraryFilterPanel .playLogHeader {
+  margin: 0 0 var(--ui-space-3);
+  padding: 0;
+}
+.libraryFilterPanel .playLogTabs [role="tab"] {
+  flex: 0 1 auto;
+  min-height: 44px;
+  padding: 6px 18px;
+  font-size: 14px;
+}
+.libraryFilterPanel .filterCount {
+  width: auto;
+  margin-inline-start: 4px;
+}
+.allPlays .savedViews {
+  gap: var(--ui-space-4);
+  margin: var(--ui-space-3) 0 0;
+}
+.allPlays .savedViewTools {
+  flex: 1 1 280px;
+  max-width: 28rem;
+}
+.allPlays .savedViews label {
+  margin: 0;
+  gap: 6px;
+  flex: 1;
 }
 .allPlays .savedViews input,
 .allPlays .savedViews select {
+  max-width: none;
   width: 100%;
   min-width: 0;
+  margin: 0;
+  height: var(--ui-icon-target);
 }
 .allPlays .playMetadataFields {
   align-items: end;
 }
-.allPlays .allPlaysSearch {
-  display: block;
-  margin: var(--ui-space-2) 0 0;
-}
-.allPlays .allPlaysSearch input {
-  display: block;
-  width: 100%;
-  height: 44px;
-  margin: 6px 0 0;
-}
 .allPlaysFilters {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  align-items: stretch;
-  gap: 12px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ui-space-4);
+  margin-top: var(--ui-space-3);
 }
 .allPlaysFilters fieldset {
   min-width: 0;
   margin: 0;
+  padding: 0;
+  border: 0;
 }
-.allPlaysFilters fieldset {
-  max-height: none;
-  overflow: visible;
-  padding: 8px 10px;
-  border-radius: 8px;
+.allPlaysFilters legend,
+.librarySessionDetails > label {
+  margin: 0 0 8px;
+  padding: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.librarySessionDetails > label {
+  display: grid;
+  gap: var(--ui-space-2);
+  margin-bottom: var(--ui-space-4);
 }
 .allPlaysFilterChoices {
   max-height: 140px;
   overflow-y: auto;
   overscroll-behavior: contain;
+  display: grid;
+  gap: var(--ui-space-1);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 185px), 1fr));
 }
-.allPlaysFilters legend {
-  font-size: 13px;
-  font-weight: 600;
-}
-.allPlaysFilters fieldset label:not(.srOnly) {
+.allPlaysFilterChoices label {
   display: flex;
-  align-items: flex-start;
-  gap: 8px;
+  align-items: center;
+  gap: var(--ui-space-2);
+  min-width: 0;
   margin: 0;
-  padding: 4px 0;
+  padding: 6px;
+  border-radius: 6px;
   font-size: 13px;
-  font-weight: 400;
   overflow-wrap: anywhere;
+  cursor: pointer;
 }
-.allPlaysFilters fieldset input {
+.allPlaysFilterChoices label:hover {
+  background: var(--theme-raised);
+}
+.allPlaysFilterChoices label:has(:checked) {
+  background: var(--theme-selected);
+}
+.allPlaysFilterChoices input {
   flex: none;
-  width: auto;
-  margin: 2px 0 0;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--theme-accent);
 }
 .sessionSearch {
   position: relative;
-}
-.sessionSearch > .actionIcon {
-  position: absolute;
-  top: 50%;
-  left: 10px;
-  transform: translateY(-50%);
-  color: var(--theme-muted);
-}
-.allPlaysFilters fieldset .sessionSearch input {
-  min-height: var(--ui-icon-target);
-  padding-inline: 34px var(--ui-space-2);
-  display: block;
-  width: 100%;
-  min-width: 0;
-  margin: 4px 0;
 }
 .allPlaysFilters fieldset .sessionSearch input:not(:placeholder-shown) {
   padding-inline-end: var(--ui-icon-target);
@@ -5231,27 +5352,46 @@ html[data-theme] .filmApp .themeToggle {
   font-size: 12px;
   color: var(--theme-muted);
 }
-.allPlaysFilters fieldset select {
-  display: block;
-  width: 100%;
-  min-height: 44px;
-  margin: 6px 0 0;
-}
-.allPlays .allPlaysClear {
-  display: flex;
-  width: auto;
-  min-height: 44px;
-  margin: 0 0 0 auto;
-}
-@media (max-width: 900px) {
+@media (max-width: 740px) {
+  .libraryFilterBar {
+    flex-wrap: wrap;
+  }
+  .allPlays .allPlaysSearch {
+    flex-basis: 100%;
+  }
+  .libraryResultCount {
+    margin-inline: auto 0;
+  }
   .allPlaysFilters {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .libraryFilterPanel .playLogTabs [role="tab"] {
+    flex: 1 1 0;
+    padding-inline: 2px;
+    font-size: 13px;
+  }
+}
+@media (max-width: 540px) {
+  .filmApp .librarySavedToggle span,
+  .allPlaysClear span {
+    display: none;
+  }
+  .allPlaysClear {
+    min-width: 36px;
+    min-height: 36px;
+  }
+  .libraryFilterPanel .playLogTabs {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .libraryFilterPanel .playLogTabs [role="tab"] {
+    grid-column: span 2;
+  }
+  .libraryFilterPanel .playLogTabs [role="tab"]:nth-last-child(-n + 2) {
+    grid-column: span 3;
   }
 }
 @media (max-width: 420px) {
-  .allPlays .clipFilterRegister .playLogTabs [role="tab"] {
-    font-size: 12px;
-  }
   .sessionDialog {
     padding: 16px;
   }
@@ -5277,9 +5417,6 @@ html[data-theme] .filmApp .themeToggle {
   .sessionDialog .sessionFormActions button {
     padding-inline: 4px;
     white-space: nowrap;
-  }
-  .allPlaysFilters {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -5372,7 +5509,13 @@ html[data-theme] .filmApp .appearanceControls select {
 }
 .allPlaysFilters .segments {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--ui-space-1);
+}
+@media (max-width: 400px) {
+  .allPlaysFilters .segments {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 .scoutSheet .segments {
   width: max-content;

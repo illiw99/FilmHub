@@ -22,7 +22,7 @@ in German/dark and 1366px in English/light.
 | Team menu, coach invitation and direct member creation | Keep language and menu actions visible with long team names. Align registration modes to the form width instead of stretching them across the desktop page. |
 | Maintainer: users, create member, teams, invitations, audit history and operations | The roster scrolls locally and section navigation becomes a select on phones. Wrap long invitation emails in their own column; they previously widened a 320px page to 396px. |
 | Sessions, empty library, filters, organize unassigned clips and create/edit session dialogs | Keep search and add actions on the same toolbar. Lists reflow on phones; dialogs scroll internally. |
-| All plays, selected play, video management, local upload queue and pCloud link | Preserve the filter/list/viewer progression and the existing file/source controls. |
+| Clip library, selected play, video management, local upload queue and pCloud link | Preserve the filter/list/viewer progression and the existing file/source controls. |
 | Session Clips, column picker, clip actions, drawing tools and comments | Preserve local table scrolling and the dedicated video controls. Player details should start immediately below the tabs rather than being pushed down a video-height panel. |
 | Coach logger (General, Offense, Defense) and detached entry | Preserve the attached logger's field density. Only the attached sidebar should borrow the video's height: the desktop detached board previously showed a clip title but no visible fields. Wrap long filenames in its heading. |
 | Breakdown workbook and Stats | Preserve spreadsheet cell widths, report controls and local scrolling; neither table needs to set the page width. |
@@ -43,7 +43,7 @@ A second pass followed the workflow inside the two routes, rather than counting 
 | --- | --- |
 | Sign-in, appearance menu, forgot/reset password, invitation acceptance, signed-in password change and no-team landing | Use the account card title without a second administrative eyebrow. Keep form actions, validation, password rules and the destination of Back in words. |
 | Sessions, filters, empty/no-match/error views, new/edit dialogs and organize unassigned plays | A bordered register groups the sessions; the primary plus gets a visible **New session** label where space allows. Use a named × for dialog dismissal; keep Cancel and submit distinguishable in the footer. |
-| All plays, the three filter tabs, selected play and saved views | Group the picker with Load and the name field with Save, Rename and Delete. Use recognizable icons in these repeated tools, localized names on every button, and separate groups on phones. Keep search, field names and the open-in-session destination explicit. |
+| Clip library, selected play and saved views | Keep search, the result count and removable active filters visible. Show only the requested panel: saved views or filters (General, Offense, Defense, Sessions, Tags). Keep the player mounted while switching panels. |
 | Manage videos, bulk selection, local upload queue, pCloud source and clip actions | A filmstrip replaces the ambiguous striped glyph in library navigation. The management label appears on wider screens. The list reads as one surface; top-corner dismissal matches the other dialogs. Keep upload sources, assignment, move, retry and deletion instructions in words. |
 | Session Clips, column menu, General/Offense/Defense filters and logger, detached entry (narrow tabs / wide board), player details and discussion | Make **Add clips** explicit where space allows. Preserve selectable column names, author names, entry-window controls, units and role-specific tools; guessing these from icons would slow film review. |
 | Inline, wide and fullscreen playback, pen settings, text annotations, queued/converting/failed clips | Keep playback and drawing tools compact and directly on the video. Preserve processing status, error descriptions and recovery actions; they convey more than a spinner or warning sign alone. |
@@ -82,7 +82,8 @@ Paths in this table are relative to `frontend/`; routes and CSS are under `app/`
 | `features/accounts/account-access.tsx` | Shared Button for primary action; auth state stays local. |
 | `features/accounts/account-session.tsx` | Session context, no visual primitive. |
 | `features/accounts/admin-console.tsx` | Reused standard actions; forms and audit tables stay domain-specific. |
-| `features/library/all-plays.tsx` | Library filters and player-specific layout; preserve. |
+| `features/library/all-plays.tsx` | Cross-session matching, selection and player layout. |
+| `features/library/library-filters.tsx` | Compact toolbar, removable filters, session and tag choices. |
 | `lib/api-client.ts`, `lib/api-url.ts` | API plumbing, not visual. |
 | `components/brand-mark.tsx` | Brand asset, intentional. |
 | `features/accounts/change-password.tsx` | Standard primary and secondary actions. |

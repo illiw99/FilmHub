@@ -564,6 +564,8 @@ const german = {
   "Search library": "Bibliothek durchsuchen",
   "Search sessions": "Einheiten suchen",
   Filters: "Filter",
+  "Remove filter": "Filter entfernen",
+  "Active filters": "Aktive Filter",
   "Sort library": "Bibliothek sortieren",
   Recent: "Neueste zuerst",
   "Oldest first": "Älteste zuerst",

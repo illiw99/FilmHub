@@ -1,11 +1,15 @@
 "use client";
 
+import { useId, type ReactNode } from "react";
 import ActionIcon from "../../components/action-icon";
 import SegmentedChoice, { playChoices, isPlayChoice } from "../../components/segmented-choice";
 
 import SearchableChoice from "../../components/searchable-choice";
 import type { Film, ScoutData } from "../../lib/types";
 import { useLocale, type TranslationKey } from "../../lib/locale";
+
+type PlayGroup = "General" | "Offense" | "Defense";
+export type LibraryGroup = "Sessions" | "Tags";
 
 export type FilterField =
   | "review"
@@ -16,7 +20,7 @@ export type FilterField =
   | "result"
   | "comment"
   | keyof ScoutData;
-export const filterGroups: Record<"General" | "Offense" | "Defense", [FilterField, string][]> = {
+export const filterGroups: Record<PlayGroup, [FilterField, TranslationKey][]> = {
   General: [
     ["situation", "Situation"],
     ["unit", "O/D"],
@@ -103,6 +107,7 @@ export function PlayFilters({
   setExact,
   group,
   setGroup,
+  library,
   children,
 }: {
   films: Film[];
@@ -110,97 +115,154 @@ export function PlayFilters({
   setFields: React.Dispatch<React.SetStateAction<Partial<Record<FilterField, string>>>>;
   exact: FilterField[];
   setExact: React.Dispatch<React.SetStateAction<FilterField[]>>;
-  group: keyof typeof filterGroups;
-  setGroup: React.Dispatch<React.SetStateAction<keyof typeof filterGroups>>;
-  children?: React.ReactNode;
+  group: PlayGroup;
+  setGroup: (group: PlayGroup) => void;
+  library?: {
+    group: LibraryGroup | null;
+    setGroup: (group: LibraryGroup | null) => void;
+    counts: Record<LibraryGroup, number>;
+    content: ReactNode;
+  };
+  children?: ReactNode;
 }) {
   const { t } = useLocale();
+  const id = useId();
+  const active = library?.group ?? group;
+  const tabs: (PlayGroup | LibraryGroup)[] = ["General", "Offense", "Defense"];
+  if (library) tabs.push("Sessions", "Tags");
+
+  function selectTab(name: PlayGroup | LibraryGroup) {
+    if (name === "Sessions" || name === "Tags") library?.setGroup(name);
+    else {
+      library?.setGroup(null);
+      setGroup(name);
+    }
+  }
+
   return (
     <>
       <div className="playLogHeader">
         <div className="playLogTabs" role="tablist" aria-label={t("Clip filter sections")}>
-          {(Object.keys(filterGroups) as (keyof typeof filterGroups)[]).map((name) => (
-            <button
-              type="button"
-              key={name}
-              role="tab"
-              aria-selected={group === name}
-              onClick={() => setGroup(name)}
-            >
-              {t(name)}
-              <span className="filterCount">
-                {filterGroups[name].filter(([field]) => fields[field]).length
-                  ? ` (${filterGroups[name].filter(([field]) => fields[field]).length})`
-                  : ""}
-              </span>
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className="playMetadataFields">
-        {filterGroups[group].map(([field, label]) => {
-          const change = (next: string) => {
-            setExact((current) => current.filter((item) => item !== field));
-            setFields((current) => ({ ...current, [field]: next }));
-          };
-          if (field === "review")
+          {tabs.map((name, index) => {
+            const count =
+              name === "Sessions" || name === "Tags"
+                ? library?.counts[name]
+                : filterGroups[name].filter(([field]) => fields[field]).length;
             return (
               <button
-                key={field}
                 type="button"
-                className="secondary reviewFilter"
-                aria-pressed={!!fields.review}
-                onClick={() => change(fields.review ? "" : "Review")}
+                key={name}
+                id={`${id}-${name}`}
+                role="tab"
+                aria-selected={active === name}
+                aria-controls={id}
+                tabIndex={active === name ? 0 : -1}
+                onClick={() => selectTab(name)}
+                onKeyDown={(event) => {
+                  let next;
+                  switch (event.key) {
+                    case "ArrowLeft":
+                      next = (index + tabs.length - 1) % tabs.length;
+                      break;
+                    case "ArrowRight":
+                      next = (index + 1) % tabs.length;
+                      break;
+                    case "Home":
+                      next = 0;
+                      break;
+                    case "End":
+                      next = tabs.length - 1;
+                      break;
+                    default:
+                      return;
+                  }
+                  event.preventDefault();
+                  selectTab(tabs[next]);
+                  document.getElementById(`${id}-${tabs[next]}`)?.focus();
+                }}
               >
-                <ActionIcon name="star" /> {t("For review")}
+                {t(name)}
+                <span className="filterCount">{count ? ` (${count})` : ""}</span>
               </button>
             );
-          const options = [
-            ...new Set(
-              films
-                .filter((film) => film.status !== "deleting")
-                .map((film) => filterValue(film, field))
-                .filter(Boolean),
-            ),
-          ].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-          if (isPlayChoice(field))
-            return (
-              <SegmentedChoice
-                key={field}
-                label={t(label as TranslationKey)}
-                options={playChoices[field]}
-                value={fields[field] ?? ""}
-                onChange={change}
-                historical={options}
-                className={`filterChoice-${field}`}
-              />
-            );
-          if (field !== "comment" && field !== "defense_note")
-            return (
-              <SearchableChoice
-                key={field}
-                label={t(label as TranslationKey)}
-                value={fields[field] ?? ""}
-                options={options}
-                onChange={change}
-                onSelect={(next) => {
-                  setFields((current) => ({ ...current, [field]: next }));
-                  setExact((current) => [...current.filter((item) => item !== field), field]);
-                }}
-              />
-            );
-          return (
-            <label key={field}>
-              {t(label as TranslationKey)}
-              <input
-                type="search"
-                value={fields[field] ?? ""}
-                onChange={(event) => change(event.target.value)}
-              />
-            </label>
-          );
-        })}
-        {children}
+          })}
+        </div>
+      </div>
+      <div
+        id={id}
+        role="tabpanel"
+        aria-labelledby={`${id}-${active}`}
+        className={library?.group ? "allPlaysFilters" : "playMetadataFields"}
+      >
+        {library?.group ? (
+          library.content
+        ) : (
+          <>
+            {filterGroups[group].map(([field, label]) => {
+              const change = (next: string) => {
+                setExact((current) => current.filter((item) => item !== field));
+                setFields((current) => ({ ...current, [field]: next }));
+              };
+              if (field === "review")
+                return (
+                  <button
+                    key={field}
+                    type="button"
+                    className="secondary reviewFilter"
+                    aria-pressed={!!fields.review}
+                    onClick={() => change(fields.review ? "" : "Review")}
+                  >
+                    <ActionIcon name="star" /> {t("For review")}
+                  </button>
+                );
+              const options = [
+                ...new Set(
+                  films
+                    .filter((film) => film.status !== "deleting")
+                    .map((film) => filterValue(film, field))
+                    .filter(Boolean),
+                ),
+              ].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+              if (isPlayChoice(field))
+                return (
+                  <SegmentedChoice
+                    key={field}
+                    label={t(label)}
+                    options={playChoices[field]}
+                    value={fields[field] ?? ""}
+                    onChange={change}
+                    historical={options}
+                    className={`filterChoice-${field}`}
+                  />
+                );
+              if (field !== "comment" && field !== "defense_note")
+                return (
+                  <SearchableChoice
+                    key={field}
+                    label={t(label)}
+                    value={fields[field] ?? ""}
+                    options={options}
+                    onChange={change}
+                    onSelect={(next) => {
+                      setFields((current) => ({ ...current, [field]: next }));
+                      setExact((current) => [...current.filter((item) => item !== field), field]);
+                    }}
+                  />
+                );
+              return (
+                <label key={field}>
+                  {t(label)}
+                  <input
+                    type="search"
+                    value={fields[field] ?? ""}
+                    onChange={(event) => change(event.target.value)}
+                  />
+                </label>
+              );
+            })}
+            {children}
+          </>
+        )}
       </div>
     </>
   );

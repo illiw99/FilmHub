@@ -16,6 +16,7 @@ when moving responsibilities; read only the paths needed for a task.
 | Stored per-play, author-attributed team discussion shown in viewer | `frontend/features/film/play-comments.tsx`, `backend/app/main.py` |
 | Compact clip list, column visibility and selected-play information with in-memory drafts (coach editing, player read-only) | `frontend/app/page.tsx`, `frontend/features/film/play-metadata.tsx`, `backend/app/main.py` |
 | Durable team playbook presets, General, Offense and Defense logging tabs and dependent play choices | `frontend/features/playbook/playbook-manager.tsx`, `frontend/features/playbook/playbook-options.tsx`, `frontend/features/film/play-metadata.tsx`, `backend/app/main.py`, `backend/app/models.py`, `backend/app/team_access.py` |
+| Clip library toolbar, active filters, sessions, tags and saved views | `frontend/features/library/library-filters.tsx`, `frontend/features/library/saved-views.tsx`, `frontend/features/library/all-plays.tsx` |
 | Shared Clips/Clip library filter UI and matching, review stars (Review tag) | `frontend/features/library/play-filters.tsx`, `frontend/app/page.tsx`, `frontend/features/film/play-metadata.tsx` |
 | Frame-anchored video drawing and text annotation scenes, editor and API | `frontend/features/film/video-drawings.tsx`, `frontend/features/film/use-drawing-autosave.ts`, `backend/app/drawings.py` |
 | Player, keyboard controls and end-of-play callback | `frontend/features/film/film-review.tsx` |

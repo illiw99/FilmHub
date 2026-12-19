@@ -4,7 +4,7 @@ import { IconButton } from "../../components/ui";
 
 import { useEffect, useState } from "react";
 import { useLocale } from "../../lib/locale";
-import type { LibraryPlayFilters } from "./all-plays";
+import type { LibraryPlayFilters } from "./library-filters";
 
 type View = { id: string; name: string; filters: LibraryPlayFilters };
 

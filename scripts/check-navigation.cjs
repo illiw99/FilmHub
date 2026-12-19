@@ -110,10 +110,18 @@ async function fixture(t, signedIn = true, role = 'coach', hasTouch = false) {
   return { page, counts, films, games, identity };
 }
 
+async function showLibraryPanel(page, panel = 'Filters', group) {
+  const register = page.locator('.allPlays .clipFilterRegister');
+  const opener = register.getByRole('button', {name: panel, exact:true});
+  if (await opener.getAttribute('aria-expanded') !== 'true') await opener.click();
+  if (group) await register.getByRole('tab', {name:group, exact:true}).click();
+}
+
 test('saved views restore, rename, delete and stay isolated by team', async t => {
   const { page, identity } = await fixture(t);
   await page.goto(base);
   await page.getByRole('tab', {name:'Clip library', exact:true}).click();
+  await showLibraryPanel(page, 'Saved views');
   await page.getByRole('searchbox', {name:'Search plays', exact:true}).fill('Second');
   await page.getByRole('textbox', {name:'View name'}).fill('Second only');
   await page.getByRole('button', {name:'Save view'}).click();
@@ -126,11 +134,13 @@ test('saved views restore, rename, delete and stay isolated by team', async t =>
   identity.team_id = 'other-team';
   await page.reload();
   await page.getByRole('tab', {name:'Clip library', exact:true}).click();
+  await showLibraryPanel(page, 'Saved views');
   assert.equal(await page.locator('select[aria-label="Saved views"] option').count(), 1);
   identity.team_id = 'fixture-team';
   await page.reload();
   await page.getByRole('tab', {name:'Clip library', exact:true}).click();
-  await page.getByLabel('Saved views').selectOption({label:'Renamed'});
+  await showLibraryPanel(page, 'Saved views');
+  await page.getByRole('combobox', {name:'Saved views'}).selectOption({label:'Renamed'});
   await page.getByRole('button', {name:'Load view'}).click();
   assert.equal(await page.getByRole('searchbox', {name:'Search plays', exact:true}).inputValue(), 'Second');
   await page.getByRole('button', {name:'Delete view'}).click();
@@ -142,9 +152,12 @@ test('players can load local saved views and missing choices remain removable', 
   games[0].tags = ['Practice'];
   await page.goto(base);
   await page.getByRole('tab', {name:'Clip library', exact:true}).click();
+  await showLibraryPanel(page, 'Filters', 'Sessions');
   await page.getByLabel('Practice Fixture', {exact:true}).check();
+  await showLibraryPanel(page, 'Filters', 'Tags');
   await page.getByLabel('Practice', {exact:true}).check();
   await page.getByLabel('Review', {exact:true}).check();
+  await showLibraryPanel(page, 'Saved views');
   await page.getByLabel('View name').fill('Missing choices');
   await page.getByRole('button', {name:'Save view'}).click();
   games.splice(0, 1);
@@ -152,13 +165,17 @@ test('players can load local saved views and missing choices remain removable', 
   identity.role = 'player';
   await page.reload();
   await page.getByRole('tab', {name:'Clip library', exact:true}).click();
-  await page.getByLabel('Saved views').selectOption({label:'Missing choices'});
+  await showLibraryPanel(page, 'Saved views');
+  await page.getByRole('combobox', {name:'Saved views'}).selectOption({label:'Missing choices'});
   await page.getByRole('button', {name:'Load view'}).click();
   assert.equal(await page.getByRole('button', {name:'Save view'}).count(), 0);
-  await page.getByLabel('Missing session: fixture-session').click();
+  await showLibraryPanel(page, 'Filters', 'Sessions (1)');
+  await page.getByRole('checkbox', {name:'Missing session: fixture-session'}).click();
+  assert.equal(await page.getByRole('checkbox', {name:'Missing session: fixture-session'}).count(), 0);
+  await showLibraryPanel(page, 'Filters', 'Tags (2)');
   await page.getByLabel('Practice', {exact:true}).click();
   await page.getByLabel('Review', {exact:true}).click();
-  assert.equal(await page.getByLabel('Missing session: fixture-session').count(), 0);
+  assert.equal(await page.locator('.libraryFilterChip').count(), 0);
 });
 
 test('saved views from two open tabs survive both writes and reload', async t => {
@@ -166,6 +183,7 @@ test('saved views from two open tabs survive both writes and reload', async t =>
   const second = await page.context().newPage();
   await Promise.all([page.goto(base), second.goto(base)]);
   await Promise.all([page, second].map(p => p.getByRole('tab', {name:'Clip library', exact:true}).click()));
+  await Promise.all([page, second].map(p => showLibraryPanel(p, 'Saved views')));
   await page.getByLabel('View name').fill('First tab');
   await second.getByLabel('View name').fill('Second tab');
   await page.getByRole('button', {name:'Save view'}).click();
@@ -173,8 +191,9 @@ test('saved views from two open tabs survive both writes and reload', async t =>
   await Promise.all([page.reload(), second.reload()]);
   for (const p of [page, second]) {
     await p.getByRole('tab', {name:'Clip library', exact:true}).click();
-    await p.getByLabel('Saved views').selectOption({label:'First tab'});
-    await p.getByLabel('Saved views').selectOption({label:'Second tab'});
+    await showLibraryPanel(p, 'Saved views');
+    await p.getByRole('combobox', {name:'Saved views'}).selectOption({label:'First tab'});
+    await p.getByRole('combobox', {name:'Saved views'}).selectOption({label:'Second tab'});
   }
 });
 
@@ -196,6 +215,7 @@ test('saved view controls localize and stay within the filter register', async t
   const { page } = await fixture(t);
   await page.goto(base);
   await page.getByRole('tab', {name:'Clip library', exact:true}).click();
+  await showLibraryPanel(page, 'Saved views');
   for (const width of [320, 390, 1440]) {
     await page.setViewportSize({width, height: 900});
     for (const locale of ['en', 'de']) {
@@ -504,6 +524,7 @@ test('General review filter combines with other filters and survives saved views
   await page.goto(base);
   await page.getByRole('tab', {name:'Clip library', exact:true}).click();
   const filters = page.locator('.allPlays .clipFilterRegister');
+  await showLibraryPanel(page);
   const review = filters.getByRole('button', {name:'For review', exact:true});
   await review.click();
   const rows = page.locator('.allPlaysList li');
@@ -513,12 +534,13 @@ test('General review filter combines with other filters and survives saved views
   await filters.getByRole('tab', {name:'General (1)'}).waitFor();
   await filters.getByRole('combobox', {name:'Formation'}).fill('Trips');
   assert.equal(await rows.count(), 1);
+  await showLibraryPanel(page, 'Saved views');
   await filters.getByRole('textbox', {name:'View name'}).fill('Review trips');
   await filters.getByRole('button', {name:'Save view'}).click();
   await filters.getByRole('button', {name:'Clear filters'}).click();
   assert.equal(await rows.count(), 5);
   await filters.getByRole('button', {name:'Load view'}).click();
-  await filters.getByRole('tab', {name:'General (1)'}).click();
+  await showLibraryPanel(page, 'Filters', 'General (1)');
   assert.equal(await review.getAttribute('aria-pressed'), 'true');
   assert.equal(await rows.count(), 1);
 });
@@ -2520,6 +2542,64 @@ test('locale persists while session names remain user content', async t => {
   await page.getByRole('dialog', { name: 'Neue Einheit' }).getByLabel('Gegner oder Name der Einheit').waitFor();
 });
 
+test('clip library combines seasons, exact play choices and comments with removable filters', async t => {
+  const { page, games, films } = await fixture(t);
+  games[0].season = '2026';
+  games[1].season = '2025';
+  films[0].comment = 'Quick throw';
+  films[0].scout.defense_note = 'Cover two';
+  films[2].formation = 'Trips right';
+  await page.goto(base);
+  await page.locator('.allPlaysTab').click();
+  const register = page.locator('.allPlays .clipFilterRegister');
+  const button = name => register.getByRole('button', {name, exact:true});
+  const tab = name => register.getByRole('tab', {name, exact:true});
+  const results = register.locator('.libraryResultCount');
+  assert.equal(await button('Filters').getAttribute('aria-expanded'), 'false');
+  await button('Filters').press('Enter');
+  await tab('General').press('End');
+  assert.equal(await tab('Tags').getAttribute('aria-selected'), 'true');
+  await page.keyboard.press('ArrowLeft');
+  assert.ok(await tab('Sessions').evaluate(el => el === document.activeElement));
+  await register.getByRole('combobox', {name:'Season'}).selectOption('2026');
+  assert.equal(await results.innerText(), '3 clips');
+  await tab('Offense').click();
+  const formation = register.getByRole('combobox', {name:'Formation'});
+  await formation.fill('Trips');
+  assert.equal(await results.innerText(), '2 clips');
+  await register.getByRole('option', {name:'Trips', exact:true}).click();
+  assert.equal(await results.innerText(), '1 clip');
+  await register.getByRole('searchbox', {name:'Offense comment'}).fill('quick');
+  await tab('Defense').click();
+  const note = register.getByRole('searchbox', {name:'Defense comment'});
+  await note.fill('zero');
+  assert.equal(await page.locator('.allPlaysList li').count(), 0);
+  await note.fill('two');
+  await note.press('Escape');
+  assert.equal(await button('Filters').getAttribute('aria-expanded'), 'false');
+  assert.ok(await button('Filters').evaluate(el => el === document.activeElement));
+  assert.equal(await register.locator('.libraryFilterCount').innerText(), '4');
+  assert.equal(await register.locator('.libraryFilterChip').count(), 4);
+  assert.equal(await page.locator('.allPlaysList strong').innerText(), 'First play');
+  await button('Remove filter: Formation: Trips').click();
+  await button('Remove filter: Defense comment: two').click();
+  await button('Remove filter: Offense comment: quick').click();
+  assert.equal(await results.innerText(), '3 clips');
+  await showLibraryPanel(page, 'Saved views');
+  await register.getByLabel('View name').fill('Season only');
+  await button('Save view').click();
+  await button('Clear filters').click();
+  assert.equal(await results.innerText(), '5 clips');
+  await button('Load view').click();
+  assert.equal(await results.innerText(), '3 clips');
+  await button('Remove filter: Season: 2026').click();
+  assert.equal(await results.innerText(), '5 clips');
+  await showLibraryPanel(page, 'Filters', 'Sessions');
+  assert.equal(await register.locator('.savedViews').isVisible(), false);
+  await register.getByRole('checkbox', {name:'Ungrouped'}).check();
+  assert.equal(await page.locator('.allPlaysList strong').innerText(), 'Unassigned play');
+});
+
 test('all plays filters intersect and return from the selected session without losing state', async t => {
   const { page } = await fixture(t);
   const games = [
@@ -2530,9 +2610,11 @@ test('all plays filters intersect and return from the selected session without l
   await page.goto(base);
   await page.getByRole('tab', {name:'Clip library', exact:true}).click();
   const library = page.locator('.allPlays');
-  await library.getByLabel('Practice Fixture').check();
+  await showLibraryPanel(page, 'Filters', 'Sessions');
+  await library.getByLabel('Practice Fixture', {exact:true}).check();
   await library.locator('.segments[aria-label="Session type"]').getByRole('button',{name:'Training'}).click();
-  await library.getByLabel('Youth').check();
+  await showLibraryPanel(page, 'Filters', 'Tags');
+  await library.getByLabel('Youth', {exact:true}).check();
   await library.getByLabel('Pass', {exact:true}).check();
   await library.getByLabel('Search plays').fill('First');
   assert.equal(await library.locator('.allPlaysList li').count(), 1);
@@ -2803,6 +2885,11 @@ test('all plays viewer advances across filtered sessions and respects boundaries
   const viewer = library.getByRole('region', {name:'Selected play'});
   await page.waitForFunction(() => document.querySelector('.allPlaysViewer video')?.readyState >= 2);
   assert.equal(await viewer.getByRole('button', {name:'Previous play'}).isDisabled(), true);
+  const originalVideo = await viewer.locator('video').elementHandle();
+  await showLibraryPanel(page, 'Filters', 'Sessions');
+  await showLibraryPanel(page, 'Saved views');
+  await page.keyboard.press('Escape');
+  assert.ok(await originalVideo.evaluate(video => video === document.querySelector('.allPlaysViewer video') && video.readyState >= 2));
   await viewer.getByRole('button', {name:'Play', exact:true}).click();
   await page.waitForFunction(() => [...document.querySelectorAll('.allPlaysList button')].some(button => button.getAttribute('aria-current') === 'true' && button.textContent.includes('Comparison Game')));
   assert.equal(await second.getAttribute('aria-current'), 'true');
@@ -3138,7 +3225,7 @@ test('compact German session dialog and header controls remain aligned', async t
   assert.equal(await page.locator('.profileButton').getAttribute('aria-label'), 'Mein Profil');
 });
 
-test('all plays filter tracks, palette and brand follow semantic tokens', async t => {
+test('clip library keeps its compact toolbar and follows the theme palette', async t => {
   const { page } = await fixture(t);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(base);
@@ -3150,16 +3237,25 @@ test('all plays filter tracks, palette and brand follow semantic tokens', async 
   assert.match(response.headers()['content-type'], /image\/svg\+xml/);
   assert.match(await response.text(), /<svg/);
   await page.getByRole('tab', { name: 'Clip library', exact: true }).click();
-  const tracks = await page.locator('.allPlaysFilters fieldset').evaluateAll(elements => elements.map(element => {
-    const rect = element.getBoundingClientRect();
-    const legend = element.querySelector('legend').getBoundingClientRect();
-    return { top: rect.top, bottom: rect.bottom, legend: legend.top };
-  }));
-  assert.equal(tracks.length, 4);
-  for (const track of tracks) {
-    assert.equal(track.top, tracks[0].top);
-    assert.equal(track.bottom, tracks[0].bottom);
-    assert.equal(track.legend, tracks[0].legend);
+  const register = page.locator('.allPlays .clipFilterRegister');
+  for (const width of [320, 390, 768, 1440]) {
+    await page.setViewportSize({width, height:800});
+    for (const locale of ['en','de']) {
+      await page.locator('.localeSwitch select').selectOption(locale);
+      assert.equal(await register.getByRole('tab').count(), 0);
+      assert.equal(await register.locator('.savedViews').isVisible(), false);
+      assert.ok(await register.getByRole('searchbox').evaluate(input => {
+        const css = getComputedStyle(input);
+        const canvas = document.createElement('canvas').getContext('2d');
+        canvas.font = css.font;
+        return canvas.measureText(input.placeholder).width <=
+          input.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
+      }), 'The clip search prompt fits without truncation');
+      const box = await register.boundingBox();
+      assert.ok(box.height <= (width >= 768 ? 90 : 150), JSON.stringify({width, locale, box}));
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      assert.ok((await page.locator('.allPlaysWorkspace').boundingBox()).y < 350);
+    }
   }
   for (const theme of ['light', 'dark']) {
     const colors = await page.evaluate(theme => {
@@ -3170,7 +3266,7 @@ test('all plays filter tracks, palette and brand follow semantic tokens', async 
       root.style.setProperty('--theme-border', 'rgb(77, 88, 99)');
       root.style.setProperty('--theme-accent', 'rgb(111, 122, 133)');
       const color = (selector, property) => getComputedStyle(document.querySelector(selector))[property];
-      return { bg: color('body', 'backgroundColor'), surface: color('.allPlays .clipFilterRegister', 'backgroundColor'), border: color('.allPlaysFilters fieldset', 'borderTopColor'), brand: color('.brandMark', 'color') };
+      return { bg: color('body', 'backgroundColor'), surface: color('.allPlays .clipFilterRegister', 'backgroundColor'), border: color('.allPlays .clipFilterRegister', 'borderTopColor'), brand: color('.brandMark', 'color') };
     }, theme);
     assert.deepEqual(colors, { bg: 'rgb(11, 22, 33)', surface: 'rgb(44, 55, 66)', border: 'rgb(77, 88, 99)', brand: theme === 'light' ? 'rgb(20, 20, 20)' : 'rgb(244, 243, 239)' });
   }
@@ -3250,6 +3346,7 @@ test('long session choices scroll below a stationary legend and the last is sele
   await page.setViewportSize({ width: 390, height: 900 });
   await page.goto(base);
   await page.getByRole('tab', { name: 'Clip library', exact: true }).click();
+  await showLibraryPanel(page, 'Filters', 'Sessions');
   const group = page.getByRole('group', { name: 'Sessions', exact: true });
   const scroll = group.locator('.allPlaysFilterChoices');
   const legend = group.locator('legend');
@@ -3275,6 +3372,7 @@ test('session search retains hidden selections with many sessions at 320px', asy
   await page.setViewportSize({width:320,height:800});
   await page.goto(base);
   await page.getByRole('tab',{name:'Clip library',exact:true}).click();
+  await showLibraryPanel(page, 'Filters', 'Sessions');
   const sessions = page.locator('.allPlaysFilters fieldset').first();
   await sessions.getByLabel('Practice Fixture').check();
   await sessions.getByLabel('Find session').fill('EXTRA SESSION 9');
@@ -3331,6 +3429,7 @@ test('down buttons toggle PAT and replace selections in logger and filters', asy
   assert.equal(films[0].down,2);
   await page.getByRole('button',{name:'← Library'}).click();
   await page.getByRole('tab',{name:'Clip library',exact:true}).click();
+  await showLibraryPanel(page);
   const filter = page.getByRole('group',{name:'Down',exact:true});
   await filter.getByRole('button',{name:'PAT'}).click();
   assert.equal(await filter.getByRole('button',{name:'PAT'}).getAttribute('aria-pressed'),'true');
@@ -3606,10 +3705,15 @@ test('all plays surfaces stay aligned with long names across viewports and theme
     await page.locator('.allPlaysList button').first().waitFor();
     assert.equal(await page.locator('html').getAttribute('lang'), locale);
     assert.equal(await page.locator('html').getAttribute('data-theme'), theme);
+    await showLibraryPanel(page, locale === 'de' ? 'Gespeicherte Ansichten' : 'Saved views');
     const saved = page.locator('.savedViews select');
     await saved.selectOption('long');
     assert.equal(await saved.locator('option:checked').textContent(), 'SavedView'.repeat(30));
     assert.equal(await page.locator('.savedViews input').inputValue(), 'SavedView'.repeat(30));
+    await page.locator('.savedViews').getByRole('button', {name:locale === 'de' ? 'Ansicht laden' : 'Load view'}).click();
+    assert.equal(await page.locator('.allPlaysList li').count(), 5, 'v1 saved view without a season still loads');
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await showLibraryPanel(page, locale === 'de' ? 'Filter' : 'Filters');
     const layout = await page.evaluate(() => {
       const rect = selector => { const r = document.querySelector(selector).getBoundingClientRect(); return {left:r.left,right:r.right}; };
       return { viewport: innerWidth, scroll: document.documentElement.scrollWidth, shell:rect('.allPlays'), filter:rect('.allPlays .clipFilterRegister'), tabs:rect('.allPlays .playLogHeader'), workspace:rect('.allPlaysWorkspace'), viewer:rect('.allPlaysViewer'), list:rect('.allPlaysList'), border:getComputedStyle(document.querySelector('.allPlaysList')).borderTopWidth };
@@ -3706,13 +3810,13 @@ test('fixed play choices appear in both filters and both logger windows with usa
     await popup.close();
     await page.goto(base); await page.locator('.libraryTabs .allPlaysTab').click();
     const library=page.locator('.allPlays .clipFilterRegister');
+    await showLibraryPanel(page, de ? 'Filter' : 'Filters');
     for(const width of [320,390,768,1440]) {
       await page.setViewportSize({width,height:900}); await check(library,width,'all-plays');
-      const scaffold=await library.locator('.allPlaysFilters fieldset').evaluateAll(fields=>fields.map(el=>{
-        const r=el.getBoundingClientRect();return [r.top,r.width,r.bottom];
-      }));
-      assert.ok(scaffold.every(([,w])=>Math.abs(w-scaffold[0][1])<=1));
-      if(width===1440) assert.ok(scaffold.every(([top,,bottom])=>top===scaffold[0][0]&&bottom===scaffold[0][2]));
+      const tabs=library.getByRole('tab');
+      assert.equal(await tabs.count(),5);
+      assert.ok(await tabs.evaluateAll(items=>items.every(tab=>tab.scrollWidth<=tab.clientWidth+1)));
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     }
     const historic=choices(library,target).getByRole('button',{name:'Historical marker'});
     await historic.focus(); await page.keyboard.press('Space');

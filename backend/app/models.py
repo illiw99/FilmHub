@@ -117,6 +117,9 @@ class Comment(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     film_id: Mapped[str] = mapped_column(ForeignKey("films.id"), index=True)
     author: Mapped[str] = mapped_column(String(120))
+    author_user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
     body: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)

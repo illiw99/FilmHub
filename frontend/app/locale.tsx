@@ -307,6 +307,9 @@ const german = {
   "Discuss this play with your team…": "Diesen Spielzug mit dem Team besprechen…",
   "Posting…": "Wird gesendet…",
   "Post comment": "Kommentar senden",
+  "Delete comment": "Kommentar löschen",
+  "Could not delete comment. Try again.":
+    "Kommentar konnte nicht gelöscht werden. Bitte erneut versuchen.",
   "Loading comments…": "Kommentare werden geladen…",
   "Retry comments": "Kommentare erneut laden",
   "No comments on this play yet.": "Noch keine Kommentare zu diesem Spielzug.",

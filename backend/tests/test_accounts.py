@@ -1590,3 +1590,94 @@ def test_team_comments_record_real_author_and_audit(accounts):
     login(c, "admin")
     assert c.get(url).status_code == 404
     assert c.post(url, json={"body": "Not allowed"}, headers=ORIGIN).status_code == 404
+
+
+def test_comment_delete_uses_account_identity_and_team_scope(accounts):
+    from app.models import Comment
+
+    c, sessions = accounts
+    with sessions() as db:
+        db.add(
+            Film(
+                id="film",
+                team_id=INITIAL_TEAM,
+                title="Team",
+                filename="x.mp4",
+                content_type="video/mp4",
+                size_bytes=1,
+                status="original",
+            )
+        )
+        db.add(
+            User(
+                id="same-name",
+                email="same@example.com",
+                name="player",
+                password_hash=password_hash("correct password"),
+                disabled=False,
+                is_maintainer=False,
+            )
+        )
+        db.add(
+            Membership(id="same-member", user_id="same-name", team_id=INITIAL_TEAM, role="player")
+        )
+        db.add(
+            User(
+                id="maint-player",
+                email="maint@example.com",
+                name="Maintainer",
+                password_hash=password_hash("correct password"),
+                disabled=False,
+                is_maintainer=True,
+            )
+        )
+        db.add(
+            Membership(
+                id="maint-member", user_id="maint-player", team_id=INITIAL_TEAM, role="player"
+            )
+        )
+        db.add(Comment(id="legacy", film_id="film", author="player", body="old"))
+        db.commit()
+
+    login(c, "player")
+    url = "/api/films/film/comments"
+    created = c.post(url, json={"body": "mine"}, headers=ORIGIN)
+    assert created.status_code == 201 and created.json()["can_delete"]
+    comment_id = created.json()["id"]
+    assert c.get(url).json()[0]["can_delete"] is False
+    assert c.delete(url + "/legacy", headers=ORIGIN).status_code == 403
+
+    c.post("/auth/logout", headers=ORIGIN)
+    c.post(
+        "/auth/login",
+        json={"email": "same@example.com", "password": "correct password"},
+        headers=ORIGIN,
+    )
+    assert not next(item for item in c.get(url).json() if item["id"] == comment_id)["can_delete"]
+    assert c.delete(url + "/" + comment_id, headers=ORIGIN).status_code == 403
+    assert (
+        c.delete("/api/films/other-film/comments/" + comment_id, headers=ORIGIN).status_code == 404
+    )
+
+    c.post("/auth/logout", headers=ORIGIN)
+    login(c, "other")
+    assert c.get(url).status_code == 404
+    assert c.delete(url + "/" + comment_id, headers=ORIGIN).status_code == 404
+
+    c.post("/auth/logout", headers=ORIGIN)
+    c.post(
+        "/auth/login",
+        json={"email": "maint@example.com", "password": "correct password"},
+        headers=ORIGIN,
+    )
+    assert c.delete(url + "/legacy", headers=ORIGIN).status_code == 204
+
+    c.post("/auth/logout", headers=ORIGIN)
+    login(c, "player")
+    assert c.delete(url + "/" + comment_id, headers=ORIGIN).status_code == 204
+    assert c.delete(url + "/" + comment_id, headers=ORIGIN).status_code == 404
+
+    own = c.post(url, json={"body": "coach may remove"}, headers=ORIGIN).json()
+    c.post("/auth/logout", headers=ORIGIN)
+    login(c, "admin")
+    assert c.delete(url + "/" + own["id"], headers=ORIGIN).status_code == 204

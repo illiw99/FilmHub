@@ -211,3 +211,14 @@ so it applies across browser restarts and tabs. Normal API reads and background
 polling do not extend it. Visible-tab interaction, including watching a video,
 renews the idle deadline. Sessions that existed before idle tracking was added
 are expired by the migration and require a new sign-in.
+
+### Comment deletion
+
+Coaches and account maintainers can remove comments in their own team. In
+accounts mode, a player can also remove their own new comments: ownership is
+bound to their immutable account ID, not their displayed name. Comments created
+before migration 0019 have no verified account owner and can be removed only by
+a coach or maintainer. In proxy mode player identities do not provide an
+immutable account ID, so only coaches can delete comments; development mode
+uses its local coach identity. Deleting a user leaves existing comment text
+and display attribution intact but clears its owner ID.

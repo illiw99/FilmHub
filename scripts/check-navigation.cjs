@@ -89,11 +89,17 @@ async function fixture(t, signedIn = true, role = 'coach', hasTouch = false) {
       }
       drawings.splice(drawings.indexOf(scene), 1); return route.fulfill({ status: 204 });
     }
+    const commentItem = path.match(/^\/api\/films\/([^/]+)\/comments\/([^/]+)$/);
+    if (commentItem && route.request().method() === 'DELETE') {
+      const index = comments.findIndex(item => item.film_id === commentItem[1] && item.id === commentItem[2]);
+      if (index < 0) return route.fulfill({status:404});
+      comments.splice(index, 1); return route.fulfill({status:204});
+    }
     const commentPath = path.match(/^\/api\/films\/([^/]+)\/comments$/);
     if (commentPath) {
       const filmId = commentPath[1];
       if (route.request().method() === 'GET') return route.fulfill({json:comments.filter(item => item.film_id === filmId)});
-      const item = {id:`comment-${comments.length + 1}`, film_id:filmId, author:identity.username, body:route.request().postDataJSON().body, created_at:new Date().toISOString()};
+      const item = {id:`comment-${comments.length + 1}`, film_id:filmId, author:identity.username, can_delete:true, body:route.request().postDataJSON().body, created_at:new Date().toISOString()};
       comments.push(item); return route.fulfill({status:201, json:item});
     }
     if (path.endsWith('/clips')) return route.fulfill({ json: [] });
@@ -4224,5 +4230,92 @@ test('comments connect directly to tabs without an empty panel for coaches and p
       await page.getByRole('tab', {name:'Comments', exact:true}).click();
       assert.equal(await comments.getByLabel('Your comment').inputValue(), 'Draft remains');
     }
+  }
+});
+
+test('comment deletion updates count and retains the comment after a failed request', async t => {
+  const {page} = await fixture(t,true,'player');
+  await page.goto(base + '/sessions/fixture-session?play=fixture-play-1'); await selected(page,1);
+  await page.getByRole('tab',{name:'Comments',exact:true}).click();
+  const comments=page.getByRole('complementary',{name:'Team comments'});
+  await comments.getByLabel('Your comment').fill('My comment');
+  await comments.getByRole('button',{name:'Post comment'}).click();
+  await comments.getByText('My comment').waitFor();
+  let attempts=0;
+  await page.route('**/mock-api/api/films/fixture-play-1/comments/comment-1',route=>{
+    attempts++; if(attempts===1) return route.fulfill({status:500});
+    return route.fallback();
+  });
+  await comments.getByRole('button',{name:'Delete comment'}).click();
+  await comments.getByRole('alert').waitFor();
+  assert.equal(await comments.getByText('My comment').count(),1);
+  await comments.getByRole('button',{name:'Delete comment'}).click();
+  await comments.getByText('No comments on this play yet.').waitFor();
+  assert.equal(await comments.locator('.sectionTitle span').textContent(),'0');
+});
+
+test('pending comment deletion does not affect a newly selected play', async t => {
+  const {page} = await fixture(t,true,'player');
+  await page.goto(base + '/sessions/fixture-session?play=fixture-play-1'); await selected(page,1);
+  await page.getByRole('tab',{name:'Comments',exact:true}).click();
+  let comments=page.getByRole('complementary',{name:'Team comments'});
+  await comments.getByLabel('Your comment').fill('First note');
+  await comments.getByRole('button',{name:'Post comment'}).click();
+  await comments.getByText('First note').waitFor();
+  let release, started;
+  const waiting=new Promise(resolve=>{started=resolve});
+  const held=new Promise(resolve=>{release=resolve});
+  await page.route('**/mock-api/api/films/fixture-play-1/comments/comment-1',async route=>{
+    started(); await held; await route.fallback().catch(()=>{});
+  });
+  await comments.getByRole('button',{name:'Delete comment'}).click(); await waiting;
+  await page.getByRole('button',{name:'Play 2: Second play'}).click(); await selected(page,2);
+  await page.getByRole('tab',{name:'Comments',exact:true}).click();
+  comments=page.getByRole('complementary',{name:'Team comments'});
+  await comments.getByLabel('Your comment').fill('Second note');
+  await comments.getByRole('button',{name:'Post comment'}).click();
+  await comments.getByText('Second note').waitFor();
+  release();
+  assert.equal(await comments.getByText('Second note').count(),1);
+  assert.equal(await comments.getByRole('button',{name:'Delete comment'}).isEnabled(),true);
+});
+
+test('comments without server delete permission have no delete control', async t => {
+  const {page} = await fixture(t,true,'player');
+  await page.route('**/mock-api/api/films/fixture-play-1/comments',route=>route.fulfill({json:[
+    {id:'other',film_id:'fixture-play-1',author:'Coach',body:'Read only',created_at:'2026-01-01',can_delete:false}
+  ]}));
+  await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');await selected(page,1);
+  await page.getByRole('tab',{name:'Comments',exact:true}).click();
+  const comments=page.getByRole('complementary',{name:'Team comments'});
+  await comments.getByText('Read only').waitFor();
+  assert.equal(await comments.getByRole('button',{name:'Delete comment'}).count(),0);
+});
+
+
+test('long comment authors do not overlap delete action or waste space for read-only comments', async t => {
+  const {page} = await fixture(t,true,'player');
+  const author = 'A name of unusually long but regular length with more words and more letters';
+  const compactAuthor = 'Read only author';
+  await page.route('**/mock-api/api/films/fixture-play-1/comments',route=>route.fulfill({json:[
+    {id:'own',film_id:'fixture-play-1',author,body:'My note',created_at:'2026-01-01',can_delete:true},
+    {id:'other',film_id:'fixture-play-1',author:compactAuthor,body:'Read only',created_at:'2026-01-01',can_delete:false}
+  ]}));
+  for (const width of [320,1440]) {
+    await page.setViewportSize({width,height:900});
+    await page.goto(base+'/sessions/fixture-session?play=fixture-play-1'); await selected(page,1);
+    await page.getByRole('tab',{name:'Comments',exact:true}).click();
+    const card=page.getByRole('complementary',{name:'Team comments'});
+    const strong=card.getByText(author,{exact:true}); await strong.waitFor();
+    const text=await strong.boundingBox();
+    const action=await card.getByRole('button',{name:'Delete comment'}).boundingBox();
+    const row=await card.locator('article').first().boundingBox();
+    assert.ok(text.x+text.width <= action.x && action.x+action.width <= row.x+row.width);
+    assert.ok(text.height > 20);
+    const readOnly=card.locator('article').nth(1);
+    assert.equal(await readOnly.getByRole('button',{name:'Delete comment'}).count(),0);
+    const parent=await readOnly.locator('.commentHeader').boundingBox();
+    const name=await readOnly.getByText(compactAuthor).boundingBox();
+    assert.ok(Math.abs((name.x+name.width)-(parent.x+parent.width))<1);
   }
 });

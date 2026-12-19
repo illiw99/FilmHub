@@ -858,20 +858,44 @@ class CommentInput(BaseModel):
 
 
 class CommentOut(CommentInput):
-    model_config = ConfigDict(from_attributes=True)
     id: str
     film_id: str
     author: str
     created_at: datetime
+    can_delete: bool
+
+
+def can_delete_comment(comment: Comment, user: Identity) -> bool:
+    return (
+        user.role == "coach"
+        or (user.mode == "accounts" and user.is_maintainer)
+        or (
+            user.mode == "accounts"
+            and user.user_id is not None
+            and comment.author_user_id == user.user_id
+        )
+    )
+
+
+def comment_out(comment: Comment, user: Identity) -> CommentOut:
+    return CommentOut(
+        id=comment.id,
+        film_id=comment.film_id,
+        author=comment.author,
+        body=comment.body,
+        created_at=comment.created_at,
+        can_delete=can_delete_comment(comment, user),
+    )
 
 
 @api.get("/api/films/{film_id}/comments", response_model=list[CommentOut])
-def list_comments(film_id: str, db: Session = Depends(get_db)):
+def list_comments(film_id: str, user: Identity = Depends(identity), db: Session = Depends(get_db)):
     if db.get(Film, film_id) is None:
         raise HTTPException(404, "Film not found.")
-    return db.scalars(
+    comments = db.scalars(
         select(Comment).where(Comment.film_id == film_id).order_by(Comment.created_at, Comment.id)
     ).all()
+    return [comment_out(comment, user) for comment in comments]
 
 
 @api.post("/api/films/{film_id}/comments", response_model=CommentOut, status_code=201)
@@ -883,11 +907,35 @@ def create_comment(
 ):
     if db.get(Film, film_id) is None:
         raise HTTPException(404, "Film not found.")
-    comment = Comment(id=str(uuid4()), film_id=film_id, author=user.username, body=payload.body)
+    comment = Comment(
+        id=str(uuid4()),
+        film_id=film_id,
+        author=user.username,
+        author_user_id=user.user_id if user.mode == "accounts" else None,
+        body=payload.body,
+    )
     db.add(comment)
     db.commit()
     db.refresh(comment)
-    return comment
+    return comment_out(comment, user)
+
+
+@api.delete("/api/films/{film_id}/comments/{comment_id}", status_code=204)
+def delete_comment(
+    film_id: str,
+    comment_id: str,
+    user: Identity = Depends(identity),
+    db: Session = Depends(get_db),
+):
+    if db.get(Film, film_id) is None:
+        raise HTTPException(404, "Film not found.")
+    comment = db.scalar(select(Comment).where(Comment.id == comment_id, Comment.film_id == film_id))
+    if comment is None:
+        raise HTTPException(404, "Comment not found.")
+    if not can_delete_comment(comment, user):
+        raise HTTPException(403, "You cannot delete this comment.")
+    db.delete(comment)
+    db.commit()
 
 
 @api.delete(

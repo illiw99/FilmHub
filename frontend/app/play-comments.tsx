@@ -1,10 +1,17 @@
 "use client";
-import { Button } from "./ui";
+import { Button, IconButton } from "./ui";
 import { apiFetch } from "./api-client";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useLocale, type TranslationKey } from "./locale";
 
-type Comment = { id: string; film_id: string; author: string; body: string; created_at: string };
+type Comment = {
+  id: string;
+  film_id: string;
+  author: string;
+  body: string;
+  created_at: string;
+  can_delete: boolean;
+};
 export default function PlayComments({ api, filmId }: { api: string; filmId: string }) {
   const { t, locale } = useLocale();
   const [comments, setComments] = useState<Comment[]>([]);
@@ -12,6 +19,8 @@ export default function PlayComments({ api, filmId }: { api: string; filmId: str
   const [failed, setFailed] = useState(false);
   const [reload, setReload] = useState(0);
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const deletion = useRef<AbortController | null>(null);
   const [error, setError] = useState("");
   const pending = useRef<AbortController | null>(null);
   useEffect(() => {
@@ -40,7 +49,42 @@ export default function PlayComments({ api, filmId }: { api: string; filmId: str
       });
     return () => controller.abort();
   }, [api, filmId, reload]);
-  useEffect(() => () => pending.current?.abort(), []);
+  useEffect(
+    () => () => {
+      pending.current?.abort();
+      deletion.current?.abort();
+    },
+    [],
+  );
+  useEffect(() => {
+    setDeleting(null);
+    return () => {
+      deletion.current?.abort();
+      deletion.current = null;
+    };
+  }, [filmId]);
+  async function deleteComment(id: string) {
+    if (deletion.current) return;
+    const controller = new AbortController();
+    deletion.current = controller;
+    setDeleting(id);
+    setError("");
+    try {
+      const response = await apiFetch(`${api}/api/films/${filmId}/comments/${id}`, {
+        method: "DELETE",
+        signal: controller.signal,
+      });
+      if (!response.ok) throw new Error("Could not delete comment. Try again.");
+      if (!controller.signal.aborted)
+        setComments((items) => items.filter((item) => item.id !== id));
+    } catch (e) {
+      if (!controller.signal.aborted)
+        setError(e instanceof Error ? e.message : "Could not delete comment. Try again.");
+    } finally {
+      if (!controller.signal.aborted) setDeleting(null);
+      if (deletion.current === controller) deletion.current = null;
+    }
+  }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (saving) return;
@@ -122,7 +166,20 @@ export default function PlayComments({ api, filmId }: { api: string; filmId: str
           ) : (
             comments.map((comment) => (
               <article key={comment.id}>
-                <strong>{comment.author}</strong>
+                <div className="commentHeader">
+                  <strong>{comment.author}</strong>
+                  {comment.can_delete && (
+                    <IconButton
+                      className="commentDelete"
+                      label={t("Delete comment")}
+                      disabled={deleting !== null}
+                      aria-busy={deleting === comment.id}
+                      onClick={() => void deleteComment(comment.id)}
+                    >
+                      ×
+                    </IconButton>
+                  )}
+                </div>
                 <time dateTime={comment.created_at}>
                   {new Date(comment.created_at).toLocaleString(locale === "de" ? "de-DE" : "en-US")}
                 </time>

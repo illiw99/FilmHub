@@ -457,6 +457,13 @@ def test_proxy_authentication_and_coach_authorization(client, monkeypatch):
     assert response.status_code == 201
     assert response.json()["author"] == "player"
     assert response.json()["body"] == "Great play"
+    assert response.json()["can_delete"] is False
+    assert (
+        client.delete(
+            f"/api/films/{film['id']}/comments/{response.json()['id']}", headers=player
+        ).status_code
+        == 403
+    )
     assert client.get(f"/api/films/{film['id']}/comments", headers=player).json() == [
         response.json()
     ]

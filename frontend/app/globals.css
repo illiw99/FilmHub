@@ -405,7 +405,7 @@ select {
   border-bottom: 1px solid #2a3e38;
   padding: 14px 0;
 }
-.commentList article > strong {
+.commentList .commentHeader strong {
   font-size: 13px;
 }
 .commentList time {
@@ -6078,4 +6078,30 @@ html[data-theme] .filmApp .drawingTextBox textarea {
 }
 .uiFeedback--error {
   color: var(--theme-danger);
+}
+
+.commentList .commentHeader {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ui-space-2);
+}
+.commentList .commentHeader strong {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.commentList .commentDelete {
+  flex: none;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 3px;
+  border: 0;
+  background: transparent;
+  color: var(--theme-muted);
+  font-size: 20px;
+}
+.commentList .commentDelete:hover,
+.commentList .commentDelete:focus-visible {
+  background: var(--theme-raised);
+  color: var(--theme-text);
 }

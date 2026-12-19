@@ -447,3 +447,37 @@ def test_idle_expiry_migration_expires_legacy_sessions(tmp_path):
         column["name"] for column in inspect(engine).get_columns("login_sessions")
     }
     engine.dispose()
+
+
+def test_comment_author_upgrade_preserves_legacy_comments(tmp_path):
+    url = f"sqlite:///{tmp_path / 'comments.db'}"
+    env = {**os.environ, "DATABASE_URL": url}
+    backend = Path(__file__).resolve().parents[1]
+
+    def migrate(*args):
+        subprocess.run([sys.executable, "-m", "alembic", *args], cwd=backend, env=env, check=True)
+
+    migrate("upgrade", "0018")
+    engine = create_engine(url)
+    with engine.begin() as db:
+        db.execute(
+            text(
+                "INSERT INTO films (id,title,opponent,notes,filename,content_type,size_bytes,created_at) VALUES ('f','F','','','f.mp4','video/mp4',1,'2026-01-01')"
+            )
+        )
+        db.execute(
+            text(
+                "INSERT INTO comments (id,film_id,author,body,created_at) VALUES ('c','f','Coach','Text','2026-01-01')"
+            )
+        )
+    migrate("upgrade", "head")
+    with engine.connect() as db:
+        assert db.execute(text("SELECT author,body,author_user_id FROM comments")).one() == (
+            "Coach",
+            "Text",
+            None,
+        )
+    migrate("downgrade", "0018")
+    with engine.connect() as db:
+        assert db.execute(text("SELECT author,body FROM comments")).one() == ("Coach", "Text")
+    engine.dispose()

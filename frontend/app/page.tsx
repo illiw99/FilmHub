@@ -7,6 +7,7 @@ import SegmentedChoice from "../components/segmented-choice";
 import AccountAccess from "../features/accounts/account-access";
 import {
   PlayFilters,
+  markedForReview,
   matchesPlay,
   type FilterField,
   filterGroups,
@@ -183,7 +184,6 @@ export default function Home() {
   const [exactClipFields, setExactClipFields] = useState<FilterField[]>([]);
   const [filterGroup, setFilterGroup] = useState<keyof typeof filterGroups>("General");
   const [clipTag, setClipTag] = useState("");
-  const [reviewOnly, setReviewOnly] = useState(false);
   const [drawingSessions, setDrawingSessions] = useState<Record<string, string>>({});
   const [drawingDrafts, setDrawingDrafts] = useState<DrawingDrafts>({});
   const [drafts, setDrafts] = useState<Record<string, PlayDraft>>({});
@@ -275,8 +275,7 @@ export default function Home() {
       ({ film }) =>
         film.status !== "deleting" &&
         (!statFilter || matchesStat(film, statFilter)) &&
-        (!clipTag || film.tags.includes(clipTag)) &&
-        (!reviewOnly || markedForReview(film)),
+        (!clipTag || film.tags.includes(clipTag)),
     );
   const displayedPlays = sortColumn
     ? [...visiblePlays].sort((a, b) => {
@@ -307,7 +306,7 @@ export default function Home() {
   const currentFilm = visiblePlays[currentIndex]?.film;
   const canPrevious = currentIndex > 0;
   const canNext = currentIndex + 1 < visiblePlays.length;
-  const activeClipFilters = [...Object.values(clipFields), clipTag, reviewOnly, statFilter].filter(
+  const activeClipFilters = [...Object.values(clipFields), clipTag, statFilter].filter(
     Boolean,
   ).length;
   const actionFilm = plays.find((film) => film.id === actionFilmId && film.status !== "deleting");
@@ -341,11 +340,6 @@ export default function Home() {
     setExactClipFields([]);
     setFilterGroup("General");
     setClipTag("");
-    setReviewOnly(false);
-  }
-
-  function markedForReview(film: Film) {
-    return film.tags.some((tag) => tag.toLowerCase() === "review");
   }
 
   function statDisplay(selection: StatSelection) {
@@ -1839,13 +1833,6 @@ export default function Home() {
                     <span>
                       {plays.length} {locale === "de" ? "Clips" : "clips"}
                     </span>
-                    <button
-                      className="secondary reviewFilter"
-                      aria-pressed={reviewOnly}
-                      onClick={() => setReviewOnly((value) => !value)}
-                    >
-                      ★ {t("For review")}
-                    </button>
                     <ColumnPicker
                       columns={optionalColumns}
                       hidden={hiddenColumns}

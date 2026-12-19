@@ -498,6 +498,31 @@ test('filter choice keyboard selection and panel order', async t => {
   assert.equal(await page.locator('.clipMetadataTable tbody tr').count(), 3);
 });
 
+test('General review filter combines with other filters and survives saved views', async t => {
+  const { page, films } = await fixture(t);
+  films[0].tags = ['rEvIeW'];
+  await page.goto(base);
+  await page.getByRole('tab', {name:'All plays', exact:true}).click();
+  const filters = page.locator('.allPlays .clipFilterRegister');
+  const review = filters.getByRole('button', {name:'★ For review', exact:true});
+  await review.click();
+  const rows = page.locator('.allPlaysList li');
+  assert.equal(await rows.count(), 2);
+  await filters.getByRole('tab', {name:'Offense', exact:true}).click();
+  assert.equal(await review.isVisible(), false);
+  await filters.getByRole('tab', {name:'General (1)'}).waitFor();
+  await filters.getByRole('combobox', {name:'Formation'}).fill('Trips');
+  assert.equal(await rows.count(), 1);
+  await filters.getByRole('textbox', {name:'View name'}).fill('Review trips');
+  await filters.getByRole('button', {name:'Save view'}).click();
+  await filters.getByRole('button', {name:'Clear filters'}).click();
+  assert.equal(await rows.count(), 5);
+  await filters.getByRole('button', {name:'Load view'}).click();
+  await filters.getByRole('tab', {name:'General (1)'}).click();
+  assert.equal(await review.getAttribute('aria-pressed'), 'true');
+  assert.equal(await rows.count(), 1);
+});
+
 test('review stars persist, do not switch clips and survive saving play information', async t => {
   const { page, films } = await fixture(t);
   films[0].tags = ['Pass', 'Meeting'];

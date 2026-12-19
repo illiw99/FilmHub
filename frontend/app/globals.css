@@ -3711,11 +3711,13 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
   font-size: 18px;
   line-height: 1.3;
 }
-.reviewFilter {
-  margin-left: auto;
-  white-space: nowrap;
+html[data-theme] .clipFilterRegister .reviewFilter {
+  width: 100%;
+  min-height: 38px;
+  padding: 6px;
+  font-size: 13px;
 }
-.reviewFilter[aria-pressed="true"] {
+html[data-theme] .filmApp .reviewFilter[aria-pressed="true"] {
   border-color: var(--theme-focus, #93a8f0);
   background: var(--theme-selected, #2b3040);
 }
@@ -3838,6 +3840,7 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
   flex-wrap: wrap;
 }
 .columnPicker {
+  margin-inline-start: auto;
   position: static;
   font-size: 12px;
 }
@@ -4779,7 +4782,7 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
 }
 .clipFilterRegister .filterCount {
   display: inline-block;
-  width: 2em;
+  width: 1.8em;
   text-align: left;
 }
 .clipFilterRegister > .muted {
@@ -4787,7 +4790,7 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
 }
 
 .clipFilterRegister .playLogTabs [role="tab"] {
-  white-space: nowrap;
+  white-space: normal;
   font-weight: 650;
 }
 .searchableChoiceControl {
@@ -4869,8 +4872,8 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
   min-width: 0;
   padding-inline: 2px;
 }
-.clipFilterRegister .filterCount {
-  width: 1.8em;
+.clipFilterRegister .filterCount:empty {
+  display: none;
 }
 
 /* Header controls share a single touch-sized track on signed-in and access pages. */
@@ -4952,13 +4955,9 @@ html[data-theme] .filmApp .themeToggle {
   white-space: nowrap;
 }
 
-/* All-plays only: the Clips register intentionally retains its existing layout. */
+/* Saved views sit above the All plays filter tabs. */
 .allPlays .clipFilterRegister .playLogHeader {
   margin: 0 0 10px;
-}
-.allPlays .clipFilterRegister .playLogTabs [role="tab"] {
-  white-space: normal;
-  overflow-wrap: anywhere;
 }
 .allPlaysViewer .allPlaysHeader,
 .allPlaysViewer .viewer .fullscreenPlayer > .allPlaysHeader {

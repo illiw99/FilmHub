@@ -7,6 +7,7 @@ import type { Film, ScoutData } from "../../lib/types";
 import { useLocale, type TranslationKey } from "../../lib/locale";
 
 export type FilterField =
+  | "review"
   | "down"
   | "distance"
   | "formation"
@@ -21,6 +22,7 @@ export const filterGroups: Record<"General" | "Offense" | "Defense", [FilterFiel
     ["down", "Down"],
     ["distance", "Distance"],
     ["line_to_gain", "Distance to"],
+    ["review", "For review"],
   ],
   Offense: [
     ["formation", "Formation"],
@@ -41,7 +43,12 @@ export const filterGroups: Record<"General" | "Offense" | "Defense", [FilterFiel
     ["defense_note", "Defense comment"],
   ],
 };
+export function markedForReview(film: Film) {
+  return film.tags.some((tag) => tag.toLowerCase() === "review");
+}
+
 export function filterValue(film: Film, field: FilterField): string {
+  if (field === "review") return markedForReview(film) ? "Review" : "";
   if (field === "down" || field === "distance")
     return film[field] === null ? "" : String(film[field]);
   if (
@@ -135,6 +142,18 @@ export function PlayFilters({
             setExact((current) => current.filter((item) => item !== field));
             setFields((current) => ({ ...current, [field]: next }));
           };
+          if (field === "review")
+            return (
+              <button
+                key={field}
+                type="button"
+                className="secondary reviewFilter"
+                aria-pressed={!!fields.review}
+                onClick={() => change(fields.review ? "" : "Review")}
+              >
+                ★ {t("For review")}
+              </button>
+            );
           const options = [
             ...new Set(
               films

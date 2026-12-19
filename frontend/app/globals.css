@@ -3851,10 +3851,11 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
   font-size: 10px;
 }
 .clipBrowserHeading {
+  position: relative;
   flex-wrap: wrap;
 }
 .columnPicker {
-  position: relative;
+  position: static;
   font-size: 12px;
 }
 .columnPicker summary {
@@ -3865,11 +3866,13 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
 }
 .columnPicker > div {
   position: absolute;
-  right: 0;
+  inset-inline-end: 0;
   top: 100%;
   z-index: 5;
   padding: 12px;
-  min-width: 180px;
+  width: min(260px, 100%);
+  max-height: min(60vh, 480px);
+  overflow-y: auto;
   background: var(--theme-surface);
   border: 1px solid var(--theme-border);
   border-radius: 8px;
@@ -3880,9 +3883,18 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
   align-items: center;
   gap: 8px;
   padding: 4px;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
-.columnPicker input {
+.columnPicker input[type="search"] {
+  width: 100%;
+  margin: 0 0 8px;
+}
+.columnPicker button {
+  width: 100%;
+  margin-bottom: 8px;
+}
+.columnPicker input[type="checkbox"] {
   width: auto;
   margin: 0;
 }

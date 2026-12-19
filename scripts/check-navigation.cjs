@@ -4322,3 +4322,53 @@ test('long comment authors do not overlap delete action or waste space for read-
     assert.ok(Math.abs((name.x+name.width)-(parent.x+parent.width))<1);
   }
 });
+
+test('column picker searches translated choices and shows all columns', async t => {
+  const {page} = await fixture(t);
+  await page.setViewportSize({width:320,height:800});
+  await page.goto(base + '/sessions/fixture-session?play=fixture-play-1'); await selected(page,1);
+  const picker=page.locator('.columnPicker'); await picker.locator('summary').click();
+  const panel = await picker.locator(':scope > div').boundingBox();
+  assert.ok(panel.x >= 0 && panel.x + panel.width <= 320);
+  await picker.getByLabel('Search columns').fill('quarterback');
+  await picker.getByLabel('Quarterback', {exact:true}).check();
+  assert.equal(await picker.getByLabel('Quarterback', {exact:true}).count(),1);
+  assert.equal(await picker.getByLabel('Formation', {exact:true}).count(),0);
+  await picker.getByRole('button',{name:'Show all columns'}).click();
+  assert.equal(await picker.getByLabel('Quarterback',{exact:true}).isChecked(),true);
+  await picker.getByLabel('Search columns').fill('');
+  assert.equal(await picker.getByLabel('Formation',{exact:true}).isChecked(),true);
+  await picker.getByLabel('Search columns').fill('zzzz');
+  await picker.getByRole('status').getByText('No matching columns').waitFor();
+  await picker.getByRole('button',{name:'Restore defaults'}).click();
+  await picker.getByLabel('Search columns').fill('quarterback');
+  assert.equal(await picker.getByLabel('Quarterback',{exact:true}).isChecked(),false);
+  await picker.locator('summary').click();
+  await page.getByLabel('Language').selectOption('de');
+  await picker.locator('summary').click();
+  await picker.getByLabel('Spalten suchen').fill('gegner');
+  assert.equal(await picker.getByLabel('Gegner',{exact:true}).count(),1);
+  await picker.getByRole('button',{name:'Alle Spalten anzeigen'}).click();
+  assert.equal(await picker.getByLabel('Gegner',{exact:true}).isChecked(),true);
+});
+
+
+test('column picker stays within viewport across narrow widths and themes', async t => {
+  const {page} = await fixture(t);
+  for (const width of [320,375,480,481]) {
+    await page.setViewportSize({width,height:800});
+    await page.goto(base + '/sessions/fixture-session?play=fixture-play-1'); await selected(page,1);
+    const picker=page.locator('.columnPicker');
+    for (const theme of ['light','dark']) {
+      await page.evaluate(value => document.documentElement.dataset.theme = value, theme);
+      const before=await page.evaluate(() => document.documentElement.scrollWidth);
+      await picker.locator('summary').click();
+      const panel=await picker.locator(':scope > div').boundingBox();
+      assert.ok(panel.x >= 0 && panel.x + panel.width <= width);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth),before);
+      await picker.getByLabel('Formation',{exact:true}).uncheck();
+      await picker.getByLabel('Formation',{exact:true}).check();
+      await picker.locator('summary').click();
+    }
+  }
+});

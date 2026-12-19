@@ -1,5 +1,6 @@
 "use client";
 
+import ColumnPicker from "../features/library/column-picker";
 import ChangePassword from "../features/accounts/change-password";
 import SegmentedChoice from "../components/segmented-choice";
 import AccountAccess from "../features/accounts/account-access";
@@ -44,7 +45,7 @@ import {
 } from "../features/library/film-navigation";
 import type { Film, Game, Identity } from "../lib/types";
 
-const extraColumns: [string, (film: Film) => string][] = [
+const extraColumns: [TranslationKey, (film: Film) => string][] = [
   ["Unit", (film) => film.scout.unit || ""],
   ["Situation", (film) => film.scout.situation || ""],
   ["Distance category", (film) => film.scout.distance_band || ""],
@@ -64,7 +65,7 @@ const extraColumns: [string, (film: Film) => string][] = [
   ["Opponent", (film) => film.opponent],
   ["Notes", (film) => film.notes],
 ];
-const baseColumns = [
+const baseColumns: TranslationKey[] = [
   "Down & Distance",
   "Formation",
   "O# Call",
@@ -194,18 +195,20 @@ export default function Home() {
     films,
     drawingSessions,
   );
-  const [hiddenColumns, setHiddenColumns] = useState<string[]>([
+  const defaultHiddenColumns: TranslationKey[] = [
     "O# Call",
     "D# Call",
     "Tags",
     "Comment",
     ...extraColumns.map(([label]) => label),
-  ]);
+  ];
+  const [hiddenColumns, setHiddenColumns] = useState<TranslationKey[]>(defaultHiddenColumns);
   const optionalColumns = [...baseColumns, ...extraColumns.map(([label]) => label)];
-  const [sortColumn, setSortColumn] = useState<{ label: string; direction: "asc" | "desc" } | null>(
-    null,
-  );
-  const columnVisible = (label: string) => !hiddenColumns.includes(label);
+  const [sortColumn, setSortColumn] = useState<{
+    label: TranslationKey;
+    direction: "asc" | "desc";
+  } | null>(null);
+  const columnVisible = (label: TranslationKey) => !hiddenColumns.includes(label);
   function updateDraft(id: string, draft?: PlayDraft) {
     setDrafts((items) => {
       const next = { ...items };
@@ -1852,29 +1855,15 @@ export default function Home() {
                     >
                       ★ {t("For review")}
                     </button>
-                    <details className="columnPicker">
-                      <summary>{t("Columns")}</summary>
-                      <div>
-                        {optionalColumns.map((label) => (
-                          <label key={label}>
-                            <input
-                              type="checkbox"
-                              checked={columnVisible(label)}
-                              onChange={() => {
-                                if (columnVisible(label) && sortColumn?.label === label)
-                                  setSortColumn(null);
-                                setHiddenColumns((items) =>
-                                  items.includes(label)
-                                    ? items.filter((item) => item !== label)
-                                    : [...items, label],
-                                );
-                              }}
-                            />
-                            {t(label as TranslationKey)}
-                          </label>
-                        ))}
-                      </div>
-                    </details>
+                    <ColumnPicker
+                      columns={optionalColumns}
+                      hidden={hiddenColumns}
+                      onChange={(next) => {
+                        if (sortColumn && next.includes(sortColumn.label)) setSortColumn(null);
+                        setHiddenColumns(next);
+                      }}
+                      defaults={defaultHiddenColumns}
+                    />
                   </div>
                   <section className="clipFilterRegister" aria-label={t("Clip filters")}>
                     <PlayFilters
@@ -1932,7 +1921,13 @@ export default function Home() {
                     <table className="clipMetadataTable">
                       <thead>
                         <tr>
-                          {["Play", ...optionalColumns, ...(coach ? ["Actions"] : [])]
+                          {(
+                            [
+                              "Play",
+                              ...optionalColumns,
+                              ...(coach ? ["Actions" as const] : []),
+                            ] as TranslationKey[]
+                          )
                             .filter((label) => columnVisible(label))
                             .map((label) => (
                               <th

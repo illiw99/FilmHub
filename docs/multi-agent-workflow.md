@@ -63,3 +63,18 @@ and generated files, and verify graph findings against current source.
 Patterns: [JetBrains workflows](https://www.jetbrains.com/pages/ai-agents/architecture/agentic-workflows/)
 and [multi-agent systems](https://www.jetbrains.com/pages/ai-agents/architecture/multi-agent-systems/).
 Configuration: [official OpenAI subagent docs](https://learn.chatgpt.com/docs/agent-configuration/subagents).
+
+## Native VS Code / GitHub Copilot agents
+
+Choose **Film Hub Coordinator** from the agent picker in a Copilot session.
+The repository also provides independently selectable specialists in
+`.github/agents/`. They request medium reasoning for implementation and high
+for research and evaluation when the selected model supports it; no model is
+pinned, so the selected model and available tools remain controlled by VS Code
+and the account. Custom agent delegation availability depends on the active
+harness and settings; if unavailable, run the stages sequentially and report
+the limitation. These files do not depend on `.codex/`; Codex roles remain an
+alternative for Codex sessions. Native customizations affect newly selected
+agents, not a guarantee of changing an already running conversation.
+
+Reference: [VS Code custom agent file reference](https://code.visualstudio.com/docs/agents/reference/custom-agent-file-reference).

@@ -39,6 +39,24 @@ def main():
     assert names == expected, f"Unexpected roles: {names ^ expected}"
     for artifact in ("AGENTS.md", "docs/multi-agent-workflow.md"):
         assert (root / artifact).is_file(), f"Missing {artifact}"
+    native_dir = root / ".github/agents"
+    native_names = expected | {"coordinator"}
+    native_paths = {
+        path.name.removesuffix(".agent.md"): path for path in native_dir.glob("*.agent.md")
+    }
+    assert set(native_paths) == native_names, "Native agent roles do not match project roles"
+    for name, path in native_paths.items():
+        content = path.read_text()
+        assert content.startswith("---\n") and "\n---\n" in content, f"{path}: missing front matter"
+        header, body = content[4:].split("\n---\n", 1)
+        fields = dict(line.split(": ", 1) for line in header.splitlines())
+        assert fields.get("name") and fields.get("description"), (
+            f"{path}: missing name or description"
+        )
+        assert fields.get("target") == "github-copilot", f"{path}: wrong target"
+        effort = "medium" if name in implementation_roles else "high"
+        assert fields.get("reasoning-effort") == effort, f"{path}: wrong reasoning effort"
+        assert body.strip(), f"{path}: missing instructions"
     print(
         f"Agent setup valid: {len(names)} roles, session limit {limit}; at most 2 children per task."
     )

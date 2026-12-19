@@ -19,6 +19,7 @@ for (const locale of ["en", "de"]) {
       (lang) => localStorage.setItem("filmhub-locale", lang),
       locale,
     );
+    const invitedEmail = "averylongstaffaccountinvitations@example.test";
     const users = [
       {
         id: "a",
@@ -103,7 +104,7 @@ for (const locale of ["en", "de"]) {
           json: [
             {
               id: "old-invite",
-              email: "old@example.com",
+              email: invitedEmail,
               team_id: "two",
               role: "coach",
               expires_at: "2030-01-01T00:00:00Z",
@@ -171,14 +172,14 @@ for (const locale of ["en", "de"]) {
         await sectionSelect.selectOption(section);
         assert.equal(await sectionSelect.inputValue(), section);
         assert.equal(await page.locator("#admin-panel").isVisible(), true);
+        if (section === "invitations")
+          await page.getByText(invitedEmail, { exact: true }).waitFor();
+        assert.ok(
+          await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+          `${section} must fit the viewport`,
+        );
       }
       await sectionSelect.selectOption("users");
-      assert.equal(
-        await page.evaluate(
-          () => document.documentElement.scrollWidth <= innerWidth,
-        ),
-        true,
-      );
       const roster = page.locator(".adminTable tbody");
       const search = page.getByLabel(
         locale === "de" ? "Konten suchen" : "Search accounts",
@@ -501,7 +502,7 @@ for (const locale of ["en", "de"]) {
         })
         .click();
       assert.deepEqual(sentInvite, {
-        email: "old@example.com",
+        email: invitedEmail,
         role: "coach",
         team_id: "two",
       });

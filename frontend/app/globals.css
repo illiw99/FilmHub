@@ -2666,8 +2666,18 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
   margin: 0;
   min-width: 0;
 }
+.accessCard label {
+  margin: var(--ui-space-3) 0 var(--ui-space-1);
+}
+.accessCard form small {
+  display: block;
+  margin-top: var(--ui-space-1);
+}
 .accessCard .primary {
-  margin-top: 8px;
+  margin-top: var(--ui-space-3);
+}
+.accessCard > .secondary {
+  margin-top: var(--ui-space-2);
 }
 .accountTextButton {
   display: block;
@@ -2701,6 +2711,7 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
   margin: 12px 0;
 }
 .adminHeading p {
+  overflow-wrap: anywhere;
   margin: 0;
 }
 .adminTabs {
@@ -2796,11 +2807,16 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
 }
 .invitationList li {
   display: flex;
-  justify-content: space-between;
   align-items: center;
   gap: 14px;
   padding: 16px 0;
   border-bottom: 1px solid var(--theme-border, #355044);
+}
+.invitationList li > div {
+  min-width: 0;
+  max-width: 100%;
+  margin-inline-end: auto;
+  overflow-wrap: anywhere;
 }
 .invitationList small {
   display: block;
@@ -4171,9 +4187,13 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
   padding: 10px 18px;
 }
 .teamBrand {
+  min-width: 0;
   justify-content: flex-start;
 }
 .teamBrand > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   border-left: 1px solid var(--theme-border);
   padding-left: 12px;
   color: var(--theme-muted);
@@ -4462,13 +4482,7 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
     flex-shrink: 0;
   }
   .teamBrand {
-    min-width: 0;
     gap: 7px;
-  }
-  .teamBrand > span:last-child {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .gameRow {
     gap: 10px;
@@ -5550,6 +5564,7 @@ html[data-theme] .filmApp .appearanceControls select {
 }
 
 .teamMemberModes {
+  width: min(100%, 440px);
   margin-bottom: var(--ui-space-4);
 }
 .teamMemberModes .segments {

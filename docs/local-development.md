@@ -163,8 +163,11 @@ hand. Follow Docker Compose `.env` quoting rules for values containing `$` or `#
 
 - Edit `frontend/features/`, `frontend/components/` and `frontend/lib/` for UI changes and `backend/app/` for API changes.
   Both services hot reload from mounted source.
-- The frontend's `app/`, `public/`, and `next.config.ts` are mounted read-only into
-  its service. Package files and other frontend build settings are copied into
+- The frontend's `app/`, `features/`, `components/`, `lib/`, `public/`, and
+  `next.config.ts` are mounted read-only into its service. After pulling a change
+  that adds or changes mounts, recreate the frontend service from the host with
+  `docker compose up -d --build --no-deps frontend`; an already-running container
+  retains its old mounts. Package files and other frontend build settings are copied into
   the image. After changing dependencies, TypeScript config, Dockerfiles, or
   environment settings, rebuild the relevant service from the host.
 - Backend source is mounted read-only into its service; dependencies live in its

@@ -58,4 +58,4 @@ All plays. Video content and specialized status colors are intentionally separat
 
 Appearance mode and palette preferences are initialized before paint in
 `frontend/app/layout.tsx` and controlled by `frontend/components/theme-toggle.tsx`;
-the Football Play mark and app icons live alongside them in `frontend/app/`.
+the Football Play mark is in `frontend/components/brand-mark.tsx`; app icons live in `frontend/app/`.

@@ -9,7 +9,10 @@ def main():
     root = Path(__file__).resolve().parents[1]
     config = tomllib.loads((root / ".codex/config.toml").read_text())
     assert config["agents"]["enabled"] is True, "Subagents must be enabled"
-    assert config["agents"]["max_concurrent_threads_per_session"] == 2
+    limit = config["agents"]["max_concurrent_threads_per_session"]
+    assert type(limit) is int and limit >= 2, (
+        "Session thread limit must be an integer of at least 2"
+    )
     implementation_roles = {"generator", "backend", "frontend", "infrastructure"}
     evaluator_roles = {"verifier", "reviewer"}
     pins = {name: ("gpt-6.1-terra", "low") for name in implementation_roles}
@@ -35,7 +38,9 @@ def main():
     assert names == expected, f"Unexpected roles: {names ^ expected}"
     for artifact in ("AGENTS.md", "docs/multi-agent-workflow.md"):
         assert (root / artifact).is_file(), f"Missing {artifact}"
-    print(f"Agent setup valid: {len(names)} roles, 2 concurrent subagents.")
+    print(
+        f"Agent setup valid: {len(names)} roles, session limit {limit}; at most 2 children per task."
+    )
 
 
 if __name__ == "__main__":

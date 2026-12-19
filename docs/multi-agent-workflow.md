@@ -38,8 +38,9 @@ correction. A missing prerequisite for required verification keeps the task open
 
 Start a new Codex session in the trusted project to load the configuration.
 Each coding and evaluation role specifies its model and reasoning effort
-directly in its [role file](../.codex/agents/). The project caps concurrency at
-two children in [config.toml](../.codex/config.toml). All roles inherit the parent
+directly in its [role file](../.codex/agents/). The default session concurrency is two children in [config.toml](../.codex/config.toml);
+a session may allow more across independent tasks. The workflow still limits each task
+to two child threads. All roles inherit the parent
 session's permissions and follow the file ownership assigned by the coordinator.
 
 Run `python scripts/check-agents.py` to check the role inventory and model

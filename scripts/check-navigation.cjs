@@ -3350,7 +3350,7 @@ managerTest('field choice GET errors follow locale in both playbook and logger w
   await page.getByRole('alert').filter({hasText:'Request failed (503). Please try again.'}).waitFor();
   await page.getByLabel('Language').selectOption('de');
   await page.getByRole('alert').filter({hasText:'Anfrage fehlgeschlagen (503). Bitte versuche es erneut.'}).waitFor();
-  await page.getByRole('button',{name:'Einheiten',exact:true}).click();
+  await page.getByRole('tab',{name:'Einheiten',exact:true}).click();
   await page.getByRole('button',{name:/Practice Fixture/}).click();
   await page.locator('.playMetadata').getByRole('alert').filter({hasText:'Request failed (503). Please try again.'}).waitFor();
   await page.getByLabel('Sprache').selectOption('en');

@@ -1,4 +1,4 @@
-import { Actions, Button, Feedback, Field, FormGrid, Panel } from "../app/_shared/ui/ui";
+import { Actions, Button, Feedback, Field, FormGrid, Panel } from "../components/ui";
 
 // Copy this scaffold into an appropriate client component and translate its labels.
 export function Example({ onSave }: { onSave: () => void }) {

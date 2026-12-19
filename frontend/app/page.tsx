@@ -1,48 +1,48 @@
 "use client";
 
-import ChangePassword from "./_features/accounts/change-password";
-import SegmentedChoice from "./_shared/ui/segmented-choice";
-import AccountAccess from "./_features/accounts/account-access";
+import ChangePassword from "../features/accounts/change-password";
+import SegmentedChoice from "../components/segmented-choice";
+import AccountAccess from "../features/accounts/account-access";
 import {
   PlayFilters,
   matchesPlay,
   type FilterField,
   filterGroups,
-} from "./_features/library/play-filters";
-import AdminConsole from "./_features/accounts/admin-console";
-import TeamMembers from "./_features/accounts/team-members";
-import { apiFetch, apiJson } from "./_shared/api-client";
-import { normalizeApiUrl } from "./_shared/api-url";
+} from "../features/library/play-filters";
+import AdminConsole from "../features/accounts/admin-console";
+import TeamMembers from "../features/accounts/team-members";
+import { apiFetch, apiJson } from "../lib/api-client";
+import { normalizeApiUrl } from "../lib/api-url";
 import { useEffect, useRef, useState } from "react";
-import SessionForm, { sessionDate, sessionTypes } from "./_features/library/session-form";
-import SessionDialog from "./_features/library/session-dialog";
-import AllPlays, { emptyLibraryPlayFilters } from "./_features/library/all-plays";
-import VideoManager from "./_features/film/video-manager";
-import { useLocale, type TranslationKey } from "./_shared/locale";
-import LocaleSwitch from "./_shared/ui/locale-switch";
-import ScoutSheet, { useScoutDraftStore } from "./_features/library/scout-sheet";
+import SessionForm, { sessionDate, sessionTypes } from "../features/library/session-form";
+import SessionDialog from "../features/library/session-dialog";
+import AllPlays, { emptyLibraryPlayFilters } from "../features/library/all-plays";
+import VideoManager from "../features/film/video-manager";
+import { useLocale, type TranslationKey } from "../lib/locale";
+import LocaleSwitch from "../components/locale-switch";
+import ScoutSheet, { useScoutDraftStore } from "../features/library/scout-sheet";
 import GameStats, {
   statLabel,
   matchesStat,
   type StatSelection,
-} from "./_features/library/game-stats";
-import ClipActions from "./_features/library/clip-actions";
-import OrganizePlays from "./_features/library/organize-plays";
-import { useDrawingAutosave } from "./_features/film/use-drawing-autosave";
-import type { DrawingDraft, DrawingDrafts } from "./_features/film/video-drawings";
-import FilmReview, { ControlIcon } from "./_features/film/film-review";
-import ConversionProgress from "./_features/film/conversion-progress";
-import ThemeToggle from "./_shared/ui/theme-toggle";
-import BrandMark from "./_shared/ui/brand-mark";
-import PlaybookManager from "./_features/playbook/playbook-manager";
-import PlayMetadata, { type PlayDraft } from "./_features/film/play-metadata";
-import UploadPlays from "./_features/film/upload-plays";
+} from "../features/library/game-stats";
+import ClipActions from "../features/library/clip-actions";
+import OrganizePlays from "../features/library/organize-plays";
+import { useDrawingAutosave } from "../features/film/use-drawing-autosave";
+import type { DrawingDraft, DrawingDrafts } from "../features/film/video-drawings";
+import FilmReview, { ControlIcon } from "../features/film/film-review";
+import ConversionProgress from "../features/film/conversion-progress";
+import ThemeToggle from "../components/theme-toggle";
+import BrandMark from "../components/brand-mark";
+import PlaybookManager from "../features/playbook/playbook-manager";
+import PlayMetadata, { type PlayDraft } from "../features/film/play-metadata";
+import UploadPlays from "../features/film/upload-plays";
 import {
   readFilmLocation,
   writeFilmLocation,
   type FilmLocation,
-} from "./_features/library/film-navigation";
-import type { Film, Game, Identity } from "./_shared/types";
+} from "../features/library/film-navigation";
+import type { Film, Game, Identity } from "../lib/types";
 
 const extraColumns: [string, (film: Film) => string][] = [
   ["Unit", (film) => film.scout.unit || ""],

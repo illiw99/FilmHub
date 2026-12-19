@@ -74,6 +74,9 @@ services:
       NEXT_TELEMETRY_DISABLED: "1"
     volumes:
       - ./frontend/app:/app/app:ro
+      - ./frontend/features:/app/features:ro
+      - ./frontend/components:/app/components:ro
+      - ./frontend/lib:/app/lib:ro
       - ./frontend/public:/app/public:ro
       - ./frontend/next.config.ts:/app/next.config.ts:ro
     ports:

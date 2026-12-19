@@ -51,8 +51,9 @@ docker compose -f compose.yaml -f .devcontainer/compose.devcontainer.yaml config
 ## Code organization
 
 - `frontend/app/` contains App Router entry points and global styles. Feature
-  modules live under `app/_features/`, and reusable UI, locale and data contracts
-  live under `app/_shared/`. Authenticated requests use `app/_shared/api-client.ts`.
+  modules live under `frontend/features/`, reusable UI under `frontend/components/`,
+  and locale and data contracts under `frontend/lib/`. Authenticated requests use
+  `frontend/lib/api-client.ts`.
 - `backend/app/` contains the API, account services, database models and worker.
   Keep team access checks consistent across reads, mutations and media requests.
 - `backend/migrations/versions/` is append-only schema history. Add a reviewed

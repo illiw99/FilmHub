@@ -33,6 +33,14 @@
   align-items: center;
   margin: 0;
 }
+/* Draw keyboard focus on the visible pill, not the larger touch target. */
+.filmApp .localeSwitch select:focus {
+  outline: none;
+}
+.localeSwitch:has(select:focus-visible:not([data-pointer-focus]))::before {
+  outline: 2px solid var(--theme-focus);
+  outline-offset: 2px;
+}
 .localeSwitch .actionIcon {
   position: absolute;
   pointer-events: none;
@@ -91,9 +99,11 @@ html[data-theme] .filmApp .localeSwitch select {
     color: var(--theme-accent);
     font-weight: 600;
   }
-  .localeSwitch option:hover,
+  .localeSwitch option:hover:not(:checked) {
+    background: var(--theme-raised);
+  }
   .localeSwitch option:focus-visible {
-    outline: 1px solid var(--theme-focus);
+    outline: 2px solid var(--theme-focus);
     outline-offset: -2px;
   }
 }

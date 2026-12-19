@@ -3127,6 +3127,30 @@ test('all plays filter tracks, palette and brand follow semantic tokens', async 
   }
 });
 
+test('language picker shows a themed keyboard ring on its visible pill, not after a click', async t => {
+  for (const signedIn of [true, false]) {
+    const { page } = await fixture(t, signedIn);
+    await page.goto(base);
+    await page.locator(signedIn ? '.profileButton' : '#access-title').waitFor();
+    await page.evaluate(() => document.documentElement.style.setProperty('--theme-focus', 'rgb(125, 86, 21)'));
+    const picker = page.locator('.localeSwitch select');
+    const rings = () => picker.evaluate(el => {
+      const face = getComputedStyle(el.parentElement, '::before');
+      return [getComputedStyle(el).outlineStyle, face.outlineStyle, face.outlineColor, face.height];
+    });
+    await picker.click();
+    await picker.locator('option[value=de]').click();
+    assert.equal(await picker.inputValue(), 'de');
+    assert.deepEqual((await rings()).slice(0, 2), ['none', 'none']);
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Shift+Tab');
+    assert.deepEqual(await rings(), ['none', 'solid', 'rgb(125, 86, 21)', '32px']);
+    await picker.press('Home');
+    assert.equal(await picker.inputValue(), 'en');
+    assert.equal((await rings())[1], 'solid');
+  }
+});
+
 test('language and profile controls align with equal session action tracks in German on desktop and phone', async t => {
   const { page } = await fixture(t);
   for (const width of [320, 1440]) {

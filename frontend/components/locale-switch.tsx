@@ -1,10 +1,13 @@
 "use client";
 
+import { useState } from "react";
 import ActionIcon from "./action-icon";
 import { useLocale } from "../lib/locale";
 
 export default function LocaleSwitch() {
   const { locale, setLocale, t } = useLocale();
+  // WebKit can keep a native select :focus-visible after a pointer selection.
+  const [pointerFocus, setPointerFocus] = useState(false);
   return (
     <label className="localeSwitch">
       <ActionIcon name="globe" />
@@ -12,7 +15,11 @@ export default function LocaleSwitch() {
         aria-label={t("Language")}
         title={t("Language")}
         value={locale}
+        data-pointer-focus={pointerFocus || undefined}
+        onPointerDown={() => setPointerFocus(true)}
+        onBlur={() => setPointerFocus(false)}
         onKeyDown={(event) => {
+          setPointerFocus(false);
           // The customizable select does not move to either end while closed.
           if (event.key !== "Home" && event.key !== "End") return;
           if (!CSS.supports("appearance", "base-select") || event.currentTarget.matches(":open"))

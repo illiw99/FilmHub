@@ -113,6 +113,9 @@ docker compose --env-file .env.home -f compose.home.yaml exec backend \
 The command prompts for a password; it is not placed in shell arguments. It
 refuses to bootstrap when an active maintainer already exists.
 
+Install the [Film Hub security headers](security-headers.md) at the HTTPS proxy before
+using the Nginx example. The guide includes per-host Nginx Proxy Manager steps.
+
 For application accounts, use `deploy/nginx-filmhub-accounts.conf` inside the
 existing HTTPS server block instead of the proxy-identity snippet. Remove
 inherited Basic Auth for both locations so login and invitation links can open.

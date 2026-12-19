@@ -50,6 +50,9 @@ the checked-out source. [Portainer stack setup](https://docs.portainer.io/user/d
 
 ## Connect HTTPS and create the first account
 
+Install the [Film Hub security headers](security-headers.md) at the HTTPS proxy before
+using the Nginx example. The guide includes per-host Nginx Proxy Manager steps.
+
 Use [the accounts Nginx configuration](../deploy/nginx-filmhub-accounts.conf)
 with your HTTPS hostname. Host Nginx reaches the frontend on localhost port 3000
 and the API on localhost port 8000. The API route is `/backend/` and forwards

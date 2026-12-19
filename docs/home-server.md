@@ -34,6 +34,9 @@ an initialized database's password.
 
 ## Nginx on the host
 
+Install the [Film Hub security headers](security-headers.md) at the HTTPS proxy before
+using the Nginx example. The guide includes per-host Nginx Proxy Manager steps.
+
 Merge `deploy/nginx-filmhub.conf` inside the existing HTTPS `server` block for a
 dedicated film hostname. It forwards `/` to localhost:3000 and `/backend/` to
 localhost:8000, stripping `/backend/`. Adjust upstream ports if changed in the

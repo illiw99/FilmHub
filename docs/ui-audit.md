@@ -6,6 +6,35 @@ dependencies and build output are inventory-only, not inspected as source.
 The remaining repository is inventoried by area below, not reviewed line by
 line for visual extraction. No environment files or footage were read.
 
+## Screen layout review
+
+Film Hub has two authored page entries: the [library](../frontend/app/page.tsx)
+and the [session deep link](../frontend/app/sessions/[sessionId]/page.tsx).
+Many screens are role-, hash- or selection-dependent views inside these entries.
+The following review used Chromium with synthetic data (no real accounts or
+footage). Film/library views were rendered at 320, 390, 768 and 1440px with
+light and dark samples. Account/administration views were rendered at 320px
+in German/dark and 1366px in English/light.
+
+| Screen or view | Layout finding / disposition |
+| --- | --- |
+| Sign in, forgot password, accept invitation, reset password, signed-in password change and no-team account | Keep a single readable card. Separate adjacent fields and actions; the password submit and return actions previously touched. |
+| Team menu, coach invitation and direct member creation | Keep language and menu actions visible with long team names. Align registration modes to the form width instead of stretching them across the desktop page. |
+| Maintainer: users, create member, teams, invitations, audit history and operations | The roster scrolls locally and section navigation becomes a select on phones. Wrap long invitation emails in their own column; they previously widened a 320px page to 396px. |
+| Sessions, empty library, filters, organize unassigned clips and create/edit session dialogs | Keep search and add actions on the same toolbar. Lists reflow on phones; dialogs scroll internally. |
+| All plays, selected play, video management, local upload queue and pCloud link | Preserve the filter/list/viewer progression and the existing file/source controls. |
+| Session Clips, column picker, clip actions, drawing tools and comments | Preserve local table scrolling and the dedicated video controls. Player details should start immediately below the tabs rather than being pushed down a video-height panel. |
+| Coach logger (General, Offense, Defense) and detached entry | Preserve the attached logger's field density. Only the attached sidebar should borrow the video's height: the desktop detached board previously showed a clip title but no visible fields. Wrap long filenames in its heading. |
+| Breakdown workbook and Stats | Preserve spreadsheet cell widths, report controls and local scrolling; neither table needs to set the page width. |
+| Ungrouped uploads, missing session and framework not-found page | The ungrouped view uses the clip layout. Use the themed muted text for the unavailable-session explanation in both appearances. The framework 404 has no app controls. |
+
+Source-only exceptions: the standalone playbook manager is intentionally absent
+from production navigation; the [example form](../frontend/examples/ui-example.tsx)
+is not a route. The runtime config and health routes return data, not pages.
+The review covers the visible layouts, not live uploads, email delivery or
+every asynchronous response. See the [style guide](./style-guide.md#page-format)
+for the conventions applied here.
+
 ## Extraction decisions
 
 Existing `primary` and `secondary` classes recur across account, session,

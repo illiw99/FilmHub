@@ -1,9 +1,28 @@
-# Film Hub UI building blocks
+# Film Hub UI style guide
 
 Film Hub uses the existing theme tokens and shared primitives in
 [ui.tsx](../frontend/components/ui.tsx), not a separate component library.
 Use these patterns for new general-purpose interfaces; specialized film,
 scouting and drawing controls intentionally retain their own interaction and layout.
+
+## Page format
+
+| Surface | Layout rule |
+| --- | --- |
+| App shell | Keep the mark and account controls on one line. The team name may shorten before the language switch or menu moves off screen. Let full names wrap in the content area. |
+| Account and team forms | Keep one readable form column: use the existing 460px account card or 440px management form. Align mode selectors with the form. Give labels 4px of space before controls and separate neighbouring actions by at least 8px. |
+| Session and library views | Align headings, filters and list content to the same content edges. Allow filter rows to wrap; keep search, add and current selection reachable. |
+| Reports and registers | Align headings and summary controls above the data. A wide spreadsheet, clip list or admin table scrolls inside its own container, not the page. Keep labels and counts readable rather than shrinking the whole table. |
+| Film review | Treat the video and the attached logger as a pair on desktop; read-only details start at the top. The detached entry board has no video beside it, so it grows with its own fields. On narrow screens retain the existing tabbed logger. |
+| Dialogs and feedback | Keep the title, close action and footer inside the viewport. Let content scroll when height is limited. Empty and unavailable states use the theme's text and muted colors, not colors intended for video overlays. |
+
+For a layout check, open both the library and a direct session link with fixture
+data. Check a narrow phone (320px), tablet and desktop in light and dark
+appearance. Try a long team name, clip title or email, the German labels, a
+player account and a coach account. Verify that controls remain reachable,
+tables can scroll independently, and long text never pushes a neighbouring
+action off screen. The [screen inventory](./ui-audit.md#screen-layout-review)
+lists the views to visit.
 
 ## Color, sizing and accessibility
 

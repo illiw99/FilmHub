@@ -1344,6 +1344,44 @@ for (const mode of ['unavailable', 'rejected']) {
   });
 }
 
+for (const viewport of [true, false]) {
+  test(`visible fullscreen controls stay above drawings in ${viewport ? 'rotated viewport' : 'desktop fullscreen'}`, async t => {
+    const {page} = await fixture(t, true, 'coach', viewport);
+    await page.setViewportSize(viewport ? {width:405,height:720} : {width:1280,height:720});
+    if (viewport) await page.addInitScript(() => Object.defineProperty(document, 'fullscreenEnabled', {value:false}));
+    await page.goto(base);
+    const bytes = Buffer.from(await recordFixtureVideo(page, 160, 90));
+    await page.route('**/mock-api/api/films/*/video', route => route.fulfill({ contentType:'video/webm', body:bytes }));
+    await page.getByRole('button', {name:/Practice Fixture/}).click();
+    await selected(page, 1);
+    await page.waitForFunction(() => document.querySelector('video')?.readyState >= 2);
+    const button = name => page.getByRole('button', {name,exact:true});
+    const activate = name => viewport ? button(name).tap() : button(name).click();
+    await activate('Enter fullscreen');
+    await activate('Draw');
+    if (viewport) await page.setViewportSize({width:720,height:405});
+    // Use a 16:9 player so the drawing surface actually extends under transport.
+    await page.waitForFunction(() => {
+      const area = document.querySelector('.drawingEditable')?.getBoundingClientRect();
+      return area && Math.abs(area.width-innerWidth) < 1 && Math.abs(area.height-innerHeight) < 1;
+    });
+    const hittable = locator => locator.evaluate(el => {
+      const box = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(box.x + box.width/2, box.y + box.height/2));
+    });
+    assert.ok(await hittable(button('Draw')));
+    assert.ok(await hittable(button('Exit fullscreen')));
+    assert.ok(await hittable(page.getByRole('slider', {name:'Playback position'})));
+    await activate('Draw');
+    await page.locator('.drawingToolbar').waitFor({state:'detached'});
+    await activate('Draw');
+    await page.locator('.drawingToolbar').waitFor();
+    await activate('Exit fullscreen');
+    await button('Enter fullscreen').waitFor();
+    assert.equal(await button('Draw').getAttribute('aria-pressed'), 'true');
+  });
+}
+
 test('timeline fullscreen placement, compact time labels and smooth progress', async t => {
   const { page } = await fixture(t);
   await page.goto(`${base}/sessions/fixture-session?play=fixture-play-1`);
@@ -1428,6 +1466,10 @@ test('fullscreen overlays fade during playback, return on touch and stay visible
   await page.locator('video').hover();
   assert.equal(await page.locator('.replayPlay').evaluate(button => getComputedStyle(button).backgroundColor), 'rgba(0, 0, 0, 0)');
   await page.waitForFunction(() => getComputedStyle(document.querySelector('.replayBar')).opacity === '0', null, { timeout: 5000 });
+  assert.equal(await page.locator('.replayPlay').evaluate(button => {
+    const box = button.getBoundingClientRect();
+    return button.contains(document.elementFromPoint(box.x + box.width/2, box.y + box.height/2));
+  }), false, 'Invisible transport must not consume taps');
   const geometry = await page.locator('video').evaluate(video => {
     const rect = video.getBoundingClientRect();
     return { width: rect.width, height: rect.height, viewportWidth: innerWidth, viewportHeight: innerHeight };

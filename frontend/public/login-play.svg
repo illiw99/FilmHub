@@ -6,8 +6,8 @@
   </defs>
   <g transform="rotate(-12 205 275)">
     <rect x="-800" y="-800" width="2000" height="2100" fill="url(#fh-grid)"/>
-    <g fill="#d2e2ff" opacity=".17" font-size="29" font-family="monospace" font-weight="bold"><text x="21" y="215">30</text><text x="21" y="317">40</text><text x="21" y="419">50</text></g>
-    <g fill="none" stroke="#f8fcff" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#fh-tip)"><path d="M63 362V244L148 159"/><path d="M208 361V238H321"/><path d="M353 362V124"/><path d="M209 422C138 422 136 391 87 392" stroke-dasharray="6 8"/></g>
+    <g fill="#d2e2ff" opacity=".17" font-size="29" font-family="monospace" font-weight="bold"><text x="21" y="215">15</text><text x="21" y="317">20</text><text x="21" y="419">25</text></g>
+    <g fill="none" stroke="#f8fcff" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#fh-tip)"><path d="M63 362V244L148 159"/><path d="M208 361V238H321"/><path d="M353 362V124"/><path d="M209 422C253 441 303 434 343 402" stroke-dasharray="6 8"/></g>
     <path d="M142 362V288Q142 275 154 265L296 128" stroke="#99f7c4" fill="none" stroke-width="5" stroke-linecap="round" marker-end="url(#fh-pick)"/>
     <g fill="#2c3686" stroke="#fff" stroke-width="3.6"><circle cx="63" cy="362" r="12"/><circle cx="353" cy="362" r="12"/><circle cx="209" cy="422" r="12"/><rect x="197" y="350" width="24" height="24" rx="4"/></g>
     <circle cx="142" cy="362" r="23" fill="#99f7c4" opacity=".18"/><circle cx="142" cy="362" r="12" fill="#99f7c4"/>

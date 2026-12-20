@@ -1,4 +1,5 @@
 "use client";
+import { EmptyState, LoadingState } from "../../components/content-state";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { usePlaylistPosition } from "./use-playlist-position";
 import FilmReview, { ControlIcon, ShortcutHelp } from "../film/film-review";
@@ -15,6 +16,8 @@ export default function AllPlays({
   setFilters,
   loading,
   error,
+  onSessions,
+  onRetry,
   onOpen,
   selectedId,
   setSelectedId,
@@ -29,6 +32,8 @@ export default function AllPlays({
   setFilters: React.Dispatch<React.SetStateAction<LibraryPlayFilters>>;
   loading: boolean;
   error: string;
+  onSessions: () => void;
+  onRetry: () => void;
   onOpen: (film: Film) => void;
   selectedId: string | null;
   setSelectedId: (id: string | null) => void;
@@ -40,6 +45,7 @@ export default function AllPlays({
   const [mediaErrorId, setMediaErrorId] = useState<string | null>(null);
   const [playIntent, setPlayIntent] = useState(false);
   const [playRequest, setPlayRequest] = useState(0);
+  const hasClips = films.some((film) => film.status !== "deleting");
   const visible = films.filter((film) => {
     const game = games.find((item) => item.id === film.game_id);
     return (
@@ -56,13 +62,7 @@ export default function AllPlays({
   const selectedIndex = selected ? visible.findIndex((film) => film.id === selected.id) : -1;
   const list = useRef<HTMLUListElement>(null);
   const active = useRef<HTMLButtonElement>(null);
-  usePlaylistPosition(
-    list,
-    active,
-    loading || error ? undefined : selected?.id,
-    selectedIndex,
-    playlistPosition,
-  );
+  usePlaylistPosition(list, active, selected?.id, selectedIndex, playlistPosition);
   useEffect(() => {
     if ((selected?.id || null) !== selectedId) {
       setSelectedId(selected?.id || null);
@@ -123,15 +123,33 @@ export default function AllPlays({
         setFilters={setFilters}
         teamKey={teamKey}
         canEdit={canEdit}
-        resultCount={loading || error ? null : visible.length}
+        resultCount={loading && !hasClips ? null : visible.length}
       />
-      {loading ? (
-        <p role="status">{t("Loading plays…")}</p>
-      ) : error ? (
-        <p role="alert">{error}</p>
-      ) : !visible.length ? (
-        <p>{t("No plays match your filters.")}</p>
-      ) : (
+      {error && (
+        <div role="alert" className="notice error">
+          {error}{" "}
+          <button type="button" disabled={loading} className="secondary" onClick={onRetry}>
+            {t("Refresh library")}
+          </button>
+        </div>
+      )}
+      {loading && hasClips && (
+        <p role="status" className="srOnly">
+          {t("Loading plays…")}
+        </p>
+      )}
+      {loading && !hasClips ? (
+        <LoadingState label={t("Loading plays…")} kind="watch" />
+      ) : !hasClips && !error ? (
+        <EmptyState
+          title={t("No clips yet.")}
+          hint={t(canEdit ? "Open a session to add clips." : "Your team’s clips will appear here.")}
+        >
+          <button type="button" className="secondary" onClick={onSessions}>
+            {t("Back to Sessions")}
+          </button>
+        </EmptyState>
+      ) : !visible.length ? null : (
         <div className="allPlaysWorkspace">
           <section className="cinemaPlayer allPlaysViewer" aria-label={t("Selected play")}>
             {selected && (

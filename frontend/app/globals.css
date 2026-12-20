@@ -2638,14 +2638,10 @@ body:has(.viewportFullscreen) {
   grid-template-rows: auto 1fr;
   grid-template-columns: minmax(0, 1fr);
 }
-.startupCard,
-.startupLoading {
+.startupCard {
   place-self: center;
   text-align: center;
   text-wrap: pretty;
-}
-.startupLoading {
-  color: var(--theme-muted);
 }
 .startupCard {
   padding: clamp(20px, 4vw, 36px);
@@ -4412,7 +4408,7 @@ html[data-theme] .filmApp .reviewFilter[aria-pressed="true"] {
 .gameRow {
   width: 100%;
   display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) 78px 90px 12px;
+  grid-template-columns: 40px minmax(0, 1fr) 78px 120px 12px;
   align-items: center;
   gap: 16px;
   padding: 10px var(--ui-space-2);
@@ -4452,8 +4448,15 @@ html[data-theme] .filmApp .reviewFilter[aria-pressed="true"] {
   color: var(--theme-muted);
 }
 .gameRowCount {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
   text-align: right;
+}
+.gameRow .gameRowCount small {
+  font-size: 12px;
+  line-height: 1.3;
 }
 .gameRowKind {
   flex: none;
@@ -4468,7 +4471,7 @@ html[data-theme] .filmApp .reviewFilter[aria-pressed="true"] {
 }
 @media (max-width: 600px) {
   .gameRow {
-    grid-template-columns: 28px minmax(0, 1fr) 58px 54px 10px;
+    grid-template-columns: 28px minmax(0, 1fr) 58px 112px 10px;
     gap: 5px;
     padding-inline: 2px;
   }
@@ -4480,7 +4483,8 @@ html[data-theme] .filmApp .reviewFilter[aria-pressed="true"] {
     padding: 3px 4px;
     font-size: 10px;
   }
-  .gameRowCount {
+  .gameRowCount,
+  .gameRow .gameRowCount small {
     font-size: 11px;
   }
 }
@@ -5494,7 +5498,7 @@ html[data-theme] .filmApp .libraryFilterBar button[aria-expanded="true"] {
     padding: 16px;
   }
   .gameRow {
-    grid-template-columns: 28px minmax(0, 1fr) 58px 10px;
+    grid-template-columns: 28px minmax(0, 1fr) 112px 10px;
     gap: 6px 10px;
   }
   .gameRowTitle {

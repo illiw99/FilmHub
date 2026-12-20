@@ -116,7 +116,13 @@ export default function SessionClipFilters({
           </span>
         </div>
       </div>
-      <ActiveFilters active={chips} query={query} clear={onClear} filterButton={filterButton} />
+      <ActiveFilters
+        noResults={resultCount === 0 ? t("No clips match your search or filters.") : undefined}
+        active={chips}
+        query={query}
+        clear={onClear}
+        filterButton={filterButton}
+      />
       <div
         className="sessionFilterPanel"
         id={id}

@@ -491,7 +491,8 @@ const german = {
   "D# Call": "D# Call",
   Comment: "Kommentar",
   Actions: "Aktionen",
-  "No clips match your search.": "Keine Clips entsprechen deiner Suche.",
+  "No clips match your search or filters.":
+    "Keine Clips entsprechen deiner Suche oder deinen Filtern.",
   "Play log sections": "Spielzug-Protokollbereiche",
   "Open entry window": "Eingabefenster öffnen",
   "Offensive pass": "Offensivpass",
@@ -614,6 +615,18 @@ const german = {
   "Assign to a session": "Einheit zuordnen",
   "No sessions match your search or filters.":
     "Keine Einheiten entsprechen deiner Suche oder deinen Filtern.",
+  "Create a session to add your first clips.":
+    "Erstelle eine Einheit, um deine ersten Clips hinzuzufügen.",
+  "Your team’s sessions will appear here.": "Hier erscheinen die Einheiten deines Teams.",
+  "All clips are pending deletion.": "Alle Clips werden gelöscht.",
+  "No clips yet.": "Noch keine Clips.",
+  "Open a session to add clips.": "Öffne eine Einheit, um Clips hinzuzufügen.",
+  "Your team’s clips will appear here.": "Hier erscheinen die Clips deines Teams.",
+  "Back to Sessions": "Zurück zu den Einheiten",
+  "No videos match this filter.": "Keine Videos entsprechen diesem Filter.",
+  "No accounts yet.": "Noch keine Konten.",
+  "No matching events.": "Keine passenden Ereignisse.",
+  "Start the discussion above.": "Schreib oben den ersten Kommentar.",
   "No sessions yet.": "Noch keine Einheiten.",
   "Loading clips…": "Clips werden geladen…",
   "Session unavailable.": "Einheit nicht verfügbar.",

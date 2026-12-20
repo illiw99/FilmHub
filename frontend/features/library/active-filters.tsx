@@ -1,4 +1,5 @@
 "use client";
+import { EmptyState } from "../../components/content-state";
 import type { RefObject } from "react";
 import ActionIcon from "../../components/action-icon";
 import { isPlayChoice, playChoices } from "../../components/segmented-choice";
@@ -41,7 +42,9 @@ export function ActiveFilters({
   query,
   clear,
   filterButton,
+  noResults,
 }: {
+  noResults?: string;
   active: Chip[];
   query: string;
   clear: () => void;
@@ -49,39 +52,51 @@ export function ActiveFilters({
 }) {
   const { t } = useLocale();
   if (!active.length && !query) return null;
+  const reset = (
+    <button
+      type="button"
+      aria-label={t("Clear filters")}
+      title={t("Clear filters")}
+      className={noResults ? "secondary" : "allPlaysClear labelledTool"}
+      onClick={() => {
+        clear();
+        filterButton.current?.focus({ preventScroll: true });
+      }}
+    >
+      <ActionIcon name="reset" />
+      <span>{t("Clear filters")}</span>
+    </button>
+  );
   return (
-    <div className="libraryActiveFilters" role="group" aria-label={t("Active filters")}>
-      <div className="libraryChips">
-        {active.map((chip) => (
-          <button
-            type="button"
-            key={chip.key}
-            className="libraryFilterChip"
-            aria-label={`${t("Remove filter")}: ${chip.label}`}
-            title={chip.label}
-            onClick={() => {
-              chip.remove();
-              filterButton.current?.focus({ preventScroll: true });
-            }}
-          >
-            <span>{chip.label}</span>
-            <ActionIcon name="close" />
-          </button>
-        ))}
-      </div>
-      <button
-        type="button"
-        aria-label={t("Clear filters")}
-        title={t("Clear filters")}
-        className="allPlaysClear labelledTool"
-        onClick={() => {
-          clear();
-          filterButton.current?.focus({ preventScroll: true });
-        }}
-      >
-        <ActionIcon name="reset" />
-        <span>{t("Clear filters")}</span>
-      </button>
-    </div>
+    <>
+      {(!noResults || active.length > 0) && (
+        <div className="libraryActiveFilters" role="group" aria-label={t("Active filters")}>
+          <div className="libraryChips">
+            {active.map((chip) => (
+              <button
+                type="button"
+                key={chip.key}
+                className="libraryFilterChip"
+                aria-label={`${t("Remove filter")}: ${chip.label}`}
+                title={chip.label}
+                onClick={() => {
+                  chip.remove();
+                  filterButton.current?.focus({ preventScroll: true });
+                }}
+              >
+                <span>{chip.label}</span>
+                <ActionIcon name="close" />
+              </button>
+            ))}
+          </div>
+          {!noResults && reset}
+        </div>
+      )}
+      {noResults && (
+        <EmptyState icon="search" title={noResults}>
+          {reset}
+        </EmptyState>
+      )}
+    </>
   );
 }

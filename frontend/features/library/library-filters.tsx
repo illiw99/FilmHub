@@ -200,7 +200,17 @@ export default function LibraryFilters({
             `${resultCount} ${resultCount === 1 ? (locale === "de" ? "Clip" : "clip") : locale === "de" ? "Clips" : "clips"}`}
         </span>
       </div>
-      <ActiveFilters active={active} query={f.query} clear={clear} filterButton={filterButton} />
+      <ActiveFilters
+        noResults={
+          resultCount === 0 && films.some((film) => film.status !== "deleting")
+            ? t("No plays match your filters.")
+            : undefined
+        }
+        active={active}
+        query={f.query}
+        clear={clear}
+        filterButton={filterButton}
+      />
       <div hidden={panel !== "saved"} id={id + "-saved"} className="libraryFilterPanel">
         <SavedViews
           teamKey={teamKey}

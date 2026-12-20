@@ -1,5 +1,6 @@
 "use client";
 
+import { EmptyState, LoadingState } from "../components/content-state";
 import { useConfirm, useConfirmationScope } from "../components/confirmation";
 import ActionIcon from "../components/action-icon";
 import SessionSelect from "../components/session-select";
@@ -280,6 +281,7 @@ export default function Home() {
   const [muted, setMuted] = useState(true);
   const [playRequest, setPlayRequest] = useState(0);
   const [error, setError] = useState("");
+  const [pollFailed, setPollFailed] = useState(false);
   const [message, setMessage] = useState("");
   const coach = identity?.role === "coach";
   const game = games.find((item) => item.id === gameId);
@@ -750,6 +752,7 @@ export default function Home() {
       // Only reveal the signed-in workspace once both collections are usable.
       setIdentity(me);
       setNeedsLogin(false);
+      setPollFailed(false);
       setFilms(nextFilms);
       setGames(nextGames);
     }
@@ -805,7 +808,8 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    if (!api || !hasPending || needsLogin) return;
+    setPollFailed(false);
+    if (!api || !hasPending || needsLogin || !ownerKey) return;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
     async function poll() {
@@ -815,12 +819,15 @@ export default function Home() {
           cache: "no-store",
           signal: controller.signal,
         });
-        if (!response.ok) throw new Error(t("Could not refresh processing status."));
-        const updated: Film[] = await response.json();
-        if (!controller.signal.aborted && snapshot === revision.current) setFilms(updated);
-      } catch (e) {
-        if (!controller.signal.aborted)
-          setError(e instanceof Error ? e.message : t("Could not refresh status."));
+        const updated: Film[] = response.ok ? await response.json() : [];
+        if (!controller.signal.aborted && snapshot === revision.current) {
+          const valid = response.ok && validLibrary(updated, []);
+          if (valid) setFilms(updated);
+          setPollFailed(!valid);
+        }
+      } catch {
+        // Keep the last valid library and action errors while the status poll retries.
+        if (!controller.signal.aborted && snapshot === revision.current) setPollFailed(true);
       }
       if (!controller.signal.aborted) timer = setTimeout(poll, 1500);
     }
@@ -829,7 +836,7 @@ export default function Home() {
       controller.abort();
       clearTimeout(timer);
     };
-  }, [api, hasPending, needsLogin]);
+  }, [api, hasPending, needsLogin, ownerKey]);
 
   function saveSession(session: Game) {
     revision.current += 1;
@@ -950,6 +957,22 @@ export default function Home() {
 
   const sessionFilterCount = Number(!!typeFilter) + Number(!!seasonFilter) + tagFilters.length;
   const hasSessionFilters = sessionFilterCount > 0;
+  const hasLibrary = games.length > 0 || films.length > 0;
+  function clearSessionFilters() {
+    setLibraryQuery("");
+    setSeasonFilter("");
+    setTypeFilter("");
+    setTagFilters([]);
+    document.getElementById("library-search")?.focus({ preventScroll: true });
+  }
+  function refreshLibrary() {
+    setError("");
+    void initialize(true);
+  }
+  function returnToSessions() {
+    void chooseLibraryTab("games");
+    document.getElementById("library-tab-games")?.focus();
+  }
   const tagSuggestions = [
     ...new Map(
       games.flatMap((item) => item.tags || []).map((tag) => [tag.toLowerCase(), tag]),
@@ -1043,6 +1066,22 @@ export default function Home() {
       />
     );
 
+  const createSession = coach && (
+    <button
+      type="button"
+      className="primary libraryNewSession"
+      aria-label={t("New session")}
+      title={t("New session")}
+      aria-expanded={creating}
+      onClick={(event) => {
+        sessionOpener.current = event.currentTarget;
+        setCreating(true);
+      }}
+    >
+      <ActionIcon name="add" />
+      <span className={hasLibrary ? "toolLabel" : undefined}>{t("New session")}</span>
+    </button>
+  );
   const editSession = coach && game && (
     <button
       type="button"
@@ -1175,9 +1214,10 @@ export default function Home() {
             </button>
           </section>
         ) : (
-          <p role="status" className="startupLoading">
-            {t("Connecting to Film Hub…")}
-          </p>
+          <LoadingState
+            label={t("Connecting to Film Hub…")}
+            kind={screen === "watch" ? "watch" : "list"}
+          />
         )}
       </main>
     );
@@ -1244,6 +1284,11 @@ export default function Home() {
         </div>
       )}
       <div hidden={profileOpen && !!identity}>
+        {pollFailed && hasPending && !adminOpen && (
+          <p className="notice" role="status">
+            {t("Could not refresh processing status.")}
+          </p>
+        )}
         {adminOpen && identity?.is_maintainer ? (
           <AdminConsole
             api={api}
@@ -1367,6 +1412,8 @@ export default function Home() {
                   setSelectedId={setLibrarySelectedId}
                   loading={loading}
                   error={error}
+                  onSessions={returnToSessions}
+                  onRetry={refreshLibrary}
                   onOpen={(film) => {
                     const location: FilmLocation = {
                       screen: "watch",
@@ -1391,14 +1438,7 @@ export default function Home() {
                   {error && (
                     <div className="notice error" role="alert">
                       {error}{" "}
-                      <button
-                        className="secondary"
-                        disabled={busy}
-                        onClick={() => {
-                          setError("");
-                          void initialize(true);
-                        }}
-                      >
+                      <button className="secondary" disabled={busy} onClick={refreshLibrary}>
                         {t("Refresh library")}
                       </button>
                     </div>
@@ -1474,22 +1514,7 @@ export default function Home() {
                       <ActionIcon name="filter" />
                       <FilterCount count={sessionFilterCount} />
                     </button>
-                    {coach && (
-                      <button
-                        type="button"
-                        className="primary libraryNewSession"
-                        aria-label={t("New session")}
-                        title={t("New session")}
-                        aria-expanded={creating}
-                        onClick={(event) => {
-                          sessionOpener.current = event.currentTarget;
-                          setCreating(true);
-                        }}
-                      >
-                        <ActionIcon name="add" />
-                        <span className="toolLabel">{t("New session")}</span>
-                      </button>
-                    )}
+                    {hasLibrary && createSession}
                   </div>
                   {libraryFiltersOpen && (
                     <div className="sessionFilters" id="session-filters">
@@ -1551,15 +1576,11 @@ export default function Home() {
                               </div>
                             </div>
                           )}
-                          {hasSessionFilters && (
+                          {hasSessionFilters && entries.length > 0 && (
                             <button
                               type="button"
                               className="secondary labelledTool"
-                              onClick={() => {
-                                setSeasonFilter("");
-                                setTypeFilter("");
-                                setTagFilters([]);
-                              }}
+                              onClick={clearSessionFilters}
                             >
                               <ActionIcon name="reset" /> {t("Clear filters")}
                             </button>
@@ -1568,8 +1589,13 @@ export default function Home() {
                       )}
                     </div>
                   )}
-                  {loading ? (
-                    <p role="status">{t("Loading library…")}</p>
+                  {loading && hasLibrary && (
+                    <p role="status" className="srOnly">
+                      {t("Loading library…")}
+                    </p>
+                  )}
+                  {loading && !hasLibrary ? (
+                    <LoadingState label={t("Loading library…")} />
                   ) : (
                     <nav className="gameList" aria-label={t("Sessions")}>
                       {entries.map((item) => {
@@ -1639,15 +1665,33 @@ export default function Home() {
                           </button>
                         );
                       })}
-                      {entries.length === 0 && (
-                        <p className="empty">
-                          {t(
-                            games.length || films.length
-                              ? "No sessions match your search or filters."
-                              : "No sessions yet.",
-                          )}
-                        </p>
-                      )}
+                      {!entries.length &&
+                        !error &&
+                        (hasLibrary ? (
+                          <EmptyState
+                            icon="search"
+                            title={t("No sessions match your search or filters.")}
+                          >
+                            <button
+                              type="button"
+                              className="secondary"
+                              onClick={clearSessionFilters}
+                            >
+                              <ActionIcon name="reset" /> {t("Clear filters")}
+                            </button>
+                          </EmptyState>
+                        ) : (
+                          <EmptyState
+                            title={t("No sessions yet.")}
+                            hint={t(
+                              coach
+                                ? "Create a session to add your first clips."
+                                : "Your team’s sessions will appear here.",
+                            )}
+                          >
+                            {createSession}
+                          </EmptyState>
+                        ))}
                     </nav>
                   )}
                 </>
@@ -1672,7 +1716,7 @@ export default function Home() {
               </div>
               <div className="watchHeaderActions">
                 {compact && editSession}
-                {coach && (
+                {coach && (plays.length > 0 || !!report || missingSession) && (
                   <button
                     className="secondary uploadIconButton"
                     disabled={!api || loading || busy || missingSession}
@@ -1779,8 +1823,8 @@ export default function Home() {
                 onDelete={() => void deletePlay(actionFilm)}
               />
             )}
-            {loading ? (
-              <p role="status">{t("Loading clips…")}</p>
+            {loading && !plays.length ? (
+              <LoadingState label={t("Loading clips…")} kind="watch" />
             ) : missingSession ? (
               <div className="empty">
                 <strong>{t("Session unavailable.")}</strong>
@@ -1792,15 +1836,34 @@ export default function Home() {
                 </button>
               </div>
             ) : !plays.length ? (
-              (report ?? (
-                <p className="empty">
-                  {t(
+              (report ??
+              (!showUpload && (
+                <EmptyState
+                  title={t(
                     coach
                       ? "No clips yet. Add clips to start watching."
                       : "No clips in this session yet.",
                   )}
-                </p>
-              ))
+                >
+                  {coach ? (
+                    <button
+                      type="button"
+                      className="primary"
+                      aria-controls="add-plays-panel"
+                      disabled={!api || busy}
+                      onClick={() => setShowUpload(true)}
+                    >
+                      <ActionIcon name="add" /> {t("Add clips")}
+                    </button>
+                  ) : (
+                    <button type="button" className="secondary" onClick={showLibrary}>
+                      <ActionIcon name="back" /> {t("Return to library")}
+                    </button>
+                  )}
+                </EmptyState>
+              )))
+            ) : plays.every((film) => film.status === "deleting") ? (
+              (report ?? <EmptyState title={t("All clips are pending deletion.")} />)
             ) : (
               <>
                 {currentFilm && showPlayer && (
@@ -2035,6 +2098,7 @@ export default function Home() {
                   </SessionClipFilters>
                   <div
                     ref={reelRef}
+                    hidden={!visiblePlays.length}
                     className="playListScroll"
                     tabIndex={0}
                     role="region"
@@ -2215,17 +2279,6 @@ export default function Home() {
                             )}
                           </tr>
                         ))}
-                        {visiblePlays.length === 0 && (
-                          <tr>
-                            <td
-                              colSpan={
-                                1 + optionalColumns.filter(columnVisible).length + (coach ? 1 : 0)
-                              }
-                            >
-                              {t("No clips match your search.")}
-                            </td>
-                          </tr>
-                        )}
                       </tbody>
                     </table>
                   </div>
@@ -2272,6 +2325,8 @@ export default function Home() {
             games={games}
             busy={busy}
             loading={loading}
+            onSessions={returnToSessions}
+            onRetry={refreshLibrary}
             error={error}
             message={message}
             onBusyChange={setBusy}

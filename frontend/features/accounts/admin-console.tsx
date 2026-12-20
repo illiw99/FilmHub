@@ -1,5 +1,6 @@
 "use client";
 import { useConfirm } from "../../components/confirmation";
+import { EmptyState, LoadingState } from "../../components/content-state";
 import ActionIcon from "../../components/action-icon";
 import { Button, IconButton } from "../../components/ui";
 import { scoutLabels } from "../library/game-stats";
@@ -123,8 +124,9 @@ export default function AdminConsole({
   const [invitations, setInvitations] = useState<Invitation[]>([]);
   const [audit, setAudit] = useState<Audit[]>([]);
   const [diagnostics, setDiagnostics] = useState<Diagnostics | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
+  const busy = saving || loading;
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [auditQuery, setAuditQuery] = useState("");
@@ -153,6 +155,14 @@ export default function AdminConsole({
       (!statusFilter || (statusFilter === "disabled") === user.disabled)
     );
   });
+  const visibleAudit =
+    tab === "audit" && auditQuery
+      ? audit.filter((item) =>
+          `${item.actor_name || ""} ${item.actor || item.actor_id} ${item.action} ${auditActions[item.action] || ""} ${t(auditActions[item.action] as TranslationKey) || ""} ${item.target || item.target_id} ${JSON.stringify(item.details || {})}`
+            .toLowerCase()
+            .includes(auditQuery.toLowerCase()),
+        )
+      : audit;
   async function refresh() {
     const [nextUsers, nextInvites, nextAudit, nextDiagnostics, nextTeams] = await Promise.all([
       apiJson<User[]>(`${api}/admin/users`),
@@ -193,7 +203,7 @@ export default function AdminConsole({
     setTagReview(null);
     setError("");
     setMessage("");
-    setBusy(true);
+    setSaving(true);
     try {
       const response = await apiFetch(
         `${api}/admin/teams/${draft.teamId}/members/${user.id}/tags`,
@@ -219,7 +229,7 @@ export default function AdminConsole({
     } catch {
       setError(t("Could not save changes."));
     } finally {
-      setBusy(false);
+      setSaving(false);
     }
   }
   useEffect(() => {
@@ -228,7 +238,7 @@ export default function AdminConsole({
       .finally(() => setLoading(false));
   }, [api]);
   async function mutate(path: string, method: string, body?: object) {
-    setBusy(true);
+    setSaving(true);
     setError("");
     setMessage("");
     setLink(null);
@@ -257,14 +267,14 @@ export default function AdminConsole({
     } catch (e) {
       setError(e instanceof Error ? e.message : t("Could not save changes."));
     } finally {
-      setBusy(false);
+      setSaving(false);
     }
   }
   async function createMember(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
     const data = new FormData(form);
-    setBusy(true);
+    setSaving(true);
     setError("");
     setMessage("");
     setLink(null);
@@ -286,7 +296,7 @@ export default function AdminConsole({
     } catch (e) {
       setError(e instanceof Error ? e.message : t("Could not save changes."));
     } finally {
-      setBusy(false);
+      setSaving(false);
     }
   }
   async function invite(event: FormEvent<HTMLFormElement>) {
@@ -308,7 +318,7 @@ export default function AdminConsole({
         <div className="adminHeaderTools">
           <IconButton
             label={t("Refresh")}
-            disabled={busy || loading}
+            disabled={busy}
             onClick={() => {
               setError("");
               setLoading(true);
@@ -420,9 +430,14 @@ export default function AdminConsole({
           </Button>
         </section>
       )}
-      {loading ? (
-        <p role="status">{t("Loading administration…")}</p>
-      ) : (
+      {loading && diagnostics && (
+        <p role="status" className="srOnly">
+          {t("Loading administration…")}
+        </p>
+      )}
+      {loading && !diagnostics ? (
+        <LoadingState label={t("Loading administration…")} />
+      ) : !diagnostics && error ? null : (
         <div
           id="admin-panel"
           role="tabpanel"
@@ -608,7 +623,11 @@ export default function AdminConsole({
               <div className="adminRosterFilters">
                 <label>
                   {t("Search accounts")}
-                  <input value={userQuery} onChange={(event) => setUserQuery(event.target.value)} />
+                  <input
+                    id="admin-account-search"
+                    value={userQuery}
+                    onChange={(event) => setUserQuery(event.target.value)}
+                  />
                 </label>
                 <label>
                   {t("Team")}
@@ -661,8 +680,30 @@ export default function AdminConsole({
                   </select>
                 </label>
               </div>
-              {visibleUsers.length === 0 && <p role="status">{t("No matching accounts.")}</p>}
-              <div className="adminTableWrap">
+              {visibleUsers.length === 0 &&
+                (users.length ? (
+                  <EmptyState icon="search" title={t("No matching accounts.")}>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={() => {
+                        setUserQuery("");
+                        setTeamFilter("");
+                        setRoleFilter("");
+                        setTagFilter("");
+                        setStatusFilter("");
+                        document
+                          .getElementById("admin-account-search")
+                          ?.focus({ preventScroll: true });
+                      }}
+                    >
+                      <ActionIcon name="reset" /> {t("Clear filters")}
+                    </Button>
+                  </EmptyState>
+                ) : (
+                  <EmptyState icon="team" title={t("No accounts yet.")} />
+                ))}
+              <div className="adminTableWrap" hidden={!visibleUsers.length}>
                 <table className="adminTable">
                   <thead>
                     <tr>
@@ -848,7 +889,7 @@ export default function AdminConsole({
                                       variant="secondary"
                                       disabled={busy}
                                       onClick={async () => {
-                                        setBusy(true);
+                                        setSaving(true);
                                         try {
                                           setTagFilter("");
                                           const latestUsers = await refresh();
@@ -873,7 +914,7 @@ export default function AdminConsole({
                                         } catch {
                                           setError(t("Could not load administration."));
                                         } finally {
-                                          setBusy(false);
+                                          setSaving(false);
                                         }
                                       }}
                                     >
@@ -1090,6 +1131,19 @@ export default function AdminConsole({
               />
               {audit.length === 0 ? (
                 <p>{t("No events recorded yet.")}</p>
+              ) : !visibleAudit.length ? (
+                <EmptyState icon="search" title={t("No matching events.")}>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => {
+                      setAuditQuery("");
+                      document.getElementById("audit-search")?.focus({ preventScroll: true });
+                    }}
+                  >
+                    <ActionIcon name="reset" /> {t("Clear filters")}
+                  </Button>
+                </EmptyState>
               ) : (
                 <div className="adminTableWrap">
                   <table className="adminTable">
@@ -1103,58 +1157,48 @@ export default function AdminConsole({
                       </tr>
                     </thead>
                     <tbody>
-                      {audit
-                        .filter((item) =>
-                          `${item.actor_name || ""} ${item.actor || item.actor_id} ${item.action} ${auditActions[item.action] || ""} ${t(auditActions[item.action] as TranslationKey) || ""} ${item.target || item.target_id} ${JSON.stringify(item.details || {})}`
-                            .toLowerCase()
-                            .includes(auditQuery.toLowerCase()),
-                        )
-                        .map((item) => (
-                          <tr key={item.id}>
-                            <td>{new Date(item.created_at).toLocaleString()}</td>
-                            <td>
-                              {item.actor_name || item.actor || item.actor_id || t("System")}
-                              {item.actor_name && <small>{item.actor || item.actor_id}</small>}
-                            </td>
-                            <td>{t(auditActions[item.action] as TranslationKey) || item.action}</td>
-                            <td>
-                              {item.details?.title && <strong>{item.details.title}</strong>}
-                              <small>{item.target || item.target_id || "—"}</small>
-                            </td>
-                            <td className="auditDetails">
-                              {item.action === "team.delete" &&
-                              item.details?.destination_team_id ? (
-                                <span>
-                                  {t("Transferred to")}:{" "}
-                                  {teams.find(
-                                    (team) => team.id === item.details?.destination_team_id,
-                                  )?.name || item.details.destination_team_id}
-                                </span>
-                              ) : item.details?.changes ? (
-                                <ul>
-                                  {Object.entries(item.details.changes).map(([field, change]) => (
-                                    <li key={field}>
-                                      <strong>
-                                        {t(auditFields[field] as TranslationKey) || field}:
-                                      </strong>{" "}
-                                      {auditValue(field, change.before)} →{" "}
-                                      {auditValue(field, change.after)}
-                                    </li>
-                                  ))}
-                                </ul>
-                              ) : (
-                                <>
-                                  {item.details?.original_filename || item.details?.filename || "—"}
-                                  {item.details?.size_bytes !== undefined && (
-                                    <small>
-                                      {(item.details.size_bytes / 1048576).toFixed(1)} MB
-                                    </small>
-                                  )}
-                                </>
-                              )}
-                            </td>
-                          </tr>
-                        ))}
+                      {visibleAudit.map((item) => (
+                        <tr key={item.id}>
+                          <td>{new Date(item.created_at).toLocaleString()}</td>
+                          <td>
+                            {item.actor_name || item.actor || item.actor_id || t("System")}
+                            {item.actor_name && <small>{item.actor || item.actor_id}</small>}
+                          </td>
+                          <td>{t(auditActions[item.action] as TranslationKey) || item.action}</td>
+                          <td>
+                            {item.details?.title && <strong>{item.details.title}</strong>}
+                            <small>{item.target || item.target_id || "—"}</small>
+                          </td>
+                          <td className="auditDetails">
+                            {item.action === "team.delete" && item.details?.destination_team_id ? (
+                              <span>
+                                {t("Transferred to")}:{" "}
+                                {teams.find((team) => team.id === item.details?.destination_team_id)
+                                  ?.name || item.details.destination_team_id}
+                              </span>
+                            ) : item.details?.changes ? (
+                              <ul>
+                                {Object.entries(item.details.changes).map(([field, change]) => (
+                                  <li key={field}>
+                                    <strong>
+                                      {t(auditFields[field] as TranslationKey) || field}:
+                                    </strong>{" "}
+                                    {auditValue(field, change.before)} →{" "}
+                                    {auditValue(field, change.after)}
+                                  </li>
+                                ))}
+                              </ul>
+                            ) : (
+                              <>
+                                {item.details?.original_filename || item.details?.filename || "—"}
+                                {item.details?.size_bytes !== undefined && (
+                                  <small>{(item.details.size_bytes / 1048576).toFixed(1)} MB</small>
+                                )}
+                              </>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
                     </tbody>
                   </table>
                 </div>

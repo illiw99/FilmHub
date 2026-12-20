@@ -67,11 +67,11 @@ Do not force player transport, drawing palette, tables, tabs, filter controls,
 or video overlay cards into generic action components. They have specialized
 focus, geometry, playback and accessibility semantics. In particular, the
 coach-approved logger spacing is deliberately unchanged. Future candidates:
-shared form-field validation, asynchronous save feedback, dialogs and table
-actions after their behaviors and focus/ownership contracts are aligned.
-There is no generic skeleton loader yet: existing screens use distinct status
-and empty-state semantics and should not be made visually similar at the cost
-of misleading state. A screen scaffold is provided instead.
+shared form-field validation, asynchronous save feedback and table actions
+after their behaviors and focus/ownership contracts are aligned.
+Initial waits and empty results use separate [content states](../frontend/components/content-state.tsx).
+In-app confirmations share a [dialog](../frontend/components/confirmation.tsx);
+the browser still owns the warning for leaving a page with unsaved edits.
 
 ## Frontend per-file disposition
 

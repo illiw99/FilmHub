@@ -1,4 +1,5 @@
 "use client";
+import { LoadingState } from "../../components/content-state";
 import ActionIcon from "../../components/action-icon";
 import { Button, IconButton } from "../../components/ui";
 import { apiFetch } from "../../lib/api-client";
@@ -164,9 +165,7 @@ export default function PlayComments({
         </Button>
       </form>
       {loading ? (
-        <p role="status" className="muted">
-          {t("Loading comments…")}
-        </p>
+        <LoadingState label={t("Loading comments…")} kind="comments" />
       ) : failed ? (
         <Button
           variant="secondary"
@@ -180,7 +179,10 @@ export default function PlayComments({
       ) : (
         <div className="commentList">
           {comments.length === 0 ? (
-            <p className="muted">{t("No comments on this play yet.")}</p>
+            <p className="muted" role="status">
+              <strong>{t("No comments on this play yet.")}</strong>{" "}
+              {t("Start the discussion above.")}
+            </p>
           ) : (
             comments.map((comment) => (
               <article key={comment.id}>

@@ -1,4 +1,5 @@
 "use client";
+import { EmptyState, LoadingState } from "../../components/content-state";
 import { useConfirm } from "../../components/confirmation";
 import ActionIcon from "../../components/action-icon";
 import SessionSelect from "../../components/session-select";
@@ -71,6 +72,8 @@ export default function VideoManager({
   onChanged,
   onDelete,
   onDeleted,
+  onSessions,
+  onRetry,
 }: {
   api: string;
   films: Film[];
@@ -82,6 +85,8 @@ export default function VideoManager({
   onBusyChange: (busy: boolean) => void;
   onChanged: (films: Film[]) => void;
   onDelete: (film: Film) => void;
+  onSessions: () => void;
+  onRetry: () => void;
   onDeleted: (film: Film) => void;
 }) {
   const { t, locale } = useLocale();
@@ -121,6 +126,11 @@ export default function VideoManager({
     setSelection((current) => current.filter((id) => valid.has(id)));
     if (anchor.current && !valid.has(anchor.current)) anchor.current = null;
   }, [selectionKey]);
+  function changeFilter(next: string) {
+    setFilter(next);
+    setSelection([]);
+    anchor.current = null;
+  }
   function selectRow(id: string, shift: boolean, additive: boolean) {
     if (busy || loading || !selectableIds.includes(id)) return;
     if (shift && anchor.current && selectableIds.includes(anchor.current)) {
@@ -268,11 +278,7 @@ export default function VideoManager({
             }
             value={filter}
             disabled={busy || loading}
-            onChange={(event) => {
-              setFilter(event.target.value);
-              setSelection([]);
-              anchor.current = null;
-            }}
+            onChange={(event) => changeFilter(event.target.value)}
           >
             <option value="*">{t("All sessions")}</option>
             <option value="">{t("Ungrouped")}</option>
@@ -364,7 +370,10 @@ export default function VideoManager({
       </div>
       {error && (
         <p className="notice error" role="alert">
-          {error}
+          {error}{" "}
+          <button type="button" className="secondary" disabled={busy || loading} onClick={onRetry}>
+            {t("Refresh library")}
+          </button>
         </p>
       )}
       {message && (
@@ -382,10 +391,28 @@ export default function VideoManager({
           {bulkMessage}
         </p>
       )}
-      {loading ? (
-        <p role="status">{t("Loading plays…")}</p>
+      {loading && films.length > 0 && (
+        <p role="status" className="srOnly">
+          {t("Loading plays…")}
+        </p>
+      )}
+      {loading && !films.length ? (
+        <LoadingState label={t("Loading plays…")} />
       ) : !visible.length ? (
-        <p>{t("No videos.")}</p>
+        !error &&
+        (films.length ? (
+          <EmptyState icon="search" title={t("No videos match this filter.")}>
+            <button type="button" className="secondary" onClick={() => changeFilter("*")}>
+              {t("Clear filters")}
+            </button>
+          </EmptyState>
+        ) : (
+          <EmptyState title={t("No videos.")} hint={t("Open a session to add clips.")}>
+            <button type="button" className="secondary" onClick={onSessions}>
+              {t("Back to Sessions")}
+            </button>
+          </EmptyState>
+        ))
       ) : (
         <ul className="videoManagerList">
           {visible.map((film) => (

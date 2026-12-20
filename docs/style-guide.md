@@ -34,6 +34,19 @@ and restore focus on dismissal. Escape, cancellation or leaving the relevant
 account or screen must never approve a pending action. Keep the browser's
 own unsaved-work warning for closing or reloading a tab.
 
+## Waiting, empty and unavailable
+
+- Use [LoadingState](../frontend/components/content-state.tsx) only while
+  waiting for the first usable data. Announce what’s loading, hide the
+  decorative rows from assistive technology and respect reduced motion.
+  Keep usable results in place during a refresh.
+- Use [EmptyState](../frontend/components/content-state.tsx) after a successful
+  response. If filters hide all records, keep the criteria visible and offer
+  one **Clear filters** action. If there are no records yet, show a next step
+  the current role can take. Clips are added from a session, not Manage videos.
+- A failed request is not an empty result. Explain the problem and offer a
+  retry without discarding existing user input.
+
 ## Stable controls when state changes
 
 For new features **and revisions**, a count, status icon, selection marker
@@ -94,8 +107,8 @@ put. Verify that focus outlines and touch targets still fit.
   with the supplied control id. Feedback selects the appropriate live-region
   role. Don't wrap an already-labelled control in a second label.
 - Reuse SegmentedChoice and SearchableChoice for their existing keyboard and
-  selection contracts. Reuse SessionDialog only for its session workflow; avoid
-  a generic dialog until focus and escape behavior are shared.
+  selection contracts. Keep SessionDialog specific to creating and editing a
+  session; use the shared confirmation dialog for simple decisions.
 - Loading, empty, retry and disabled states must match the feature's actual
   asynchronous behavior. A reusable visual placeholder must not imply data has
   loaded or replace a meaningful status announcement.

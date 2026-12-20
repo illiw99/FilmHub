@@ -191,6 +191,11 @@ test('players can load local saved views and missing choices remain removable', 
   await page.getByLabel('Practice', {exact:true}).click();
   await page.getByLabel('Review', {exact:true}).click();
   assert.equal(await page.locator('.libraryFilterChip').count(), 0);
+  await showLibraryPanel(page, 'Saved views');
+  await page.getByRole('button', {name:'Load view'}).click();
+  await page.locator('.allPlays .emptyState').getByRole('button',{name:'Clear filters'}).click();
+  await page.locator('.allPlaysWorkspace').waitFor();
+  assert.equal(await page.locator('.libraryFilterChip').count(), 0);
 });
 
 test('saved views from two open tabs survive both writes and reload', async t => {
@@ -2775,6 +2780,271 @@ test('session load errors use theme colors and remain until refresh succeeds', a
   await page.getByRole('button', {name:/Practice Fixture/}).waitFor();
   assert.equal(await page.locator('.startupScreen').count(), 0);
   assert.equal(counts.documents, 1);
+});
+
+test('admin skeleton gives way to data, keeps results mounted on refresh and clears filtered views', async t=>{
+  const {page,identity}=await fixture(t);
+  identity.is_maintainer=true;
+  const routes = {
+    users:[{id:'p',email:'player@example.test',name:'Player Fixture',role:'player',team_id:'fixture-team',is_maintainer:false,disabled:false}],
+    teams:[{id:'fixture-team',name:'Harriers'}],
+    invitations:[],
+    diagnostics:{email_configured:false,processing_failures:[]},
+    audit:[{id:'event-1',action:'film.upload',actor:'Fixture Coach',created_at:'2026-01-01'}],
+  };
+  let release;
+  let gate = new Promise(resolve=>release=resolve);
+  await page.route('**/mock-api/admin/**',async route=>{
+    const action = new URL(route.request().url()).pathname.split('/').pop();
+    if(action==='users') await gate;
+    await route.fulfill({json:routes[action]});
+  });
+  await page.goto(base);
+  await page.getByLabel('My profile').click();
+  await page.getByRole('button',{name:'Admin console'}).click();
+  const panel=page.locator('.adminConsole');
+  await panel.getByRole('status').filter({hasText:'Loading administration…'}).waitFor();
+  assert.ok(await panel.locator('.stateSkeleton').isVisible());
+  assert.equal(await panel.locator('.emptyState').count(),0);
+  release();
+  const row=panel.getByText('player@example.test',{exact:true});
+  await row.waitFor();
+  const element=await row.elementHandle();
+  gate = new Promise(resolve=>release=resolve);
+  await panel.getByRole('button',{name:'Refresh',exact:true}).click();
+  await panel.getByRole('status').filter({hasText:'Loading administration…'}).waitFor();
+  assert.ok(await element.isVisible());
+  assert.equal(await panel.locator('.stateSkeleton').count(),0);
+  release();
+  await panel.getByRole('status').filter({hasText:'Loading administration…'}).waitFor({state:'detached'});
+  const search=panel.getByLabel('Search accounts');
+  await search.fill('Nonexistent');
+  await panel.getByText('No matching accounts.',{exact:true}).waitFor();
+  const clear=panel.getByRole('button',{name:'Clear filters'});
+  await clear.click();
+  await row.waitFor();
+  assert.equal(await search.inputValue(),'');
+  await panel.getByRole('tab',{name:'Audit history'}).click();
+  const audit=panel.getByLabel('Filter audit history');
+  await audit.fill('Nonexistent');
+  await panel.getByText('No matching events.',{exact:true}).waitFor();
+  await clear.click();
+  await panel.getByRole('cell',{name:'Fixture Coach'}).waitFor();
+  assert.equal(await audit.inputValue(),'');
+});
+
+test('loading skeletons wait for the real library and comments, respect reduced motion and retry', async t => {
+  const { page } = await fixture(t);
+  await page.setViewportSize({width:390,height:844});
+  await page.emulateMedia({reducedMotion:'reduce'});
+  let releaseLibrary, releaseComments;
+  const libraryGate = new Promise(resolve=>releaseLibrary=resolve);
+  const commentGate = new Promise(resolve=>releaseComments=resolve);
+  await page.route('**/mock-api/api/games', async route=>{
+    await libraryGate;
+    await route.fallback();
+  });
+  await page.route('**/mock-api/api/films/fixture-play-1/comments', async route=>{
+    await commentGate;
+    await route.fulfill({status:503});
+  },{times:1});
+  await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');
+  const skeleton=page.locator('.stateSkeleton:visible');
+  await skeleton.waitFor();
+  await page.locator('.loadingState[data-kind=watch]').waitFor();
+  assert.equal(await skeleton.getAttribute('aria-hidden'),'true');
+  assert.equal(await skeleton.locator('a,button,input,[tabindex]').count(),0);
+  assert.equal(await skeleton.evaluate(el=>getComputedStyle(el).animationName),'none');
+  assert.equal(await page.locator('.emptyState:visible,.gameList:visible,.watchScreen:visible').count(),0);
+  releaseLibrary();
+  await selected(page,1);
+  await page.locator('.compactGameViews').getByRole('button',{name:'Comments'}).click();
+  const panel = page.getByRole('complementary',{name:'Team comments'});
+  await panel.getByRole('status').filter({hasText:'Loading comments…'}).waitFor();
+  assert.equal(await panel.locator('.stateSkeleton').count(),1);
+  assert.ok(await panel.getByLabel('Your comment').isDisabled());
+  assert.equal(await panel.locator('.commentList').count(),0);
+  releaseComments();
+  await panel.getByRole('alert').waitFor();
+  await panel.getByRole('button',{name:'Retry comments'}).click();
+  await panel.getByText('No comments on this play yet.',{exact:true}).waitFor();
+  assert.equal(await panel.getByLabel('Your comment').isEnabled(),true);
+  assert.equal(await skeleton.count(),0);
+});
+
+test('empty libraries and sessions have one role-appropriate next step', async t => {
+  for (const role of ['coach','player']) {
+    const {page, films, games} = await fixture(t,true,role);
+    const session = games[0];
+    games.length=films.length=0;
+    await page.setViewportSize({width:320,height:800});
+    await page.goto(base);
+    await page.getByText('No sessions yet.',{exact:true}).waitFor();
+    const create=page.getByRole('button',{name:'New session',exact:true});
+    assert.equal(await create.count(),role==='coach'?1:0);
+    if(role==='coach') {
+      await create.click();
+      await page.getByRole('dialog',{name:'New session'}).waitFor();
+      await page.keyboard.press('Escape');
+    }
+    const empty=page.locator('.emptyState:visible');
+    for (const name of role==='coach' ? ['Clip library','Manage videos'] : ['Clip library']) {
+      await page.getByRole('tab',{name,exact:true}).click();
+      await empty.getByText(name==='Clip library'?'No clips yet.':'No videos.',{exact:true}).waitFor();
+      assert.equal(await page.locator('input[type=file]:visible').count(),0);
+      assert.equal(await page.getByRole('button',{name:'Clear filters'}).count(),0);
+      await empty.getByRole('button',{name:'Back to Sessions'}).click();
+      await page.getByRole('tab',{name:'Sessions',selected:true}).waitFor();
+    }
+    games.push(session);
+    await page.reload();
+    await page.getByRole('button',{name:/Practice Fixture/}).click();
+    await empty.waitFor();
+    const add=page.getByRole('button',{name:'Add clips',exact:true});
+    assert.equal(await add.count(),role==='coach'?1:0);
+    if(role==='coach') {
+      await add.click();
+      await page.locator('#add-plays-panel').waitFor();
+      assert.equal(await empty.count(),0);
+      await page.getByRole('button',{name:'Close upload panel'}).click();
+      await add.waitFor();
+      assert.equal(await page.locator('#add-plays-panel').isVisible(),false);
+    } else {
+      await empty.getByRole('button',{name:'Return to library'}).click();
+      await page.getByRole('tab',{name:'Sessions',selected:true}).waitFor();
+    }
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  }
+});
+
+test('no-result actions clear the complete filter without duplicate controls', async t => {
+  const {page,games}=await fixture(t);
+  games[0].tags=['Varsity'];
+  games.push({...games[0],id:'empty-game',title:'Empty fixture'});
+  await page.setViewportSize({width:390,height:844});
+  await page.goto(base);
+  const clear=async label=>{
+    const state=page.locator('.emptyState:visible');
+    await state.getByText(label,{exact:true}).waitFor();
+    assert.equal(await page.getByRole('button',{name:'Clear filters',exact:true}).count(),1);
+    await state.getByRole('button',{name:'Clear filters',exact:true}).click();
+    await state.waitFor({state:'hidden'});
+  };
+  await page.locator('.libraryFilterButton').click();
+  await page.getByRole('button',{name:'Varsity',exact:true}).click();
+  await page.locator('#library-search').fill('Nothing here');
+  await clear('No sessions match your search or filters.');
+  assert.equal(await page.locator('#library-search').inputValue(),'');
+  assert.equal(await page.getByRole('button',{name:'Varsity',exact:true}).getAttribute('aria-pressed'),'false');
+  await page.getByRole('tab',{name:'Manage videos'}).click();
+  await page.locator('.videoManager').getByRole('combobox',{name:'Sessions'}).selectOption('empty-game');
+  await clear('No videos match this filter.');
+  assert.equal(await page.locator('.videoManagerList li').count(),5);
+  await page.getByRole('tab',{name:'Clip library'}).click();
+  await page.locator('.allPlaysSearch input').fill('Nothing here');
+  await clear('No plays match your filters.');
+  assert.equal(await page.locator('.allPlaysSearch input').inputValue(),'');
+  await page.getByRole('tab',{name:'Sessions'}).click();
+  await page.getByRole('button',{name:/Practice Fixture/}).click();
+  await selected(page,1);
+  await showSessionFilters(page);
+  await page.locator('.sessionClipFilters').getByLabel('Tag',{exact:true}).selectOption('Review');
+  await page.locator('#clip-search').fill('Nothing here');
+  await clear('No clips match your search or filters.');
+  assert.equal(await page.locator('#clip-search').inputValue(),'');
+  assert.equal(await page.locator('.playListSelect').count(),3);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+});
+
+test('a failed processing poll keeps empty session uploads available and recovers independently of action errors',async t=>{
+  const {page,films,games}=await fixture(t);
+  games.push({...games[0],id:'empty-game',title:'Empty fixture'});
+  films[4].status='processing';
+  films[0].tags=Array.from({length:20},(_,i)=>'Tag '+i);
+  let requests=0, fail, recover;
+  const failGate=new Promise(resolve=>fail=resolve);
+  const recoveryGate=new Promise(resolve=>recover=resolve);
+  await page.route('**/mock-api/api/films',async route=>{
+    requests++;
+    if(requests===2){
+      await failGate;
+      return route.fulfill({status:503,body:'private-upstream-detail'});
+    }
+    if(requests>2) await recoveryGate;
+    return route.fallback();
+  });
+  await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');
+  await selected(page,1);
+  await page.getByRole('button',{name:'Mark for review: First play',exact:true}).click();
+  const actionError=page.getByRole('alert').filter({hasText:'20 tags maximum'});
+  await actionError.waitFor();
+  await page.locator('a.teamBrand').click();
+  await page.getByRole('button',{name:/Empty fixture/}).click();
+  const add=page.getByRole('button',{name:'Add clips',exact:true});
+  await add.waitFor();
+  fail();
+  const warning=page.getByRole('status').filter({hasText:'Could not refresh processing status.'});
+  await warning.waitFor();
+  assert.ok(await add.isEnabled());
+  assert.ok(await actionError.isVisible());
+  assert.doesNotMatch(await page.locator('body').innerText(),/private-upstream-detail/);
+  await page.locator('.localeSwitch select').selectOption('de');
+  const translated=page.getByRole('status').filter({hasText:'Der Verarbeitungsstatus konnte nicht aktualisiert werden.'});
+  await translated.waitFor();
+  recover();
+  await translated.waitFor({state:'detached'});
+  assert.ok(requests>=3);
+  assert.ok(await actionError.isVisible());
+  await page.getByRole('button',{name:'Clips hinzufügen',exact:true}).click();
+  await page.locator('#add-plays-panel').waitFor();
+});
+
+test('sessions with only clips pending deletion explain the wait without a blank filter bar', async t=>{
+  for (const role of ['coach','player']) {
+    const {page,films}=await fixture(t,true,role);
+    const clips=films.filter(film=>film.game_id==='fixture-session');
+    for (const film of clips) film.status='deleting';
+    await page.setViewportSize({width:320,height:820});
+    await page.goto(base+'/sessions/fixture-session');
+    const status=page.locator('.watchScreen .emptyState').getByRole('status');
+    await status.getByText('All clips are pending deletion.',{exact:true}).waitFor();
+    assert.equal(await page.locator('.watchScreen .emptyState button, .clipBrowser, .playListScroll, video').count(),0);
+    assert.equal(await page.getByRole('button',{name:'Add clips',exact:true}).count(),role==='coach'?1:0);
+    await page.locator('.gameViews').getByRole('button',{name:'Stats',exact:true}).click();
+    await page.locator('.gameStats').waitFor();
+    assert.equal(await status.count(),0);
+    await page.locator('.gameViews').getByRole('button',{name:'Clips',exact:true}).click();
+    await page.locator('.localeSwitch select').selectOption('de');
+    await status.getByText('Alle Clips werden gelöscht.',{exact:true}).waitFor();
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    clips[0].status='original';
+    await page.locator('.playListSelect').waitFor();
+    assert.equal(await status.count(),0);
+    assert.equal(await page.locator('.playListSelect').count(),1);
+  }
+});
+
+test('German session counts with failures and processing fit narrow rows', async t=>{
+  const {page,films}=await fixture(t);
+  films[0].status='failed';
+  films[1].status='processing';
+  await page.goto(base);
+  await page.locator('.localeSwitch select').selectOption('de');
+  const row=page.locator('.gameRow').filter({hasText:'Practice Fixture'});
+  await row.getByText('1 fehlgeschlagen',{exact:true}).waitFor();
+  await row.getByText('1 in Bearbeitung',{exact:true}).waitFor();
+  for(const width of [320,390,421,600,601,768,1440]){
+    await page.setViewportSize({width,height:800});
+    assert.ok(await row.evaluate(el=>{
+      const count=el.querySelector('.gameRowCount');
+      return document.documentElement.scrollWidth<=innerWidth && el.scrollWidth<=el.clientWidth+1 &&
+        [...count.querySelectorAll('small')].every(item=>{
+          const text=document.createRange();
+          text.selectNodeContents(item);
+          return text.getClientRects().length===1 && item.scrollWidth<=count.clientWidth+1;
+        });
+    }),String(width));
+  }
 });
 
 test('startup hides the library while connecting and recovers a deep link from a proxy HTML 404', async t => {

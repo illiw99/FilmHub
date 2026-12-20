@@ -21,6 +21,7 @@ when moving responsibilities; read only the paths needed for a task.
 | Shared Clips/Clip library filter UI and matching, review stars (Review tag) | `frontend/features/library/play-filters.tsx`, `frontend/app/page.tsx`, `frontend/features/film/play-metadata.tsx` |
 | Frame-anchored video drawing and text annotation scenes, editor and API | `frontend/features/film/video-drawings.tsx`, `frontend/features/film/use-drawing-autosave.ts`, `backend/app/drawings.py` |
 | Player, keyboard controls and end-of-play callback | `frontend/features/film/film-review.tsx` |
+| Loading skeletons and empty results | `frontend/components/content-state.tsx`, `frontend/components/content-state.css` |
 | In-app confirmations, cancel behavior and focus | `frontend/components/confirmation.tsx`, `frontend/components/confirmation.css` |
 | Reusable UI primitives, styles and per-file audit | `frontend/components/ui.tsx`, `docs/style-guide.md`, `docs/ui-audit.md` |
 | Styling and page shell | `frontend/app/globals.css`, `frontend/app/layout.tsx` |

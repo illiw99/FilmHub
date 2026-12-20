@@ -15,7 +15,9 @@ Use a disposable game, two short moving clips and a coach account. Keep team foo
 
 The reported symptom affects every uploaded video tried on an iPhone Air. Dragging the native fullscreen timeline lets the picture advance briefly and then freeze while the playback bar continues. Record the browser and iOS version when reproducing it.
 
-- [ ] With a converted clip showing continuous motion, enter native fullscreen. Seek forward and backward several times, release the scrubber and watch for at least ten seconds each time.
+- [ ] In both Sessions → Clips and Clip library, confirm the timeline and transport rows have matching left and right edges in portrait. Enter fullscreen using Film Hub's button. The player should keep its own clip controls, using an inline viewport when the browser cannot fullscreen the entire player. Safari's toolbar may remain visible.
+- [ ] With a converted clip showing continuous motion, seek forward and backward several times. Release the scrubber and watch for at least ten seconds each time. Check that the **picture**, not just the timer, continues changing.
+- [ ] Rotate between portrait and landscape, try Next play and Previous play, then exit. Check that the clip stays selected and the original page scroll position returns.
 - [ ] Repeat with a drawing marker. Exit fullscreen and confirm that inline playback, drawings and replay still work.
 - [ ] Record whether the picture, audio and clock each advance, and whether the same clip plays inline. A moving clock alone cannot demonstrate successful video decoding.
 

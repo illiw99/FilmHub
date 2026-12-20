@@ -506,9 +506,8 @@ const german = {
   "Clear drawing": "Zeichnung löschen",
   "Drawing limit reached.": "Zeichenlimit erreicht.",
   "Press Play to continue.": "Drücke Wiedergabe, um fortzufahren.",
-  "Fullscreen is not available in this browser.": "Vollbild ist in diesem Browser nicht verfügbar.",
-  "Could not open fullscreen. Please try again.":
-    "Vollbild konnte nicht geöffnet werden. Bitte erneut versuchen.",
+  "Could not exit fullscreen. Please try again.":
+    "Vollbild konnte nicht beendet werden. Bitte versuche es erneut.",
   "Remove current play from review": "Spielzug aus Durchsicht entfernen",
   "Mark current play for review": "Spielzug zur Durchsicht markieren",
   "Mark for team review": "Für Teamdurchsicht markieren",

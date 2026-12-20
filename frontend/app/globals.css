@@ -611,7 +611,7 @@ body:has(.filmApp) {
 }
 /* Let overlay scrollbars stay flush, while classic ones keep their track
    when a filter reduces a long results list to a single row. */
-html:has(.libraryScreen, .watchScreen):not(:has(:fullscreen)) {
+html:has(.libraryScreen, .watchScreen):not(:has(:is(:fullscreen, .viewportFullscreen))) {
   overflow-y: scroll;
 }
 .filmApp h1,
@@ -2392,8 +2392,6 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
     grid-template-columns: repeat(6, minmax(0, 1fr)) 58px repeat(2, minmax(0, 1fr));
     gap: clamp(1px, 0.5vw, 4px);
     width: 100%;
-    max-width: 354px;
-    margin-inline: auto;
     overflow: visible;
   }
   .replayButtons,
@@ -2445,40 +2443,15 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
   padding: 0;
 }
 
-.fullscreenPlayer:fullscreen {
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  height: 100%;
-  background: #000;
-  overflow: auto;
-}
-.fullscreenPlayer:fullscreen > video,
-.cinemaPlayer .fullscreenPlayer:fullscreen > video {
-  flex: 1;
-  min-height: 0;
-  height: 0;
-  max-height: none;
-  width: 100%;
-  object-fit: contain;
-  border-radius: 0;
-}
-.fullscreenPlayer:fullscreen > .sectionTitle,
-.fullscreenPlayer:fullscreen > .replayBar {
-  flex-shrink: 0;
-}
-
+/* Keep unsupported :fullscreen selectors inside forgiving :is() lists so
+   the viewport player still gets the same layout on video-only WebKit. */
 .cinemaPlayer:fullscreen {
   display: flex;
   flex-direction: column;
-  width: 100%;
-  height: 100%;
   max-width: none;
   margin: 0;
   border: 0;
   border-radius: 0;
-  background: #000;
-  overflow: auto;
 }
 .cinemaPlayer:fullscreen > .viewer,
 .cinemaPlayer:fullscreen .fullscreenPlayer {
@@ -2487,42 +2460,46 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
   flex: 1;
   min-height: 0;
 }
-.cinemaPlayer:fullscreen .fullscreenPlayer > video {
-  flex: 1;
-  min-height: 0;
-  height: 0;
-  max-height: none;
-  object-fit: contain;
-}
-.cinemaPlayer:fullscreen .fullscreenPlayer > .sectionTitle,
-.cinemaPlayer:fullscreen .replayBar {
-  flex-shrink: 0;
-}
-.cinemaPlayer:fullscreen .fullscreenPlayer,
-.fullscreenPlayer:fullscreen {
-  position: relative;
+:is(.cinemaPlayer:fullscreen, .fullscreenPlayer:fullscreen, .viewportFullscreen) {
+  width: 100%;
+  height: 100%;
+  background: #000;
   overflow: hidden;
 }
-.cinemaPlayer:fullscreen .fullscreenPlayer > video,
-.cinemaPlayer .fullscreenPlayer:fullscreen > video {
+html:has(.viewportFullscreen),
+body:has(.viewportFullscreen) {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+.fullscreenPlayer.viewportFullscreen {
+  position: fixed;
+  inset: 0;
+  height: 100dvh;
+  z-index: 100;
+  outline: none;
+}
+:is(.cinemaPlayer:fullscreen .fullscreenPlayer, .fullscreenPlayer:fullscreen, .viewportFullscreen)
+  > video {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   max-height: none;
+  object-fit: contain;
+  border-radius: 0;
 }
-.cinemaPlayer:fullscreen .fullscreenPlayer > .sectionTitle,
-.fullscreenPlayer:fullscreen > .sectionTitle {
+:is(.cinemaPlayer:fullscreen .fullscreenPlayer, .fullscreenPlayer:fullscreen, .viewportFullscreen)
+  > .sectionTitle {
   position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
+  top: env(safe-area-inset-top, 0px);
+  left: env(safe-area-inset-left, 0px);
+  right: env(safe-area-inset-right, 0px);
   z-index: 2;
   background: linear-gradient(#0008, #0003 60%, transparent) !important;
   text-shadow: 0 1px 3px #0008;
 }
-.cinemaPlayer:fullscreen .fullscreenPlayer > .replayBar,
-.fullscreenPlayer:fullscreen > .replayBar {
+:is(.cinemaPlayer:fullscreen .fullscreenPlayer, .fullscreenPlayer:fullscreen, .viewportFullscreen)
+  > .replayBar {
   position: absolute;
   bottom: max(12px, env(safe-area-inset-bottom));
   left: max(12px, env(safe-area-inset-left));
@@ -2541,59 +2518,65 @@ html[data-theme] .filmApp .replayBar .repeatButton[aria-pressed="true"] {
   --theme-border: #ffffff26;
   --theme-text: #fff;
 }
-:is(.cinemaPlayer:fullscreen, .fullscreenPlayer:fullscreen) .replayTimeline {
-  padding: 3px 7px;
+:is(.cinemaPlayer:fullscreen, .fullscreenPlayer:fullscreen, .viewportFullscreen) .replayTimeline {
+  padding-block: 3px;
   border: 0;
   border-radius: 12px;
   background: transparent;
 }
-:is(.cinemaPlayer:fullscreen, .fullscreenPlayer:fullscreen) .replayTimeline input[type="range"] {
+:is(.cinemaPlayer:fullscreen, .fullscreenPlayer:fullscreen, .viewportFullscreen)
+  .replayTimeline
+  input[type="range"] {
   background: transparent !important;
   box-shadow: none;
   border: 0;
   color-scheme: dark;
 }
-:is(.cinemaPlayer:fullscreen, .fullscreenPlayer:fullscreen)
+:is(.cinemaPlayer:fullscreen, .fullscreenPlayer:fullscreen, .viewportFullscreen)
   .replayTimeline
   input[type="range"]::-webkit-slider-thumb {
   box-sizing: border-box;
   border: 1px solid #c5cbd366;
   box-shadow: 0 1px 3px #0005;
 }
-:is(.cinemaPlayer:fullscreen, .fullscreenPlayer:fullscreen)
+:is(.cinemaPlayer:fullscreen, .fullscreenPlayer:fullscreen, .viewportFullscreen)
   .replayTimeline
   input[type="range"]::-moz-range-thumb {
   box-sizing: border-box;
   border: 1px solid #c5cbd366;
   box-shadow: 0 1px 3px #0005;
 }
-:is(.cinemaPlayer:fullscreen, .fullscreenPlayer:fullscreen) :is(.replayBar, .sectionTitle) button {
+:is(.cinemaPlayer:fullscreen, .fullscreenPlayer:fullscreen, .viewportFullscreen)
+  :is(.replayBar, .sectionTitle)
+  button {
   background: transparent !important;
   border-color: transparent !important;
   color: #fff !important;
   box-shadow: none;
 }
-:is(.cinemaPlayer:fullscreen, .fullscreenPlayer:fullscreen)
+:is(.cinemaPlayer:fullscreen, .fullscreenPlayer:fullscreen, .viewportFullscreen)
   :is(.replayBar, .sectionTitle)
   button[aria-pressed="true"] {
   background: #ffffff20 !important;
 }
-:is(.cinemaPlayer:fullscreen, .fullscreenPlayer:fullscreen)
+:is(.cinemaPlayer:fullscreen, .fullscreenPlayer:fullscreen, .viewportFullscreen)
   :is(.replayBar, .sectionTitle)
   button:hover {
   background: #ffffff30 !important;
 }
-:is(.cinemaPlayer:fullscreen, .fullscreenPlayer:fullscreen) .replayOptions select {
+:is(.cinemaPlayer:fullscreen, .fullscreenPlayer:fullscreen, .viewportFullscreen)
+  .replayOptions
+  select {
   background: #0002 !important;
   border-color: #ffffff30 !important;
   color: #fff !important;
   color-scheme: dark;
 }
-.cinemaPlayer:fullscreen .sectionTitle h3,
-.fullscreenPlayer:fullscreen .sectionTitle h3 {
+:is(.cinemaPlayer:fullscreen, .fullscreenPlayer:fullscreen, .viewportFullscreen) .sectionTitle h3 {
   color: #fff !important;
 }
-:is(.cinemaPlayer:fullscreen, .fullscreenPlayer:fullscreen) :is(.playPosition, .replayTimeline) {
+:is(.cinemaPlayer:fullscreen, .fullscreenPlayer:fullscreen, .viewportFullscreen)
+  :is(.playPosition, .replayTimeline) {
   color: #e2e8f0 !important;
 }
 .fullscreenPlayer > .sectionTitle,
@@ -3934,7 +3917,7 @@ html[data-theme] .filmApp .reviewFilter[aria-pressed="true"] {
   font-size: 13px;
   font-weight: 600;
 }
-:is(.cinemaPlayer:fullscreen, .fullscreenPlayer:fullscreen, [hidden])
+:is(.cinemaPlayer:fullscreen, .fullscreenPlayer:fullscreen, .viewportFullscreen, [hidden])
   :is(.shortcutHelp, .shortcutPanel) {
   display: none;
 }
@@ -4289,7 +4272,9 @@ html[data-theme] .filmApp .reviewFilter[aria-pressed="true"] {
   opacity: 0;
 }
 .cinemaPlayer .replaySeekTrack .drawingDot,
-:is(.cinemaPlayer:fullscreen, .fullscreenPlayer:fullscreen) .replaySeekTrack .drawingDot {
+:is(.cinemaPlayer:fullscreen, .fullscreenPlayer:fullscreen, .viewportFullscreen)
+  .replaySeekTrack
+  .drawingDot {
   background: var(--saints-gold, #d5b95c) !important;
   border-color: var(--theme-text) !important;
 }

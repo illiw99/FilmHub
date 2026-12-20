@@ -3,7 +3,15 @@ import ActionIcon from "../../components/action-icon";
 import type { DrawingUpdate } from "./use-drawing-autosave";
 import VideoDrawings, { type DrawingDrafts, type DrawingDraft } from "./video-drawings";
 
-import { useEffect, useId, useRef, useState, type ReactNode, type CSSProperties } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type CSSProperties,
+} from "react";
 import { useLocale } from "../../lib/locale";
 type Props = {
   playerHeader?: ReactNode;
@@ -195,7 +203,13 @@ export default function FilmReview({
     setDrawingExit((value) => value + 1);
   }
   const [drawingEditing, setDrawingEditing] = useState(false);
-  const [fullscreen, setFullscreen] = useState(false);
+  const [elementFullscreen, setElementFullscreen] = useState(false);
+  // Preserve the inline layout while the same player fills the viewport on iPhone.
+  const [inlineHeight, setInlineHeight] = useState<number | null>(null);
+  const viewportFullscreen = inlineHeight !== null;
+  const inlineScrollY = useRef<number | null>(null);
+  const fullscreen = elementFullscreen || viewportFullscreen;
+  const fullscreenButton = useRef<HTMLButtonElement>(null);
   const [wideSize, setWideSize] = useState<{ width: number; height: number } | null>(null);
   const [controlsVisible, setControlsVisible] = useState(true);
   const [localMuted, setLocalMuted] = useState(true);
@@ -285,7 +299,7 @@ export default function FilmReview({
 
   useEffect(() => {
     const update = () =>
-      setFullscreen(
+      setElementFullscreen(
         document.fullscreenElement ===
           (fullscreenPlayer.current?.closest(".cinemaPlayer") ?? fullscreenPlayer.current),
       );
@@ -338,21 +352,72 @@ export default function FilmReview({
         ?.scrollIntoView({ block: "start", behavior: "smooth" });
   }, [wideView]);
 
+  useLayoutEffect(() => {
+    const viewer = fullscreenPlayer.current;
+    if (!viewer) return;
+    if (!viewportFullscreen) {
+      // WebKit can clamp the page's scroll position when rotating back to portrait.
+      if (inlineScrollY.current !== null) window.scrollTo(0, inlineScrollY.current);
+      inlineScrollY.current = null;
+      return;
+    }
+    const trigger = fullscreenButton.current;
+    // Keep keyboard and screen-reader navigation within the player, just as
+    // the browser does during element fullscreen. Preserve pre-existing inert state.
+    const background: HTMLElement[] = [];
+    let branch: HTMLElement = viewer;
+    while (branch.parentElement && branch !== document.body) {
+      for (const sibling of branch.parentElement.children) {
+        if (sibling instanceof HTMLElement && sibling !== branch && !sibling.inert) {
+          sibling.inert = true;
+          background.push(sibling);
+        }
+      }
+      branch = branch.parentElement;
+    }
+    viewer.focus({ preventScroll: true });
+    const close = () => setInlineHeight(null);
+    function escape(event: KeyboardEvent) {
+      if (event.key === "Escape" && !event.defaultPrevented) close();
+    }
+    window.addEventListener("keydown", escape);
+    window.addEventListener("popstate", close);
+    return () => {
+      window.removeEventListener("keydown", escape);
+      window.removeEventListener("popstate", close);
+      for (const element of background) element.inert = false;
+      trigger?.focus({ preventScroll: true });
+    };
+  }, [viewportFullscreen]);
+
   async function toggleFullscreen() {
-    const container =
-      fullscreenPlayer.current?.closest<HTMLElement>(".cinemaPlayer") ?? fullscreenPlayer.current;
-    const video = player.current as
-      | (HTMLVideoElement & { webkitEnterFullscreen?: () => void })
-      | null;
-    if (!container || !video) return;
-    try {
-      if (document.fullscreenElement === container) await document.exitFullscreen();
-      else if (container.requestFullscreen && document.fullscreenEnabled)
+    const viewer = fullscreenPlayer.current;
+    if (!viewer) return;
+    if (viewportFullscreen) {
+      setInlineHeight(null);
+      return;
+    }
+    const container = viewer.closest<HTMLElement>(".cinemaPlayer") ?? viewer;
+    if (document.fullscreenElement === container) {
+      try {
+        await document.exitFullscreen();
+      } catch {
+        setError(t("Could not exit fullscreen. Please try again."));
+      }
+      return;
+    }
+    if (document.fullscreenEnabled && container.requestFullscreen) {
+      try {
         await container.requestFullscreen();
-      else if (video.webkitEnterFullscreen) video.webkitEnterFullscreen();
-      else setError(t("Fullscreen is not available in this browser."));
-    } catch {
-      setError(t("Could not open fullscreen. Please try again."));
+        return;
+      } catch {
+        // Some WebKit hosts expose the API but reject non-video elements.
+      }
+    }
+    // Video-only fullscreen replaces Film Hub's timeline and clip navigation.
+    if (viewer.isConnected && !document.fullscreenElement) {
+      inlineScrollY.current = window.scrollY;
+      setInlineHeight(viewer.getBoundingClientRect().height);
     }
   }
 
@@ -496,10 +561,17 @@ export default function FilmReview({
   }, [onNext, onPrevious, onMutedChange, soundOff, duration, drawingEditing]);
 
   return (
-    <div className={`viewer ${focusMode ? "focusPlayer" : ""}`}>
+    <div
+      className={`viewer ${focusMode ? "focusPlayer" : ""}`}
+      style={{ minHeight: inlineHeight ?? undefined }}
+    >
       <div
         ref={fullscreenPlayer}
-        className={`fullscreenPlayer${fullscreen && !controlsVisible ? " fullscreenControlsHidden" : ""}`}
+        className={`fullscreenPlayer${viewportFullscreen ? " viewportFullscreen" : ""}${fullscreen && !controlsVisible ? " fullscreenControlsHidden" : ""}`}
+        role={viewportFullscreen ? "dialog" : undefined}
+        aria-modal={viewportFullscreen || undefined}
+        aria-label={viewportFullscreen ? t("Play preview") : undefined}
+        tabIndex={viewportFullscreen ? -1 : undefined}
       >
         {playerHeader ?? (
           <div className="sectionTitle">
@@ -595,6 +667,7 @@ export default function FilmReview({
           onPause={() => setPaused(true)}
           onRateChange={(event) => setSpeed(event.currentTarget.playbackRate)}
           onSeeked={(event) => {
+            if (nativeFullscreen.current) return;
             const video = event.currentTarget;
             const target = pendingSeek.current;
             pendingSeek.current = null;
@@ -737,8 +810,9 @@ export default function FilmReview({
             )}
             <button
               type="button"
+              ref={fullscreenButton}
               className="secondary fullscreenToggle"
-              disabled={!duration}
+              disabled={!fullscreen && !duration}
               onClick={toggleFullscreen}
               aria-label={t(fullscreen ? "Exit fullscreen" : "Enter fullscreen")}
               title={t(fullscreen ? "Exit fullscreen" : "Enter fullscreen")}

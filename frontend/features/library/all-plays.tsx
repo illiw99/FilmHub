@@ -36,7 +36,7 @@ export default function AllPlays({
   const { t, locale } = useLocale();
   const [mediaErrorId, setMediaErrorId] = useState<string | null>(null);
   const [playIntent, setPlayIntent] = useState(false);
-  const [attempt, setAttempt] = useState(0);
+  const [playRequest, setPlayRequest] = useState(0);
   const visible = films.filter((film) => {
     const game = games.find((item) => item.id === film.game_id);
     return (
@@ -62,7 +62,7 @@ export default function AllPlays({
     setMediaErrorId(null);
     setPlayIntent(autoplay);
     setSelectedId(film.id);
-    setAttempt((value) => value + 1);
+    setPlayRequest((value) => value + 1);
   }
   function move(offset: number, autoplay = true) {
     const film = visible[selectedIndex + offset];
@@ -157,7 +157,7 @@ export default function AllPlays({
                   </>
                 ) : (
                   <FilmReview
-                    key={`${selected.id}:${attempt}`}
+                    playRequest={playRequest}
                     api={api}
                     film={selected}
                     focusMode

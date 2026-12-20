@@ -682,13 +682,14 @@ test('shortcut help omits coach-only keys for players and stays off touch phones
 
 test('small screens keep playback icons on one row and hide keyboard shortcuts', async t => {
   const { page } = await fixture(t);
-  for (const width of [320, 375, 393, 601, 667, 760]) {
+  for (const width of [320, 375, 384, 393, 430, 601, 667, 760]) {
     await page.setViewportSize({ width, height: width > 600 ? 375 : 800 });
     await page.goto(`${base}/sessions/fixture-session?play=fixture-play-1`);
     await selected(page, 1);
     const layout = await page.locator('.replayActions').evaluate(actions => ({
       rows: [...actions.querySelectorAll('button, select')].map(control => Math.round(control.getBoundingClientRect().y)),
-      bottom: actions.getBoundingClientRect().bottom,
+      timeline: actions.closest('.replayBar').querySelector('.replayTimeline').getBoundingClientRect().toJSON(),
+      left: actions.getBoundingClientRect().left,
       hintDisplay: getComputedStyle(actions.closest('.fullscreenPlayer').querySelector('.shortcutHelp')).display,
       right: actions.getBoundingClientRect().right,
       lastRight: actions.querySelector('.replayOptions button:last-child').getBoundingClientRect().right,
@@ -705,7 +706,9 @@ test('small screens keep playback icons on one row and hide keyboard shortcuts',
     assert.equal(new Set(layout.rows).size, 1);
     assert.ok(layout.fits, 'Playback controls must fit without a horizontal scrollbar');
     assert.ok(layout.lastRight <= layout.right + 1, 'Every control must remain visible');
-    assert.ok(layout.buttonWidth >= 20 && layout.buttonWidth <= 35);
+    assert.ok(layout.buttonWidth >= 24, 'All buttons must remain usable');
+    assert.ok(Math.abs(layout.timeline.left - layout.left) < 1);
+    assert.ok(Math.abs(layout.timeline.right - layout.right) < 1, 'Both rows must use the full bar width');
     assert.equal(new Set(layout.heights).size, 1, 'Speed and playback buttons must stay aligned');
     assert.equal(layout.speedAppearance, 'none', 'A native disclosure can truncate the speed on iOS');
     assert.ok(layout.speedWidth >= 54, 'Reserve room for 0.25× and its disclosure');
@@ -714,6 +717,68 @@ test('small screens keep playback icons on one row and hide keyboard shortcuts',
     assert.equal(layout.hintDisplay, 'none');
   }
 });
+
+for (const mode of ['unavailable', 'rejected']) {
+  test(`viewport fullscreen keeps Film Hub controls when element fullscreen is ${mode}`, async t => {
+    const { page } = await fixture(t, true, 'coach', true);
+    await page.setViewportSize({width:384, height:830});
+    await page.addInitScript(mode => {
+      Object.defineProperty(document, 'fullscreenEnabled', {value:mode === 'rejected'});
+      HTMLElement.prototype.requestFullscreen = async () => { throw new Error('Unsupported'); };
+      HTMLVideoElement.prototype.webkitEnterFullscreen = () => { window.videoOnly = true; };
+    }, mode);
+    await page.goto(base);
+    const library = mode === 'rejected';
+    if (library) {
+      const bytes = await recordFixtureVideo(page);
+      await page.route('**/mock-api/api/films/*/video', route =>
+        route.fulfill({ contentType:'video/webm', body:Buffer.from(bytes) }));
+      await page.getByRole('tab', {name:'Clip library', exact:true}).click();
+      await page.waitForFunction(() => document.querySelector('video')?.readyState >= 2);
+    } else {
+      await page.getByRole('button', {name:/Practice Fixture/}).click();
+      await selected(page, 1);
+    }
+    await mockDrawingVideo(page);
+    const button = name => page.getByRole('button', {name,exact:true});
+    const enter = button('Enter fullscreen');
+    await enter.evaluate(button => button.scrollIntoView({block:'center'}));
+    const before = await page.evaluate(() => scrollY);
+    assert.ok(before > 0, 'Use a scrolled page to verify restoration');
+    const video = await page.locator('video').elementHandle();
+    await enter.tap();
+    const viewer = page.getByRole('dialog', {name:'Play preview'});
+    await viewer.waitFor();
+    assert.equal(await page.evaluate(() => window.videoOnly), undefined);
+    assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).overflowY), 'hidden');
+    for (const [width, height] of [[384,830],[830,384],[384,830]]) {
+      await page.setViewportSize({width,height});
+      await page.waitForFunction(() => {
+        const box = document.querySelector('.viewportFullscreen video').getBoundingClientRect();
+        return box.width === innerWidth && box.height === innerHeight;
+      });
+      assert.equal(await viewer.getByRole('slider').isVisible(), true);
+    }
+    await button('Next play').tap();
+    await page.waitForFunction(() => document.querySelector('video')?.src.includes('/fixture-play-2/'));
+    await button('Previous play').tap();
+    await page.waitForFunction(() => document.querySelector('video')?.src.includes('/fixture-play-1/'));
+    assert.ok(await video.evaluate(el => el === document.querySelector('.viewportFullscreen video')));
+    if (library) await page.keyboard.press('Escape');
+    else await button('Exit fullscreen').tap();
+    await viewer.waitFor({state:'detached'});
+    assert.equal(await page.evaluate(() => document.querySelector('.appTopbar').inert), false);
+    assert.equal(await page.evaluate(() => scrollY), before);
+    await mockDrawingVideo(page);
+    await enter.tap();
+    await viewer.waitFor();
+    if (library) await button('Open in session').tap();
+    else await page.goBack();
+    await viewer.waitFor({state:'detached'});
+    assert.notEqual(await page.evaluate(() => getComputedStyle(document.documentElement).overflowY), 'hidden');
+    assert.equal(await page.evaluate(() => document.querySelector('.appTopbar').inert), false);
+  });
+}
 
 test('timeline fullscreen placement, compact time labels and smooth progress', async t => {
   const { page } = await fixture(t);

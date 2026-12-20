@@ -41,7 +41,7 @@ import type { DrawingDraft, DrawingDrafts } from "../features/film/video-drawing
 import FilmReview, { ControlIcon } from "../features/film/film-review";
 import ConversionProgress from "../features/film/conversion-progress";
 import { AppearanceMenu, ModeToggle } from "../components/theme-toggle";
-import BrandMark from "../components/brand-mark";
+import BrandHome from "../components/brand-home";
 import PlaybookManager from "../features/playbook/playbook-manager";
 import PlayMetadata, { type PlayDraft } from "../features/film/play-metadata";
 import UploadPlays from "../features/film/upload-plays";
@@ -621,6 +621,20 @@ export default function Home() {
     setPlayRequest((value) => value + 1);
     setMessage("");
   }
+  function goHome() {
+    if (pendingUploads && !window.confirm(t("Discard pending uploads and return to Sessions?")))
+      return;
+    if (playbookMounted && !leavePlaybook()) return;
+
+    // Home always opens Sessions, unlike Back, which can return to Clip library.
+    // Replace an in-app profile detour so Back restores the original room.
+    const home: FilmLocation = { screen: "library", gameId: "", selectedId: null };
+    writeFilmLocation(home, profileOpen && profileOrigin.current ? "replace" : "push");
+    profileOrigin.current = null;
+    applyLocation(home);
+    setLibraryTab("games");
+    window.scrollTo({ top: 0 });
+  }
   function showLibrary() {
     if (window.history.state?.filmhubFromLibrary) {
       window.history.back();
@@ -990,11 +1004,11 @@ export default function Home() {
 
   const topbar = (
     <div className="appTopbar">
-      <div className="teamBrand">
-        <BrandMark />
-        <strong>Film Hub</strong>
-        {identity && <span>{identity.team_name || t("Team library")}</span>}
-      </div>
+      <BrandHome
+        team={identity ? identity.team_name || t("Team library") : undefined}
+        onHome={identity ? goHome : undefined}
+        disabled={busy || playbookBusy}
+      />
       <div className="accountActions">
         {(identity || startupIssue) && <LocaleSwitch />}
         {identity ? <ModeToggle /> : startupIssue && <AppearanceMenu />}

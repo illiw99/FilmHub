@@ -2705,7 +2705,7 @@ body:has(.viewportFullscreen) {
   color: var(--theme-accent, #b8ee84);
   padding: 8px;
 }
-.accessCard > a {
+.accessCard > a:not(.teamBrand) {
   display: block;
   margin-top: var(--ui-space-3);
   color: var(--theme-accent, #b8ee84);
@@ -4320,7 +4320,32 @@ html[data-theme] .filmApp .reviewFilter[aria-pressed="true"] {
 }
 .teamBrand {
   min-width: 0;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 44px;
+  padding-inline-end: 4px;
   justify-content: flex-start;
+  align-content: center;
+  color: inherit;
+  text-decoration: none;
+  border-radius: var(--ui-radius-control);
+}
+@media (max-width: 360px) {
+  /* Leave the entire wordmark inside the focus ring without shrinking the tools. */
+  .appTopbar:has(.profileButton) {
+    gap: 4px;
+  }
+}
+.teamBrand[aria-disabled="true"] {
+  cursor: wait;
+}
+.teamBrand:not([aria-disabled]):hover strong {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.teamBrand:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -1px;
 }
 .teamBrand > span:last-child {
   overflow: hidden;

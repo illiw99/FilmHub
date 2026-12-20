@@ -607,6 +607,9 @@ const german = {
     "Diese Einheit wurde möglicherweise entfernt oder ist für dein Team nicht verfügbar.",
   "Page not found": "Seite nicht gefunden",
   "Return to library": "Zurück zur Bibliothek",
+  "Film Hub home": "Film Hub – Startseite",
+  "Discard pending uploads and return to Sessions?":
+    "Ausstehende Uploads verwerfen und zu den Einheiten zurückkehren?",
   "Remove a tag before marking this play for review (20 tags maximum).":
     "Entferne zuerst einen Tag, um diesen Spielzug zur Durchsicht zu markieren (maximal 20 Tags).",
   "Could not update review mark.": "Die Markierung konnte nicht aktualisiert werden.",

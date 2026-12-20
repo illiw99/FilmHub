@@ -236,6 +236,94 @@ async function selected(page, number) {
   await page.locator(`.playListSelect[aria-current="true"][aria-label^="Play ${number}:"]`).waitFor();
 }
 
+test('Film Hub logo and wordmark always open Sessions without remounting the app', async t => {
+  const {page, counts, identity} = await fixture(t);
+  identity.team_name = 'Long team name '.repeat(12);
+  await page.setViewportSize({width:320,height:680});
+  await page.goto(base);
+  const home = page.getByRole('link', {name:/^Film Hub/});
+  const sessions = page.locator('#library-tab-games[aria-selected=true]');
+  await sessions.waitFor();
+  const baseline = {...counts};
+  assert.equal(await home.getAttribute('href'), '/');
+  assert.equal(await home.getAttribute('title'), 'Film Hub home');
+  assert.ok(await home.evaluate(el => {
+    const box = el.getBoundingClientRect();
+    const tools = document.querySelector('.accountActions').getBoundingClientRect();
+    const wordmark = el.querySelector('strong');
+    return box.height >= 44 && box.right <= tools.left &&
+      wordmark.scrollWidth <= wordmark.clientWidth &&
+      wordmark.getBoundingClientRect().right <= box.right - 3 &&
+      document.documentElement.scrollWidth <= innerWidth;
+  }));
+  await page.locator('#library-search').fill('Practice');
+  await page.locator('.allPlaysTab').click();
+  await home.locator('.brandMark').click();
+  await sessions.waitFor();
+  await page.locator('.manageVideosTab').click();
+  await home.locator('strong').click();
+  await sessions.waitFor();
+  await page.locator('.allPlaysTab').click();
+  await page.getByRole('button', {name:'Open in session'}).click();
+  await selected(page, 1);
+  await home.focus();
+  await page.keyboard.press('Enter');
+  await sessions.waitFor();
+  assert.equal(page.url(), base + '/');
+  assert.equal(await page.evaluate(() => scrollY), 0);
+  assert.equal(await page.locator('#library-search').inputValue(), 'Practice');
+  await page.goBack();
+  await selected(page, 1);
+  await page.locator('.profileButton').click();
+  await page.locator('.profilePage').waitFor();
+  await home.locator('strong').click();
+  await sessions.waitFor();
+  assert.equal(page.url(), base + '/');
+  await page.goBack();
+  await selected(page, 1);
+  assert.deepEqual(counts, baseline);
+});
+
+test('Film Hub home leaves team management and preserves a cancelled upload queue', async t => {
+  const {page} = await fixture(t);
+  await page.goto(base + '/profile');
+  const home = page.locator('a.teamBrand');
+  await page.getByRole('button', {name:'Team members',exact:true}).click();
+  await page.getByRole('heading', {name:'Team members'}).waitFor();
+  await home.click();
+  await page.getByRole('button', {name:/Practice Fixture/}).click();
+  await selected(page, 1);
+  await page.getByRole('button', {name:'Add clips',exact:true}).click();
+  await page.locator('#add-plays-panel input[type=file]').setInputFiles({name:'queued.webm', mimeType:'video/webm', buffer:Buffer.from('fixture')});
+  await page.locator('.queueFile strong').waitFor();
+  const dialogs = [];
+  page.on('dialog', async dialog => {
+    dialogs.push(dialog.message());
+    if (dialogs.length === 1) await dialog.dismiss(); else await dialog.accept();
+  });
+  await home.click();
+  assert.deepEqual(dialogs, ['Discard pending uploads and return to Sessions?']);
+  await selected(page, 1);
+  assert.equal(await page.locator('.queueFile strong').innerText(), 'queued.webm');
+  await page.locator('.localeSwitch select').selectOption('de');
+  assert.equal(await home.getAttribute('title'), 'Film Hub – Startseite');
+  await home.click();
+  assert.match(dialogs[1], /Ausstehende Uploads/);
+  await page.locator('#library-tab-games[aria-selected=true]').waitFor();
+});
+
+test('Film Hub home returns from account recovery and a 404 without bypassing login', async t => {
+  const {page} = await fixture(t, false);
+  for (const [path, heading] of [['/#reset=example','Choose a new password'], ['/unknown-page','Page not found']]) {
+    await page.goto(base + path);
+    await page.getByRole('heading', {name:heading, exact:true}).waitFor();
+    await page.getByRole('link', {name:/^Film Hub/}).click();
+    await page.getByRole('heading', {name:'Welcome back', exact:true}).waitFor();
+    assert.equal(page.url(), base + '/');
+    assert.equal(await page.locator('.libraryTabs').count(), 0);
+  }
+});
+
 test('session and clip navigation preserves data, filters and document; Back/Forward works', async t => {
   const { page, counts } = await fixture(t);
   await page.goto(base);
@@ -647,7 +735,7 @@ test('desktop shortcut help opens on demand, stays inside the viewport and dismi
   assert.ok(await help.evaluate(el => el === document.activeElement));
   await help.click();
   await panel.waitFor();
-  await page.locator('.teamBrand').click();
+  await page.locator('.playPosition').click();
   await panel.waitFor({state:'hidden'});
   await page.getByLabel('Language').selectOption('de');
   await page.setViewportSize({width:768, height:360});
@@ -2522,6 +2610,9 @@ managerTest('playbook drafts survive cancelled tab exits and browser history, an
   await page.getByRole('button', {name:'Playbook', exact:true}).click();
   await page.getByLabel('Preset name').fill('Draft');
   await page.getByLabel('Formation', {exact:true}).fill('Trips');
+  await page.locator('a.teamBrand').click();
+  assert.equal(dialogs.pop(), 'Discard unsaved preset changes?');
+  assert.equal(await page.getByLabel('Preset name').inputValue(), 'Draft');
   const sessions = page.getByRole('tab', {name:'Sessions', exact:true});
   await sessions.focus();
   await page.keyboard.press('Enter');
@@ -4506,7 +4597,7 @@ test('compact video toolbar exposes move and delete only for selected videos', a
     await tip.waitFor({state:'hidden'});
     await info.press('Enter');
     await tip.waitFor();
-    await page.locator('.teamBrand').click();
+    await toolbar.locator('.videoSelectionCount').click();
     await tip.waitFor({state:'hidden'});
     await all.click();
     assert.equal(await manager.locator('input:checked').count(), 5);

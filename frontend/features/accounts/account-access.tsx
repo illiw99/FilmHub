@@ -5,7 +5,7 @@ import { apiJson } from "../../lib/api-client";
 import { AppearanceMenu } from "../../components/theme-toggle";
 import LocaleSwitch from "../../components/locale-switch";
 import ActionIcon from "../../components/action-icon";
-import BrandMark from "../../components/brand-mark";
+import BrandHome from "../../components/brand-home";
 import { useLocale, type TranslationKey } from "../../lib/locale";
 import type { Identity } from "../../lib/types";
 import "./account-access.css";
@@ -104,10 +104,7 @@ export default function AccountAccess({
     <main className="filmApp accessScreen playbookAccess">
       <div className="accessIllustration" aria-hidden="true" />
       <div className="appTopbar">
-        <div className="teamBrand">
-          <BrandMark />
-          <strong>Film Hub</strong>
-        </div>
+        <BrandHome />
         <div className="accountActions">
           <LocaleSwitch compact />
           <AppearanceMenu />

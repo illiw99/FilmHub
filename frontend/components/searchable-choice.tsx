@@ -175,6 +175,7 @@ export default function SearchableChoice({
                   <button
                     type="button"
                     className="searchableChoiceRemove"
+                    data-confirm-focus={`${id}-input`}
                     onMouseDown={(event) => event.preventDefault()}
                     title={`${t("Delete")} ${option}`}
                     aria-label={`${t("Delete")} ${option}`}

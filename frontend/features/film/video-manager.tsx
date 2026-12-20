@@ -1,4 +1,5 @@
 "use client";
+import { useConfirm } from "../../components/confirmation";
 import ActionIcon from "../../components/action-icon";
 import SessionSelect from "../../components/session-select";
 import { Button } from "../../components/ui";
@@ -167,6 +168,7 @@ export default function VideoManager({
       onBusyChange(false);
     }
   }
+  const confirm = useConfirm(JSON.stringify([chosen, busy]));
   async function deleteSelected() {
     if (
       !chosen.length ||
@@ -178,7 +180,7 @@ export default function VideoManager({
       locale === "de"
         ? `${chosen.length} ${chosen.length === 1 ? "Video" : "Videos"} dauerhaft löschen? Originalvideos, bearbeitete Kopien, Segmente und Kommentare werden entfernt. Dies kann nicht rückgängig gemacht werden.`
         : `Permanently delete ${chosen.length} ${chosen.length === 1 ? "video" : "videos"}? Original videos, processed copies, saved segments and comments will be removed. This cannot be undone.`;
-    if (!window.confirm(prompt)) return;
+    if (!(await confirm("Delete selected videos", prompt))) return;
     onBusyChange(true);
     setBulkError("");
     setBulkMessage("");

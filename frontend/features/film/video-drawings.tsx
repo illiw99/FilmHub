@@ -1,4 +1,5 @@
 "use client";
+import { useConfirm } from "../../components/confirmation";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import type { DrawingUpdate } from "./use-drawing-autosave";
@@ -445,7 +446,8 @@ export default function VideoDrawings({
     setTextBox(null);
     setTextValue("");
   }
-  function open(scene?: DrawingScene) {
+  const confirm = useConfirm(JSON.stringify([filmId, draft?.key, canEdit]));
+  async function open(scene?: DrawingScene) {
     const video = videoRef.current;
     if (!video || loadedFilm !== filmId) return;
     video.pause();
@@ -455,11 +457,12 @@ export default function VideoDrawings({
     if (scene) {
       if (
         draft &&
-        !window.confirm(
+        !(await confirm(
+          "Discard drawing",
           locale === "de"
             ? "Ungespeicherte Zeichnung verwerfen und andere Szene öffnen?"
             : "Discard this clip's unsaved drawing and open another scene?",
-        )
+        ))
       )
         return;
       onDraft(filmId);

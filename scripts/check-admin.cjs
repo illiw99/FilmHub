@@ -199,6 +199,41 @@ for (const locale of ["en", "de"]) {
           .count(),
         1,
       );
+      const account = roster.locator("tr").filter({ hasText: "bob@example.com" });
+      await account.locator("summary").click();
+      const changes = [];
+      page.on("request", (request) => {
+        if (request.method() !== "GET" && request.url().includes("/admin/users/b"))
+          changes.push(request.url());
+      });
+      for (const [label, danger] of [
+        [locale === "de" ? "Aktivieren" : "Enable", false],
+        [locale === "de" ? "Sitzungen widerrufen" : "Revoke sessions", true],
+      ]) {
+        const opener = account.getByRole("button", { name: label, exact: true });
+        await opener.click();
+        const dialog = page.getByRole("alertdialog", { name: label, exact: true });
+        await dialog.waitFor();
+        assert.equal(await dialog.getAttribute("data-danger"), String(danger));
+        assert.match(await dialog.innerText(), /bob@example.com/);
+        const [cancel, action] = await dialog.locator("button").evaluateAll((buttons) =>
+          buttons.map((button) => {
+            const { x, y, width, height } = button.getBoundingClientRect();
+            return { x, y, width, height, focused: button === document.activeElement };
+          }),
+        );
+        assert.ok(cancel.focused && !action.focused);
+        assert.equal(cancel.y, action.y);
+        assert.equal(cancel.height, action.height);
+        assert.ok(Math.abs(cancel.width-action.width)<1);
+        assert.ok(cancel.x > 0 && action.x + action.width < 320);
+        assert.ok(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth));
+        await page.keyboard.press("Escape");
+        await dialog.waitFor({ state: "detached" });
+        assert.ok(await opener.evaluate((el) => document.activeElement === el));
+      }
+      assert.deepEqual(changes, []);
+      await account.locator("summary").click();
       await search.fill("");
       const filters = page.locator(".adminRosterFilters");
       await filters

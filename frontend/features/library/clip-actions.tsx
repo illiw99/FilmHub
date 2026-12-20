@@ -1,3 +1,4 @@
+import { useConfirm } from "../../components/confirmation";
 import ActionIcon from "../../components/action-icon";
 import { useEffect, useRef, useState } from "react";
 import { Button, IconButton } from "../../components/ui";
@@ -22,7 +23,8 @@ export default function ClipActions({
   onDelete: () => void;
   onClose: () => void;
 }) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
+  const confirm = useConfirm(JSON.stringify([film.id, film.status, film.title]));
   const dialog = useRef<HTMLDialogElement>(null);
   const [title, setTitle] = useState(film.title);
   const [tags, setTags] = useState(film.tags.join(", "));
@@ -166,7 +168,16 @@ export default function ClipActions({
         <Button
           variant="secondary"
           disabled={film.status === "processing" || film.status === "deleting"}
-          onClick={() => {
+          onClick={async () => {
+            if (
+              !(await confirm(
+                "Delete clip",
+                locale === "de"
+                  ? `„${film.title}“ dauerhaft löschen? Originalvideo, bearbeitete Kopie, Segmente und Kommentare werden entfernt. Dies kann nicht rückgängig gemacht werden.`
+                  : `Permanently delete “${film.title}”? Its original video, processed copy, saved segments and comments will be removed. This cannot be undone.`,
+              ))
+            )
+              return;
             onClose();
             onDelete();
           }}

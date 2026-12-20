@@ -19,6 +19,21 @@ let browser;
 before(async () => { browser = await chromium.launch(); });
 after(async () => { await browser?.close(); });
 
+async function answerConfirmation(page, action, accept = true) {
+  const prompt = page.getByRole('alertdialog');
+  await prompt.waitFor();
+  assert.equal(await prompt.count(), 1);
+  assert.equal(await prompt.getAttribute('aria-modal'), 'true');
+  const cancel = prompt.getByRole('button', {name:/^(Cancel|Abbrechen)$/});
+  assert.equal(await cancel.evaluate(el => document.activeElement===el), true);
+  const message = await prompt.locator('.confirmMessage').textContent();
+  const confirm = prompt.getByRole('button', {name:action, exact:true});
+  assert.ok(await confirm.isVisible());
+  await (accept ? confirm : cancel).click();
+  await prompt.waitFor({state:'detached'});
+  return message;
+}
+
 async function fixture(t, signedIn = true, role = 'coach', hasTouch = false) {
   const context = await browser.newContext({ hasTouch });
   const page = await context.newPage();
@@ -301,19 +316,14 @@ test('Film Hub home leaves team management and preserves a cancelled upload queu
   await page.getByRole('button', {name:'Add clips',exact:true}).click();
   await page.locator('#add-plays-panel input[type=file]').setInputFiles({name:'queued.webm', mimeType:'video/webm', buffer:Buffer.from('fixture')});
   await page.locator('.queueFile strong').waitFor();
-  const dialogs = [];
-  page.on('dialog', async dialog => {
-    dialogs.push(dialog.message());
-    if (dialogs.length === 1) await dialog.dismiss(); else await dialog.accept();
-  });
   await home.click();
-  assert.deepEqual(dialogs, ['Discard pending uploads and return to Sessions?']);
+  assert.equal(await answerConfirmation(page, 'Discard', false), 'Discard pending uploads and return to Sessions?');
   await selected(page, 1);
   assert.equal(await page.locator('.queueFile strong').innerText(), 'queued.webm');
   await page.locator('.localeSwitch select').selectOption('de');
   assert.equal(await home.getAttribute('title'), 'Film Hub – Startseite');
   await home.click();
-  assert.match(dialogs[1], /Ausstehende Uploads/);
+  assert.match(await answerConfirmation(page, 'Verwerfen'), /Ausstehende Uploads/);
   await page.locator('#library-tab-games[aria-selected=true]').waitFor();
 });
 
@@ -660,22 +670,30 @@ test('comment drafts follow their clip after autoplay, clear on post and expire 
   const comments = page.locator('.compactGameViews').getByRole('button',{name:'Comments',exact:true});
   await comments.tap();
   const draft = page.getByLabel('Your comment');
+  async function readyForClip(number) {
+    await page.waitForURL(play(number));
+    await page.locator('.cinemaPlayer').getByRole('heading', {
+      name:number===1?'First play':'Second play', exact:true,
+    }).waitFor();
+    await page.locator('.playComments textarea:enabled').waitFor();
+  }
+  await readyForClip(1);
   await draft.fill('First draft');
   await page.locator('video').evaluate(video=>video.dispatchEvent(new Event('ended')));
-  await page.waitForURL(play(2));
+  await readyForClip(2);
   assert.equal(await draft.inputValue(),'');
   await draft.fill('Second draft');
   await page.getByRole('button',{name:'Previous play',exact:true}).tap();
-  await page.waitForURL(play(1));
+  await readyForClip(1);
   assert.equal(await draft.inputValue(),'First draft');
   await page.getByRole('button',{name:'Post comment',exact:true}).tap();
   await page.locator('.commentList article').getByText('First draft',{exact:true}).waitFor();
   assert.equal(await draft.inputValue(),'');
   await page.getByRole('button',{name:'Next play',exact:true}).tap();
-  await page.waitForURL(play(2));
+  await readyForClip(2);
   assert.equal(await draft.inputValue(),'Second draft');
   await page.getByRole('button',{name:'Previous play',exact:true}).tap();
-  await page.waitForURL(play(1));
+  await readyForClip(1);
   assert.equal(await draft.inputValue(),'');
   await draft.fill('Private draft');
   await page.evaluate(()=>window.dispatchEvent(new Event('filmhub-session-expired')));
@@ -683,6 +701,7 @@ test('comment drafts follow their clip after autoplay, clear on post and expire 
   await page.locator('#account-password').fill('synthetic fixture password');
   await page.getByRole('button',{name:'Sign in',exact:true}).click();
   await comments.tap();
+  await readyForClip(1);
   assert.equal(await draft.inputValue(),'');
 });
 
@@ -1232,6 +1251,57 @@ test('fullscreen overlays fade during playback, return on touch and stay visible
   assert.equal(await page.locator('.shortcutHelp').isVisible(), true);
 });
 
+test('confirmation dialog protects video shortcuts, returns focus and cancels stale approvals', async t => {
+  const {page, films} = await fixture(t);
+  const patches = [];
+  page.on('request', request => {
+    if(request.method()==='PATCH') patches.push(request.url());
+  });
+  await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');
+  await selected(page,1);
+  await mockDrawingVideo(page,4);
+  const reset = page.getByRole('button',{name:'Reset play statistics',exact:true});
+  const prompt = page.getByRole('alertdialog',{name:'Reset play statistics',exact:true});
+  await reset.click();
+  await prompt.waitFor();
+  assert.equal(await prompt.getAttribute('aria-describedby'),'confirm-message');
+  assert.match(await prompt.innerText(), /First play/);
+  const focused = () => prompt.evaluate(el=>document.activeElement?.textContent);
+  assert.equal(await focused(),'Cancel');
+  await page.keyboard.press('Shift+Tab');
+  assert.equal(await focused(),'Reset');
+  await page.keyboard.press('Tab');
+  assert.equal(await focused(),'Cancel');
+  for(const key of ['ArrowRight','r','l','d']) await page.keyboard.press(key);
+  assert.equal(await page.locator('video').evaluate(video=>video.currentTime),4);
+  assert.equal(await page.locator('video').evaluate(video=>video.paused),true);
+  assert.equal(page.url(),base+'/sessions/fixture-session?play=fixture-play-1');
+  await page.keyboard.press('Escape');
+  await prompt.waitFor({state:'detached'});
+  assert.equal(await reset.evaluate(el=>document.activeElement===el),true);
+  await reset.click();
+  await prompt.waitFor();
+  await page.mouse.click(2,2);
+  await prompt.waitFor({state:'detached'});
+  assert.equal(await reset.evaluate(el=>document.activeElement===el),true);
+  await reset.click();
+  await prompt.waitFor();
+  await page.keyboard.press('Enter');
+  await prompt.waitFor({state:'detached'});
+  await reset.click();
+  await prompt.waitFor();
+  await page.locator('video').evaluate(video=>video.dispatchEvent(new Event('ended')));
+  await selected(page,2);
+  await prompt.waitFor({state:'detached'});
+  await reset.click();
+  await prompt.waitFor();
+  assert.match(await prompt.innerText(), /Second play/);
+  await page.evaluate(()=>window.dispatchEvent(new Event('filmhub-session-expired')));
+  await page.locator('#account-email').waitFor();
+  assert.equal(await page.getByRole('alertdialog').count(),0);
+  assert.deepEqual(patches,[]);
+});
+
 test('play edits autosave and confirmed reset clears only selected statistics', async t => {
   const { page, films } = await fixture(t);
   films[0].scout = {unit:'O', motion:'Orbit', coverage:'Cover 2', defense_note:'Hold'};
@@ -1244,16 +1314,16 @@ test('play edits autosave and confirmed reset clears only selected statistics', 
   await page.locator('.playMetadata').getByRole('status').filter({hasText:/^Saved$/}).waitFor();
   assert.equal(films[0].comment,'Updated');
   const reset = page.getByRole('button',{name:'Reset play statistics'});
-  page.once('dialog',dialog => dialog.dismiss());
   await reset.click();
+  await answerConfirmation(page, 'Reset', false);
   assert.equal(films[0].comment,'Updated');
-  page.once('dialog',dialog => dialog.accept());
   await page.route('**/mock-api/api/films/fixture-play-1',route => route.fulfill({status:500,json:{detail:'Reset unavailable'}}),{times:1});
   await reset.click();
+  await answerConfirmation(page, 'Reset');
   await page.getByRole('alert').filter({hasText:'Reset unavailable'}).waitFor();
   assert.equal(films[0].comment,'Updated');
-  page.once('dialog',dialog => dialog.accept());
   await page.getByRole('button',{name:'Retry',exact:true}).click();
+  await answerConfirmation(page, 'Reset');
   await page.locator('.playMetadata').getByRole('status').filter({hasText:/^Saved$/}).waitFor();
   assert.equal(films[0].comment,'');
   assert.equal(films[0].formation,'');
@@ -1778,8 +1848,8 @@ for (const strokeBeforeResponse of [true,false]) test('an in-flight save never r
   const pending=page.waitForRequest(request=>request.method()==='PUT'&&request.url().endsWith('/drawing-1'));
   await stroke(page);await pending;
   await page.getByRole('button',{name:'Drawing at 5.000s',exact:true}).click();
-  page.once('dialog',dialog=>dialog.accept());
   await page.getByRole('button',{name:'Draw',exact:true}).click();
+  await answerConfirmation(page, 'Discard');
   const next=page.waitForRequest(request=>request.method()==='PUT'&&request.url().endsWith('/drawing-2'));
   if(strokeBeforeResponse)await stroke(page);
   release();
@@ -2390,8 +2460,8 @@ test('maintainer can create and rename a team, choose it for an invite and assig
   await page.getByRole('status').filter({hasText:'Changes saved.'}).waitFor();
   assert.equal(invitation.team_id,'away');
   await page.getByRole('tab',{name:'Users',exact:true}).click();
-  page.once('dialog',d=>d.accept());
   await page.getByLabel('Team for player@example.test').selectOption('away');
+  await answerConfirmation(page, 'Assign team');
   await page.waitForFunction(()=>document.querySelector('[aria-label="Team for player@example.test"]')?.value==='away');
   assert.equal(users[0].team_id,'away');
 });
@@ -2699,8 +2769,8 @@ managerTest('playbook suggestions follow parents and deleting an edited preset c
   await page.getByRole('button', { name: 'Playbook', exact: true }).click();
   await page.getByLabel('Formation', { exact: true }).fill('Trips');
   assert.deepEqual(await page.locator('#manager-O-offense_call option').evaluateAll(options => options.map(o => o.value)), ['Mesh']);
-  page.once('dialog', dialog => dialog.accept());
   await page.getByRole('button', { name: 'Edit Trips Mesh' }).click();
+  await answerConfirmation(page, 'Discard');
   await page.getByRole('button', { name: 'Delete Trips Mesh' }).click();
   await page.getByRole('heading', { name: 'Add preset' }).waitFor();
   assert.equal(await page.getByLabel('Preset name').inputValue(), '');
@@ -2727,12 +2797,6 @@ managerTest('playbook guards materially dirty presets without prompting for clea
     if (method === 'DELETE') return route.fulfill({status:204});
     return route.fulfill({json:presets});
   });
-  let dialogs = [];
-  let accept = false;
-  page.on('dialog', async dialog => {
-    dialogs.push(dialog.message());
-    if (accept) await dialog.accept(); else await dialog.dismiss();
-  });
   await page.goto(base);
   await page.getByRole('button', {name:'Playbook', exact:true}).click();
   const unit = page.getByRole('group', {name:'Unit'});
@@ -2744,41 +2808,39 @@ managerTest('playbook guards materially dirty presets without prompting for clea
   await formation.fill('');
   await defense.click();
   await offense.click();
-  assert.equal(dialogs.length, 0);
+  assert.equal(await page.getByRole('alertdialog').count(), 0);
   await name.fill('Draft');
   await formation.fill('Trips');
   await defense.focus();
   await page.keyboard.press('Enter');
-  assert.equal(dialogs.pop(), 'Discard unsaved preset changes?');
+  assert.equal(await answerConfirmation(page, 'Discard', false), 'Discard unsaved preset changes?');
   assert.equal(await offense.getAttribute('aria-pressed'), 'true');
   assert.equal(await name.inputValue(), 'Draft');
   assert.equal(await defense.evaluate(el => document.activeElement === el), true);
   await page.getByRole('button', {name:'Edit Trips Mesh'}).click();
-  assert.equal(dialogs.pop(), 'Discard unsaved preset changes?');
+  assert.equal(await answerConfirmation(page, 'Discard', false), 'Discard unsaved preset changes?');
   assert.equal(await name.inputValue(), 'Draft');
   await page.getByLabel('Language').selectOption('de');
-  assert.equal(dialogs.length, 0);
+  assert.equal(await page.getByRole('alertdialog').count(), 0);
   await page.getByRole('group', {name:'Einheit'}).getByRole('button', {name:'Defense'}).click();
-  assert.equal(dialogs.pop(), 'Ungespeicherte Änderungen an der Vorlage verwerfen?');
+  assert.equal(await answerConfirmation(page, 'Verwerfen', false), 'Ungespeicherte Änderungen an der Vorlage verwerfen?');
   assert.equal(await page.getByLabel('Vorlagenname').inputValue(), 'Draft');
   await page.getByLabel('Sprache').selectOption('en');
-  accept = true;
   await page.getByRole('button', {name:'Edit Trips Mesh'}).click();
-  assert.equal(dialogs.pop(), 'Discard unsaved preset changes?');
+  assert.equal(await answerConfirmation(page, 'Discard', true), 'Discard unsaved preset changes?');
   await formation.fill('Changed');
-  accept = false;
   await page.getByRole('button', {name:'Edit Bunch Flood'}).click();
-  assert.equal(dialogs.pop(), 'Discard unsaved preset changes?');
+  assert.equal(await answerConfirmation(page, 'Discard', false), 'Discard unsaved preset changes?');
   await page.getByRole('button', {name:'Cancel edit'}).click();
-  assert.equal(dialogs.pop(), 'Discard unsaved preset changes?');
+  assert.equal(await answerConfirmation(page, 'Discard', false), 'Discard unsaved preset changes?');
   await page.getByRole('button', {name:'Delete Trips Mesh'}).click();
-  assert.equal(dialogs.pop(), 'Discard unsaved preset changes?');
+  assert.equal(await answerConfirmation(page, 'Discard', false), 'Discard unsaved preset changes?');
   assert.equal(await formation.inputValue(), 'Changed');
   await formation.fill('Trips');
   await name.fill('  Trips Mesh  ');
   await formation.fill('  Trips  ');
   await page.getByRole('button', {name:'Cancel edit'}).click();
-  assert.equal(dialogs.length, 0);
+  assert.equal(await page.getByRole('alertdialog').count(), 0);
   await name.fill('Saved play');
   await formation.fill('Trips');
   await page.getByRole('button', {name:'Save preset'}).click();
@@ -2788,17 +2850,11 @@ managerTest('playbook guards materially dirty presets without prompting for clea
   releaseSave();
   await page.waitForFunction(() => !document.querySelector('.playbookSave input[aria-label="Preset name"]')?.disabled);
   await defense.click();
-  assert.equal(dialogs.length, 0);
+  assert.equal(await page.getByRole('alertdialog').count(), 0);
 });
 
 managerTest('logout combines pending upload and playbook warnings and resets the hidden tab on sign-in', async t => {
   const { page } = await fixture(t);
-  let accept = false;
-  const dialogs = [];
-  page.on('dialog', async dialog => {
-    dialogs.push(dialog.message());
-    if (accept) await dialog.accept(); else await dialog.dismiss();
-  });
   await page.goto(base);
   await page.getByRole('button', {name:/Practice Fixture/}).click();
   await selected(page, 1);
@@ -2811,13 +2867,12 @@ managerTest('logout combines pending upload and playbook warnings and resets the
   await page.locator('#add-plays-panel input[type=file]').setInputFiles({name:'pending.webm', mimeType:'video/webm', buffer:Buffer.from('fixture')});
   await page.getByLabel('My profile').click();
   await page.getByRole('button', {name:'Log out', exact:true}).click();
-  assert.equal(dialogs.length, 1);
-  assert.match(dialogs[0], /pending uploads/);
-  assert.match(dialogs[0], /unsaved preset changes/);
+  const warning = await answerConfirmation(page, 'Log out', false);
+  assert.match(warning, /pending uploads/);
+  assert.match(warning, /unsaved preset changes/);
   assert.equal(await page.getByLabel('Preset name').inputValue(), 'Draft');
-  accept = true;
   await page.getByRole('button', {name:'Log out', exact:true}).click();
-  assert.equal(dialogs.length, 2);
+  assert.equal(await answerConfirmation(page, 'Log out'), warning);
   await page.locator('#account-email').fill('fixture@example.test');
   await page.locator('#account-password').fill('synthetic fixture password');
   await page.getByRole('button', {name:'Sign in', exact:true}).click();
@@ -2829,8 +2884,6 @@ managerTest('logout combines pending upload and playbook warnings and resets the
 
 managerTest('logout combines pending upload and playbook warnings in German', async t => {
   const { page } = await fixture(t);
-  const dialogs = [];
-  page.on('dialog', async dialog => { dialogs.push(dialog.message()); await dialog.dismiss(); });
   await page.goto(base);
   await page.getByRole('button', {name:/Practice Fixture/}).click();
   await selected(page, 1);
@@ -2844,20 +2897,14 @@ managerTest('logout combines pending upload and playbook warnings in German', as
   await page.getByLabel('Language').selectOption('de');
   await page.getByLabel('Mein Profil').click();
   await page.getByRole('button', {name:'Abmelden', exact:true}).click();
-  assert.equal(dialogs.length, 1);
-  assert.match(dialogs[0], /ausstehende Uploads/);
-  assert.match(dialogs[0], /Ungespeicherte Änderungen an der Vorlage/);
+  const warning = await answerConfirmation(page, 'Abmelden', false);
+  assert.match(warning, /ausstehende Uploads/);
+  assert.match(warning, /Ungespeicherte Änderungen an der Vorlage/);
   assert.equal(await page.getByLabel('Vorlagenname').inputValue(), 'Draft');
 });
 
 managerTest('playbook drafts survive cancelled tab exits and browser history, and confirmed exits discard', async t => {
   const { page } = await fixture(t);
-  let dialogs = [];
-  let accept = false;
-  page.on('dialog', async dialog => {
-    dialogs.push(dialog.message());
-    if (accept) await dialog.accept(); else await dialog.dismiss();
-  });
   await page.route('**/mock-api/api/playbook', route => {
     if (route.request().method() === 'POST')
       return route.fulfill({json:{id:'saved', ...route.request().postDataJSON()}});
@@ -2870,32 +2917,31 @@ managerTest('playbook drafts survive cancelled tab exits and browser history, an
   await page.getByLabel('Preset name').fill('Draft');
   await page.getByLabel('Formation', {exact:true}).fill('Trips');
   await page.locator('a.teamBrand').click();
-  assert.equal(dialogs.pop(), 'Discard unsaved preset changes?');
+  assert.equal(await answerConfirmation(page, 'Discard', false), 'Discard unsaved preset changes?');
   assert.equal(await page.getByLabel('Preset name').inputValue(), 'Draft');
   const sessions = page.getByRole('tab', {name:'Sessions', exact:true});
   await sessions.focus();
   await page.keyboard.press('Enter');
-  assert.equal(dialogs.pop(), 'Discard unsaved preset changes?');
+  assert.equal(await answerConfirmation(page, 'Discard', false), 'Discard unsaved preset changes?');
   assert.equal(await sessions.evaluate(el => document.activeElement === el), true);
   assert.equal(await page.getByLabel('Preset name').inputValue(), 'Draft');
   await page.goForward();
   await page.goBack();
-  assert.equal(dialogs.length, 0);
+  assert.equal(await page.getByRole('alertdialog').count(), 0);
   assert.equal(await page.getByLabel('Preset name').inputValue(), 'Draft');
-  accept = true;
   await sessions.click();
-  assert.equal(dialogs.pop(), 'Discard unsaved preset changes?');
+  assert.equal(await answerConfirmation(page, 'Discard', true), 'Discard unsaved preset changes?');
   await page.getByRole('button', {name:'Playbook', exact:true}).click();
   assert.equal(await page.getByLabel('Preset name').inputValue(), '');
   await sessions.click();
-  assert.equal(dialogs.length, 0);
+  assert.equal(await page.getByRole('alertdialog').count(), 0);
   await page.getByRole('button', {name:'Playbook', exact:true}).click();
   await page.getByLabel('Preset name').fill('Saved');
   await page.getByLabel('Formation', {exact:true}).fill('Trips');
   await page.getByRole('button', {name:'Save preset'}).click();
   await page.waitForFunction(() => document.querySelector('input[aria-label="Preset name"]')?.value === '');
   await sessions.click();
-  assert.equal(dialogs.length, 0);
+  assert.equal(await page.getByRole('alertdialog').count(), 0);
 });
 
 test('scout controls, reusable choices and wide detached entry work together', async t => {
@@ -3001,8 +3047,8 @@ test('reset locks the paired window and synchronizes the cleared play', async t 
     Object.assign(films[0], fields, {scout:{...films[0].scout,...scout}});
     await route.fulfill({json:films[0]});
   }, {times:1});
-  page.once('dialog',dialog => dialog.accept());
   await page.getByRole('button',{name:'Reset play statistics'}).click();
+  await answerConfirmation(page, 'Reset');
   await requestStarted;
   await popup.waitForFunction(() => document.querySelector('.playMetadata fieldset')?.disabled);
   release();
@@ -3824,8 +3870,12 @@ test('session uploads retry against the chosen session and Manage videos only ma
   await dialog.getByRole('button', {name:'Move clip'}).click();
   await page.waitForFunction(() => [...document.querySelectorAll('.videoManagerList li')].some(row => row.textContent.includes('Renamed play') && row.textContent.includes('Comparison Game')));
   await manager.getByRole('button', {name:'Video actions: Renamed play · Comparison Game'}).click();
-  page.once('dialog', dialog => dialog.accept());
   await dialog.getByRole('button', {name:'Delete clip'}).click();
+  assert.match(await answerConfirmation(page, 'Delete', false), /Permanently delete “Renamed play”/);
+  assert.notEqual(films[0].status, 'deleting');
+  assert.equal(await dialog.getByRole('button',{name:'Delete clip'}).evaluate(el=>el===document.activeElement), true);
+  await dialog.getByRole('button', {name:'Delete clip'}).click();
+  await answerConfirmation(page, 'Delete');
   await manager.getByText('deleting', {exact:true}).waitFor();
   assert.equal(films[0].status, 'deleting');
   await page.getByLabel(/^(Language|Sprache)$/).selectOption('de');
@@ -4288,12 +4338,24 @@ test('German maintainer console localizes teams, role access, invites and audit'
   assert.equal(invitation.role, 'coach');
   await page.getByRole('tab', {name:'Nutzer', exact:true}).click();
   await page.getByRole('columnheader', {name:'Admin', exact:true}).waitFor();
-  page.once('dialog', d => d.accept());
   await page.getByLabel('Team für spieler@example.test').selectOption('away');
+  await answerConfirmation(page, 'Team zuordnen', false);
+  assert.equal(await page.getByLabel('Team für spieler@example.test').inputValue(), 'home');
+  assert.equal(userPatch, undefined);
+  await page.getByLabel('Team für spieler@example.test').selectOption('away');
+  const assigned = page.waitForResponse(r => r.url().endsWith('/admin/users/p') && r.request().method()==='PATCH');
+  await answerConfirmation(page, 'Team zuordnen');
+  assert.deepEqual((await assigned).request().postDataJSON(), {team_id:'away'});
   assert.equal(users[0].team_id, 'away');
   await page.getByRole('status').filter({hasText:'Änderungen gespeichert.'}).waitFor();
-  page.once('dialog', d => d.accept());
   await page.getByLabel('Teamrolle für spieler@example.test').selectOption('coach');
+  await answerConfirmation(page, 'Rolle ändern', false);
+  assert.equal(await page.getByLabel('Teamrolle für spieler@example.test').inputValue(), 'player');
+  assert.deepEqual(userPatch, {team_id:'away'});
+  await page.getByLabel('Teamrolle für spieler@example.test').selectOption('coach');
+  const changed = page.waitForResponse(r => r.url().endsWith('/admin/users/p') && r.request().method()==='PATCH');
+  await answerConfirmation(page, 'Rolle ändern');
+  assert.deepEqual((await changed).request().postDataJSON(), {role:'coach'});
   assert.deepEqual(userPatch, {role:'coach'});
   await page.getByRole('status').filter({hasText:'Änderungen gespeichert.'}).waitFor();
   await page.getByRole('tab', {name:'Audit-Verlauf', exact:true}).click();
@@ -4940,11 +5002,11 @@ test('video manager selects ranges and applies bulk actions safely', async t => 
   assert.equal(await checked(), 0);
   await manager.getByRole('checkbox', {name:'Select video: First play · Comparison Game'}).last().check();
   await manager.getByRole('checkbox', {name:'Select video: Second play · Comparison Game'}).check();
-  page.once('dialog', d => d.dismiss());
   await manager.getByRole('button', {name:'Delete selected videos'}).click();
+  assert.match(await answerConfirmation(page, 'Delete', false), /Permanently delete 2 videos/);
   assert.deepEqual(deletes, []);
-  page.once('dialog', d => d.accept());
   await manager.getByRole('button', {name:'Delete selected videos'}).click();
+  await answerConfirmation(page, 'Delete');
   await manager.getByRole('alert').getByText('1 videos queued for deletion; 1 failed. Please try again.').waitFor();
   assert.deepEqual(deletes, ['fixture-play-1','fixture-play-2']);
   assert.equal(await checked(), 1);
@@ -4972,8 +5034,8 @@ for (const mode of ['unauthorized', 'forbidden', 'session-expired']) {
     await page.getByRole('tab', {name:'Manage videos'}).click();
     const manager = page.getByRole('region', {name:'Video management'});
     await manager.getByRole('button', {name:'Select all',exact:true}).click();
-    page.once('dialog', d => d.accept());
     await manager.getByRole('button', {name:'Delete selected videos'}).click();
+    await answerConfirmation(page, 'Delete');
     await startedPromise;
     if (mode === 'session-expired') {
       await page.evaluate(() => window.dispatchEvent(new Event('filmhub-session-expired')));
@@ -5379,10 +5441,28 @@ test('removing a custom choice keeps saved plays and does not restore it from hi
   await selected(page, 1);
   const form = page.getByRole('form', {name:'Play information for First play'});
   const formation = form.getByRole('combobox', {name:'Formation'});
+  for (const locale of ['de','en']) {
+    await page.locator('.localeSwitch select').selectOption(locale);
+    const combo = page.locator('.playMetadata').getByRole('combobox', {name:'Formation', exact:true});
+    await combo.click();
+    const remove = page.getByRole('button', {name:locale==='de'?'Löschen Typo':'Delete Typo', exact:true});
+    await remove.focus();
+    await page.keyboard.press('Enter');
+    const prompt = page.getByRole('alertdialog');
+    await prompt.waitFor();
+    assert.equal(await prompt.locator('.confirmMessage').textContent(), locale==='de'
+      ? '„Typo“ löschen? Bestehende Spielzugdaten bleiben unverändert.'
+      : 'Delete “Typo”? Existing play data will not change.');
+    await page.keyboard.press('Escape');
+    await prompt.waitFor({state:'detached'});
+    assert.ok(await combo.evaluate(el=>document.activeElement===el));
+    assert.equal(await combo.inputValue(),'Typo');
+    assert.equal(choices.length,1);
+  }
   await formation.click();
-  page.once('dialog', dialog => dialog.accept());
   const deleted = page.waitForResponse(r => r.url().endsWith('/playbook-options/choice-1') && r.request().method() === 'DELETE');
   await form.getByRole('button', {name:'Delete Typo'}).click();
+  assert.equal(await answerConfirmation(page, 'Delete'), 'Delete “Typo”? Existing play data will not change.');
   assert.equal((await deleted).status(), 204);
   await form.getByRole('button', {name:'Delete Typo'}).waitFor({state:'detached'});
   assert.equal(films[0].formation, 'Typo');
@@ -5531,10 +5611,10 @@ test('team comments preserve authors and follow selected play for players', asyn
   const comments = page.getByRole('complementary', {name:'Team comments'});
   await comments.getByLabel('Your comment').fill('First note');
   await comments.getByRole('button', {name:'Post comment'}).click();
-  await comments.getByText('First note').waitFor();
+  await comments.locator('article').getByText('First note',{exact:true}).waitFor();
   await comments.getByLabel('Your comment').fill('Second note');
   await comments.getByRole('button', {name:'Post comment'}).click();
-  await comments.getByText('Second note').waitFor();
+  await comments.locator('article').getByText('Second note',{exact:true}).waitFor();
   assert.deepEqual(await comments.locator('article p').allTextContents(), ['First note','Second note']);
   assert.deepEqual(await comments.locator('article strong').allTextContents(), ['Fixture Coach','Fixture Coach']);
   await page.getByRole('button', {name:'Play 2: Second play'}).click();
@@ -5544,7 +5624,7 @@ test('team comments preserve authors and follow selected play for players', asyn
   await page.getByRole('button', {name:'Play 1: First play'}).click();
   await selected(page,1);
   await page.getByRole('tab',{name:'Comments',exact:true}).click();
-  await comments.getByText('Second note').waitFor();
+  await comments.locator('article').getByText('Second note',{exact:true}).waitFor();
 });
 
 test('text placement preserves short right-side anchors and fits long text', async t => {

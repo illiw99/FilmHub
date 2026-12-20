@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import { ConfirmationProvider } from "../components/confirmation";
 import "./profile.css";
 import { AppearanceProvider } from "../components/theme-toggle";
 import { palettes } from "../lib/appearance";
@@ -21,7 +22,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <AppearanceProvider>
           <LocaleProvider>
             <AccountSession />
-            {children}
+            <ConfirmationProvider>{children}</ConfirmationProvider>
           </LocaleProvider>
         </AppearanceProvider>
       </body>

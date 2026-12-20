@@ -1,4 +1,5 @@
 "use client";
+import { useConfirm } from "../../components/confirmation";
 import PlayComments from "./play-comments";
 import SegmentedChoice, {
   playChoices,
@@ -256,6 +257,7 @@ export default function PlayMetadata({
     return () => window.clearTimeout(timer);
   }, [api, autosaveEnabled, canEdit, draft, film.id, retryCount]);
 
+  const confirm = useConfirm(JSON.stringify([film.id, resetBlocked, saveState, remoteSaveFailed]));
   async function resetPlay() {
     if (
       disabled ||
@@ -265,11 +267,12 @@ export default function PlayMetadata({
     )
       return;
     if (
-      !window.confirm(
+      !(await confirm(
+        "Reset play statistics",
         locale === "de"
           ? `Alle Scouting-Statistiken für „${film.title}“ zurücksetzen?`
           : `Reset all scouting statistics for "${film.title}"?`,
-      )
+      ))
     )
       return;
     saving.current = true;
@@ -343,9 +346,17 @@ export default function PlayMetadata({
         value={value}
         options={suggestions}
         removableOptions={existing}
-        onRemove={(option) => {
+        onRemove={async (option) => {
           const item = options.find((entry) => entry.field === key && entry.value === option);
-          if (item && window.confirm(t("Delete this choice? Existing play data will not change.")))
+          if (
+            item &&
+            (await confirm(
+              "Delete choice",
+              locale === "de"
+                ? `„${item.value}“ löschen? Bestehende Spielzugdaten bleiben unverändert.`
+                : `Delete “${item.value}”? Existing play data will not change.`,
+            ))
+          )
             void remove(item.id);
         }}
         onChange={(next) => changeField(key, next)}

@@ -1,4 +1,5 @@
 "use client";
+import { useConfirm } from "../../components/confirmation";
 import ActionIcon from "../../components/action-icon";
 import { Button, IconButton } from "../../components/ui";
 import { scoutLabels } from "../library/game-stats";
@@ -113,6 +114,7 @@ export default function AdminConsole({
   onChanged: () => void;
 }) {
   const { t, locale } = useLocale();
+  const confirm = useConfirm();
   const roleLabel = (role: string) =>
     locale === "de" ? (role === "coach" ? "Coach" : "Spieler") : role;
   const [tab, setTab] = useState("users");
@@ -533,7 +535,7 @@ export default function AdminConsole({
                       type="button"
                       variant="secondary"
                       disabled={busy || teams.length < 2}
-                      onClick={(event) => {
+                      onClick={async (event) => {
                         const form = event.currentTarget.form;
                         const destination = form && new FormData(form).get("destination");
                         if (!destination) {
@@ -545,7 +547,7 @@ export default function AdminConsole({
                           locale === "de"
                             ? `Team ${team.name} löschen und alle Mitglieder und Videos zu ${destinationName} übertragen? Einladungen werden ungültig.`
                             : `Delete ${team.name} and transfer all members and videos to ${destinationName}? Invitations will be invalidated.`;
-                        if (window.confirm(prompt))
+                        if (await confirm("Delete team", prompt))
                           void mutate(`teams/${team.id}/delete`, "POST", {
                             destination_team_id: destination,
                           });
@@ -687,15 +689,16 @@ export default function AdminConsole({
                             }
                             value={user.team_id || ""}
                             disabled={busy}
-                            onChange={(event) => {
+                            onChange={async (event) => {
                               const team = teams.find((t) => t.id === event.target.value);
                               if (
                                 team &&
-                                window.confirm(
+                                (await confirm(
+                                  "Assign team",
                                   locale === "de"
                                     ? `${user.email} zu ${team.name} zuordnen und die aktuellen Sitzungen beenden?`
                                     : `Assign ${user.email} to ${team.name} and end their current sessions?`,
-                                )
+                                ))
                               )
                                 void mutate(`users/${user.id}`, "PATCH", { team_id: team.id });
                             }}
@@ -719,16 +722,19 @@ export default function AdminConsole({
                             }
                             disabled={busy}
                             value={user.role || ""}
-                            onChange={(event) => {
+                            onChange={async (event) => {
+                              const role = event.target.value;
                               if (
-                                window.confirm(
+                                await confirm(
+                                  "Change role",
                                   locale === "de"
-                                    ? `${user.email} auf ${roleLabel(event.target.value)} ändern?`
-                                    : `Change ${user.email} to ${event.target.value}?`,
+                                    ? `${user.email} auf ${roleLabel(role)} ändern?`
+                                    : `Change ${user.email} to ${role}?`,
+                                  false,
                                 )
                               )
                                 void mutate(`users/${user.id}`, "PATCH", {
-                                  role: event.target.value,
+                                  role,
                                 });
                             }}
                           >
@@ -748,12 +754,14 @@ export default function AdminConsole({
                                 ? `Admin-Zugriff für ${user.email} ${user.is_maintainer ? "entfernen" : "erteilen"}`
                                 : `${user.is_maintainer ? "Remove" : "Grant"} maintainer access for ${user.email}`
                             }
-                            onClick={() => {
+                            onClick={async () => {
                               if (
-                                window.confirm(
+                                await confirm(
+                                  user.is_maintainer ? "Remove access" : "Grant access",
                                   locale === "de"
                                     ? `Admin-Zugriff für ${user.email} ${user.is_maintainer ? "entfernen" : "erteilen"}?`
                                     : `${user.is_maintainer ? "Remove" : "Grant"} application maintainer access for ${user.email}?`,
+                                  user.is_maintainer,
                                 )
                               )
                                 void mutate(`users/${user.id}`, "PATCH", {
@@ -912,11 +920,12 @@ export default function AdminConsole({
                             <div className="adminRowActions">
                               {!user.email.includes("@") && (
                                 <form
-                                  onSubmit={(event) => {
+                                  onSubmit={async (event) => {
                                     event.preventDefault();
                                     const email = new FormData(event.currentTarget).get("email");
                                     if (
-                                      window.confirm(
+                                      await confirm(
+                                        "Update email",
                                         t("Update the email and sign this member out?"),
                                       )
                                     )
@@ -935,12 +944,14 @@ export default function AdminConsole({
                               <Button
                                 variant="secondary"
                                 disabled={busy}
-                                onClick={() => {
+                                onClick={async () => {
                                   if (
-                                    window.confirm(
+                                    await confirm(
+                                      user.disabled ? "Enable" : "Disable",
                                       locale === "de"
                                         ? `${user.email} ${user.disabled ? "aktivieren" : "deaktivieren"}?`
                                         : `${user.disabled ? "Enable" : "Disable"} ${user.email}?`,
+                                      !user.disabled,
                                     )
                                   )
                                     void mutate(`users/${user.id}`, "PATCH", {
@@ -953,9 +964,10 @@ export default function AdminConsole({
                               <Button
                                 variant="secondary"
                                 disabled={busy}
-                                onClick={() => {
+                                onClick={async () => {
                                   if (
-                                    window.confirm(
+                                    await confirm(
+                                      "Revoke sessions",
                                       locale === "de"
                                         ? `${user.email} auf allen Geräten abmelden?`
                                         : `Sign ${user.email} out of all devices?`,

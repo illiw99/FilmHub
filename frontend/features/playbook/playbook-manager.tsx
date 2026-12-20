@@ -1,4 +1,5 @@
 "use client";
+import { useConfirm } from "../../components/confirmation";
 import { Button } from "../../components/ui";
 
 import SegmentedChoice, { playChoices } from "../../components/segmented-choice";
@@ -127,8 +128,9 @@ export default function PlaybookManager({
       (key) => currentFields[key] !== baselineFields[key],
     );
   useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange]);
+  const confirm = useConfirm();
   function mayDiscard() {
-    return !dirty || window.confirm(t("Discard unsaved preset changes?"));
+    return !dirty || confirm("Discard preset changes", t("Discard unsaved preset changes?"));
   }
   async function save() {
     setBusy(true);
@@ -261,8 +263,8 @@ export default function PlaybookManager({
         options={playChoices.unit}
         required
         disabled={busy}
-        onChange={(next) => {
-          if (!mayDiscard()) return;
+        onChange={async (next) => {
+          if (!(await mayDiscard())) return;
           setUnit(next as "O" | "D");
           setValues({});
           setName("");
@@ -296,8 +298,8 @@ export default function PlaybookManager({
                   type="button"
                   disabled={busy}
                   aria-label={locale === "de" ? `${preset.name} bearbeiten` : `Edit ${preset.name}`}
-                  onClick={() => {
-                    if (editing?.id === preset.id || !mayDiscard()) return;
+                  onClick={async () => {
+                    if (editing?.id === preset.id || !(await mayDiscard())) return;
                     setEditing(preset);
                     setName(preset.name);
                     setValues({ ...preset.fields });
@@ -311,8 +313,8 @@ export default function PlaybookManager({
                   variant="secondary"
                   type="button"
                   disabled={busy}
-                  onClick={() => {
-                    if (editing?.id !== preset.id || mayDiscard()) void remove(preset.id);
+                  onClick={async () => {
+                    if (editing?.id !== preset.id || (await mayDiscard())) void remove(preset.id);
                   }}
                   aria-label={locale === "de" ? `${preset.name} löschen` : `Delete ${preset.name}`}
                 >
@@ -384,8 +386,8 @@ export default function PlaybookManager({
                 variant="secondary"
                 type="button"
                 disabled={busy}
-                onClick={() => {
-                  if (!mayDiscard()) return;
+                onClick={async () => {
+                  if (!(await mayDiscard())) return;
                   setEditing(null);
                   setName("");
                   setValues({});

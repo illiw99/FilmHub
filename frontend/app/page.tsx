@@ -1,5 +1,6 @@
 "use client";
 
+import { useConfirm, useConfirmationScope } from "../components/confirmation";
 import ActionIcon from "../components/action-icon";
 import SessionSelect from "../components/session-select";
 import SessionNavigation, {
@@ -162,16 +163,21 @@ export default function Home() {
   const [playbookMounted, setPlaybookMounted] = useState(false);
   const [pendingUploads, setPendingUploads] = useState(0);
   const [libraryTab, setLibraryTab] = useState<"games" | "plays" | "playbook" | "videos">("games");
-  function leavePlaybook() {
+  const confirm = useConfirm();
+  async function leavePlaybook() {
     if (playbookBusy) return false;
-    if (playbookDirty && !window.confirm(t("Discard unsaved preset changes?"))) return false;
+    if (
+      playbookDirty &&
+      !(await confirm("Discard preset changes", t("Discard unsaved preset changes?")))
+    )
+      return false;
     setPlaybookDirty(false);
     setPlaybookMounted(false);
     return true;
   }
-  function chooseLibraryTab(next: typeof libraryTab) {
+  async function chooseLibraryTab(next: typeof libraryTab) {
     if (next === libraryTab) return;
-    if (libraryTab === "playbook" && !leavePlaybook()) return;
+    if (libraryTab === "playbook" && !(await leavePlaybook())) return;
     if (next === "playbook") setPlaybookMounted(true);
     setLibraryTab(next);
   }
@@ -333,6 +339,19 @@ export default function Home() {
   const selectedIndex = visiblePlays.findIndex(({ film }) => film.id === selectedId);
   const currentIndex = selectedIndex >= 0 ? selectedIndex : 0;
   const currentFilm = visiblePlays[currentIndex]?.film;
+  useConfirmationScope(
+    JSON.stringify([
+      ownerKey,
+      identity?.role,
+      identity?.is_maintainer,
+      screen,
+      profileOpen,
+      adminOpen,
+      libraryTab,
+      gameId,
+      currentFilm?.id,
+    ]),
+  );
   const canPrevious = currentIndex > 0;
   const canNext = currentIndex + 1 < visiblePlays.length;
   const activeClipFilters = [...Object.values(clipFields), clipTag, statFilter].filter(
@@ -640,10 +659,13 @@ export default function Home() {
     setPlayRequest((value) => value + 1);
     setMessage("");
   }
-  function goHome() {
-    if (pendingUploads && !window.confirm(t("Discard pending uploads and return to Sessions?")))
+  async function goHome() {
+    if (
+      pendingUploads &&
+      !(await confirm("Discard uploads", t("Discard pending uploads and return to Sessions?")))
+    )
       return;
-    if (playbookMounted && !leavePlaybook()) return;
+    if (playbookMounted && !(await leavePlaybook())) return;
 
     // Home always opens Sessions, unlike Back, which can return to Clip library.
     // Replace an in-app profile detour so Back restores the original room.
@@ -830,14 +852,6 @@ export default function Home() {
 
   async function deletePlay(film: Film) {
     if (busy || !coach || film.status === "processing" || film.status === "deleting") return;
-    if (
-      !window.confirm(
-        locale === "de"
-          ? `„${film.title}“ dauerhaft löschen? Originalvideo, bearbeitete Kopie, Segmente und Kommentare werden entfernt. Dies kann nicht rückgängig gemacht werden.`
-          : `Permanently delete “${film.title}”? Its original video, processed copy, saved segments and comments will be removed. This cannot be undone.`,
-      )
-    )
-      return;
     setBusy(true);
     setError("");
     try {
@@ -893,7 +907,8 @@ export default function Home() {
           : "Discard unsaved edits and pending uploads and sign out?"
         : "";
       const presetMessage = playbookDirty ? t("Discard unsaved preset changes?") : "";
-      if (!window.confirm([message, presetMessage].filter(Boolean).join("\n\n"))) return;
+      if (!(await confirm("Log out", [message, presetMessage].filter(Boolean).join("\n\n"))))
+        return;
     }
     setBusy(true);
     setError("");
@@ -1209,8 +1224,8 @@ export default function Home() {
             onManage={
               identity.is_maintainer ||
               (identity.mode === "accounts" && identity.role === "coach" && identity.team_id)
-                ? () => {
-                    if (!adminOpen && playbookMounted && !leavePlaybook()) return;
+                ? async () => {
+                    if (!adminOpen && playbookMounted && !(await leavePlaybook())) return;
                     setAdminOpen(true);
                     closeProfile();
                   }

@@ -25,6 +25,15 @@ tables can scroll independently, and long text never pushes a neighbouring
 action off screen. The [screen inventory](./ui-audit.md#screen-layout-review)
 lists the views to visit.
 
+## Confirming actions
+
+Use the [shared confirmation dialog](../frontend/components/confirmation.tsx)
+for in-app decisions. Name the action, its target and any irreversible effects.
+Use a specific verb instead of **OK**, put keyboard focus on **Cancel** first,
+and restore focus on dismissal. Escape, cancellation or leaving the relevant
+account or screen must never approve a pending action. Keep the browser's
+own unsaved-work warning for closing or reloading a tab.
+
 ## Stable controls when state changes
 
 For new features **and revisions**, a count, status icon, selection marker

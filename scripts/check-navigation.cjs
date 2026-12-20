@@ -947,6 +947,89 @@ test('login stays on the library without repeated document reloads', async t => 
   assert.equal(await page.locator('.libraryScreen').count(), 1);
 });
 
+test('Playbook access keeps a readable route banner and stable controls at phone and desktop widths', async t => {
+  const {page} = await fixture(t, false);
+  await page.goto(base);
+  const card = page.locator('.playbookAccess .accessCard');
+  await card.waitFor();
+  const illustration = page.locator('.accessIllustration');
+  assert.equal(await illustration.getAttribute('aria-hidden'), 'true');
+  assert.equal((await page.request.get(base + '/login-play.svg')).status(), 200);
+  for (const [width, height] of [[320,568],[384,588],[690,820],[691,500],[992,550],[1440,900],[2560,1080]]) {
+    await page.setViewportSize({width,height});
+    await page.locator('.localeSwitch select').selectOption(width % 2 || width === 320 ? 'de' : 'en');
+    for (const theme of ['light','dark']) for (const palette of ['indigo','charcoal','orange']) {
+      const layout = await page.evaluate(({theme, palette}) => {
+        Object.assign(document.documentElement.dataset, {theme, palette});
+        const rect = selector => document.querySelector(selector).getBoundingClientRect();
+        const art = rect('.accessIllustration'), form = rect('.accessCard'), header = rect('.appTopbar');
+        const mark = getComputedStyle(document.querySelector('.playbookAccess .brandMark')).color;
+        return { mark, overflow:document.documentElement.scrollWidth > innerWidth, formWidth:form.width,
+          split:art.right <= form.left, banner:art.bottom <= form.top && art.height <= 145,
+          clear:header.bottom <= form.top && rect('.accessPasswordField label').right <= rect('.accountTextButton').left + 1 };
+      }, {theme, palette});
+      assert.equal(layout.mark, 'rgb(255, 255, 255)');
+      assert.ok(!layout.overflow && layout.formWidth <= 360 && layout.clear, JSON.stringify({width, theme, palette, layout}));
+      assert.ok(width <= 690 ? layout.banner : layout.split, JSON.stringify({width, layout}));
+    }
+  }
+  await page.locator('.localeSwitch select').selectOption('en');
+  const password = page.locator('#account-password');
+  await password.fill('fixture password');
+  const bounds = () => card.locator('input, button').evaluateAll(elements => elements.map(el => {
+    const {x,y,width,height} = el.getBoundingClientRect();
+    return [x,y,width,height];
+  }));
+  const before = await bounds();
+  await page.getByRole('button', {name:'Show password'}).press('Space');
+  assert.equal(await password.getAttribute('type'), 'text');
+  assert.deepEqual(await bounds(), before);
+  await page.getByRole('button', {name:'Hide password'}).click();
+  assert.equal(await password.getAttribute('type'), 'password');
+  assert.equal(await password.inputValue(), 'fixture password');
+  assert.deepEqual(await bounds(), before);
+});
+
+test('same-tab recovery links start a fresh form without exposing the previous password', async t => {
+  const {page, counts} = await fixture(t, false);
+  let resetRequest;
+  await page.route('**/mock-api/auth/forgot-password', route => {
+    resetRequest = route.request().postDataJSON();
+    return route.fulfill({json:{ok:true}});
+  });
+  await page.goto(base);
+  const button = name => page.getByRole('button', {name,exact:true});
+  const password = page.locator('#account-password');
+  await page.locator('#account-email').fill('coach@example.test');
+  await password.fill('fixture password');
+  await button('Show password').click();
+  await button('Forgot password?').click();
+  assert.equal(await password.count(), 0);
+  await button('Send reset link').click();
+  await page.getByRole('status').filter({hasText:'If this address has an account'}).waitFor();
+  assert.deepEqual(resetRequest, {email:'coach@example.test'});
+  const openLink = async (hash, name) => {
+    await page.evaluate(hash => { location.hash = hash; }, hash);
+    await page.getByRole('heading', {name,exact:true}).waitFor();
+    await page.waitForFunction(() => !location.hash);
+    assert.equal(await password.getAttribute('type'), 'password');
+    assert.equal(await password.inputValue(), '');
+    assert.equal(await page.locator('.accessCard .notice').count(), 0);
+    assert.equal(counts.documents, 1);
+  };
+  await openLink('reset=first', 'Choose a new password');
+  await password.fill('new fixture password');
+  await page.locator('#account-confirmation').fill('new fixture password');
+  await button('Update password').click();
+  await page.getByRole('heading', {name:'Welcome back'}).waitFor();
+  assert.equal(await password.inputValue(), '');
+  await openLink('reset=second', 'Choose a new password');
+  await password.fill('previous secret');
+  await button('Show password').click();
+  await openLink('reset=third', 'Choose a new password');
+  await openLink('invite=new', 'Join your team');
+});
+
 test('signed-out language switch persists through login and keeps account data intact', async t => {
   const { page } = await fixture(t, false);
   await page.goto(base);

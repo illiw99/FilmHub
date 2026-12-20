@@ -1,10 +1,16 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useLocale } from "../lib/locale";
 
 type Theme = "light" | "dark";
 type Palette = "indigo" | "charcoal" | "orange";
-export default function ThemeToggle({ standalone = false }: { standalone?: boolean }) {
+export default function ThemeToggle({
+  standalone = false,
+  icon,
+}: {
+  standalone?: boolean;
+  icon?: ReactNode;
+}) {
   const { t } = useLocale();
   const [theme, setTheme] = useState<Theme>("light");
   const [palette, setPalette] = useState<Palette>("indigo");
@@ -64,7 +70,7 @@ export default function ThemeToggle({ standalone = false }: { standalone?: boole
   return standalone ? (
     <details className="teamMenu appearanceMenu">
       <summary aria-label={t("Appearance")} title={t("Appearance")}>
-        ◐
+        {icon ?? "◐"}
       </summary>
       <div>{controls}</div>
     </details>

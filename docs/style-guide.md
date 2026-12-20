@@ -10,6 +10,7 @@ scouting and drawing controls intentionally retain their own interaction and lay
 | Surface | Layout rule |
 | --- | --- |
 | App shell | Keep the mark and account controls on one line. The team name may shorten before the language switch or menu moves off screen. Let full names wrap in the content area. |
+| Signed-out access | Use the Playbook layout for sign-in, invitations and password recovery. Keep the form in one column, up to 360px wide. On phones the route diagram becomes a short banner above the form. It is decorative, not a clickable video. Keep the form and appearance controls reachable on short screens. |
 | Account and team forms | Keep one readable form column: use the existing 460px account card or 440px management form. Align mode selectors with the form. Give labels 4px of space before controls and separate neighbouring actions by at least 8px. |
 | Session and library views | Center the library and cap its width on wide displays. Align the header, tabs, filter bar, viewer and lists to the same content edges. Keep the existing phone gutters. Do not apply the library width cap to the in-session player or fullscreen. |
 | Reports and registers | Align headings and summary controls above the data. A wide spreadsheet, clip list or admin table scrolls inside its own container, not the page. Keep labels and counts readable rather than shrinking the whole table. |

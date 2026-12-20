@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 430 550" preserveAspectRatio="xMidYMid meet">
+  <defs>
+    <pattern id="fh-grid" width="430" height="102" patternUnits="userSpaceOnUse"><path d="M0 1H430M91 21H104M91 41H104M91 61H104M91 81H104M326 21H339M326 41H339M326 61H339M326 81H339" stroke="#b6ceff" opacity=".23" fill="none"/></pattern>
+    <marker id="fh-tip" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M1 1L8 5L1 9" fill="none" stroke="#f8fcff" stroke-width="2"/></marker>
+    <marker id="fh-pick" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M1 1L8 5L1 9" fill="none" stroke="#99f7c4" stroke-width="2"/></marker>
+  </defs>
+  <g transform="rotate(-12 205 275)">
+    <rect x="-800" y="-800" width="2000" height="2100" fill="url(#fh-grid)"/>
+    <g fill="#d2e2ff" opacity=".17" font-size="29" font-family="monospace" font-weight="bold"><text x="21" y="215">30</text><text x="21" y="317">40</text><text x="21" y="419">50</text></g>
+    <g fill="none" stroke="#f8fcff" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#fh-tip)"><path d="M63 362V244L148 159"/><path d="M208 361V238H321"/><path d="M353 362V124"/><path d="M209 422C138 422 136 391 87 392" stroke-dasharray="6 8"/></g>
+    <path d="M142 362V288Q142 275 154 265L296 128" stroke="#99f7c4" fill="none" stroke-width="5" stroke-linecap="round" marker-end="url(#fh-pick)"/>
+    <g fill="#2c3686" stroke="#fff" stroke-width="3.6"><circle cx="63" cy="362" r="12"/><circle cx="353" cy="362" r="12"/><circle cx="209" cy="422" r="12"/><rect x="197" y="350" width="24" height="24" rx="4"/></g>
+    <circle cx="142" cy="362" r="23" fill="#99f7c4" opacity=".18"/><circle cx="142" cy="362" r="12" fill="#99f7c4"/>
+    <path d="M65 269l16 16m0-16-16 16M168 307l16 16m0-16-16 16M249 284l16 16m0-16-16 16M308 190l16 16m0-16-16 16M184 126l16 16m0-16-16 16" stroke="#e0e6ff" stroke-width="3.6" opacity=".65" stroke-linecap="round"/>
+  </g>
+</svg>

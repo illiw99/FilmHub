@@ -4,7 +4,7 @@ import { useState } from "react";
 import ActionIcon from "./action-icon";
 import { useLocale } from "../lib/locale";
 
-export default function LocaleSwitch() {
+export default function LocaleSwitch({ compact = false }: { compact?: boolean }) {
   const { locale, setLocale, t } = useLocale();
   // WebKit can keep a native select :focus-visible after a pointer selection.
   const [pointerFocus, setPointerFocus] = useState(false);
@@ -29,14 +29,14 @@ export default function LocaleSwitch() {
         }}
         onChange={(event) => setLocale(event.target.value as "en" | "de")}
       >
-        <option value="en" lang="en">
-          English
+        <option value="en" lang="en" aria-label="English">
+          {compact ? "EN" : "English"}
         </option>
-        <option value="de" lang="de">
-          Deutsch
+        <option value="de" lang="de" aria-label="Deutsch">
+          {compact ? "DE" : "Deutsch"}
         </option>
       </select>
-      <ActionIcon name="chevron" />
+      {!compact && <ActionIcon name="chevron" />}
     </label>
   );
 }

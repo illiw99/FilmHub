@@ -18,7 +18,7 @@ in German/dark and 1366px in English/light.
 
 | Screen or view | Layout finding / disposition |
 | --- | --- |
-| Sign in, forgot password, accept invitation, reset password, signed-in password change and no-team account | Keep a single readable card. Separate adjacent fields and actions; the password submit and return actions previously touched. |
+| Sign in, forgot password, accept invitation, reset password, signed-in password change and no-team account | Keep one readable form column. Check the transition from the split Playbook layout to a banner in both languages. Error messages and the password reveal control must not cover an input or its label. |
 | Team menu, coach invitation and direct member creation | Keep language and menu actions visible with long team names. Align registration modes to the form width instead of stretching them across the desktop page. |
 | Maintainer: users, create member, teams, invitations, audit history and operations | The roster scrolls locally and section navigation becomes a select on phones. Wrap long invitation emails in their own column; they previously widened a 320px page to 396px. |
 | Sessions, empty library, filters, organize unassigned clips and create/edit session dialogs | Keep search and add actions on the same toolbar. Lists reflow on phones; dialogs scroll internally. |
@@ -41,7 +41,7 @@ A second pass followed the workflow inside the two routes, rather than counting 
 
 | Window / tabs checked | Decision |
 | --- | --- |
-| Sign-in, appearance menu, forgot/reset password, invitation acceptance, signed-in password change and no-team landing | Use the account card title without a second administrative eyebrow. Keep form actions, validation, password rules and the destination of Back in words. |
+| Sign-in, appearance menu, forgot/reset password, invitation acceptance, signed-in password change and no-team landing | Use a single heading for each form. Keep form actions, validation, password rules and the destination of Back in words. |
 | Sessions, filters, empty/no-match/error views, new/edit dialogs and organize unassigned plays | A bordered register groups the sessions; the primary plus gets a visible **New session** label where space allows. Use a named × for dialog dismissal; keep Cancel and submit distinguishable in the footer. |
 | Clip library, selected play and saved views | Keep search, the result count and removable active filters visible. Show only the requested panel: saved views or filters (General, Offense, Defense, Sessions, Tags). Keep the player mounted while switching panels. |
 | Manage videos, bulk selection, local upload queue, pCloud source and clip actions | A filmstrip replaces the ambiguous striped glyph in library navigation. The management label appears on wider screens. The list reads as one surface; top-corner dismissal matches the other dialogs. Keep upload sources, assignment, move, retry and deletion instructions in words. |
@@ -79,7 +79,7 @@ Paths in this table are relative to `frontend/`; routes and CSS are under `app/`
 
 | File | Disposition |
 | --- | --- |
-| `features/accounts/account-access.tsx` | Shared Button for primary action; auth state stays local. |
+| `features/accounts/account-access.tsx` | Playbook sign-in, invitation and password recovery; authentication state stays local. |
 | `features/accounts/account-session.tsx` | Session context, no visual primitive. |
 | `features/accounts/admin-console.tsx` | Reused standard actions; forms and audit tables stay domain-specific. |
 | `features/library/all-plays.tsx` | Cross-session matching, selection and player layout. |

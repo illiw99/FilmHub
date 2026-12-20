@@ -126,6 +126,7 @@ export default function Home() {
   const [needsLogin, setNeedsLogin] = useState(false);
   const [authAction, setAuthAction] = useState<"login" | "invite" | "reset">("login");
   const [authToken, setAuthToken] = useState("");
+  const [accessRevision, setAccessRevision] = useState(0);
   const [profileOpen, setProfileOpen] = useState(false);
   const [profileSaving, setProfileSaving] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
@@ -727,6 +728,8 @@ export default function Home() {
       const fragment = new URLSearchParams(location.hash.slice(1));
       const token = fragment.get("invite") || fragment.get("reset");
       if (!token) return;
+      // A new link in this tab must not reuse a completed form or a revealed password.
+      setAccessRevision((value) => value + 1);
       setAuthAction(fragment.has("invite") ? "invite" : "reset");
       setAuthToken(token);
       history.replaceState(null, "", location.pathname + location.search);
@@ -967,6 +970,7 @@ export default function Home() {
   if (needsLogin)
     return (
       <AccountAccess
+        key={accessRevision}
         api={api}
         action={authAction}
         token={authToken}

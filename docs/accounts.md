@@ -52,8 +52,27 @@ original clip. **Back to Film Hub** returns to the film room directly, or
 to Sessions when you opened the management page from a bookmark.
 A direct link does not grant access: you still need the corresponding role.
 
-The account roster can be searched by name or email and filtered by team, role
-and account status. **Create member** creates an account directly with an email,
+## Working in the console
+
+Choose **Users**, **Create member**, **Teams**, **Invitations**, **Audit history**
+or **Operations** from the same tab strip on desktop and phone. Refreshing or
+bookmarking a section keeps it selected (for example, `/profile/admin?section=audit`).
+Changing tabs replaces the current entry, so Back does not step through every
+tab. The URL does not store passwords, search text, draft edits or issued links.
+
+In **Users**, search by name or email and filter by team, role, account status
+or member tag. Use **Filters** on smaller screens. The count shows matching
+accounts out of the full roster. Each account has direct buttons for enabling
+or disabling access, signing out all sessions and issuing a password reset link.
+Check the account in the confirmation before proceeding. Team role and global
+maintainer access are separate controls.
+
+**Audit history** lets you search recent changes. **Operations** shows email
+delivery status and processing failures, separately from the account log.
+
+## Creating and updating members
+
+**Create member** creates an account directly with an email,
 password, team and role. Passwords require at least 12 characters. The member
 can sign in immediately using the email and password. Share credentials privately.
 Alternatively, use **Invitations** to email an invitation so the recipient chooses
@@ -61,7 +80,7 @@ their own password. SMTP must be configured for automatic delivery; otherwise co
 and share the single-use invitation link privately.
 
 Previously created username-only accounts continue to work until converted. In
-**Users**, open their actions and use **Set email** to assign a real email address.
+**Users**, use **Set email** on the account to assign a real email address.
 This preserves their membership, role, tags and content, invalidates outstanding
 links and signs them out. The existing password remains valid with the new email.
 No database migration or fabricated email addresses are needed.

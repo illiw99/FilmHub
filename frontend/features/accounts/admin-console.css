@@ -1,0 +1,810 @@
+/* Whole-console layout. Keep the compact register aligned with Film Hub’s gutters. */
+.adminConsole {
+  --admin-gap: var(--ui-space-3);
+  width: min(100%, 1384px);
+  margin-inline: auto;
+  padding-block: var(--ui-space-3);
+  color: var(--theme-text);
+  overflow-wrap: anywhere;
+}
+.adminConsole
+  :where(
+    h1,
+    h2,
+    h3,
+    button,
+    .adminHeaderTools,
+    .adminSectionBar,
+    .adminInviteActions,
+    .adminRowActions,
+    .adminStatus,
+    .adminIdentity > div,
+    .adminTeamName,
+    .adminTeamTransfer,
+    .adminTeamNew
+  ) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.adminConsole :is(h1, h2, h3, p, label, fieldset) {
+  margin: 0;
+}
+.adminConsole :is(h1, h2, h3) > .actionIcon,
+.adminSearch .actionIcon {
+  color: var(--theme-accent);
+  flex-shrink: 0;
+}
+.adminConsole h1 {
+  font-size: clamp(18px, 2.1vw, 24px);
+  line-height: 1.2;
+}
+.adminConsole h1 .actionIcon {
+  width: 1.1em;
+  height: 1.1em;
+}
+.adminConsole h2 {
+  font-size: 18px;
+  line-height: 1.35;
+}
+.adminConsole h3 {
+  font-size: 16px;
+}
+.adminConsole p {
+  line-height: 1.45;
+  color: var(--theme-muted);
+}
+.adminConsole :is(h2, h3) + p {
+  margin-top: 5px;
+}
+.adminConsole label {
+  font-size: 13px;
+  font-weight: 600;
+  min-width: 0;
+}
+.adminConsole :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  margin: 0;
+  padding: 7px 10px;
+  font: inherit;
+  font-weight: 400;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  border: 1px solid var(--theme-border);
+  border-radius: var(--ui-radius-control);
+}
+/* WebKit otherwise propagates the untruncated option width to the page. */
+.adminConsole select {
+  contain: paint;
+}
+.adminConsole button {
+  min-height: 38px;
+  justify-content: center;
+  margin: 0;
+  font-size: 13px;
+  gap: 6px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.adminConsole button .actionIcon {
+  flex-shrink: 0;
+}
+.adminConsole :is(.primary, .secondary) {
+  width: auto;
+  border-radius: var(--ui-radius-control);
+  padding: 8px 12px;
+}
+.adminConsole button:disabled {
+  cursor: default;
+}
+.adminConsole .primary:not(:disabled):hover {
+  filter: brightness(1.25);
+}
+html[data-theme] .filmApp .adminConsole .adminDanger {
+  color: var(--theme-danger);
+}
+html[data-theme] .filmApp .adminConsole :is(.secondary, .uiIconButton):not(:disabled):hover {
+  background: var(--theme-selected);
+  border-color: var(--theme-focus);
+}
+html[data-theme] .filmApp .adminConsole .adminDanger:not(:disabled):hover {
+  background: color-mix(in srgb, var(--theme-danger) 10%, var(--theme-surface));
+  border-color: var(--theme-danger);
+}
+.adminHeading,
+.adminSectionBar,
+.adminAuditBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--admin-gap);
+  border: none;
+  padding: 0;
+  margin: 0 0 var(--admin-gap);
+}
+.adminTabs {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--theme-border);
+  background: var(--theme-surface);
+  border-radius: var(--ui-radius-panel);
+  margin-bottom: 16px;
+}
+.adminTabs [role="tab"] {
+  min-width: 0;
+  border: 1px solid transparent;
+  background: transparent;
+  border-radius: var(--ui-radius-control);
+  color: var(--theme-muted);
+  padding: 7px 4px;
+}
+.adminTabs [role="tab"]:not([aria-selected="true"]):hover {
+  color: var(--theme-text);
+  background: var(--theme-raised);
+}
+.adminTabs [aria-selected="true"] {
+  color: var(--theme-accent);
+  background: var(--theme-selected);
+  border-color: color-mix(in srgb, var(--theme-focus) 45%, transparent);
+}
+.adminShortLabel {
+  display: none;
+}
+.adminConsole :is(.issuedLink, .notice, .loadingState) {
+  margin: 0 0 var(--admin-gap);
+}
+.adminConsole .issuedLink {
+  padding: 16px;
+  border-color: var(--theme-focus);
+  background: var(--theme-selected);
+}
+.adminConsole .linkCopyRow {
+  margin: 12px 0;
+}
+.adminConsole .notice {
+  padding: 12px;
+}
+.adminSurface,
+.adminInviteHistory {
+  border-radius: var(--ui-radius-panel);
+  padding: 16px;
+  border: 1px solid var(--theme-border);
+  background: var(--theme-surface);
+  min-width: 0;
+}
+.adminTotal {
+  color: var(--theme-muted);
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.adminStatus {
+  display: inline-flex;
+  width: fit-content;
+  max-width: 100%;
+  padding: 4px 8px;
+  color: var(--theme-muted);
+  border-radius: 99px;
+  background: var(--theme-raised);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.adminStatus::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: currentColor;
+}
+.adminConsole .adminStatus[data-state="active"] {
+  color: var(--theme-accent);
+  background: var(--theme-selected);
+}
+.adminConsole .adminStatus[data-state="disabled"] {
+  color: var(--theme-danger);
+  background: color-mix(in srgb, var(--theme-danger) 10%, var(--theme-surface));
+}
+
+/* The filters and clear control stay put as results appear or disappear. */
+.adminRosterFilters {
+  display: grid;
+  grid-template-columns: minmax(0, 1.8fr) minmax(0, 4fr) auto;
+  gap: 8px;
+  padding: 8px;
+  margin-bottom: var(--admin-gap);
+}
+.adminSearch {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.adminSearch .actionIcon {
+  position: absolute;
+  left: 11px;
+  pointer-events: none;
+}
+.adminConsole .adminSearch input {
+  padding-left: 36px;
+}
+.adminRosterFilters .adminFiltersToggle {
+  display: none;
+}
+#admin-account-filters {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.adminFilterBadge {
+  position: absolute;
+  right: -5px;
+  top: -5px;
+  min-width: 17px;
+  border-radius: 20px;
+  font-size: 11px;
+  background: var(--theme-accent);
+  color: var(--theme-surface);
+  padding: 2px;
+}
+
+/* Readable row controls and changes without an embedded horizontal scrollbar. */
+.adminTable {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  text-align: left;
+  font-size: 13px;
+}
+.adminTable :is(th, td) {
+  padding: 10px 8px;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+}
+.adminTable tr + tr,
+.adminTable tbody tr:first-child {
+  border-top: 1px solid var(--theme-border);
+}
+.adminTable th {
+  background: var(--theme-raised);
+  color: var(--theme-muted);
+  font-size: 12px;
+}
+.adminTable th:first-child {
+  border-start-start-radius: var(--ui-radius-panel);
+}
+.adminTable th:last-child {
+  border-start-end-radius: var(--ui-radius-panel);
+}
+.adminTable :is(td, th):first-child {
+  padding-inline-start: 14px;
+}
+.adminTable :is(td, th):last-child {
+  padding-inline-end: 14px;
+}
+.adminTable tbody tr:is(:hover, :focus-within) {
+  background: color-mix(in srgb, var(--theme-selected) 42%, transparent);
+}
+.adminTable small,
+.invitationList small {
+  font-size: 12px;
+  display: block;
+  margin-top: 3px;
+  line-height: 1.35;
+}
+.adminRoster th:nth-child(1) {
+  width: 23%;
+}
+.adminRoster th:nth-child(2) {
+  width: 16%;
+}
+.adminRoster th:nth-child(3) {
+  width: 107px;
+}
+.adminRoster th:nth-child(4) {
+  width: 148px;
+}
+.adminRoster th:nth-child(5) {
+  width: 122px;
+}
+.adminRoster th:nth-child(7) {
+  width: 151px;
+}
+.adminIdentity > div > div {
+  min-width: 0;
+}
+.adminIdentity strong {
+  font-size: 14px;
+}
+.adminInitials {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--theme-selected);
+  color: var(--theme-accent);
+  font-size: 12px;
+  font-weight: 700;
+}
+.adminTable :is(button, input, select) {
+  min-height: 36px;
+  padding: 6px;
+  font-size: 13px;
+}
+.adminTable .uiIconButton {
+  min-width: 36px;
+}
+.adminTable .adminPermission {
+  font-size: 12px;
+  width: 100%;
+  padding: 6px;
+  gap: 4px;
+}
+.adminTable .adminPermission .actionIcon {
+  width: 16px;
+  height: 16px;
+}
+html[data-theme] .adminTable .adminPermission[aria-pressed="true"] {
+  color: var(--theme-accent);
+  background: var(--theme-selected);
+  border-color: color-mix(in srgb, var(--theme-focus) 40%, transparent);
+}
+.adminRowActions,
+.memberTagsForm {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.memberTagsForm input {
+  flex: 1 1 0%;
+}
+.memberTagsError {
+  flex: 1 0 100%;
+  min-width: 0;
+}
+.adminIdentity form {
+  display: flex;
+  align-items: end;
+  gap: 6px;
+  margin-top: 8px;
+}
+.adminIdentity form label {
+  flex: 1;
+}
+.memberTagsError {
+  color: var(--theme-danger);
+}
+.memberTagsError button,
+.memberTagsError p {
+  margin-top: 6px;
+}
+.memberTagsError button {
+  max-width: 100%;
+}
+
+/* Creating and inviting share field rhythm. */
+.adminConsole .adminForm,
+.adminConsole .inviteForm {
+  margin: 14px 0 0;
+  width: 100%;
+}
+.adminConsole .adminForm {
+  max-width: none;
+}
+.adminCreate {
+  max-width: 560px;
+  margin: 0 auto;
+}
+.adminConsole fieldset {
+  border: 0;
+  padding: 0;
+  min-width: 0;
+  gap: 5px;
+}
+.adminConsole fieldset label:not(:first-child) {
+  margin: 8px 0 0;
+}
+.adminConsole fieldset .primary {
+  margin-top: 12px;
+  justify-self: start;
+}
+.adminPanel[data-section="invitations"] {
+  display: grid;
+  grid-template-columns: minmax(290px, 0.75fr) minmax(0, 1.7fr);
+  align-items: start;
+  gap: var(--admin-gap);
+}
+.adminConsole .invitationList {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.invitationList li {
+  padding-block: 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  gap: 10px;
+  align-items: start;
+}
+.invitationList li:last-child {
+  padding-bottom: 0;
+}
+.invitationList li + li {
+  border-top: 1px solid var(--theme-border);
+}
+.adminInviteActions {
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+}
+.adminConsole .adminInviteActions button {
+  min-height: 34px;
+  padding: 6px 9px;
+}
+.adminInviteHistory > .emptyState {
+  margin-top: 10px;
+}
+.adminTeamNew,
+.adminTeamRow {
+  margin-top: var(--admin-gap);
+}
+.adminTeamRow {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+.adminConsole :is(.adminTeamNew, .adminTeamName, .adminTeamTransfer) {
+  align-items: end;
+  min-width: 0;
+}
+.adminConsole .adminTeamNew {
+  display: grid;
+  grid-template-columns: minmax(0, 400px) auto;
+  justify-content: start;
+  gap: 5px 8px;
+}
+.adminTeamNew label {
+  grid-column: 1/-1;
+}
+.adminTeams label {
+  flex: 1;
+  display: grid;
+  gap: 5px;
+}
+.adminTeamTransfer {
+  border-inline-start: 1px solid var(--theme-border);
+  padding-inline-start: 20px;
+}
+.adminTeams .adminTeamTransfer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 5px 8px;
+}
+.adminTeamTransfer label {
+  grid-column: 1/-1;
+}
+
+.adminAuditBar .adminSearch {
+  width: min(100%, 360px);
+}
+.adminAudit th:nth-child(1) {
+  width: 16%;
+}
+.adminAudit th:nth-child(5) {
+  width: 26%;
+}
+.adminAudit td {
+  vertical-align: top;
+}
+.auditDetails {
+  white-space: pre-wrap;
+}
+.auditDetails ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.auditDetails li + li {
+  margin-top: 4px;
+}
+.adminDiagnostics {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: var(--admin-gap);
+  margin-top: var(--admin-gap);
+  align-items: start;
+}
+.adminDiagnostics h3 + .adminStatus {
+  margin-top: 12px;
+}
+.adminDiagnostics .invitationList li {
+  grid-template-columns: minmax(0, 1fr);
+}
+.adminDiagnostics .adminFailure {
+  margin-top: 8px;
+  color: var(--theme-danger);
+}
+
+@media (max-width: 1099px) {
+  .adminRoster tbody {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--admin-gap);
+  }
+  .adminTableWrap:has(.adminRoster) {
+    background: transparent;
+    border: none;
+  }
+  .adminRoster,
+  .adminRoster :is(td, th) {
+    display: block;
+  }
+  .adminRoster thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .adminRoster tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas: "who status" "team role" "tags tags" "access actions";
+    gap: 10px;
+    align-items: center;
+    padding: 12px;
+    border-radius: var(--ui-radius-panel);
+    background: var(--theme-surface);
+    border: 1px solid var(--theme-border);
+  }
+  .adminRoster tbody tr:is(:hover, :focus-within) {
+    background: var(--theme-surface);
+  }
+  .adminRoster :is(td, td:first-child, td:last-child) {
+    padding: 0;
+    min-width: 0;
+  }
+  .adminRoster td:nth-child(1) {
+    grid-area: who;
+  }
+  .adminRoster td:nth-child(2) {
+    grid-area: team;
+  }
+  .adminRoster td:nth-child(3) {
+    grid-area: role;
+  }
+  .adminRoster td:nth-child(4) {
+    grid-area: access;
+  }
+  .adminRoster td:nth-child(5) {
+    grid-area: status;
+    justify-self: end;
+    align-self: start;
+  }
+  .adminRoster td:nth-child(6) {
+    grid-area: tags;
+  }
+  .adminRoster td:nth-child(7) {
+    grid-area: actions;
+  }
+  .adminRoster [data-label]::before {
+    content: attr(data-label);
+  }
+  .adminTable [data-label]::before {
+    display: block;
+    font-weight: 600;
+    font-size: 12px;
+    color: var(--theme-muted);
+    margin-bottom: 3px;
+  }
+  .adminRoster .adminPermission {
+    width: 100%;
+    max-width: 145px;
+  }
+  .adminRoster td:first-child {
+    grid-column: 1/-1;
+  }
+  .adminRoster .adminIdentity > div {
+    display: grid;
+    grid-template-columns: 34px minmax(0, 1fr);
+    gap: 2px 8px;
+  }
+  .adminIdentity .adminInitials {
+    grid-row: span 2;
+  }
+  .adminIdentity > div > div {
+    display: contents;
+  }
+  .adminIdentity strong {
+    padding-inline-end: 108px;
+  }
+  .adminIdentity small {
+    margin-top: 0;
+  }
+  .adminRoster .adminStatus {
+    padding: 2px 6px;
+    font-size: 11px;
+  }
+
+  .adminRoster :is(input, select, button) {
+    min-height: 40px;
+  }
+  .adminRoster .uiIconButton {
+    min-width: 40px;
+  }
+  .adminRowActions {
+    justify-content: end;
+    gap: 4px;
+  }
+  .adminRowActions .uiIconButton {
+    flex: 0 0 40px;
+  }
+}
+@media (max-width: 980px) {
+  .adminRosterFilters {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+  .adminRosterFilters .adminFiltersToggle {
+    display: inline-flex;
+    position: relative;
+  }
+  .adminRosterFilters:not([data-expanded="true"]) #admin-account-filters {
+    display: none;
+  }
+  #admin-account-filters {
+    grid-column: 1/-1;
+    grid-row: 2;
+  }
+  .adminTabs button {
+    flex-direction: column;
+  }
+  .adminTabs .adminFullLabel {
+    display: none;
+  }
+  .adminTabs .adminShortLabel {
+    display: inline;
+  }
+  .adminTabs [role="tab"] {
+    font-size: 12px;
+  }
+  .adminTeamRow {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .adminTeamTransfer {
+    border-inline-start: none;
+    padding-inline-start: 0;
+  }
+  .adminDiagnostics {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 739px) {
+  .adminPanel[data-section="invitations"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .adminTabs {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .adminTabs button {
+    flex-direction: row;
+  }
+  .adminRoster tbody {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .adminAudit [data-label]::before {
+    content: attr(data-label);
+  }
+  .adminAudit {
+    display: block;
+  }
+  .adminAudit thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .adminAudit tbody {
+    display: block;
+  }
+  .adminAudit tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+    padding: 12px;
+  }
+  .adminAudit tbody tr:first-child {
+    border-top: 0;
+  }
+  .adminAudit tbody :is(td, td:first-child, td:last-child) {
+    display: block;
+    padding: 0;
+  }
+  .adminAudit td:nth-child(3) {
+    order: -1;
+    color: var(--theme-accent);
+  }
+  .adminAudit td:first-child {
+    color: var(--theme-muted);
+    font-size: 12px;
+  }
+}
+@media (max-width: 600px) {
+  .adminConsole {
+    --admin-gap: 9px;
+  }
+  .adminConsole .adminSurface,
+  .adminInviteHistory {
+    padding: 12px;
+  }
+  .adminConsole .adminRosterFilters {
+    padding: 7px;
+  }
+  .adminConsole .adminBack {
+    width: 40px;
+    padding-inline: 0;
+  }
+  .adminBack span,
+  .adminFullLabel {
+    display: none;
+  }
+  .adminShortLabel {
+    display: inline;
+  }
+  .adminTabs button {
+    flex-direction: column;
+  }
+  .adminTabs [role="tab"] {
+    font-size: 12px;
+    line-height: 1.15;
+    gap: 4px;
+    padding-block: 6px;
+  }
+  .adminTabs {
+    margin-bottom: 12px;
+  }
+  #admin-account-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .adminTeams .adminTeamTransfer select {
+    padding-inline: 6px;
+    font-size: 13px;
+  }
+  .adminTeams .adminTeamName button {
+    min-width: 40px;
+  }
+  .adminTeamName button span {
+    display: none;
+  }
+
+  .adminTeams :is(.adminTeamName, .adminTeamNew, .adminTeamTransfer) button {
+    padding-inline: 8px;
+    font-size: 12px;
+  }
+  .adminConsole .adminInviteActions {
+    flex-wrap: wrap;
+  }
+  .adminInviteActions button {
+    flex: auto;
+  }
+  .invitationList li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .adminAuditBar .adminSearch {
+    width: 100%;
+  }
+  .adminConsole .issuedLink {
+    padding: 12px;
+  }
+  .adminConsole .linkCopyRow {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+}

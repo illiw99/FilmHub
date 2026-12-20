@@ -10,7 +10,7 @@ type AvatarProps = { identity: Identity; api: string };
 const photoTypes = ["image/jpeg", "image/png", "image/webp"];
 const invalidImage = "Choose a JPEG, PNG or WebP image up to 5 MB.";
 
-function initials(username: string) {
+export function initials(username: string) {
   const name = username.trim().split("@")[0];
   const parts = name.split(/[\s._-]+/).filter(Boolean);
   if (!parts.length) return "?";

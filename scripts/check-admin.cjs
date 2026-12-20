@@ -46,10 +46,16 @@ for (const locale of ["en", "de"]) {
         membership_id: "mb",
       },
     ];
+    const teams = [
+      { id: "one", name: "One" },
+      { id: "two", name: "Two" },
+      { id: "three", name: "Three" },
+    ];
+    const transfers = [];
     let sentInvite,
       createdMember,
       emailDelivered = false,
-      writes = 0;
+      writes = 0, resetRequests = 0, cancellations = 0;
     await context.route("**/config", (route) =>
       route.fulfill({ json: { apiUrl: `${base}/mock-api` } }),
     );
@@ -79,18 +85,25 @@ for (const locale of ["en", "de"]) {
         ].includes(path)
       )
         return route.fulfill({ json: [] });
-      if (path === "/admin/teams")
-        return route.fulfill({
-          json: [
-            { id: "one", name: "One" },
-            { id: "two", name: "Two" },
-          ],
-        });
+      if (path === "/admin/teams") return route.fulfill({ json: teams });
+      if (path === "/admin/teams/three/delete" && request.method()==="POST") {
+        transfers.push(request.postDataJSON());
+        teams.pop();
+        return route.fulfill({json:{}});
+      }
       if (path === "/admin/users" && request.method() === "POST") {
         createdMember = request.postDataJSON();
         return route.fulfill({ status: 201, json: {} });
       }
       if (path === "/admin/users") return route.fulfill({ json: users });
+      if (path === "/admin/users/a/reset-password" && request.method() === "POST") {
+        resetRequests++;
+        return route.fulfill({json:{link:"https://example.test/#reset=single",expires_at:"2030-01-01T00:00:00Z"}});
+      }
+      if (path === "/admin/invitations/old-invite" && request.method()==="DELETE") {
+        cancellations++;
+        return route.fulfill({json:{}});
+      }
       if (path === "/admin/diagnostics")
         return route.fulfill({
           json: {
@@ -155,12 +168,16 @@ for (const locale of ["en", "de"]) {
           name: locale === "de" ? "Admin-Konsole" : "Admin console",
         })
         .click();
-      const sectionSelect = page.getByRole("combobox", {
-        name:
-          locale === "de" ? "Verwaltungsbereiche" : "Administration sections",
-        exact: true,
+      const tabs = page.getByRole("tablist", {
+        name: locale === "de" ? "Verwaltungsbereiche" : "Administration sections",
       });
-      await sectionSelect.waitFor();
+      const tab = section => tabs.locator("#admin-tab-" + section);
+      await page.locator("#admin-panel").waitFor();
+      assert.equal(await tabs.getByRole("tab").count(), 6);
+      await tab("users").press("End");
+      assert.equal(await tab("diagnostics").getAttribute("aria-selected"), "true");
+      await tab("diagnostics").press("ArrowRight");
+      assert.ok(await tab("users").evaluate(el=>el === document.activeElement));
       for (const section of [
         "users",
         "create",
@@ -169,17 +186,74 @@ for (const locale of ["en", "de"]) {
         "audit",
         "diagnostics",
       ]) {
-        await sectionSelect.selectOption(section);
-        assert.equal(await sectionSelect.inputValue(), section);
+        await tab(section).click();
+        assert.equal(await tab(section).getAttribute("aria-selected"), "true");
         assert.equal(await page.locator("#admin-panel").isVisible(), true);
         if (section === "invitations")
           await page.getByText(invitedEmail, { exact: true }).waitFor();
+        if (section === "teams") {
+          const heights=await page.locator(".adminTeams :is(label,button)").evaluateAll(nodes=>nodes.map(el=>el.clientHeight));
+          assert.ok(Math.max(...heights) < 80, "Team actions and fields must not wrap vertically: " + heights);
+          const deleteLabel = locale === "de" ? "Team löschen" : "Delete team";
+          const transfer = id => page.locator("#destination-" + id);
+          const remove = id => page.locator(".adminTeamRow").filter({has:transfer(id)})
+            .getByRole("button", {name: deleteLabel, exact:true});
+          assert.ok(await remove("one").isDisabled());
+          assert.equal(await transfer("one").locator('option[value="one"]').count(), 0);
+          await transfer("one").selectOption("three");
+          assert.ok(await remove("one").isEnabled());
+          assert.ok(await remove("three").isDisabled());
+          await transfer("three").selectOption("two");
+          const dialog=page.getByRole("alertdialog",{name:deleteLabel});
+          await remove("three").click();
+          await dialog.waitFor();
+          assert.match(await dialog.innerText(), /Three.*Two/);
+          await page.keyboard.press("Escape");
+          assert.deepEqual(transfers, []);
+          await remove("three").click();
+          await dialog.locator(".confirmAction").click();
+          await transfer("three").waitFor({state:"detached"});
+          assert.deepEqual(transfers,[{destination_team_id:"two"}]);
+          assert.equal(await transfer("one").inputValue(), "");
+          assert.ok(await remove("one").isDisabled());
+          await tab("users").click();
+          assert.equal(await page.locator(".adminConsole [role=alert]").count(), 0);
+          await tab(section).click();
+        }
         assert.ok(
           await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
           `${section} must fit the viewport`,
         );
       }
-      await sectionSelect.selectOption("users");
+      await tab("users").click();
+      assert.equal(await page.locator(".adminConsole :is(details, summary)").count(), 0);
+      for (const width of [320,390,600,740,980,1024,1100,1440,1920]) {
+        await page.setViewportSize({width,height:900});
+        const issues = await page.locator(".adminConsole").evaluate(root => {
+          const elements = root.querySelectorAll("button,input,select,.adminTableWrap");
+          return Array.from(elements).filter(el=>{
+            const box=el.getBoundingClientRect();
+            return box.width > 0 && (box.x < 0 || box.right > innerWidth+1 ||
+              (el.matches(".adminTableWrap,button") && el.scrollWidth>el.clientWidth+1));
+          }).map(el=>el.outerHTML.slice(0,100));
+        });
+        assert.deepEqual(issues, [], locale + " at " + width + "px: " + JSON.stringify(issues));
+        const layout = await page.locator(".adminConsole").evaluate(root => {
+          const rect = selector => root.querySelector(selector).getBoundingClientRect();
+          return {
+            filterToggle: rect(".adminFiltersToggle").width,
+            filterHeight: rect(".adminRosterFilters").height,
+            positions: [...root.querySelectorAll(".adminRowActions")].map(group =>
+              new Set([...group.querySelectorAll("button")].map(el=>el.getBoundingClientRect().top)).size),
+            permissions:[...root.querySelectorAll(".adminPermission")].map(el=>el.getBoundingClientRect().height),
+          };
+        });
+        assert.ok(layout.filterHeight < 70, "Filter bar should remain a single row");
+        assert.equal(layout.filterToggle > 0, width<=980);
+        assert.deepEqual(layout.positions, [1,1]);
+        assert.equal(layout.permissions[0],layout.permissions[1]);
+      }
+      await page.setViewportSize({width:320,height:900});
       const roster = page.locator(".adminTable tbody");
       const search = page.getByLabel(
         locale === "de" ? "Konten suchen" : "Search accounts",
@@ -200,7 +274,10 @@ for (const locale of ["en", "de"]) {
         1,
       );
       const account = roster.locator("tr").filter({ hasText: "bob@example.com" });
-      await account.locator("summary").click();
+
+      const resetLabel=locale==="de"?"Reset-Link":"Reset link";
+      assert.equal(await account.locator(".adminRowActions button:visible").count(), 3);
+      assert.ok(await account.getByRole("button", {name:resetLabel}).isDisabled());
       const changes = [];
       page.on("request", (request) => {
         if (request.method() !== "GET" && request.url().includes("/admin/users/b"))
@@ -233,9 +310,33 @@ for (const locale of ["en", "de"]) {
         assert.ok(await opener.evaluate((el) => document.activeElement === el));
       }
       assert.deepEqual(changes, []);
-      await account.locator("summary").click();
+
       await search.fill("");
+      const active=roster.locator("tr").filter({hasText:"alice@example.com"});
+      const reset=active.getByRole("button",{name:resetLabel});
+      await reset.click();
+      const confirmation=page.getByRole("alertdialog", {name:resetLabel});
+      await confirmation.waitFor();
+      assert.match(await confirmation.innerText(), /alice@example.com/);
+      await page.keyboard.press("Escape");
+      assert.ok(await reset.evaluate(el=>document.activeElement===el));
+      assert.equal(resetRequests, 0);
+      await reset.click();
+      await confirmation.getByRole("button",{name:resetLabel,exact:true}).click();
+      const access=page.locator(".issuedLink input");
+      await access.waitFor();
+      assert.equal(resetRequests,1);
+      assert.equal(await access.inputValue(),"https://example.test/#reset=single");
+      assert.ok(await access.evaluate(el=>el===document.activeElement && el.readOnly));
+      await page.getByRole("button",{name:locale==="de"?"Ausblenden":"Dismiss",exact:true}).click();
+      await access.waitFor({state:"detached"});
       const filters = page.locator(".adminRosterFilters");
+      const toggle=filters.locator(".adminFiltersToggle");
+      await toggle.click();
+      const filterGeometry=()=>filters.locator("#admin-account-search,.adminFiltersToggle,.adminClear").evaluateAll(nodes=>nodes.map(el=>{
+        const {x,width,height}=el.getBoundingClientRect();return [x,width,height];
+      }));
+      const initial=await filterGeometry();
       await filters
         .getByRole("combobox", { name: "Team", exact: true })
         .selectOption("two");
@@ -265,6 +366,8 @@ for (const locale of ["en", "de"]) {
       await filters
         .getByRole("combobox", { name: "Status", exact: true })
         .selectOption("active");
+      assert.equal(await toggle.locator(".adminFilterBadge").innerText(), "3");
+      assert.deepEqual(await filterGeometry(), initial);
       await page
         .getByText(
           locale === "de" ? "Keine passenden Konten." : "No matching accounts.",
@@ -323,7 +426,7 @@ for (const locale of ["en", "de"]) {
       await editor.scrollIntoViewIfNeeded();
       const boxes = await form.evaluate((el) => {
         const identity = el
-          .querySelector(".memberTagsIdentity")
+          .closest("tr").querySelector(".adminIdentity")
           .getBoundingClientRect();
         const input = el.querySelector("input").getBoundingClientRect();
         return {
@@ -333,8 +436,8 @@ for (const locale of ["en", "de"]) {
       });
       assert.ok(
         boxes.identity.left >= 0 &&
-          boxes.identity.left < 320 &&
-          boxes.input.left < 320,
+          boxes.identity.right <= 320 &&
+          boxes.input.left >= 0 && boxes.input.right <= 320,
       );
       await editor.fill("Captain, captain");
       await save.click();
@@ -454,12 +557,7 @@ for (const locale of ["en", "de"]) {
           name: locale === "de" ? "Entwurf verwerfen" : "Discard draft",
         })
         .click();
-      await page
-        .getByRole("combobox", {
-          name:
-            locale === "de" ? "Verwaltungsbereiche" : "Administration sections",
-        })
-        .selectOption("create");
+      await tab("create").click();
       await page.locator("#member-email").fill("invalid-email");
       assert.equal(
         await page
@@ -491,12 +589,14 @@ for (const locale of ["en", "de"]) {
         role: "coach",
       });
       assert.equal(await page.locator("#member-password").inputValue(), "");
-      await page
-        .getByRole("combobox", {
-          name:
-            locale === "de" ? "Verwaltungsbereiche" : "Administration sections",
-        })
-        .selectOption("invitations");
+      await tab("invitations").click();
+      const cancelInvite=locale==="de"?"Einladung stornieren":"Cancel invitation";
+      await page.getByRole("button", {name:cancelInvite,exact:true}).click();
+      const warning=page.getByRole("alertdialog",{name:cancelInvite});
+      await warning.waitFor();
+      assert.ok((await warning.innerText()).includes(invitedEmail));
+      await page.keyboard.press("Escape");
+      assert.equal(cancellations,0);
       await page.locator("#invite-email").fill("new@example.com");
       await page.locator("#invite-team").selectOption("one");
       await page.locator("#invite-role").selectOption("player");
@@ -541,9 +641,57 @@ for (const locale of ["en", "de"]) {
         role: "coach",
         team_id: "two",
       });
+      await page.getByRole("button",{name:cancelInvite,exact:true}).click();
+      await warning.getByRole("button",{name:cancelInvite,exact:true}).click();
+      await page.getByRole("status").filter({hasText:locale==="de"?"Änderungen gespeichert.":"Changes saved."}).waitFor();
+      assert.equal(cancellations,1);
     } finally {
       await context.close();
       await browser.close();
     }
   });
 }
+
+test("maintainer section survives reload and browser Back from profile", async (t) => {
+  const browser = await chromium.launch({
+    ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}),
+  });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  page.setDefaultTimeout(8000);
+  await page.route("**/config", route => route.fulfill({ json: { apiUrl: base + "/mock-api" } }));
+  await page.route("**/mock-api/**", route => {
+    const path = new URL(route.request().url()).pathname.replace("/mock-api", "");
+    if (path === "/api/me") return route.fulfill({ json: {
+      username: "Maintainer", user_id: "one", role: "coach", mode: "accounts",
+      team_id: "team", team_name: "Test", is_maintainer: true,
+    }});
+    if (path === "/admin/diagnostics") return route.fulfill({json: {
+      email_configured:false, processing_failures:[],
+    }});
+    return route.fulfill({json: []});
+  });
+  const auditURL = base + "/profile/admin?section=audit";
+  const audit = page.getByRole("tab", {name: "Audit history", exact: true});
+  const profile = page.getByLabel("My profile", {exact:true});
+  async function expectAudit() {
+    await page.waitForURL(auditURL);
+    await page.getByRole("tabpanel", {name:"Audit history"}).waitFor();
+    assert.equal(await audit.getAttribute("aria-selected"), "true");
+  }
+  await page.goto(base);
+  await profile.click();
+  await page.getByRole("button", {name:"Admin console"}).click();
+  await page.waitForURL(base + "/profile/admin");
+  const historyLength = await page.evaluate(() => history.length);
+  await audit.click();
+  await expectAudit();
+  assert.equal(await page.evaluate(() => history.length), historyLength);
+  await page.reload();
+  await expectAudit();
+  await profile.click();
+  await page.waitForURL(base + "/profile");
+  await page.getByRole("button", {name:"Admin console"}).waitFor();
+  await page.goBack();
+  await expectAudit();
+});

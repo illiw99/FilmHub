@@ -21,7 +21,7 @@ in German/dark and 1366px in English/light.
 | --- | --- |
 | Sign in, forgot password, accept invitation, reset password, signed-in password change and no-team account | Keep one readable form column. Check the transition from the split Playbook layout to a banner in both languages. Error messages and the password reveal control must not cover an input or its label. |
 | Team menu, coach invitation and direct member creation | Keep language and menu actions visible with long team names. Align registration modes to the form width instead of stretching them across the desktop page. |
-| Maintainer: users, create member, teams, invitations, audit history and operations | The roster scrolls locally and section navigation becomes a select on phones. Wrap long invitation emails in their own column; they previously widened a 320px page to 396px. |
+| Maintainer: users, create member, teams, invitations, audit history and operations | Keep all six sections visible. The account register becomes cards on narrower screens, with direct actions on every card and filters behind a button. Wrap long invitation emails; keep role and status visible without horizontal scrolling. |
 | Sessions, empty library, filters, organize unassigned clips and create/edit session dialogs | Keep search and add actions on the same toolbar. Lists reflow on phones; dialogs scroll internally. |
 | Clip library, selected play, video management, local upload queue and pCloud link | Preserve the filter/list/viewer progression and the existing file/source controls. |
 | Session Clips, column picker, clip actions, drawing tools and comments | Preserve local table scrolling and the dedicated video controls. Player details should start immediately below the tabs rather than being pushed down a video-height panel. |
@@ -82,7 +82,7 @@ Paths in this table are relative to `frontend/`; routes and CSS are under `app/`
 | --- | --- |
 | `features/accounts/account-access.tsx` | Playbook sign-in, invitation and password recovery; authentication state stays local. |
 | `features/accounts/account-session.tsx` | Session context, no visual primitive. |
-| `features/accounts/admin-console.tsx` | Reused standard actions; forms and audit tables stay domain-specific. |
+| `features/accounts/admin-console.tsx` | Direct account controls, confirmations, member forms, audit and operations. Responsive styles live in `admin-console.css` beside the component. |
 | `features/library/all-plays.tsx` | Cross-session matching, selection and player layout. |
 | `features/library/library-filters.tsx` | Compact toolbar, removable filters, session and tag choices. |
 | `lib/api-client.ts`, `lib/api-url.ts` | API plumbing, not visual. |

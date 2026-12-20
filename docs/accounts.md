@@ -15,11 +15,14 @@ needs a team membership to view its library. The first maintainer receives a
 coach membership during bootstrap. In the maintainer console, **Teams** creates and renames a team. **Users** shows the assigned team and role. Transferring an account ends its active sessions. On its next login the account opens the new team’s library. The old team keeps its games and footage.
 
 Select your photo or initials in the top right to open **My profile** (`/profile`).
-**Profile** shows your account and team details. Upload, replace or remove a
-JPEG, PNG or WebP photo (still image, up to 5 MB and 16 megapixels).
+The account header keeps **Edit profile**, management tools for your role and
+**Log out** together across the three tabs. On phones, the exit icon signs
+you out. Use the camera on your avatar to upload or replace a JPEG, PNG or
+WebP photo (still image, up to 5 MB and 16 megapixels). When a photo is set,
+**Remove photo** restores your initials.
 Only a square 256×256 copy is stored in the database, not the original file.
-Photos belong to the signed-in identity, not to the team. Without a photo,
-the avatar uses initials. In account mode, **Security** lets you change your password.
+Photos belong to the signed-in identity, not the team. In account mode,
+**Security** lets you change your password.
 
 Change the language in the top bar. The moon or sun between the language
 selector and your avatar switches between light and dark mode without
@@ -28,10 +31,26 @@ choose a palette. Each preview shows the same
 screen in light mode on the left and dark mode on the right. Choosing a palette
 keeps the active mode. Both preferences are saved in this browser.
 
-Migration `0020` adds the profile photo table.
+### Editing your profile
 
-In **Profile → Edit profile**, account users can change their display name or
-sign-in email. A name change updates the initials without changing the login.
+Open **Profile → Edit profile** to update your first name, last name, optional
+jersey number and position, or sign-in email. Use the first name field alone
+if you go by a single name. Compound names are supported: “María José” and
+“de la Cruz” stay in their respective fields after saving. Film Hub joins the
+two parts with one space for display in the roster, new comments and drawings.
+Historical author credits are not rewritten. The combined name is limited to
+120 characters. A name change updates initials but does not change your login.
+
+Jersey numbers accept one to three digits and keep leading zeros such as
+**00**. Position accepts up to 60 characters, for example **QB / Safety**.
+Clear either field and save to remove it. These details belong to your account,
+not your team role. They do not grant access or change any plays.
+
+Migration `0020` adds profile photos. Migration `0021` adds optional name
+parts, jersey numbers and positions. Existing display names are preserved;
+the editor suggests an editable split without writing it back when you
+change only another field.
+
 Changing the email requires the current password and takes effect immediately:
 use the new address for the next sign-in and password reset. The current session
 stays open, other sessions end, and old password-reset links stop working.
@@ -86,8 +105,9 @@ In **Admin console → Users**, select the pencil on the member’s initials
 Team, team role, maintainer access, account status and tags are still edited
 directly in the roster.
 
-- **Display name** changes how the person appears in Film Hub. A name-only
-  edit does not sign them out.
+- **First name** and **Last name** control the displayed name. You can also
+  change or clear **Jersey number** and **Position**. None of these edits
+  signs the member out.
 - **Login email** replaces the address used for sign-in and password resets.
   Existing username-only accounts can keep their username when changing a
   name or password, or switch to a valid email address. The new address
@@ -101,7 +121,7 @@ directly in the roster.
   size limits apply.
 
 To change an email or password, enter **your own maintainer password**.
-**Save changes** applies the name, login and password together. A login
+**Save changes** applies profile details, login and password together. A login
 or password change ends the member’s sessions and invalidates outstanding
 password-reset links. When editing your own account, your current session
 stays open. If a change conflicts with another edit, refresh the roster and

@@ -1,7 +1,8 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Button } from "../../components/ui";
+import ActionIcon from "../../components/action-icon";
+import { Button, IconButton } from "../../components/ui";
 import { ApiResponseError, apiJson } from "../../lib/api-client";
 import { useLocale, type TranslationKey } from "../../lib/locale";
 import type { Identity } from "../../lib/types";
@@ -94,46 +95,67 @@ export function AvatarEditor({
 
   return (
     <div className="avatarEditor">
-      <Avatar identity={identity} api={api} />
-      <div className="avatarControls">
-        <div className="avatarActions">
-          <input
-            ref={picker}
-            type="file"
-            hidden
-            accept={photoTypes.join(",")}
-            disabled={busy}
-            onChange={(event) => {
-              const file = event.currentTarget.files?.[0];
-              event.currentTarget.value = "";
-              if (file) void update(file);
-            }}
-          />
-          <Button
-            type="button"
-            variant="primary"
-            disabled={busy}
-            onClick={() => picker.current?.click()}
-          >
-            {t(identity.avatar_version ? "Change photo" : "Upload photo")}
-          </Button>
-          {identity.avatar_version && (
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={busy}
-              onClick={() => void update(null)}
-            >
-              {t("Remove photo")}
-            </Button>
+      <div className="avatarActions">
+        <Avatar identity={identity} api={api} />
+        <input
+          ref={picker}
+          type="file"
+          hidden
+          accept={photoTypes.join(",")}
+          disabled={busy}
+          onChange={(event) => {
+            const file = event.currentTarget.files?.[0];
+            event.currentTarget.value = "";
+            if (file) void update(file);
+          }}
+        />
+        <IconButton
+          className="profileCamera"
+          label={t(identity.avatar_version ? "Change photo" : "Upload photo")}
+          title={
+            t(identity.avatar_version ? "Change photo" : "Upload photo") +
+            " · " +
+            t("JPEG, PNG or WebP · up to 5 MB")
+          }
+          aria-describedby="profile-photo-help"
+          disabled={busy}
+          onClick={() => picker.current?.click()}
+        >
+          <ActionIcon name="camera" />
+        </IconButton>
+        <span className="srOnly" id="profile-photo-help">
+          {t("JPEG, PNG or WebP · up to 5 MB")}
+        </span>
+      </div>
+      <div className="profileIdentity">
+        <div className="profileName">
+          <strong>{identity.username}</strong>
+          {identity.is_maintainer && (
+            <span className="profileBadge">
+              <ActionIcon name="shield" />
+              {t("Maintainer")}
+            </span>
           )}
         </div>
+        {identity.email && identity.email !== identity.username && (
+          <span className="profileEmail">{identity.email}</span>
+        )}
+        {identity.avatar_version && (
+          <Button
+            type="button"
+            className="profileRemove"
+            variant="secondary"
+            disabled={busy}
+            onClick={() => void update(null)}
+          >
+            <ActionIcon name="trash" />
+            {t("Remove photo")}
+          </Button>
+        )}
         {error ? (
           <small role="alert">{t(error)}</small>
         ) : (
-          <small role="status">
-            {t(busy ? "Updating photo…" : (message ?? "JPEG, PNG or WebP · up to 5 MB"))}
-          </small>
+          (busy || message) && <small role="status">{t(busy ? "Updating photo…" : message!)}</small>
         )}
       </div>
     </div>

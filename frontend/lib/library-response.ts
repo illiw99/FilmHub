@@ -13,9 +13,15 @@ export function validIdentity(me: Identity) {
     // Only explicit null means an accounts user has no team membership.
     (me.mode !== "accounts" || me.team_id !== undefined) &&
     (me.team_id == null || (typeof me.team_id === "string" && me.team_id.length > 0)) &&
-    [me.team_name, me.user_id, me.avatar_version].every(
-      (value) => value == null || typeof value === "string",
-    )
+    [
+      me.team_name,
+      me.user_id,
+      me.avatar_version,
+      me.first_name,
+      me.last_name,
+      me.jersey_number,
+      me.position,
+    ].every((value) => value == null || typeof value === "string")
   );
 }
 

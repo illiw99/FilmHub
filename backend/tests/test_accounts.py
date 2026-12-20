@@ -2062,3 +2062,109 @@ def test_maintainer_edits_legacy_name_without_forcing_login_conversion(accounts)
     )
     assert response.status_code == 200
     assert login(client, "player").json()["username"] == "Real Name"
+
+
+def test_personal_details_preserve_multi_part_names_and_login_identity(accounts):
+    client, sessions = accounts
+    login(client, "player")
+    initial = client.get("/api/me").json()
+    assert initial["first_name"] is None and initial["last_name"] is None
+    data = {
+        "first_name": "  María José  ",
+        "last_name": " de la Cruz ",
+        "jersey_number": "00",
+        "position": "  QB / Safety  ",
+    }
+    updated = client.patch("/api/me", json=data, headers=ORIGIN)
+    assert updated.status_code == 200
+    profile = updated.json()
+    assert profile["username"] == "María José de la Cruz"
+    assert profile["first_name"] == "María José"
+    assert profile["last_name"] == "de la Cruz"
+    assert profile["position"] == "QB / Safety"
+    assert profile["jersey_number"] == "00"
+    assert profile["email"] == initial["email"]
+    assert client.get("/api/me").json() == profile
+    assert login(client, "player").json() == profile
+    assert client.get("/admin/users").status_code == 403
+    with sessions() as db:
+        user = db.get(User, "player")
+        assert user.name == profile["username"]
+        event = db.scalar(select(Audit).filter_by(action="users.update", actor="player"))
+        assert event.actor_name == "player"
+        assert event.details["changes"]["name"]["after"] == user.name
+        assert event.details["changes"]["jersey_number"]["after"] == "00"
+    update = client.patch("/api/me", json={"position": "", "jersey_number": ""}, headers=ORIGIN)
+    assert update.json() == {**profile, "position": None, "jersey_number": None}
+    update = client.patch("/api/me", json={"first_name": "光", "last_name": ""}, headers=ORIGIN)
+    assert update.json()["username"] == "光" and update.json()["last_name"] == ""
+    # Legacy clients may still update just the old display name.
+    legacy = client.patch("/api/me", json={"name": "Historical Name"}, headers=ORIGIN).json()
+    assert legacy["username"] == "Historical Name"
+    assert legacy["first_name"] is None and legacy["last_name"] is None
+
+
+def test_personal_details_validation_is_atomic(accounts):
+    client, _ = accounts
+    previous = login(client, "player").json()
+    for payload in [
+        {"first_name": "One"},
+        {"last_name": "One"},
+        {"first_name": "  ", "last_name": "Family"},
+        {"first_name": "A", "last_name": None},
+        {"first_name": "A" * 100, "last_name": "B" * 20},
+        {"first_name": "Ada", "last_name": "Lovelace", "name": "Other"},
+        {"jersey_number": 12},
+        {"jersey_number": "1234"},
+        {"jersey_number": "-7"},
+        {"jersey_number": "XX"},
+        {"position": "QB\nWR"},
+        {"position": "a" * 61},
+        {"position": "QB", "is_maintainer": True},
+    ]:
+        result = client.patch("/api/me", json=payload, headers=ORIGIN)
+        assert result.status_code == 422, payload
+        assert client.get("/api/me").json() == previous
+
+
+def test_maintainer_personal_details_guard_same_name_and_attribute_conflicts(accounts):
+    client, sessions = accounts
+    login(client)
+
+    def roster():
+        return next(u for u in client.get("/admin/users").json() if u["id"] == "other")
+
+    def snapshot(user):
+        return {key: user[key] for key in ("first_name", "last_name", "position", "jersey_number")}
+
+    url = "/admin/users/other/profile"
+    fields = {
+        "expected_actor_id": "admin",
+        "expected_name": "other",
+        "expected_email": "other@example.com",
+        "first_name": "Mary Ann",
+        "last_name": "Lee",
+        "jersey_number": "07",
+        "position": "Receiver",
+    }
+    assert client.patch(url, json=fields, headers=ORIGIN).status_code == 409
+    fields["expected_profile"] = snapshot(roster())
+    result = client.patch(url, json=fields, headers=ORIGIN)
+    assert result.status_code == 200
+    saved = roster()
+    assert saved["name"] == "Mary Ann Lee"
+    assert snapshot(saved) == snapshot(result.json())
+    assert saved["role"] == "coach" and saved["team_id"] == "other"
+    fields.update(expected_name=saved["name"], expected_profile=snapshot(saved))
+    with TestClient(app) as owner:
+        assert snapshot(login(owner, "other").json()) == snapshot(saved)
+        assert owner.patch(
+            "/api/me", json={"first_name": "Mary", "last_name": "Ann Lee"}, headers=ORIGIN
+        ).is_success
+        assert client.patch(url, json=fields, headers=ORIGIN).status_code == 409
+        fields["expected_profile"] = snapshot(roster())
+        assert owner.patch("/api/me", json={"position": "Safety"}, headers=ORIGIN).is_success
+        assert client.patch(url, json=fields, headers=ORIGIN).status_code == 409
+        assert owner.get("/api/me").json()["position"] == "Safety"
+    with sessions() as db:
+        assert db.get(User, "other").name == "Mary Ann Lee"

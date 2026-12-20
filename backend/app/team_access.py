@@ -85,7 +85,16 @@ _FIELDS = {
     Clip: {"film_id", "title", "start_seconds", "end_seconds", "tag", "notes"},
     Comment: {"film_id", "author", "body"},
     Team: {"name"},
-    User: {"email", "name", "disabled", "is_maintainer"},
+    User: {
+        "email",
+        "name",
+        "first_name",
+        "last_name",
+        "jersey_number",
+        "position",
+        "disabled",
+        "is_maintainer",
+    },
     Membership: {"user_id", "role", "tags", "tags_version"},
 }
 for model in (Film, Game, PlayPreset, PlaybookOption, Membership):

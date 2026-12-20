@@ -1,25 +1,27 @@
 "use client";
+import ActionIcon from "../../components/action-icon";
 import { Button } from "../../components/ui";
 
 import { useState, type FormEvent } from "react";
-import { apiJson } from "../../lib/api-client";
-import { useLocale } from "../../lib/locale";
+import { apiJson, ApiResponseError } from "../../lib/api-client";
+import { useLocale, type TranslationKey } from "../../lib/locale";
 
 export default function ChangePassword({ api }: { api: string }) {
   const { t } = useLocale();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<TranslationKey>();
   const [saved, setSaved] = useState(false);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
     const data = new FormData(form);
+    setSaved(false);
     if (data.get("password") !== data.get("confirmation")) {
-      setError(t("The passwords do not match."));
+      setError("The passwords do not match.");
       return;
     }
     setBusy(true);
-    setError("");
+    setError(undefined);
     try {
       await apiJson(`${api}/auth/change-password`, {
         method: "POST",
@@ -32,20 +34,36 @@ export default function ChangePassword({ api }: { api: string }) {
       form.reset();
       setSaved(true);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t("Could not change password."));
+      setError(
+        e instanceof ApiResponseError && e.status === 429
+          ? "Too many attempts. Try again later."
+          : e instanceof ApiResponseError && e.message === "Current password is incorrect."
+            ? "Current password is incorrect."
+            : "Could not change password.",
+      );
     } finally {
       setBusy(false);
     }
   }
   return (
     <section className="accessCard passwordSettings" aria-labelledby="change-password-heading">
-      <h2 id="change-password-heading">{t("Change password")}</h2>
+      <h2 id="change-password-heading">
+        <ActionIcon name="key" />
+        {t("Change password")}
+      </h2>
       <p>{t("Other sessions will be signed out.")}</p>
-      <form onSubmit={submit}>
+      <form
+        onSubmit={submit}
+        onChange={() => {
+          setSaved(false);
+          setError(undefined);
+        }}
+      >
         <label htmlFor="current-password">{t("Current password")}</label>
         <input
           id="current-password"
           name="current_password"
+          disabled={busy}
           type="password"
           autoComplete="current-password"
           required
@@ -55,6 +73,7 @@ export default function ChangePassword({ api }: { api: string }) {
         <input
           id="new-password"
           name="password"
+          disabled={busy}
           type="password"
           autoComplete="new-password"
           required
@@ -65,6 +84,7 @@ export default function ChangePassword({ api }: { api: string }) {
         <input
           id="confirm-new-password"
           name="confirmation"
+          disabled={busy}
           type="password"
           autoComplete="new-password"
           required
@@ -74,9 +94,7 @@ export default function ChangePassword({ api }: { api: string }) {
         <small>{t("Use a unique password with at least 12 characters.")}</small>
         {error && (
           <p className="notice error" role="alert">
-            {error === "Current password is incorrect."
-              ? t("Current password is incorrect.")
-              : error}
+            {t(error)}
           </p>
         )}
         {saved && (

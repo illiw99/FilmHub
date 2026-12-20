@@ -79,6 +79,10 @@ const auditActions: Record<string, string> = {
 };
 const auditFields: Record<string, string> = {
   name: "Display name",
+  first_name: "First name",
+  last_name: "Last name",
+  jersey_number: "Jersey number",
+  position: "Position",
   email: "Login email",
   title: "Clip name",
   pass_outcome: "Offensive pass",

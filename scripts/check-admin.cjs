@@ -731,7 +731,10 @@ for (const locale of ["en", "de"]) {
         const payload=request.postDataJSON();
         changes.push(payload);
         if (conflict) return route.fulfill({status:409,json:{detail:"This email is already in use."}});
-        if (payload.name) member.name=payload.name;
+        if (payload.first_name) {
+          member.name = [payload.first_name,payload.last_name].filter(Boolean).join(" ");
+          for(const key of ["first_name","last_name","jersey_number","position"]) member[key]=payload[key];
+        }
         if (payload.email) member.email=payload.email;
         return route.fulfill({json:member});
       }
@@ -754,7 +757,10 @@ for (const locale of ["en", "de"]) {
     await page.goto(base+"/profile/admin");
     const edit = page.getByRole("button",{name:(de?"Konto bearbeiten: ":"Edit user: ")+member.email,exact:true});
     const editor=page.getByRole("dialog",{name:de?"Konto bearbeiten":"Edit user",exact:true});
-    const name=editor.locator("#admin-member-name");
+    const name=editor.locator("#admin-member-first-name");
+    const last=editor.locator("#admin-member-last-name");
+    const jersey=editor.locator("#admin-member-jersey-number");
+    const position=editor.locator("#admin-member-position");
     const email=editor.locator("#admin-member-email");
     const password=editor.locator("#admin-member-new-password");
     const repeat=editor.locator("#admin-member-repeat");
@@ -763,7 +769,8 @@ for (const locale of ["en", "de"]) {
     const drafts=page.locator(".memberTagsForm input");
     await drafts.fill("Keep draft");
     await edit.click();
-    assert.equal(await name.inputValue(),member.name);
+    assert.equal(await name.inputValue(),"Jordan");
+    assert.equal(await last.inputValue(),"Lee");
     assert.ok(await editor.evaluate(el=>{
       const rect=selector=>el.querySelector(selector).getBoundingClientRect();
       return rect("footer").y-rect(".memberEditPhoto").bottom<=21 && rect("header").bottom+21>=rect("label").y;
@@ -776,15 +783,21 @@ for (const locale of ["en", "de"]) {
     assert.ok(await edit.evaluate(el=>document.activeElement===el));
     assert.deepEqual(changes, []);
     await edit.click();
-    await name.fill("  Jordan Moore  ");
+    await name.fill("  Jordan Blake  ");
+    await last.fill(" Moore ");
+    await jersey.fill("09");
+    await position.fill("Safety");
     assert.equal(await current.count(),0);
     await save.click();
     await editor.waitFor({state:"detached"});
     await page.waitForFunction(()=>document.activeElement?.classList.contains("adminEditUser"));
     assert.ok(await edit.evaluate(el=>document.activeElement===el));
-    assert.deepEqual(changes,[{expected_actor_id:"owner",expected_name:"Jordan Lee",expected_email:member.email,name:"Jordan Moore"}]);
+    assert.deepEqual(changes,[{expected_actor_id:"owner",expected_name:"Jordan Lee",expected_email:member.email,
+      expected_profile:{first_name:null,last_name:null,jersey_number:null,position:null},
+      first_name:"Jordan Blake",last_name:"Moore",jersey_number:"09",position:"Safety"}]);
     assert.equal(await drafts.inputValue(),"Keep draft");
     await edit.click();
+    assert.deepEqual(await Promise.all([name,last,jersey,position].map(el=>el.inputValue())),["Jordan Blake","Moore","09","Safety"]);
     await email.fill("NEW@example.test");
     await editor.getByRole("button",{name:de?"Passwort ändern":"Change password"}).click();
     for(const width of [320,390,1440]){
@@ -813,7 +826,7 @@ for (const locale of ["en", "de"]) {
     // Test actual hit targets with both a visible error and a long login identifier.
     for(const [width,height] of [[320,568],[568,320],[390,400]]) {
       await page.setViewportSize({width,height});
-      for (const input of [name,email,password,repeat,current]) {
+      for (const input of [name,last,jersey,position,email,password,repeat,current]) {
         await input.focus();
         // A mobile browser may finish scrolling the focused field on a later frame.
         await page.waitForFunction(id=>{
@@ -839,7 +852,7 @@ for (const locale of ["en", "de"]) {
     await save.click();
     await editor.waitFor({state:"detached"});
     assert.deepEqual(changes[2],{
-      expected_actor_id:"owner", expected_name:"Jordan Moore", expected_email:originalEmail,
+      expected_actor_id:"owner", expected_name:"Jordan Blake Moore", expected_email:originalEmail,
       new_password:"new member password", current_password:"maintainer secret", email:"NEW@example.test",
     });
     assert.equal(await drafts.inputValue(),"Keep draft");

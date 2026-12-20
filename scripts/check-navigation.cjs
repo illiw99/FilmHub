@@ -5652,7 +5652,7 @@ test('profile changes login email and initials, preserving the selected clip and
     if (body.current_password === 'wrong')
       return route.fulfill({status:400, json:{detail:'Current password is incorrect.'}});
     await pending;
-    Object.assign(identity, {username:body.name, email:body.email.toLowerCase()});
+    Object.assign(identity, {username:body.first_name+" "+body.last_name, first_name:body.first_name, last_name:body.last_name, email:body.email.toLowerCase()});
     return route.fulfill({json:identity});
   });
   const button = name => page.getByRole('button', {name, exact:true});
@@ -5664,7 +5664,8 @@ test('profile changes login email and initials, preserving the selected clip and
   await button('Edit profile').click();
   const editor = page.locator('.profileEditor');
   assert.ok(await button('Save changes').isDisabled());
-  await editor.getByLabel('Your name').fill('Alexander Willert');
+  await editor.getByLabel('First name').fill('Alexander');
+  await editor.getByLabel('Last name').fill('Willert');
   await editor.getByLabel('Email', {exact:true}).fill('New@Example.test');
   const password = editor.getByLabel('Current password');
   await password.fill('wrong');
@@ -5687,7 +5688,7 @@ test('profile changes login email and initials, preserving the selected clip and
   release();
   await page.getByText('Profil gespeichert.', {exact:true}).waitFor();
   assert.equal(writes.length, 2);
-  assert.deepEqual(writes[1], {name:'Alexander Willert', email:'New@Example.test', expected_user_id:'coach-a', current_password:'fixture password'});
+  assert.deepEqual(writes[1], {first_name:'Alexander', last_name:'Willert', email:'New@Example.test', expected_user_id:'coach-a', current_password:'fixture password'});
   assert.equal(await button('Mein Profil').innerText(), 'AW');
   await page.getByText('new@example.test', {exact:true}).waitFor();
   await page.locator('.localeSwitch select').selectOption('en');
@@ -5704,7 +5705,7 @@ test('players can cancel or save just their name without changing a legacy login
   await page.route('**/mock-api/api/me', route => {
     if (route.request().method() !== 'PATCH') return route.fallback();
     writes++;
-    assert.deepEqual(route.request().postDataJSON(), {expected_user_id:'player-a', name:'New Player'});
+    assert.deepEqual(route.request().postDataJSON(), {expected_user_id:'player-a', first_name:'New', last_name:'Player'});
     if (writes === 1) return route.fulfill({json:{...identity,username:'Different user',user_id:'other'}});
     identity.username = 'New Player';
     return route.fulfill({json:identity});
@@ -5717,7 +5718,8 @@ test('players can cancel or save just their name without changing a legacy login
   assert.equal(writes,0);
   await button('Edit profile').click();
   assert.equal(await page.getByLabel('Username or email').inputValue(),'legacy');
-  await page.getByLabel('Your name').fill(' New Player ');
+  await page.getByLabel('First name').fill(' New ');
+  await page.getByLabel('Last name').fill(' Player ');
   assert.equal(await page.locator('#profile-password').count(),0);
   await button('Save changes').click();
   await page.getByText('Could not update your profile. Please try again.').waitFor();
@@ -5733,6 +5735,74 @@ test('players can cancel or save just their name without changing a legacy login
     await page.reload();
     await page.locator('.profilePage').waitFor();
     assert.equal(await button('Edit profile').count(),0);
+  }
+});
+
+test('profile keeps explicit name boundaries and player details across tabs and reload', async t => {
+  const {page,identity} = await fixture(t);
+  Object.assign(identity, {user_id:'self',username:'Sam Taylor',email:'coach@example.test',is_maintainer:true});
+  const updates = [];
+  await page.route('**/mock-api/api/me', async route=>{
+    if(route.request().method()!=='PATCH') return route.fallback();
+    const update=route.request().postDataJSON();
+    updates.push(update);
+    if(update.first_name) Object.assign(identity, {first_name:update.first_name, last_name:update.last_name, username:[update.first_name,update.last_name].filter(Boolean).join(' ')});
+    for(const key of ['jersey_number','position']) if(key in update) identity[key]=update[key]||null;
+    return route.fulfill({json:identity});
+  });
+  await page.goto(base+'/profile');
+  const profile=page.locator('.profilePage');
+  const button = name => profile.getByRole('button',{name,exact:true});
+  const tab = name => profile.getByRole('tab',{name,exact:true});
+  const first = profile.locator('#profile-first-name'), last=profile.locator('#profile-last-name');
+  const jersey = profile.locator('#profile-jersey-number'), position = profile.locator('#profile-position');
+  const save = button('Save changes');
+  for(const name of ['Profile','Preferences','Security']){
+    await tab(name).click();
+    assert.ok(await button('Log out').isVisible());
+    assert.ok(await button('Admin console').isVisible());
+  }
+  await button('Edit profile').click();
+  assert.equal(await first.inputValue(),'Sam');
+  assert.equal(await last.inputValue(),'Taylor');
+  await first.fill('María José'); await last.fill('de la Cruz');
+  await jersey.fill('A'); await save.click();
+  await profile.getByRole('alert').getByText('Use up to three digits for your jersey number.').waitFor();
+  assert.equal(updates.length,0);
+  await jersey.fill('00');await position.fill('QB / Safety');
+  await tab('Preferences').click();await tab('Profile').click();
+  assert.equal(await first.inputValue(),'María José');
+  await save.click();
+  await profile.getByText('María José de la Cruz',{exact:true}).waitFor();
+  assert.deepEqual(updates,[{expected_user_id:'self',first_name:'María José',last_name:'de la Cruz',jersey_number:'00',position:'QB / Safety'}]);
+  await page.reload();
+  await profile.getByText('#00',{exact:true}).waitFor();
+  await profile.getByText('QB / Safety',{exact:true}).waitFor();
+  await button('Edit profile').click();
+  assert.deepEqual(await Promise.all([first,last,jersey,position].map(el=>el.inputValue())),['María José','de la Cruz','00','QB / Safety']);
+  await last.fill(''); await first.fill('光'); await jersey.fill(''); await position.fill('');
+  await save.click();await profile.getByText('光',{exact:true}).last().waitFor();
+  assert.deepEqual(updates[1],{expected_user_id:'self',first_name:'光',last_name:'',jersey_number:'',position:''});
+  await page.locator('.localeSwitch select').selectOption('de');
+  for(const width of [320,390,540,768,1440]){
+    await page.setViewportSize({width,height:844});
+    const buttons=await profile.locator('.profileActions button').evaluateAll(elements=>elements.map(el=>{
+      const {x,y,right,height}=el.getBoundingClientRect();return {x,y,right,height};
+    }));
+    assert.equal(buttons.length,3);
+    for(const [index,box] of buttons.entries()) {
+      assert.equal(box.y,buttons[0].y);
+      assert.equal(box.height,buttons[0].height);
+      if(index)assert.ok(box.x-buttons[index-1].right<=12,'Account actions stay together');
+    }
+    for(const key of ['Profile','Preferences','Security']){
+      await page.locator('#account-tab-'+key).click();
+      assert.ok(await profile.evaluate(el=>document.documentElement.scrollWidth<=innerWidth &&
+       [...el.querySelectorAll('button,input')].filter(e=>e.offsetWidth).every(e=>{
+         const r=e.getBoundingClientRect();
+         return r.x>=0&&r.right<=innerWidth+1&&(!(e instanceof HTMLButtonElement)||e.scrollWidth<=e.clientWidth+1);
+       })),key+' at '+width);
+    }
   }
 });
 
@@ -5765,6 +5835,25 @@ test('profile avatar upload, replacement, reload and removal respect the signed-
   await avatar.click();
   await page.waitForURL(base+'/profile');
   await page.getByText(identity.email, {exact:true}).waitFor();
+  for (const width of [320,390,481,768,1440]) {
+    await page.setViewportSize({width,height:800});
+    const geometry = await page.locator('.avatarEditor').evaluate(el=>{
+      const text = document.createRange();
+      text.selectNodeContents(el.querySelector('.profileAvatar'));
+      const initials = text.getBoundingClientRect();
+      const camera = el.querySelector('.profileCamera');
+      const target = camera.getBoundingClientRect();
+      const face = camera.querySelector('svg').getBoundingClientRect();
+      const cx = face.x + face.width/2, cy = face.y + face.height/2;
+      return {
+        gap: Math.hypot(Math.max(0,cx-initials.right),Math.max(0,cy-initials.bottom)) - face.width/2,
+        available: target.width>=40 && target.height>=40 && camera.contains(document.elementFromPoint(cx,cy)),
+        separate: target.right<=el.querySelector('.profileIdentity').getBoundingClientRect().left &&
+          target.bottom<=document.querySelector('.profileActions').getBoundingClientRect().top,
+      };
+    });
+    assert.ok(geometry.gap>=0 && geometry.available && geometry.separate, JSON.stringify({width,geometry}));
+  }
   const picker = page.locator('.avatarEditor input[type=file]');
   await picker.setInputFiles({name:'invalid.txt', mimeType:'text/plain', buffer:Buffer.from('invalid')});
   await page.getByRole('alert').filter({hasText:'JPEG, PNG or WebP'}).waitFor();
@@ -6087,6 +6176,9 @@ test('account password change validates confirmation and submits current passwor
   await page.getByLabel('Confirm password').fill('different password');
   await page.locator('form').getByRole('button', { name: 'Change password' }).click();
   await page.getByRole('alert').filter({ hasText: 'The passwords do not match.' }).waitFor();
+  await page.locator('.localeSwitch select').selectOption('de');
+  await page.getByRole('alert').filter({ hasText: 'Die Passwörter stimmen nicht überein.' }).waitFor();
+  await page.locator('.localeSwitch select').selectOption('en');
   await page.getByLabel('Confirm password').fill('new password value');
   await page.locator('form').getByRole('button', { name: 'Change password' }).click();
   await page.getByRole('status').filter({ hasText: 'Password changed.' }).waitFor();

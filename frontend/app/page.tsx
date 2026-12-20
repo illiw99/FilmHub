@@ -1282,7 +1282,15 @@ export default function Home() {
                 if (current?.mode !== "accounts" || current.user_id !== updated.user_id)
                   return current;
                 // Keep independently updated role, team and photo state.
-                return { ...current, username: updated.username, email: updated.email };
+                return {
+                  ...current,
+                  username: updated.username,
+                  email: updated.email,
+                  first_name: updated.first_name,
+                  last_name: updated.last_name,
+                  jersey_number: updated.jersey_number,
+                  position: updated.position,
+                };
               });
             }}
             photoBusy={photoBusy}

@@ -1,9 +1,9 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import ActionIcon from "../../components/action-icon";
 import PalettePicker from "./palette-picker";
-import { Actions, Button, Feedback } from "../../components/ui";
+import { Button, Feedback } from "../../components/ui";
 import { useLocale } from "../../lib/locale";
 import type { Identity } from "../../lib/types";
 import ProfileEditor from "./profile-editor";
@@ -47,6 +47,46 @@ export default function ProfilePage({
   const [section, setSection] = useState<Section>("Profile");
   const [edit, setEdit] = useState<"idle" | "editing" | "saved">("idle");
   const tabs = useRef<HTMLDivElement>(null);
+  const editButton = useRef<HTMLButtonElement>(null);
+  const focusEdit = useRef(false);
+  useLayoutEffect(() => {
+    // Focus once, in the same commit that makes the form visible. A delayed
+    // callback could otherwise steal focus from someone already typing.
+    if (!focusEdit.current || section !== "Profile") return;
+    focusEdit.current = false;
+    if (edit === "editing") document.getElementById("profile-first-name")?.focus();
+    else if (document.activeElement === document.body)
+      editButton.current?.focus({ preventScroll: true });
+  }, [edit, section]);
+  const account = identity.mode === "accounts";
+  const manage = t(identity.is_maintainer ? "Admin console" : "Team members");
+  const icons = { Profile: "person", Preferences: "tune", Security: "shield" } as const;
+  const facts = [
+    { label: t("Team"), icon: "team", value: identity.team_name || t("No team assigned") },
+    ...(identity.team_id
+      ? [
+          {
+            label: t("Team role"),
+            icon: "person",
+            value: t(identity.role === "coach" ? "Coach" : "Player"),
+          } as const,
+        ]
+      : []),
+    ...(account
+      ? ([
+          {
+            label: t("Jersey number"),
+            icon: "jersey",
+            value: identity.jersey_number && "#" + identity.jersey_number,
+          },
+          { label: t("Position"), icon: "field", value: identity.position },
+        ] as const)
+      : []),
+  ] as const;
+  function finishEdit(state: "idle" | "saved") {
+    focusEdit.current = section === "Profile";
+    setEdit(state);
+  }
   const sections: Section[] = ["Profile", "Preferences"];
   if (identity.mode === "accounts") sections.push("Security");
 
@@ -59,6 +99,67 @@ export default function ProfilePage({
           {t("Back to film")}
         </Button>
       </div>
+      <div className="profileHero">
+        <AvatarEditor
+          api={api}
+          identity={identity}
+          onChange={onPhotoChange}
+          busy={photoBusy}
+          onBusyChange={onPhotoBusyChange}
+        />
+        {account && (
+          <div className="profileActions">
+            <button
+              ref={editButton}
+              aria-label={t("Edit profile")}
+              title={t("Edit profile")}
+              type="button"
+              className="primary"
+              disabled={
+                busy || photoBusy || saving || (edit === "editing" && section === "Profile")
+              }
+              onClick={() => {
+                focusEdit.current = true;
+                setSection("Profile");
+                setEdit("editing");
+              }}
+            >
+              <ActionIcon name="rename" />
+              <span className="fullAction">{t("Edit profile")}</span>
+              <span className="shortAction">{t("Edit")}</span>
+            </button>
+            {onManage && (
+              <Button
+                variant="secondary"
+                type="button"
+                disabled={busy || photoBusy || saving || edit === "editing"}
+                aria-label={manage}
+                title={manage}
+                onClick={onManage}
+              >
+                <ActionIcon name={identity.is_maintainer ? "shield" : "team"} />
+                <span className="fullAction">{manage}</span>
+                <span className="shortAction">
+                  {t(identity.is_maintainer ? "Console" : "Team")}
+                </span>
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="secondary"
+              className="profileLogout"
+              aria-label={t("Log out")}
+              title={t("Log out")}
+              disabled={busy || photoBusy || saving}
+              onClick={onSignOut}
+            >
+              <ActionIcon name="signOut" />
+              <span>{t("Log out")}</span>
+            </Button>
+          </div>
+        )}
+      </div>
+      {error && <Feedback kind="error">{error}</Feedback>}
       <div className="profileSurface">
         <div ref={tabs} className="profileTabs" role="tablist" aria-label={t("Account sections")}>
           {sections.map((name, index) => (
@@ -94,6 +195,7 @@ export default function ProfilePage({
                 tabs.current?.querySelectorAll("button")[next].focus();
               }}
             >
+              <ActionIcon name={icons[name]} />
               {t(name)}
             </button>
           ))}
@@ -104,13 +206,6 @@ export default function ProfilePage({
           aria-labelledby="account-tab-Profile"
           hidden={section !== "Profile"}
         >
-          <AvatarEditor
-            api={api}
-            identity={identity}
-            onChange={onPhotoChange}
-            busy={photoBusy}
-            onBusyChange={onPhotoBusyChange}
-          />
           {edit === "editing" && (
             <ProfileEditor
               api={api}
@@ -119,63 +214,25 @@ export default function ProfilePage({
               onSavingChange={onSavingChange}
               onSaved={(updated) => {
                 onProfileChange(updated);
-                setEdit("saved");
+                finishEdit("saved");
               }}
-              onCancel={() => setEdit("idle")}
+              onCancel={() => finishEdit("idle")}
             />
           )}
-          <dl className="profileFacts">
-            {edit !== "editing" && (
-              <>
-                <div>
-                  <dt>{t("Your name")}</dt>
-                  <dd>{identity.username}</dd>
+          {edit !== "editing" && (
+            <dl className="profileFacts">
+              {facts.map(({ icon, label, value }) => (
+                <div key={icon}>
+                  <dt>
+                    <ActionIcon name={icon} />
+                    {label}
+                  </dt>
+                  <dd>{value || <span>{t("Not set")}</span>}</dd>
                 </div>
-                {identity.email && (
-                  <div>
-                    <dt>{t("Email")}</dt>
-                    <dd>{identity.email}</dd>
-                  </div>
-                )}
-              </>
-            )}
-            <div>
-              <dt>{t("Team")}</dt>
-              <dd>{identity.team_name || t("No team assigned")}</dd>
-            </div>
-            {identity.team_id && (
-              <div>
-                <dt>{t("Team role")}</dt>
-                <dd>{t(identity.role === "coach" ? "Coach" : "Player")}</dd>
-              </div>
-            )}
-          </dl>
-          {edit === "saved" && <Feedback kind="status">{t("Profile saved.")}</Feedback>}
-          {edit !== "editing" && identity.mode === "accounts" && (
-            <Actions className="profileActions">
-              <Button
-                variant="secondary"
-                type="button"
-                className="labelledTool"
-                disabled={busy || photoBusy}
-                onClick={() => setEdit("editing")}
-              >
-                <ActionIcon name="rename" /> {t("Edit profile")}
-              </Button>
-              {onManage && (
-                <Button
-                  variant="secondary"
-                  type="button"
-                  className="labelledTool"
-                  disabled={busy || photoBusy}
-                  onClick={onManage}
-                >
-                  <ActionIcon name="team" />
-                  {t(identity.is_maintainer ? "Admin console" : "Team members")}
-                </Button>
-              )}
-            </Actions>
+              ))}
+            </dl>
           )}
+          {edit === "saved" && <Feedback kind="status">{t("Profile saved.")}</Feedback>}
         </div>
         <div
           role="tabpanel"
@@ -196,23 +253,6 @@ export default function ProfilePage({
           </div>
         )}
       </div>
-      {error && (
-        <p className="notice error" role="alert">
-          {error}
-        </p>
-      )}
-      {identity.mode === "accounts" && (
-        <Button
-          type="button"
-          variant="secondary"
-          className="labelledTool profileLogout"
-          disabled={busy || photoBusy || saving}
-          onClick={onSignOut}
-        >
-          <ActionIcon name="signOut" />
-          {t("Log out")}
-        </Button>
-      )}
     </section>
   );
 }

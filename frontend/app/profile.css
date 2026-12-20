@@ -147,143 +147,380 @@ html[data-theme] .filmApp .localeSwitch select {
   object-fit: cover;
 }
 .profilePage {
-  max-width: 640px;
-  margin: clamp(12px, 3vh, 32px) auto;
-}
-.profileHeading,
-.avatarEditor,
-.avatarActions,
-.profileTabs {
-  display: flex;
-  align-items: center;
-}
-.profileHeading {
-  margin-bottom: var(--ui-space-4);
-  flex-wrap: wrap;
-  gap: var(--ui-space-2);
-  justify-content: space-between;
-}
-.profileHeading h1 {
-  margin: 0;
-  font-size: clamp(23px, 4vw, 30px);
-  letter-spacing: -0.035em;
-}
-.profileSurface {
+  max-width: 700px;
+  margin: clamp(12px, 2.5vh, 26px) auto;
+  --profile-padding: clamp(14px, 3vw, 22px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ui-space-3);
   overflow-wrap: anywhere;
-  border: 1px solid var(--theme-border);
-  background: var(--theme-surface);
-  border-radius: var(--ui-radius-panel);
-}
-.profileTabs {
-  border-bottom: 1px solid var(--theme-border);
-  padding-inline: var(--ui-space-3);
-}
-.profileTabs button {
-  flex: 1;
-  min-height: 48px;
-  padding: 0 6px;
-  border: 0;
-  border-radius: 0;
-  border-bottom: 3px solid transparent;
-  background: transparent;
-  color: var(--theme-muted);
-  font: inherit;
-  font-weight: 600;
-}
-.profileTabs button[aria-selected="true"] {
-  border-bottom-color: var(--theme-accent);
-  color: var(--theme-accent);
-}
-.profileSurface > [role="tabpanel"] {
-  padding: clamp(16px, 3vw, 28px);
-}
-.avatarEditor {
-  gap: 20px;
-}
-.avatarEditor .profileAvatar {
-  width: 88px;
-  flex: none;
-  font-size: 30px;
-}
-.avatarActions {
-  gap: var(--ui-space-2);
-  flex-wrap: wrap;
-}
-.avatarActions input[hidden] {
-  display: none;
 }
 .profilePage button {
-  cursor: pointer;
   min-height: 40px;
+  cursor: pointer;
 }
 .profilePage button:disabled {
   cursor: not-allowed;
 }
-.profilePage .avatarActions button {
+.profileHeading,
+.profileActions,
+.profileName,
+.profileTabs,
+.avatarEditor,
+.profileBadge,
+.profileFacts dt,
+.profilePage .passwordSettings h2,
+.profileActions button,
+.profilePage .profileRemove {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.profileHeading {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.profileHeading h1 {
+  margin: 0;
+  font-size: clamp(20px, 4vw, 25px);
+  letter-spacing: -0.03em;
+}
+.profileHeading button,
+.profilePage .profileActions button,
+.profileEditor .uiActions button {
   margin: 0;
   width: auto;
-  padding: 10px 14px;
+  padding: 8px 12px;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 600;
 }
-.avatarControls small {
+.profileHero,
+.profileSurface {
+  border: 1px solid var(--theme-border);
+  border-radius: var(--ui-radius-panel);
+  background: var(--theme-surface);
+}
+.profileHero {
+  display: grid;
+  gap: 20px;
+  padding: var(--profile-padding);
+  background:
+    linear-gradient(
+      112deg,
+      color-mix(in srgb, var(--theme-accent) 8%, transparent),
+      transparent 68%
+    ),
+    var(--theme-surface);
+}
+.avatarEditor {
+  gap: 20px;
+}
+.avatarActions {
+  position: relative;
+  flex: none;
+}
+.avatarEditor .profileAvatar {
+  width: 76px;
+  font-size: 26px;
+  box-shadow:
+    0 0 0 3px var(--theme-surface),
+    0 0 0 4px var(--theme-border);
+}
+.avatarActions input[hidden] {
+  display: none;
+}
+/* Keep a full touch target, but only paint the smaller badge on the rim.
+   A full-size opaque button obscures the second initial on phones. */
+.profilePage .avatarActions .profileCamera {
+  position: absolute;
+  right: -15px;
+  bottom: -16px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--theme-primary-text);
+}
+.profilePage .profileCamera .actionIcon {
+  box-sizing: border-box;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2px solid var(--theme-surface);
+  background: var(--theme-primary);
+  padding: 4px;
+}
+.profilePage .profileCamera:focus-visible {
+  outline: none;
+}
+.profilePage .profileCamera:is(:hover, :focus-visible) .actionIcon {
+  outline: 2px solid var(--theme-focus);
+  outline-offset: 1px;
+}
+.profileIdentity {
+  min-width: 0;
+}
+.profileName {
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+.profileName strong {
+  font-size: clamp(18px, 3vw, 22px);
+  line-height: 1.25;
+  letter-spacing: -0.025em;
+}
+.profileBadge {
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 20px;
+  background: var(--theme-selected);
+  color: var(--theme-accent);
+  font-size: 12px;
+  font-weight: 600;
+}
+.profileBadge .actionIcon,
+.profileRemove .actionIcon {
+  width: 15px;
+  height: 15px;
+}
+.profileIdentity :is(.profileEmail, small) {
   display: block;
-  margin-top: var(--ui-space-2);
+  color: var(--theme-muted);
+  font-size: 13px;
+  margin-top: 4px;
 }
-.profilePage .avatarControls [role="alert"] {
+.profilePage .profileIdentity [role="alert"] {
   color: var(--theme-danger);
 }
-.profileFacts {
-  margin: 20px 0 0;
+.profilePage .profileRemove {
+  margin: 4px 0 0;
+  padding: 4px 0;
+  border: none;
+  background: transparent;
+  font-size: 12px;
+  gap: 4px;
+  min-height: 30px;
+  color: var(--theme-muted);
 }
-.profileFacts > div {
-  padding-block: 14px;
-  border-top: 1px solid var(--theme-border);
+.profilePage .profileRemove:hover {
+  color: var(--theme-danger);
+}
+.profileActions {
+  flex-wrap: wrap;
+}
+.profileActions .shortAction {
+  display: none;
+}
+.profilePage .profileActions .profileLogout {
+  color: var(--theme-danger);
+}
+.profileTabs {
+  padding: 5px;
+  border-bottom: 1px solid var(--theme-border);
+  gap: 4px;
+}
+.profileTabs button {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 6px;
+  margin: 0;
+  background: transparent;
+  color: var(--theme-muted);
+  border: 1px solid transparent;
+  border-radius: var(--ui-radius-control);
+  font-size: 14px;
+  font-weight: 600;
+}
+.profileTabs button:hover {
+  background: var(--theme-raised);
+}
+.profileTabs button[aria-selected="true"] {
+  background: var(--theme-selected);
+  color: var(--theme-accent);
+  border-color: color-mix(in srgb, var(--theme-accent) 32%, var(--theme-border));
+}
+.profileSurface > [role="tabpanel"] {
+  padding: var(--profile-padding);
+}
+.profileFacts {
+  margin: 0;
   display: grid;
-  grid-template-columns: minmax(84px, 30%) minmax(0, 1fr);
-  gap: var(--ui-space-3);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px 16px;
 }
 .profileFacts dt {
   color: var(--theme-muted);
+  font-size: 13px;
+  gap: 6px;
+}
+.profileFacts dt .actionIcon,
+.profilePage .passwordSettings h2 .actionIcon {
+  color: var(--theme-accent);
+  flex: none;
 }
 .profileFacts dd {
+  margin: 5px 0 0 24px;
+  font-weight: 600;
+  font-size: 15px;
+}
+.profileFacts dd span {
+  color: var(--theme-muted);
+  font-weight: 400;
+  font-size: 14px;
+}
+.profileFacts + .uiFeedback {
+  margin-top: 16px;
+  color: var(--theme-accent);
+}
+.profilePage .profileEditor {
+  display: grid;
+  gap: 14px;
   margin: 0;
+}
+.personalFields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.personalFields label,
+.profileEditor .uiField > label,
+.profilePage .passwordSettings label {
+  margin: 0;
+  font-size: 13px;
   font-weight: 600;
 }
-.profilePage .profileLogout,
-.profileActions {
-  margin-top: var(--ui-space-3);
-}
-.profileEditor {
+.personalFields label {
   display: grid;
-  gap: var(--ui-space-3);
-  margin-top: 20px;
-  padding-top: var(--ui-space-4);
-  border-top: 1px solid var(--theme-border);
+  gap: 5px;
+  min-width: 0;
 }
-.profileEditor .uiFormGrid {
-  align-items: start;
-}
+.personalFields input,
 .profileEditor input {
   min-width: 0;
-  min-height: 42px;
+  width: 100%;
+  margin: 0;
+  min-height: 40px;
+  font-size: 14px;
+  font-weight: 400;
 }
 .profileEditor small {
   color: var(--theme-muted);
+  font-size: 12px;
 }
-.profileEditor .uiActions button,
-.profileActions button {
-  margin: 0;
-  width: auto;
-  padding: 8px 14px;
+.profileEditor .uiActions {
+  justify-content: flex-end;
+  padding-top: 4px;
 }
 .profilePage .passwordSettings {
-  max-width: none;
-  margin: 0;
+  max-width: 500px;
+  margin: 0 auto;
   padding: 0;
+  background: transparent;
   border: 0;
+  box-shadow: none;
 }
 .profilePage .passwordSettings h2 {
   margin: 0;
-  font-size: 18px;
+  font-size: 17px;
+}
+.profilePage .passwordSettings p {
+  margin: 6px 0 0;
+  color: var(--theme-muted);
+  font-size: 14px;
+}
+.profilePage .passwordSettings form {
+  margin: 16px 0 0;
+  display: grid;
+  gap: 5px;
+}
+.profilePage .passwordSettings input {
+  margin: 0 0 8px;
+  min-width: 0;
+  min-height: 40px;
+}
+.profilePage .passwordSettings small {
+  color: var(--theme-muted);
+}
+.profilePage .passwordSettings .primary {
+  margin: 10px 0 0;
+  justify-self: start;
+  width: auto;
+}
+.profilePage .passwordSettings [role="alert"] {
+  color: var(--theme-danger);
+}
+@media (max-width: 580px) {
+  .profileTabs button {
+    flex-direction: column;
+    gap: 4px;
+    min-height: 54px;
+    font-size: 13px;
+  }
+  .profilePage .profileActions button {
+    min-width: 0;
+    flex: 1;
+    padding-inline: 6px;
+    gap: 5px;
+  }
+  .profilePage .profileActions .profileLogout {
+    flex: none;
+    width: 40px;
+  }
+  .profilePage .profileActions .profileLogout span,
+  .profileActions .fullAction {
+    display: none;
+  }
+  .profileActions .shortAction {
+    display: inline;
+  }
+  .profileEditor input,
+  .profilePage .passwordSettings input {
+    font-size: 16px;
+  }
+  .profileFacts {
+    gap: 16px 10px;
+  }
+  .profileFacts dd {
+    margin-left: 0;
+    font-size: 14px;
+  }
+}
+@media (max-width: 380px) {
+  .profileTabs button {
+    font-size: 12px;
+    padding-inline: 2px;
+  }
+  .profileTabs button:nth-child(2) {
+    flex: 1.3;
+  }
+  .profileActions {
+    gap: 6px;
+  }
+  .profilePage .profileActions button {
+    font-size: 12px;
+  }
+  .profilePage .profileActions button:not(.profileLogout) .actionIcon {
+    display: none;
+  }
+  .profileHeading button {
+    font-size: 12px;
+    padding-inline: 8px;
+  }
+  .personalFields {
+    gap: 10px 8px;
+  }
+  .profileEditor .uiActions button {
+    font-size: 12px;
+  }
 }
 .palettePicker {
   max-width: 552px;
@@ -459,25 +696,8 @@ html[data-theme] .filmApp .localeSwitch select {
     padding: 0;
     font-size: 12px;
   }
-  .profileTabs {
-    padding-inline: 4px;
-  }
-  .profileTabs button {
-    flex: 1 1 auto;
-    font-size: 13px;
-  }
-  .avatarEditor {
-    align-items: flex-start;
-    gap: 14px;
-  }
   .avatarEditor .profileAvatar {
-    width: 64px;
-    font-size: 22px;
-  }
-}
-@media (max-width: 400px) {
-  .profileActions button,
-  .profileEditor .uiActions button {
-    flex: 1 1 100%;
+    width: 62px;
+    font-size: 21px;
   }
 }

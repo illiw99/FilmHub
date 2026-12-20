@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { Actions, Button, Feedback, Field, FormGrid } from "../../components/ui";
+import { Actions, Button, Feedback, Field } from "../../components/ui";
 import { ApiResponseError, apiJson } from "../../lib/api-client";
+import { PersonalFields, usePersonalDetails } from "./personal-details";
 import { validIdentity } from "../../lib/library-response";
 import { useLocale, type TranslationKey } from "../../lib/locale";
 import type { Identity } from "../../lib/types";
@@ -40,22 +41,21 @@ export default function ProfileEditor({
   onCancel,
 }: Props) {
   const { t } = useLocale();
-  const [name, setName] = useState(identity.username);
+  const draft = usePersonalDetails(identity.username, identity);
   const [email, setEmail] = useState(identity.email || "");
   const [error, setError] = useState<TranslationKey>();
-  const changedName = name.trim() !== identity.username;
   const changedEmail = email.trim().toLowerCase() !== (identity.email || "").toLowerCase();
   const legacy = identity.email && !identity.email.includes("@");
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (saving || (!changedName && !changedEmail)) return;
-    if (!name.trim()) return setError("Please enter a name.");
+    if (saving || (!draft.changed && !changedEmail)) return;
+    if (draft.error) return setError(draft.error);
     if (changedEmail && !email.trim()) return setError("Enter a valid email address.");
     const password = event.currentTarget.querySelector<HTMLInputElement>("#profile-password");
     const payload = {
       expected_user_id: identity.user_id ?? undefined,
-      name: changedName ? name.trim() : undefined,
+      ...draft.changes,
       email: changedEmail ? email.trim() : undefined,
       current_password: changedEmail ? password?.value : undefined,
     };
@@ -86,40 +86,28 @@ export default function ProfileEditor({
 
   return (
     <form className="profileEditor" aria-label={t("Edit profile")} onSubmit={submit}>
-      <FormGrid>
-        <Field label={t("Your name")} htmlFor="profile-name">
-          <input
-            id="profile-name"
-            autoComplete="name"
-            required
-            maxLength={120}
-            value={name}
-            disabled={saving}
-            onChange={(event) => setName(event.target.value)}
-          />
-        </Field>
-        <Field label={t(legacy ? "Username or email" : "Email")} htmlFor="profile-email">
-          <input
-            id="profile-email"
-            autoComplete="username"
-            inputMode="email"
-            type={legacy ? "text" : "email"}
-            maxLength={254}
-            required={!!identity.email}
-            aria-describedby="profile-email-help"
-            value={email}
-            disabled={saving}
-            onChange={(event) => setEmail(event.target.value)}
-          />
-          <small id="profile-email-help">
-            {t(
-              legacy
-                ? "You can replace your username with an email address for sign-in."
-                : "Use this email address to sign in.",
-            )}
-          </small>
-        </Field>
-      </FormGrid>
+      <PersonalFields prefix="profile" draft={draft} disabled={saving} />
+      <Field label={t(legacy ? "Username or email" : "Email")} htmlFor="profile-email">
+        <input
+          id="profile-email"
+          autoComplete="username"
+          inputMode="email"
+          type={legacy ? "text" : "email"}
+          maxLength={254}
+          required={!!identity.email}
+          aria-describedby="profile-email-help"
+          value={email}
+          disabled={saving}
+          onChange={(event) => setEmail(event.target.value)}
+        />
+        <small id="profile-email-help">
+          {t(
+            legacy
+              ? "You can replace your username with an email address for sign-in."
+              : "Use this email address to sign in.",
+          )}
+        </small>
+      </Field>
       {changedEmail && (
         <Field label={t("Current password")} htmlFor="profile-password">
           <input
@@ -146,7 +134,7 @@ export default function ProfileEditor({
         <Button
           type="submit"
           variant="primary"
-          disabled={saving || (!changedName && !changedEmail)}
+          disabled={saving || (!draft.changed && !changedEmail)}
           aria-busy={saving}
         >
           {t("Save changes")}

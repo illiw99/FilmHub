@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
-from pydantic import BaseModel, Field, ValidationError, field_validator
+from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
 from sqlalchemy import delete, select, text, update
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
@@ -116,7 +116,18 @@ def audit(db, actor, action, target, team_id=None, *, actor_name="", details=Non
     )
 
 
-class Identity(BaseModel):
+class PersonalDetails(BaseModel, extra="forbid"):
+    first_name: str | None = Field(default=None, max_length=120)
+    last_name: str | None = Field(default=None, max_length=120)
+    jersey_number: str | None = Field(default=None, max_length=3)
+    position: str | None = Field(default=None, max_length=60)
+
+
+def personal_details(user: User):
+    return {key: getattr(user, key) for key in PersonalDetails.model_fields}
+
+
+class Identity(PersonalDetails):
     username: str
     role: str
     mode: str
@@ -170,6 +181,7 @@ def account_identity(request, db):
     )
     return Identity(
         username=user.name,
+        **personal_details(user),
         role=membership.role if membership else "player",
         mode="accounts",
         email=user.email,
@@ -446,6 +458,7 @@ def login(payload: Login, response: Response, request: Request, db: Session = De
     )
     signed_in = Identity(
         username=user.name,
+        **personal_details(user),
         role=membership.role if membership else "player",
         mode="accounts",
         email=user.email,
@@ -800,6 +813,7 @@ def user_out(db, user):
         id=user.id,
         email=user.email,
         name=user.name,
+        **personal_details(user),
         disabled=user.disabled,
         is_maintainer=user.is_maintainer,
         role=membership.role if membership else None,
@@ -831,17 +845,55 @@ class PrivateValidationRoute(APIRoute):
 private_router = APIRouter(route_class=PrivateValidationRoute)
 
 
-class ProfileFields(BaseModel, extra="forbid"):
+class ProfileFields(PersonalDetails):
     name: str | None = Field(default=None, min_length=1, max_length=120)
     email: str | None = Field(default=None, max_length=254)
     current_password: str | None = Field(default=None, max_length=1024)
 
-    @field_validator("name", "email", mode="before")
+    @field_validator("name", "email", "first_name", mode="before")
     @classmethod
     def trim(cls, value):
         if not isinstance(value, str) or not value.strip() or any(ord(char) < 32 for char in value):
             raise ValueError("Invalid profile details.")
         return value.strip()
+
+    @field_validator("last_name", "jersey_number", "position", mode="before")
+    @classmethod
+    def optional_text(cls, value):
+        if not isinstance(value, str) or any(ord(char) < 32 for char in value):
+            raise ValueError("Invalid profile details.")
+        return value.strip()
+
+    @model_validator(mode="after")
+    def valid_personal_details(self):
+        if self.first_name is not None or self.last_name is not None:
+            if self.name is not None or self.first_name is None or self.last_name is None:
+                raise ValueError("Supply both name parts instead of a display name.")
+            if len(self.full_name()) > 120:
+                raise ValueError("Name too long.")
+        if self.jersey_number and not re.fullmatch(r"[0-9]{1,3}", self.jersey_number):
+            raise ValueError("Invalid jersey number.")
+        return self
+
+    def full_name(self):
+        return " ".join(part for part in (self.first_name, self.last_name) if part)
+
+    def changes_details(self):
+        return bool(self.model_fields_set.intersection(PersonalDetails.model_fields))
+
+    def apply_to(self, account: User):
+        if self.first_name is not None:
+            account.first_name = self.first_name
+            account.last_name = self.last_name
+            account.name = self.full_name()
+        elif self.name is not None and self.name != account.name:
+            # Older clients only know the display name. Don't leave stale parts.
+            account.name = self.name
+            account.first_name = account.last_name = None
+        if self.jersey_number is not None:
+            account.jersey_number = self.jersey_number or None
+        if self.position is not None:
+            account.position = self.position or None
 
 
 class ProfileChange(ProfileFields):
@@ -874,7 +926,9 @@ def update_profile(
     # A different account might have signed in elsewhere in the same browser.
     if payload.expected_user_id is not None and payload.expected_user_id != user.user_id:
         raise HTTPException(409, "This account changed. Refresh and try again.")
-    if not payload.model_fields_set.intersection({"name", "email"}):
+    if not payload.changes_details() and not payload.model_fields_set.intersection(
+        {"name", "email"}
+    ):
         raise HTTPException(422, "Invalid profile details.")
     # Leave existing username-only logins untouched when just changing a name.
     new_email = changed_email(payload.email, user.email)
@@ -884,10 +938,11 @@ def update_profile(
         check_email_available(db, new_email, tokens)
         revoke_other_access(db, account, current_digest, tokens)
         account.email = new_email
-    if payload.name is not None:
-        account.name = payload.name
+    payload.apply_to(account)
     # The existing User audit hook records just the changed profile fields.
-    updated = user.model_copy(update={"username": account.name, "email": account.email})
+    updated = user.model_copy(
+        update={"username": account.name, "email": account.email, **personal_details(account)}
+    )
     try:
         db.commit()
     except IntegrityError:
@@ -1005,6 +1060,7 @@ def users(actor: Identity = Depends(maintainer), db: Session = Depends(get_db)):
 
 class ManagedProfileChange(ProfileFields):
     expected_actor_id: str = Field(min_length=1, max_length=36)
+    expected_profile: PersonalDetails | None = None
     expected_name: str = Field(max_length=120)
     expected_email: str = Field(max_length=254)
     new_password: str | None = Field(default=None, min_length=12, max_length=1024)
@@ -1042,7 +1098,7 @@ def edit_member_profile(
 ):
     new_email = changed_email(payload.email, payload.expected_email)
     sensitive = new_email is not None or payload.new_password is not None
-    if not sensitive and payload.name is None:
+    if not sensitive and payload.name is None and not payload.changes_details():
         raise HTTPException(422, "Invalid profile details.")
     # Use the same lock order as sign-in, self-service profile changes and password resets.
     tokens = lock_credential_claims(
@@ -1051,7 +1107,17 @@ def edit_member_profile(
     acting, target, current_digest = lock_managed_account(
         db, request, actor, payload.expected_actor_id, user_id
     )
-    if target.email != payload.expected_email or target.name != payload.expected_name:
+    if (
+        target.email != payload.expected_email
+        or target.name != payload.expected_name
+        or (
+            payload.changes_details()
+            and (
+                payload.expected_profile is None
+                or payload.expected_profile.model_dump() != personal_details(target)
+            )
+        )
+    ):
         raise HTTPException(409, "This account changed. Refresh and try again.")
     if sensitive:
         verify_current_password(acting, payload.current_password)
@@ -1061,8 +1127,7 @@ def edit_member_profile(
         revoke_other_access(db, target, current_digest, tokens)
     if new_email:
         target.email = new_email
-    if payload.name is not None:
-        target.name = payload.name
+    payload.apply_to(target)
     if payload.new_password:
         target.password_hash = password_hash(payload.new_password)
         audit(db, acting.id, "user.password.change", target.id, actor_name=actor.username)

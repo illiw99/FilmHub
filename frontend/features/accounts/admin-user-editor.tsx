@@ -5,10 +5,12 @@ import { useConfirm } from "../../components/confirmation";
 import { Button, IconButton } from "../../components/ui";
 import { apiJson, ApiResponseError } from "../../lib/api-client";
 import { useLocale, type TranslationKey } from "../../lib/locale";
+import { PersonalFields, usePersonalDetails } from "./personal-details";
+import type { PersonalDetails } from "../../lib/types";
 import { initials, photoTypes, invalidImage } from "./profile-avatar";
 import "./admin-user-editor.css";
 
-export type MemberProfile = {
+export type MemberProfile = PersonalDetails & {
   id: string;
   name: string;
   email: string;
@@ -50,14 +52,13 @@ export default function AdminUserEditor({ api, actorId, user, opener, onClose, o
   const confirm = useConfirm(user.id);
   const dialog = useRef<HTMLDialogElement>(null);
   const picker = useRef<HTMLInputElement>(null);
-  const [name, setName] = useState(user.name);
+  const draft = usePersonalDetails(user.name, user);
   const [email, setEmail] = useState(user.email);
   const [changePassword, setChangePassword] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<TranslationKey>();
   const [photoMessage, setPhotoMessage] = useState<TranslationKey>();
   const [version, setVersion] = useState(user.avatar_version);
-  const nameChanged = name.trim() !== user.name;
   const emailChanged = email.trim().toLowerCase() !== user.email.toLowerCase();
   const sensitive = emailChanged || changePassword;
   const legacy = !user.email.includes("@");
@@ -66,7 +67,9 @@ export default function AdminUserEditor({ api, actorId, user, opener, onClose, o
   useLayoutEffect(() => {
     const node = dialog.current!;
     node.showModal();
-    node.querySelector<HTMLInputElement>("#admin-member-name")?.focus({ preventScroll: true });
+    node
+      .querySelector<HTMLInputElement>("#admin-member-first-name")
+      ?.focus({ preventScroll: true });
     return () => {
       node.close();
       // The refresh can disable or filter away the original row until React commits.
@@ -83,8 +86,8 @@ export default function AdminUserEditor({ api, actorId, user, opener, onClose, o
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending || (!nameChanged && !sensitive)) return;
-    if (!name.trim()) return setError("Please enter a name.");
+    if (pending || (!draft.changed && !sensitive)) return;
+    if (draft.error) return setError(draft.error);
     const form = event.currentTarget;
     const values = new FormData(form);
     const password = values.get("newPassword");
@@ -94,7 +97,15 @@ export default function AdminUserEditor({ api, actorId, user, opener, onClose, o
       expected_actor_id: actorId,
       expected_name: user.name,
       expected_email: user.email,
-      name: nameChanged ? name.trim() : undefined,
+      expected_profile: draft.changed
+        ? {
+            first_name: user.first_name ?? null,
+            last_name: user.last_name ?? null,
+            jersey_number: user.jersey_number ?? null,
+            position: user.position ?? null,
+          }
+        : undefined,
+      ...draft.changes,
       email: emailChanged ? email.trim() : undefined,
       new_password: changePassword ? password : undefined,
       current_password: sensitive ? values.get("current") : undefined,
@@ -111,7 +122,17 @@ export default function AdminUserEditor({ api, actorId, user, opener, onClose, o
         body,
       });
       if (updated.id !== user.id || !updated.name || !updated.email) throw new Error();
-      await onSaved({ name: updated.name, email: updated.email }, false);
+      await onSaved(
+        {
+          name: updated.name,
+          email: updated.email,
+          first_name: updated.first_name,
+          last_name: updated.last_name,
+          jersey_number: updated.jersey_number,
+          position: updated.position,
+        },
+        false,
+      );
     } catch (reason) {
       setError(errorLabel(reason));
     } finally {
@@ -171,7 +192,7 @@ export default function AdminUserEditor({ api, actorId, user, opener, onClose, o
     >
       <header>
         <span className="adminInitials" aria-hidden="true">
-          {initials(name || email)}
+          {initials(draft.fullName || email)}
         </span>
         <div>
           <h2 id="admin-editor-title">{t("Edit user")}</h2>
@@ -186,16 +207,7 @@ export default function AdminUserEditor({ api, actorId, user, opener, onClose, o
       <form onSubmit={submit} autoComplete="off">
         <div className="memberEditScroll">
           <fieldset disabled={pending} className="memberEditFields">
-            <label>
-              {t("Display name")}
-              <input
-                id="admin-member-name"
-                maxLength={120}
-                required
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-              />
-            </label>
+            <PersonalFields prefix="admin-member" draft={draft} disabled={pending} />
             <label>
               {t(legacy ? "Username or email" : "Login email")}
               <input
@@ -320,7 +332,7 @@ export default function AdminUserEditor({ api, actorId, user, opener, onClose, o
             type="submit"
             variant="primary"
             aria-busy={pending}
-            disabled={pending || (!nameChanged && !sensitive)}
+            disabled={pending || (!draft.changed && !sensitive)}
           >
             {t(pending ? "Saving…" : "Save changes")}
           </Button>

@@ -27,6 +27,7 @@ when moving responsibilities; read only the paths needed for a task.
 | Styling and page shell | `frontend/app/globals.css`, `frontend/app/layout.tsx` |
 | Runtime browser API address | `frontend/app/config/route.ts` |
 | Frontend liveness | `frontend/app/health/route.ts` |
+| Split names, shared personal details, jersey number, position and combined display name | `frontend/features/accounts/personal-details.tsx`, `backend/app/accounts.py`, `backend/app/account_models.py`, `backend/migrations/versions/0021_player_profile.py` |
 | Profile page, name and login email editing, initials, preferences and private photo uploads | `frontend/features/accounts/profile-editor.tsx`, `backend/app/accounts.py`, `frontend/app/profile/page.tsx`, `frontend/features/accounts/profile-page.tsx`, `frontend/features/accounts/profile-avatar.tsx`, `frontend/app/profile.css`, `backend/app/avatars.py` |
 | Login, invitation acceptance, password reset and signed-in password change | `frontend/features/accounts/account-access.tsx`, `frontend/features/accounts/account-access.css`, `frontend/public/login-play.svg`, `frontend/features/accounts/change-password.tsx`, `frontend/lib/api-client.ts`, `backend/app/accounts.py` |
 | Profile, maintainer and team member routes, history and return to the film room | `frontend/app/profile/page.tsx`, `frontend/app/profile/admin/page.tsx`, `frontend/app/profile/team/page.tsx`, `frontend/features/library/film-navigation.ts`, `frontend/app/page.tsx` |

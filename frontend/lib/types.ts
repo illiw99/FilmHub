@@ -56,7 +56,13 @@ export type Film = {
   tags: string[];
   comment: string;
 };
-export type Identity = {
+export type PersonalDetails = {
+  first_name?: string | null;
+  last_name?: string | null;
+  jersey_number?: string | null;
+  position?: string | null;
+};
+export type Identity = PersonalDetails & {
   user_id?: string | null;
   avatar_version?: string | null;
   username: string;

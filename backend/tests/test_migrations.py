@@ -484,3 +484,37 @@ def test_comment_author_upgrade_preserves_legacy_comments(tmp_path):
     with engine.connect() as db:
         assert db.execute(text("SELECT author,body FROM comments")).one() == ("Coach", "Text")
     engine.dispose()
+
+
+def test_profile_upgrade_preserves_names_without_guessing_boundaries(tmp_path):
+    url = f"sqlite:///{tmp_path / 'profile.db'}"
+    env = {**os.environ, "DATABASE_URL": url}
+    backend = Path(__file__).resolve().parents[1]
+
+    def migrate(*args):
+        subprocess.run([sys.executable, "-m", "alembic", *args], cwd=backend, env=env, check=True)
+
+    migrate("upgrade", "0020")
+    engine = create_engine(url)
+    with engine.begin() as db:
+        db.execute(
+            text(
+                "INSERT INTO users (id,email,name,password_hash,disabled,is_maintainer) VALUES ('u','legacy','Mary Ann de la Cruz','hash',0,0)"
+            )
+        )
+    migrate("upgrade", "head")
+    with engine.begin() as db:
+        assert db.execute(
+            text("SELECT name,first_name,last_name,jersey_number,position FROM users")
+        ).one() == ("Mary Ann de la Cruz", None, None, None, None)
+        db.execute(
+            text(
+                "UPDATE users SET first_name='Mary Ann', last_name='Ford', name='Mary Ann Ford', jersey_number='00'"
+            )
+        )
+    migrate("downgrade", "0020")
+    with engine.connect() as db:
+        assert db.execute(text("SELECT name,email FROM users")).one() == ("Mary Ann Ford", "legacy")
+        columns = {column["name"] for column in inspect(db).get_columns("users")}
+        assert not columns.intersection({"first_name", "last_name", "jersey_number", "position"})
+    engine.dispose()

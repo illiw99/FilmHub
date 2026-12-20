@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
+import { usePlaylistPosition } from "./use-playlist-position";
 import FilmReview, { ControlIcon, ShortcutHelp } from "../film/film-review";
 import { matchesPlay } from "./play-filters";
 import type { Film, Game } from "../../lib/types";
@@ -17,6 +18,7 @@ export default function AllPlays({
   onOpen,
   selectedId,
   setSelectedId,
+  playlistPosition,
   teamKey,
   canEdit,
 }: {
@@ -30,6 +32,7 @@ export default function AllPlays({
   onOpen: (film: Film) => void;
   selectedId: string | null;
   setSelectedId: (id: string | null) => void;
+  playlistPosition: RefObject<number>;
   teamKey: string;
   canEdit: boolean;
 }) {
@@ -51,6 +54,15 @@ export default function AllPlays({
   });
   const selected = visible.find((film) => film.id === selectedId) || visible[0];
   const selectedIndex = selected ? visible.findIndex((film) => film.id === selected.id) : -1;
+  const list = useRef<HTMLUListElement>(null);
+  const active = useRef<HTMLButtonElement>(null);
+  usePlaylistPosition(
+    list,
+    active,
+    loading || error ? undefined : selected?.id,
+    selectedIndex,
+    playlistPosition,
+  );
   useEffect(() => {
     if ((selected?.id || null) !== selectedId) {
       setSelectedId(selected?.id || null);
@@ -88,7 +100,14 @@ export default function AllPlays({
         <small className="playPosition" aria-label={positionLabel} title={positionLabel}>
           {selectedIndex + 1} / {visible.length}
         </small>
-        <button type="button" className="secondary" onClick={() => onOpen(selected)}>
+        <button
+          type="button"
+          className="secondary"
+          onClick={() => {
+            if (list.current) playlistPosition.current = list.current.scrollTop;
+            onOpen(selected);
+          }}
+        >
           {t("Open in session")}
         </button>
         {previewAvailable && <ShortcutHelp />}
@@ -177,7 +196,14 @@ export default function AllPlays({
               </>
             )}
           </section>
-          <ul className="allPlaysList" aria-label={t("Clip library")}>
+          <ul
+            ref={list}
+            onScroll={(event) => {
+              playlistPosition.current = event.currentTarget.scrollTop;
+            }}
+            className="allPlaysList"
+            aria-label={t("Clip library")}
+          >
             {visible.map((film) => {
               const game = games.find((item) => item.id === film.game_id);
               return (
@@ -186,6 +212,7 @@ export default function AllPlays({
                     type="button"
                     className="secondary"
                     aria-pressed={selected?.id === film.id}
+                    ref={selected?.id === film.id ? active : undefined}
                     aria-current={selected?.id === film.id ? "true" : undefined}
                     onClick={() => choose(film, false)}
                   >

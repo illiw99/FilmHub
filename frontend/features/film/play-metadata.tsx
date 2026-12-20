@@ -72,6 +72,8 @@ export default function PlayMetadata({
   remoteSaveFailed,
   autosaveEnabled = true,
   focusedEntry = false,
+  compactPanel,
+  commentDrafts,
 }: {
   api: string;
   film: Film;
@@ -91,6 +93,8 @@ export default function PlayMetadata({
   remoteSaveFailed: boolean;
   autosaveEnabled?: boolean;
   focusedEntry?: boolean;
+  compactPanel?: "data" | "comments";
+  commentDrafts: Map<string, string>;
 }) {
   const { t, locale } = useLocale();
   const { options, add, remove, error: optionsError } = usePlaybookOptions(api);
@@ -118,9 +122,15 @@ export default function PlayMetadata({
       : !autosaveEnabled && remoteSaveFailed && draft
         ? "error"
         : saveState;
-  const [tab, setTab] = useState<"General" | "Offense" | "Defense" | "Comments" | "Details">(
+  const [section, setTab] = useState<"General" | "Offense" | "Defense" | "Comments" | "Details">(
     "General",
   );
+  const tab =
+    compactPanel === "comments"
+      ? "Comments"
+      : compactPanel && section === "Comments"
+        ? "General"
+        : section;
   const latestDraft = useRef(draft);
   const saving = useRef(false);
   const pendingAdvance = useRef(false);
@@ -371,6 +381,7 @@ export default function PlayMetadata({
     return (
       <>
         <section
+          hidden={compactPanel === "comments"}
           className={`playMetadata${tab === "Comments" ? " commentsSelected" : ""}`}
           aria-label={
             locale === "de"
@@ -378,7 +389,7 @@ export default function PlayMetadata({
               : `Play information for ${film.title}`
           }
         >
-          {!focusedEntry && (
+          {!focusedEntry && !compactPanel && (
             <div className="playLogTabs" role="tablist" aria-label={t("Play log sections")}>
               <button
                 type="button"
@@ -450,7 +461,7 @@ export default function PlayMetadata({
         </section>
         {!focusedEntry && (
           <div className="playCommentsPanel" hidden={tab !== "Comments"}>
-            <PlayComments key={film.id} api={api} filmId={film.id} />
+            <PlayComments key={film.id} api={api} filmId={film.id} drafts={commentDrafts} />
           </div>
         )}
       </>
@@ -458,6 +469,7 @@ export default function PlayMetadata({
   return (
     <>
       <form
+        hidden={compactPanel === "comments"}
         className={`playMetadata${tab === "Comments" ? " commentsSelected" : ""}`}
         onSubmit={(event) => event.preventDefault()}
         aria-label={
@@ -473,7 +485,7 @@ export default function PlayMetadata({
                 "General",
                 "Offense",
                 "Defense",
-                ...(!focusedEntry ? ["Comments" as const] : []),
+                ...(!focusedEntry && !compactPanel ? ["Comments" as const] : []),
               ] as const
             ).map((name) => (
               <button
@@ -669,7 +681,7 @@ export default function PlayMetadata({
       </form>
       {!focusedEntry && (
         <div className="playCommentsPanel" hidden={tab !== "Comments"}>
-          <PlayComments key={film.id} api={api} filmId={film.id} />
+          <PlayComments key={film.id} api={api} filmId={film.id} drafts={commentDrafts} />
         </div>
       )}
     </>

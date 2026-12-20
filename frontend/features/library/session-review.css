@@ -1,0 +1,126 @@
+/* The player and editor stay mounted as the compact view changes. */
+.watchScreen .clipBrowser[hidden],
+.watchScreen .reviewDetails[hidden],
+.watchScreen .reviewDetails .playMetadata[hidden] {
+  display: none;
+}
+.compactGameViews.gameViews {
+  min-width: 0;
+  gap: var(--ui-space-1);
+  margin: 0;
+}
+.compactGameViews.gameViews button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1 1 auto;
+  gap: 6px;
+  min-width: 44px;
+  padding-inline: var(--ui-space-1);
+  min-height: 44px;
+  font-size: 13px;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.compactGameViews.gameViews button[aria-pressed="true"] {
+  color: var(--theme-accent);
+}
+@media (max-width: 1099px) {
+  .watchScreen:not(.focusedPlayEntry) .reviewWorkspace {
+    gap: var(--ui-space-2);
+    margin-block: var(--ui-space-2);
+  }
+  .reviewWorkspace .reviewDetails > .playCommentsPanel:not([hidden]) .playComments {
+    border-radius: var(--ui-radius-panel);
+  }
+  .watchScreen .watchHeaderActions {
+    gap: var(--ui-space-1);
+  }
+}
+@media (max-width: 540px) {
+  .compactGameViews.gameViews {
+    gap: 0;
+  }
+  .compactGameViews.gameViews .sessionBreakdown {
+    flex: 0 0 44px;
+  }
+  .compactGameViews .sessionBreakdown span {
+    display: none;
+  }
+  .compactGameViews.gameViews button {
+    padding-inline: 2px;
+    font-size: clamp(11.5px, 3.35vw, 13px);
+  }
+}
+
+.sessionClipFilters.clipFilterRegister {
+  margin-top: 0;
+  padding: 8px 10px;
+}
+.sessionClipBar.libraryFilterBar {
+  position: relative;
+  flex-wrap: nowrap;
+}
+.sessionClipBar .allPlaysSearch {
+  display: block;
+  position: relative;
+  min-width: 0;
+  flex: 1;
+  margin: 0;
+}
+.sessionClipBar .allPlaysSearch input {
+  display: block;
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100%;
+  height: 42px;
+  padding-inline: 38px 8px;
+  margin: 0;
+}
+.sessionClipBar .columnPicker summary {
+  height: 42px;
+  background: var(--theme-raised);
+}
+.sessionClipBar .libraryResultCount {
+  min-width: 9ch;
+  width: auto;
+  text-align: end;
+}
+.sessionClipBar .columnPicker > div {
+  margin-top: 4px;
+}
+.sessionFilterPanel {
+  margin-top: var(--ui-space-2);
+  border-top: 1px solid var(--theme-border);
+}
+.sessionClipFilters .sessionFilterPanel .playLogHeader {
+  margin: 0 0 var(--ui-space-3);
+}
+@media (max-width: 600px) {
+  .sessionClipFilters.clipFilterRegister {
+    padding: var(--ui-space-2);
+  }
+  .sessionClipBar.libraryFilterBar {
+    gap: 5px;
+  }
+  .sessionClipBar .libraryFilterToggle > span:not(.libraryFilterCount),
+  .sessionClipBar .columnPicker summary > span,
+  .sessionClipBar .columnPicker summary .actionIcon:last-child {
+    display: none;
+  }
+  .sessionClipBar .columnPicker summary {
+    width: 42px;
+    padding: 0;
+  }
+  .sessionClipBar .libraryResultCount {
+    font-size: 12px;
+  }
+}
+@media (max-width: 375px) {
+  .sessionClipBar .allPlaysSearch .actionIcon {
+    display: none;
+  }
+  .sessionClipBar .allPlaysSearch input {
+    padding-inline: 6px;
+  }
+}

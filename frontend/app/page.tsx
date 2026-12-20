@@ -2,6 +2,12 @@
 
 import ActionIcon from "../components/action-icon";
 import SessionSelect from "../components/session-select";
+import SessionNavigation, {
+  useCompactReview,
+  type SessionView,
+} from "../features/library/session-navigation";
+import SessionClipFilters from "../features/library/session-clip-filters";
+import { usePlaylistPosition } from "../features/library/use-playlist-position";
 import ColumnPicker from "../features/library/column-picker";
 import ProfilePage from "../features/accounts/profile-page";
 import { Avatar } from "../features/accounts/profile-avatar";
@@ -9,7 +15,6 @@ import SegmentedChoice from "../components/segmented-choice";
 import AccountAccess from "../features/accounts/account-access";
 import {
   FilterCount,
-  PlayFilters,
   markedForReview,
   matchesPlay,
   type FilterField,
@@ -20,7 +25,7 @@ import TeamMembers from "../features/accounts/team-members";
 import { apiFetch, apiJson } from "../lib/api-client";
 import { validIdentity, validLibrary } from "../lib/library-response";
 import { normalizeApiUrl } from "../lib/api-url";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import SessionForm, { sessionDate, sessionTypes } from "../features/library/session-form";
 import SessionDialog from "../features/library/session-dialog";
 import AllPlays from "../features/library/all-plays";
@@ -135,14 +140,16 @@ export default function Home() {
   const profileButton = useRef<HTMLButtonElement>(null);
   const [adminOpen, setAdminOpen] = useState(false);
   const [identity, setIdentity] = useState<Identity | null>(null);
-  const draftOwner =
-    identity?.role === "coach"
-      ? JSON.stringify([
-          identity.mode,
-          identity.user_id || identity.email || identity.username,
-          identity.team_id,
-        ])
-      : "";
+  const ownerKey = identity
+    ? JSON.stringify([
+        identity.mode,
+        identity.user_id || identity.email || identity.username,
+        identity.team_id,
+      ])
+    : null;
+  const draftOwner = identity?.role === "coach" ? (ownerKey ?? "") : "";
+  // Keep unsent comments in memory across clip and panel changes, never across accounts.
+  const commentDrafts = useMemo(() => new Map<string, string>(), [ownerKey]);
   const scoutDraftStore = useScoutDraftStore(draftOwner);
   const [games, setGames] = useState<Game[]>([]);
   const [films, setFilms] = useState<Film[]>([]);
@@ -170,22 +177,24 @@ export default function Home() {
   }
   const [libraryPlayFilters, setLibraryPlayFilters] = useState(emptyLibraryPlayFilters);
   const [librarySelectedId, setLibrarySelectedId] = useState<string | null>(null);
-  const libraryFilterTeam = useRef<string | null>(null);
+  const libraryPosition = useRef(0);
+  const libraryOwner = useRef<string | null>(null);
   useEffect(() => {
-    if (!identity) return;
-    const team = JSON.stringify([identity.mode, identity.team_id]);
-    if (libraryFilterTeam.current !== null && libraryFilterTeam.current !== team) {
+    if (libraryOwner.current !== null && libraryOwner.current !== ownerKey) {
+      libraryPosition.current = 0;
       setLibraryPlayFilters(emptyLibraryPlayFilters());
       setLibrarySelectedId(null);
     }
-    libraryFilterTeam.current = team;
-  }, [identity]);
+    libraryOwner.current = ownerKey;
+  }, [ownerKey]);
   const [screen, setScreen] = useState<"library" | "watch">("library");
   const [navigationReady, setNavigationReady] = useState(false);
   const [creating, setCreating] = useState(false);
   const [editingGame, setEditingGame] = useState(false);
   const [libraryFiltersOpen, setLibraryFiltersOpen] = useState(false);
-  const [gameView, setGameView] = useState<"clips" | "breakdown" | "stats">("clips");
+  const [gameView, setGameView] = useState<SessionView>("clips");
+  const compactScreen = useCompactReview();
+  const compact = compactScreen && !focusedEntry;
   const [statFilter, setStatFilter] = useState<StatSelection | null>(null);
   const [actionFilmId, setActionFilmId] = useState<string | null>(null);
   const [libraryQuery, setLibraryQuery] = useState("");
@@ -241,15 +250,20 @@ export default function Home() {
     });
   }
   useEffect(() => {
-    if (!Object.keys(drafts).length && !Object.keys(drawingDrafts).length && !pendingUploads)
-      return;
     const warn = (event: BeforeUnloadEvent) => {
+      if (
+        !Object.keys(drafts).length &&
+        !Object.keys(drawingDrafts).length &&
+        !pendingUploads &&
+        !commentDrafts.size
+      )
+        return;
       event.preventDefault();
       event.returnValue = "";
     };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [drafts, drawingDrafts, pendingUploads]);
+  }, [drafts, drawingDrafts, pendingUploads, commentDrafts]);
   const [showUpload, setShowUpload] = useState(false);
   const [loading, setLoading] = useState(true);
   const [startupIssue, setStartupIssue] = useState<"unavailable" | "proxy" | null>(null);
@@ -570,14 +584,19 @@ export default function Home() {
     missingSession,
   ]);
 
-  useEffect(() => {
-    if (screen !== "watch" || !reelRef.current || !activeReelRef.current) return;
-    const container = reelRef.current;
-    const row = activeReelRef.current;
-    const top =
-      row.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop;
-    container.scrollTo({ top: Math.max(0, top - 48), behavior: "smooth" });
-  }, [screen, currentFilm?.id, currentIndex]);
+  const reviewView =
+    (compact && wideView) ||
+    ((gameView === "data" || gameView === "comments") && (!compact || !currentFilm))
+      ? "clips"
+      : gameView;
+  const showClips = reviewView === "clips";
+  const showPlayer = compact || showClips;
+  usePlaylistPosition(
+    reelRef,
+    activeReelRef,
+    screen === "watch" && showClips ? currentFilm?.id : undefined,
+    displayedPlays.findIndex(({ film }) => film.id === currentFilm?.id),
+  );
 
   useEffect(() => {
     function expired() {
@@ -862,6 +881,7 @@ export default function Home() {
   async function signOut() {
     if (playbookBusy) return;
     const otherPending = !!(
+      commentDrafts.size ||
       Object.keys(drafts).length ||
       Object.keys(drawingDrafts).length ||
       pendingUploads
@@ -953,9 +973,6 @@ export default function Home() {
           ? (a.played_on || a.created_at).localeCompare(b.played_on || b.created_at)
           : (b.played_on || b.created_at).localeCompare(a.played_on || a.created_at),
     );
-  const clipTags = [...new Set(plays.flatMap((film) => film.tags))].sort((a, b) =>
-    a.localeCompare(b),
-  );
   const transport = (
     <div className="replayBar" aria-label={t("Step through plays")}>
       <button
@@ -1002,6 +1019,83 @@ export default function Home() {
       />
     );
 
+  const editSession = coach && game && (
+    <button
+      type="button"
+      className={compact ? "secondary uploadIconButton" : "gameOptions"}
+      aria-expanded={editingGame}
+      onClick={(event) => {
+        sessionOpener.current = event.currentTarget;
+        setEditingGame(true);
+      }}
+      aria-label={t("Edit session details")}
+      title={t("Edit session details")}
+    >
+      <ActionIcon name="rename" />
+    </button>
+  );
+  const sessionNavigation = !missingSession && (
+    <SessionNavigation
+      compact={compact}
+      current={!!currentFilm}
+      view={reviewView}
+      coach={coach}
+      grouped={!!game}
+      onSelect={(next) => {
+        if (compact && next !== "clips") setWideView(false);
+        if (!compact && next !== "clips") setPlayIntent(false);
+        setGameView(next);
+      }}
+    >
+      {!compact && editSession}
+    </SessionNavigation>
+  );
+  const report =
+    reviewView === "breakdown" && game && coach ? (
+      <ScoutSheet
+        key={game.id}
+        api={api}
+        films={plays.filter((film) => film.status !== "deleting")}
+        gameId={game.id}
+        draftStore={scoutDraftStore}
+        onUpdated={assignedPlays}
+        onSelect={(id) => {
+          clearClipFilters();
+          setGameView("clips");
+          selectPlay(id);
+        }}
+      />
+    ) : reviewView === "stats" && game ? (
+      <GameStats
+        key={game.id}
+        films={films}
+        game={game}
+        games={games}
+        onSelect={(target, selection) => {
+          if (target !== gameId) selectGame(target);
+          clearClipFilters();
+          setStatFilter(selection);
+          setGameView("clips");
+          setPlayIntent(false);
+          const first = films
+            .filter((film) => film.game_id === target && matchesStat(film, selection))
+            .sort(
+              (a, b) =>
+                a.position - b.position ||
+                a.created_at.localeCompare(b.created_at) ||
+                a.id.localeCompare(b.id),
+            )[0];
+          if (first) {
+            writeFilmLocation(
+              { screen: "watch", gameId: target, selectedId: first.id },
+              "replace",
+              !!window.history.state?.filmhubFromLibrary,
+            );
+            setSelectedId(first.id);
+          }
+        }}
+      />
+    ) : null;
   const topbar = (
     <div className="appTopbar">
       <BrandHome
@@ -1244,6 +1338,7 @@ export default function Home() {
                   games={games}
                   filters={libraryPlayFilters}
                   setFilters={setLibraryPlayFilters}
+                  playlistPosition={libraryPosition}
                   selectedId={librarySelectedId}
                   setSelectedId={setLibrarySelectedId}
                   loading={loading}
@@ -1552,6 +1647,7 @@ export default function Home() {
                 </div>
               </div>
               <div className="watchHeaderActions">
+                {compact && editSession}
                 {coach && (
                   <button
                     className="secondary uploadIconButton"
@@ -1588,49 +1684,7 @@ export default function Home() {
                 </button>
               </div>
             </header>
-            {!missingSession && (
-              <div className="gameViews">
-                <button aria-pressed={gameView === "clips"} onClick={() => setGameView("clips")}>
-                  {t("Clips")}
-                </button>
-                {coach && game && (
-                  <button
-                    aria-pressed={gameView === "breakdown"}
-                    onClick={() => {
-                      setGameView("breakdown");
-                      setPlayIntent(false);
-                    }}
-                  >
-                    {t("Breakdown")}
-                  </button>
-                )}
-                {game && (
-                  <button
-                    aria-pressed={gameView === "stats"}
-                    onClick={() => {
-                      setGameView("stats");
-                      setPlayIntent(false);
-                    }}
-                  >
-                    {t("Stats")}
-                  </button>
-                )}
-                {coach && game && (
-                  <button
-                    className="gameOptions"
-                    aria-expanded={editingGame}
-                    onClick={(event) => {
-                      sessionOpener.current = event.currentTarget;
-                      setEditingGame(true);
-                    }}
-                    aria-label={t("Edit session details")}
-                    title={t("Edit session details")}
-                  >
-                    <ActionIcon name="rename" />
-                  </button>
-                )}
-              </div>
-            )}
+            {(!compact || !currentFilm) && sessionNavigation}
             {coach && editingGame && game && (
               <SessionDialog
                 title={t("Edit session")}
@@ -1713,61 +1767,19 @@ export default function Home() {
                   {t("Return to library")}
                 </button>
               </div>
-            ) : gameView === "breakdown" && game && coach ? (
-              <ScoutSheet
-                key={game.id}
-                api={api}
-                films={plays.filter((film) => film.status !== "deleting")}
-                gameId={game.id}
-                draftStore={scoutDraftStore}
-                onUpdated={assignedPlays}
-                onSelect={(id) => {
-                  clearClipFilters();
-                  setGameView("clips");
-                  selectPlay(id);
-                }}
-              />
-            ) : gameView === "stats" && game ? (
-              <GameStats
-                key={game.id}
-                films={films}
-                game={game}
-                games={games}
-                onSelect={(target, selection) => {
-                  if (target !== gameId) selectGame(target);
-                  clearClipFilters();
-                  setStatFilter(selection);
-                  setGameView("clips");
-                  setPlayIntent(false);
-                  const first = films
-                    .filter((film) => film.game_id === target && matchesStat(film, selection))
-                    .sort(
-                      (a, b) =>
-                        a.position - b.position ||
-                        a.created_at.localeCompare(b.created_at) ||
-                        a.id.localeCompare(b.id),
-                    )[0];
-                  if (first) {
-                    writeFilmLocation(
-                      { screen: "watch", gameId: target, selectedId: first.id },
-                      "replace",
-                      !!window.history.state?.filmhubFromLibrary,
-                    );
-                    setSelectedId(first.id);
-                  }
-                }}
-              />
             ) : !plays.length ? (
-              <p className="empty">
-                {t(
-                  coach
-                    ? "No clips yet. Add clips to start watching."
-                    : "No clips in this session yet.",
-                )}
-              </p>
+              (report ?? (
+                <p className="empty">
+                  {t(
+                    coach
+                      ? "No clips yet. Add clips to start watching."
+                      : "No clips in this session yet.",
+                  )}
+                </p>
+              ))
             ) : (
               <>
-                {currentFilm && (
+                {currentFilm && showPlayer && (
                   <div className={`reviewWorkspace${wideView ? " wideVideoView" : ""}`}>
                     <section className="cinemaPlayer" aria-label={t("Selected play")}>
                       {currentFilm.status === "ready" || currentFilm.status === "original" ? (
@@ -1840,14 +1852,22 @@ export default function Home() {
                         </>
                       )}
                     </section>
-                    <div className="reviewDetails">
+                    {compact && sessionNavigation}
+                    <div
+                      className="reviewDetails"
+                      hidden={compact && reviewView !== "data" && reviewView !== "comments"}
+                    >
                       {currentFilm.status !== "deleting" && (
                         <PlayMetadata
-                          key={currentFilm.id}
+                          key={JSON.stringify([ownerKey, currentFilm.id])}
+                          commentDrafts={commentDrafts}
                           api={api}
                           film={currentFilm}
                           films={films}
                           focusedEntry={focusedEntry}
+                          compactPanel={
+                            compact ? (reviewView === "comments" ? "comments" : "data") : undefined
+                          }
                           canEdit={coach}
                           disabled={busy || resettingFilmId === currentFilm.id}
                           resetBlocked={remoteSavingFilmId === currentFilm.id}
@@ -1954,12 +1974,29 @@ export default function Home() {
                     </div>
                   </div>
                 )}
-                <section className="clipBrowser" aria-label={t("Session clips")}>
-                  <div className="clipBrowserHeading">
-                    <h2>{t("Clips")}</h2>
-                    <span>
-                      {plays.length} {locale === "de" ? "Clips" : "clips"}
-                    </span>
+                {report}
+                <section
+                  hidden={!showClips}
+                  className="clipBrowser"
+                  aria-label={t("Session clips")}
+                >
+                  <SessionClipFilters
+                    films={plays}
+                    fields={clipFields}
+                    setFields={setClipFields}
+                    exact={exactClipFields}
+                    setExact={setExactClipFields}
+                    group={filterGroup}
+                    setGroup={setFilterGroup}
+                    query={clipQuery}
+                    onQuery={setClipQuery}
+                    tag={clipTag}
+                    onTag={setClipTag}
+                    stat={statFilter ? statDisplay(statFilter) : ""}
+                    onRemoveStat={() => setStatFilter(null)}
+                    onClear={clearClipFilters}
+                    resultCount={visiblePlays.length}
+                  >
                     <ColumnPicker
                       columns={optionalColumns}
                       hidden={hiddenColumns}
@@ -1969,53 +2006,7 @@ export default function Home() {
                       }}
                       defaults={defaultHiddenColumns}
                     />
-                  </div>
-                  <section className="clipFilterRegister" aria-label={t("Clip filters")}>
-                    <PlayFilters
-                      films={plays}
-                      fields={clipFields}
-                      setFields={setClipFields}
-                      exact={exactClipFields}
-                      setExact={setExactClipFields}
-                      group={filterGroup}
-                      setGroup={setFilterGroup}
-                    >
-                      <label>
-                        {t("Tag")}
-                        <select
-                          aria-label={t("Tag")}
-                          value={clipTag}
-                          onChange={(event) => setClipTag(event.target.value)}
-                        >
-                          <option value="">{t("All tags")}</option>
-                          {clipTags.map((value) => (
-                            <option key={value}>{value}</option>
-                          ))}
-                        </select>
-                      </label>
-                    </PlayFilters>
-                    <label className="srOnly" htmlFor="clip-search">
-                      {t("Search clips")}
-                    </label>
-                    <input
-                      id="clip-search"
-                      type="search"
-                      placeholder={t("Search plays, calls, tags or comments")}
-                      value={clipQuery}
-                      onChange={(event) => setClipQuery(event.target.value)}
-                    />
-                    {(clipQuery || activeClipFilters > 0) && (
-                      <p className="muted">
-                        {statFilter ? statDisplay(statFilter) + " · " : ""}
-                        {locale === "de"
-                          ? `${visiblePlays.length} von ${plays.length} Clips angezeigt.`
-                          : `Showing ${visiblePlays.length} of ${plays.length} clips.`}{" "}
-                        <button className="secondary labelledTool" onClick={clearClipFilters}>
-                          <ActionIcon name="reset" /> {t("Clear filters")}
-                        </button>
-                      </p>
-                    )}
-                  </section>
+                  </SessionClipFilters>
                   <div
                     ref={reelRef}
                     className="playListScroll"

@@ -13,7 +13,23 @@ type Comment = {
   created_at: string;
   can_delete: boolean;
 };
-export default function PlayComments({ api, filmId }: { api: string; filmId: string }) {
+export default function PlayComments({
+  api,
+  filmId,
+  drafts,
+}: {
+  api: string;
+  filmId: string;
+  drafts: Map<string, string>;
+}) {
+  // A local controlled field avoids rerendering the entire playlist on every keystroke.
+  const [text, setText] = useState(() => drafts.get(filmId) ?? "");
+  function edit(value: string) {
+    setText(value);
+    if (value) drafts.set(filmId, value);
+    else drafts.delete(filmId);
+  }
+
   const { t, locale } = useLocale();
   const [comments, setComments] = useState<Comment[]>([]);
   const [loading, setLoading] = useState(true);
@@ -89,8 +105,7 @@ export default function PlayComments({ api, filmId }: { api: string; filmId: str
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (saving) return;
-    const form = event.currentTarget;
-    const body = String(new FormData(form).get("body") || "").trim();
+    const body = text.trim();
     if (!body) {
       setError("Write a comment first.");
       return;
@@ -110,7 +125,7 @@ export default function PlayComments({ api, filmId }: { api: string; filmId: str
       const item: Comment = await response.json();
       if (!controller.signal.aborted) {
         setComments((items) => [...items, item]);
-        form.reset();
+        edit("");
       }
     } catch (e) {
       if (!controller.signal.aborted) setError(e instanceof Error ? e.message : "Comment failed.");
@@ -135,6 +150,8 @@ export default function PlayComments({ api, filmId }: { api: string; filmId: str
           {t("Your comment")}
           <textarea
             name="body"
+            value={text}
+            onChange={(event) => edit(event.currentTarget.value)}
             rows={2}
             maxLength={4000}
             required

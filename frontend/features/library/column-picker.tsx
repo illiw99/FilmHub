@@ -23,9 +23,9 @@ export default function ColumnPicker({
   );
   return (
     <details className="columnPicker">
-      <summary className="labelledTool">
+      <summary className="labelledTool" aria-label={t("Columns")} title={t("Columns")}>
         <ActionIcon name="columns" />
-        {t("Columns")}
+        <span>{t("Columns")}</span>
         <ActionIcon name="chevron" />
       </summary>
       <div>

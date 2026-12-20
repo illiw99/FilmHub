@@ -4,6 +4,17 @@ A coach coming off the field should be able to create Saturday’s game, drop in
 
 The organizing rule is **team → game → clips**. Opening a game gives the coach three views, **Clips**, **Breakdown** and **Stats**. A clip in the game list represents one play.
 
+Select the **Film Hub** mark or name to return to Sessions. Use the back arrow
+instead to return to your previous view. Opening a clip from **Clip library**
+and returning keeps your filter choices and playlist position.
+
+On phones and tablets, use the row below the player to switch between **Clips**,
+**Play data**, **Comments** and **Stats** without restarting the video. Coaches
+can also open **Breakdown** for a session. On a wide screen, the logger and
+comments sit beside the player. In **Clips**, search directly or open **Filters**
+for General, Offense, Defense, tags and **For review**. Close the filters to see
+more rows. Remove an active filter by its label or clear all filters.
+
 ## 1. Make the game library easy to scan
 
 Show the active team, a compact list of recent sessions and one primary action, **＋ New session**. Each row shows the opponent or session title, date and clip count. Show an upload status only while a clip needs attention. Put search at the top, filters behind a filter button, and team and user administration under **My profile** (the photo or initials in the upper right).

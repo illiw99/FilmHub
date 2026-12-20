@@ -231,6 +231,11 @@ test('saved view controls localize and stay within the filter register', async t
   }
 });
 
+async function showSessionFilters(page) {
+  const button = page.locator('.sessionClipFilters .libraryFilterToggle');
+  if (await button.getAttribute('aria-expanded') !== 'true') await button.click();
+}
+
 async function selected(page, number) {
   await page.waitForURL(`${base}/sessions/fixture-session?play=fixture-play-${number}`);
   await page.locator(`.playListSelect[aria-current="true"][aria-label^="Play ${number}:"]`).waitFor();
@@ -399,6 +404,7 @@ test('German session filters, logger, drawing controls and detached entry keep c
   await page.getByLabel(/^(Language|Sprache)$/).selectOption('de');
   await page.getByRole('button', {name:'← Bibliothek'}).waitFor();
   const filters = page.getByRole('region', {name:'Clip-Filter'});
+  await showSessionFilters(page);
   const filterTabs = filters.getByRole('tablist', {name:'Clip-Filterbereiche'});
   await filterTabs.getByRole('tab', {name:'Offense', exact:true}).click();
   const formation = filters.getByRole('combobox', {name:'Formation'});
@@ -544,12 +550,185 @@ test('the upload panel exposes pCloud and retains its queue across clip changes'
   await page.locator('#add-plays-heading').getByText('Practice Fixture').waitFor();
 });
 
+test('clip library restores its own playlist position and follows selection without moving the page', async t => {
+  const {page, films} = await fixture(t);
+  const clip = films[0];
+  films.splice(0, films.length, ...Array.from({length:78}, (_, i) => ({
+    ...clip,id:'clip-'+i, title:'Play '+(i+1), position:i+1, status:'failed',
+  })));
+  await page.setViewportSize({width:1440,height:800});
+  await page.goto(base);
+  await page.locator('.allPlaysTab').click();
+  const list = page.locator('.allPlaysList');
+  const current = list.locator('[aria-current=true]');
+  const checkVisible = async number => {
+    await current.getByText('Play '+number, {exact:true}).waitFor();
+    assert.equal(await current.locator('strong').innerText(),'Play '+number);
+    const item = await current.boundingBox(), frame = await list.boundingBox();
+    assert.ok(item.y >= frame.y - 1 && item.y+item.height <= frame.y+frame.height + 1,
+      JSON.stringify({number,item,frame}));
+  };
+  await list.getByRole('button').nth(59).click();
+  await checkVisible(60);
+  const before = await list.evaluate(el=>el.scrollTop);
+  assert.ok(before>0);
+  await page.getByRole('button',{name:'Open in session'}).click();
+  await page.waitForURL(base+'/sessions/fixture-session?play=clip-59');
+  await page.getByRole('button',{name:'← Library'}).click();
+  await checkVisible(60);
+  assert.equal(await list.evaluate(el=>el.scrollTop),before);
+  await page.setViewportSize({width:390,height:844});
+  const next=page.getByRole('button',{name:'Next play',exact:true});
+  await next.scrollIntoViewIfNeeded();
+  const scrollY = await page.evaluate(()=>window.scrollY);
+  for(let i=61;i<=72;i++){
+    await next.click();
+    await checkVisible(i);
+  }
+  assert.equal(await page.evaluate(()=>window.scrollY),scrollY);
+  await page.locator('.allPlaysSearch input').fill('Play 72');
+  assert.equal(await list.evaluate(el=>el.scrollTop),0);
+  await page.locator('.allPlaysSearch input').clear();
+  await checkVisible(72);
+});
+
+test('compact review opens Clips first and keeps playback and comment drafts across panels', async t => {
+  for (const role of ['coach','player']) {
+    const {page} = await fixture(t,true,role,true);
+    await page.setViewportSize({width:390,height:844});
+    await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');
+    await selected(page,1);
+    const nav = page.locator('.compactGameViews');
+    const view = name=>nav.getByRole('button',{name,exact:true});
+    await view('Clips').waitFor();
+    assert.equal(await view('Clips').getAttribute('aria-pressed'),'true');
+    assert.equal(await view('Breakdown').count(),role==='coach'?1:0);
+    const player = await page.locator('.cinemaPlayer').boundingBox();
+    const rows = await page.locator('.playListScroll').boundingBox();
+    // Even the mock's unavailable-media message must leave two clips visible.
+    assert.ok(rows.y - (player.y + player.height) <= 135);
+    const second = await page.locator('.playListSelect').nth(1).boundingBox();
+    assert.ok(second.y + second.height <= 844);
+    assert.equal(await page.locator('.reviewDetails').isVisible(),false);
+    assert.equal(await page.locator('.sessionClipFilters .libraryFilterToggle').getAttribute('aria-expanded'),'false');
+    await mockDrawingVideo(page,4);
+    const video=await page.locator('video').elementHandle();
+    await video.evaluate(el=>el.play());
+    await view('Comments').tap();
+    const comment=page.getByLabel('Your comment');
+    await comment.fill('Pending note');
+    for (const name of ['Play data','Stats',...(role==='coach'?['Breakdown']:[]),'Clips','Comments']){
+      await view(name).tap();
+      assert.equal(await view(name).getAttribute('aria-pressed'),'true');
+      assert.ok(await video.evaluate(el=>el===document.querySelector('video') && !el.paused && el.currentTime===4));
+      assert.equal(await page.locator('.playListScroll').isVisible(),name==='Clips');
+      assert.equal(await page.locator('.playMetadata').isVisible(),name==='Play data');
+      if (name==='Stats' || name==='Breakdown') {
+        await page.getByRole('button',{name:'Expand video to browser width',exact:true}).tap();
+        assert.equal(await view('Clips').getAttribute('aria-pressed'),'true');
+        assert.equal(await page.locator('.playListScroll').isVisible(),true);
+        assert.equal(await page.locator('.gameStats:visible, .scoutSheet:visible').count(),0);
+        await page.getByRole('button',{name:'Restore video and play information',exact:true}).tap();
+        assert.equal(await view(name).getAttribute('aria-pressed'),'true');
+        assert.equal(await page.locator(name==='Stats'?'.gameStats':'.scoutSheet').isVisible(),true);
+      }
+    }
+    assert.equal(await comment.inputValue(),'Pending note');
+    await page.setViewportSize({width:1280,height:800});
+    await page.locator('.playListScroll').waitFor();
+    assert.equal(await page.locator('.playMetadata').isVisible(),true);
+    await page.setViewportSize({width:390,height:844});
+    await view('Comments').waitFor();
+    assert.equal(await comment.inputValue(),'Pending note');
+    await view('Stats').tap();
+    await page.setViewportSize({width:1440,height:850});
+    await nav.waitFor({state:'detached'});
+    await page.locator('.gameStats').waitFor();
+    await page.setViewportSize({width:390,height:844});
+    await view('Comments').tap();
+    assert.equal(await comment.inputValue(),'Pending note');
+  }
+});
+
+test('comment drafts follow their clip after autoplay, clear on post and expire with the session', async t => {
+  const {page} = await fixture(t,true,'player',true);
+  await page.setViewportSize({width:390,height:844});
+  const play = number=>base+'/sessions/fixture-session?play=fixture-play-'+number;
+  await page.goto(play(1));
+  await selected(page,1);
+  await mockDrawingVideo(page,4);
+  const comments = page.locator('.compactGameViews').getByRole('button',{name:'Comments',exact:true});
+  await comments.tap();
+  const draft = page.getByLabel('Your comment');
+  await draft.fill('First draft');
+  await page.locator('video').evaluate(video=>video.dispatchEvent(new Event('ended')));
+  await page.waitForURL(play(2));
+  assert.equal(await draft.inputValue(),'');
+  await draft.fill('Second draft');
+  await page.getByRole('button',{name:'Previous play',exact:true}).tap();
+  await page.waitForURL(play(1));
+  assert.equal(await draft.inputValue(),'First draft');
+  await page.getByRole('button',{name:'Post comment',exact:true}).tap();
+  await page.locator('.commentList article').getByText('First draft',{exact:true}).waitFor();
+  assert.equal(await draft.inputValue(),'');
+  await page.getByRole('button',{name:'Next play',exact:true}).tap();
+  await page.waitForURL(play(2));
+  assert.equal(await draft.inputValue(),'Second draft');
+  await page.getByRole('button',{name:'Previous play',exact:true}).tap();
+  await page.waitForURL(play(1));
+  assert.equal(await draft.inputValue(),'');
+  await draft.fill('Private draft');
+  await page.evaluate(()=>window.dispatchEvent(new Event('filmhub-session-expired')));
+  await page.locator('#account-email').fill('fixture@example.test');
+  await page.locator('#account-password').fill('synthetic fixture password');
+  await page.getByRole('button',{name:'Sign in',exact:true}).click();
+  await comments.tap();
+  assert.equal(await draft.inputValue(),'');
+});
+
+test('session filter disclosure keeps badges, search and removable criteria usable after closing',async t=>{
+  const {page,films}=await fixture(t);
+  films[2].formation='Trips Left';
+  await page.setViewportSize({width:320,height:800});
+  await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');
+  await selected(page,1);
+  const register=page.getByRole('region',{name:'Clip filters'});
+  const toggle=register.getByRole('button',{name:'Filters',exact:true});
+  const search=register.getByRole('searchbox',{name:'Search clips'});
+  const tracks=()=>register.locator('#clip-search,.libraryFilterToggle,.columnPicker summary,.libraryResultCount').evaluateAll(nodes=>nodes.map(el=>{
+    const {x,width,height}=el.getBoundingClientRect();return [x,width,height];
+  }));
+  const before=await tracks();
+  await toggle.press('Enter');
+  await register.getByLabel('Tag',{exact:true}).selectOption('Pass');
+  await register.getByRole('tab',{name:'Offense',exact:true}).click();
+  const formation=register.getByRole('combobox',{name:'Formation'});
+  await formation.fill('Trips');
+  await formation.press('Enter');
+  await formation.press('Escape');
+  assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+  assert.equal(await toggle.locator('.libraryFilterCount').innerText(),'2');
+  assert.equal(await page.locator('.playListSelect').count(),1);
+  assert.deepEqual(await tracks(),before);
+  await register.getByRole('button',{name:'Remove filter: Formation: Trips'}).click();
+  assert.equal(await page.locator('.playListSelect').count(),2);
+  await search.fill('Third');
+  await selected(page,3);
+  assert.equal(await page.locator('.playListSelect').count(),1);
+  await register.getByRole('button',{name:'Clear filters'}).click();
+  assert.equal(await page.locator('.playListSelect').count(),3);
+  assert.equal(await search.inputValue(),'');
+  assert.deepEqual(await tracks(),before);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+});
+
 test('grouped clip filters intersect and set playback; clearing retains the clip', async t => {
   const { page, films } = await fixture(t);
   films[0].scout = { unit: 'O', situation: 'Red zone', alignment: 'Even', defense_note: 'Watch the edge' };
   films[2].scout = { unit: 'D', situation: 'Red zone', alignment: 'Even', defense_note: 'Watch the edge' };
   await page.goto(`${base}/sessions/fixture-session?play=fixture-play-1`);
   await selected(page, 1);
+  await showSessionFilters(page);
   await page.getByRole('region', {name:'Clip filters'}).getByRole('combobox', { name: 'Situation' }).fill('Red zone');
   await page.getByRole('tablist', { name: 'Clip filter sections' }).getByRole('tab', { name: 'Offense', exact: true }).click();
   await page.getByRole('region', {name:'Clip filters'}).getByRole('combobox', { name: 'Formation' }).fill('Trips');
@@ -585,11 +764,12 @@ test('filter choice keyboard selection and panel order', async t => {
   films[2].formation = 'Trips Left';
   await page.goto(`${base}/sessions/fixture-session?play=fixture-play-1`);
   const panel = page.getByRole('region', {name:'Clip filters'});
+  await showSessionFilters(page);
   const order = await panel.evaluate(el => {
     const tabs = el.querySelector('[role=tablist]');
     const fields = el.querySelector('.playMetadataFields');
     const search = el.querySelector('#clip-search');
-    return Boolean(tabs.compareDocumentPosition(fields) & Node.DOCUMENT_POSITION_FOLLOWING) && Boolean(fields.compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING);
+    return Boolean(tabs.compareDocumentPosition(fields) & Node.DOCUMENT_POSITION_FOLLOWING) && Boolean(search.compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING);
   });
   assert.equal(order, true);
   await panel.getByRole('tab', {name:'Offense', exact:true}).click();
@@ -647,6 +827,7 @@ test('review stars persist, do not switch clips and survive saving play informat
   await page.reload();
   await selected(page, 1);
   await page.getByRole('button', { name: 'Remove from review: First play', exact: true }).waitFor();
+  await showSessionFilters(page);
   await page.getByRole('button', { name: 'For review', exact: true }).click();
   assert.equal(await page.locator('.clipMetadataTable tbody tr').count(), 2);
   await page.getByRole('button', { name: 'Remove current play from review', exact: true, pressed: true }).click();
@@ -677,6 +858,7 @@ test('players can view and filter review marks without editing actions', async t
   assert.equal(await page.getByRole('columnheader', { name: 'Actions', exact: true }).count(), 0);
   assert.equal(await page.locator('.reviewFlag svg[aria-hidden=true]').count(), 2);
   assert.equal(await page.locator('.playListSelect[aria-current] .playListNumber svg').count(), 1);
+  await showSessionFilters(page);
   await page.getByRole('button', { name: 'For review', exact: true }).click();
   assert.equal(await page.locator('.clipMetadataTable tbody tr').count(), 1);
 });
@@ -1951,13 +2133,13 @@ test('workbook rows retain drafts on replay and failure and merge scouting field
   const button = name => page.getByRole('button',{name,exact:true});
   await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');
   await button('Breakdown').click();
-  await page.getByLabel('Formation for First play').fill('Singleback');
-  await page.getByLabel('Formation for First play').press('Alt+ArrowDown');
-  assert.ok(await page.getByLabel('Formation for Second play').evaluate(el=>el===document.activeElement));
+  await page.getByLabel('Formation for First play', {exact:true}).fill('Singleback');
+  await page.getByLabel('Formation for First play', {exact:true}).press('Alt+ArrowDown');
+  assert.ok(await page.getByLabel('Formation for Second play', {exact:true}).evaluate(el=>el===document.activeElement));
   await button('Second play').click();
   await selected(page,2);
   await button('Breakdown').click();
-  assert.equal(await page.getByLabel('Formation for First play').inputValue(),'Singleback');
+  assert.equal(await page.getByLabel('Formation for First play', {exact:true}).inputValue(),'Singleback');
   await page.locator('.scoutGroups').getByRole('button',{name:'Offense',exact:true}).click();
   const endpoint = '**/mock-api/api/films/fixture-play-1';
   await page.route(endpoint, route => route.fulfill({status:503,json:{detail:'Try again'}}),{times:1});
@@ -2014,7 +2196,7 @@ test('workbook Retry all retries only failed rows, preserves partial failures an
   await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');
   await page.getByRole('button',{name:'Breakdown',exact:true}).click();
   for (const [title,value] of [['First play','  Spread  '],['Second play','  Bunch  ']]) {
-    const field = page.getByLabel(`Formation for ${title}`);
+    const field = page.getByLabel(`Formation for ${title}`, {exact:true});
     await field.fill(value);
     await field.press('Enter');
     await page.getByRole('alert').filter({hasText:`Failure fixture-play-${title === 'First play' ? 1 : 2}`}).waitFor();
@@ -2063,7 +2245,7 @@ test('workbook Retry all excludes permanent HTTP errors while retaining their dr
   await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');
   await page.getByRole('button',{name:'Breakdown',exact:true}).click();
   for (const [title,value,detail] of [['First play','Lost draft','Film not found'],['Second play',' Retry me ','Service unavailable']]) {
-    const input = page.getByLabel(`Formation for ${title}`);
+    const input = page.getByLabel(`Formation for ${title}`, {exact:true});
     await input.fill(value); await input.press('Enter');
     await page.getByRole('alert').filter({hasText:detail}).waitFor();
   }
@@ -2073,7 +2255,7 @@ test('workbook Retry all excludes permanent HTTP errors while retaining their dr
   assert.equal(attempts['fixture-play-1'].length,1);
   assert.equal(attempts['fixture-play-2'].length,2);
   assert.equal(attempts['fixture-play-2'][1].formation,'Retry me');
-  assert.equal(await page.getByLabel('Formation for First play').inputValue(),'Lost draft');
+  assert.equal(await page.getByLabel('Formation for First play', {exact:true}).inputValue(),'Lost draft');
   await page.getByRole('alert').filter({hasText:'Film not found'}).waitFor();
   const retry = page.getByRole('button',{name:'Retry all',exact:true});
   assert.equal(await retry.getAttribute('aria-disabled'),'true');
@@ -2098,7 +2280,7 @@ test('workbook Retry all classifies null HTTP error bodies and localizes the fal
   await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');
   await page.getByRole('button',{name:'Breakdown',exact:true}).click();
   for (const [title,value,status] of [['First play','Keep draft',404],['Second play','Retry draft',503]]) {
-    const field = page.getByLabel(`Formation for ${title}`);
+    const field = page.getByLabel(`Formation for ${title}`, {exact:true});
     await field.fill(value); await field.press('Enter');
     await page.getByRole('alert').filter({hasText:`Request failed (${status}). Please try again.`}).waitFor();
   }
@@ -2109,7 +2291,7 @@ test('workbook Retry all classifies null HTTP error bodies and localizes the fal
   const second = page.locator('tr').filter({has:page.getByRole('button',{name:'Second play',exact:true})});
   await second.getByRole('status').filter({hasText:'Gespeichert'}).waitFor();
   assert.deepEqual(attempts, {'fixture-play-1':1, 'fixture-play-2':2});
-  assert.equal(await page.getByLabel('Formation für First play').inputValue(),'Keep draft');
+  assert.equal(await page.getByLabel('Formation für First play', {exact:true}).inputValue(),'Keep draft');
   await page.getByRole('alert').filter({hasText:'Anfrage fehlgeschlagen (404). Bitte versuche es erneut.'}).waitFor();
   assert.equal(await page.getByRole('button',{name:'Alle erneut versuchen'}).getAttribute('aria-disabled'),'true');
 });
@@ -2130,7 +2312,7 @@ test('workbook Retry all preserves edits made during retry and does not leak to 
   });
   await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');
   await page.getByRole('button',{name:'Breakdown',exact:true}).click();
-  const field = page.getByLabel('Formation for First play');
+  const field = page.getByLabel('Formation for First play', {exact:true});
   await field.fill('Trips modified'); await field.press('Enter');
   await page.getByRole('alert').filter({hasText:'Offline'}).waitFor();
   await page.getByRole('button',{name:'Retry all'}).click(); await retryStarted;
@@ -2152,7 +2334,7 @@ test('a saving workbook row stays locked across views while other rows remain ed
   const tab=name=>page.getByRole('button',{name,exact:true});
   await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');
   await tab('Breakdown').click();
-  const first=page.getByLabel('Formation for First play');
+  const first=page.getByLabel('Formation for First play', {exact:true});
   let release;
   const gate=new Promise(resolve=>{release=resolve;});
   await page.route('**/mock-api/api/films/fixture-play-1',async route=>{
@@ -2164,7 +2346,7 @@ test('a saving workbook row stays locked across views while other rows remain ed
   await tab('Stats').click();
   await tab('Breakdown').click();
   assert.ok(await first.isDisabled());
-  const second=page.getByLabel('Formation for Second play');
+  const second=page.getByLabel('Formation for Second play', {exact:true});
   await second.fill('Empty');
   release();
   await page.waitForFunction(()=>document.querySelector('#scout-fixture-play-1-formation')?.disabled===false);
@@ -3207,6 +3389,7 @@ test('library and clip filter counts never resize buttons, search or adjacent tr
   assert.deepEqual(await filterTracks(page, managerTools), manager);
   await page.goto(base + '/sessions/fixture-session?play=fixture-play-1');
   await selected(page, 1);
+  await showSessionFilters(page);
   const clipTabs = '.clipFilterRegister .playLogTabs [role=tab]';
   const clips = await filterTracks(page, clipTabs);
   await page.locator('.reviewFilter').click();
@@ -4002,6 +4185,7 @@ test('down buttons toggle PAT and replace selections in logger and filters', asy
   await page.setViewportSize({width:320,height:800});
   await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');
   await selected(page,1);
+  await page.getByRole('button', {name:'Play data', exact:true}).click();
   const logger = page.locator('.playMetadata').getByRole('group',{name:'Down',exact:true});
   await logger.getByRole('button',{name:'PAT'}).click();
   await page.waitForFunction(()=>document.querySelector('.playMetadata [role=status]')?.textContent === 'Saved');
@@ -4200,12 +4384,12 @@ test('workbook localizes HTTP fallback, preserves backend details, and clears di
   await page.route('**/mock-api/api/films/fixture-play-1', route => route.fulfill({status:503,json:++attempts===1?{}:{detail:'Request failed (503). Please try again.'}}));
   await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');
   await page.getByRole('button',{name:'Breakdown',exact:true}).click();
-  await page.getByLabel('Formation for First play').fill('Draft');
-  await page.getByLabel('Formation for First play').press('Enter');
+  await page.getByLabel('Formation for First play', {exact:true}).fill('Draft');
+  await page.getByLabel('Formation for First play', {exact:true}).press('Enter');
   await page.getByRole('alert').filter({hasText:'Request failed (503). Please try again.'}).waitFor();
   await page.getByLabel('Language').selectOption('de');
   await page.getByRole('alert').filter({hasText:'Anfrage fehlgeschlagen (503). Bitte versuche es erneut.'}).waitFor();
-  assert.equal(await page.getByLabel('Formation für First play').inputValue(),'Draft');
+  assert.equal(await page.getByLabel('Formation für First play', {exact:true}).inputValue(),'Draft');
   await page.getByRole('button',{name:'Erneut versuchen',exact:true}).click();
   await page.getByRole('alert').filter({hasText:'Request failed (503). Please try again.'}).waitFor();
   await page.locator('tr').filter({has:page.getByRole('button',{name:'First play',exact:true})}).getByRole('button',{name:'Verwerfen'}).click();
@@ -4483,7 +4667,11 @@ test('fixed play choices appear in both filters and both logger windows with usa
     const log=page.locator('.playMetadata'), clips=page.locator('.clipFilterRegister');
     for (const width of [320,390,768,1440]) {
       await page.setViewportSize({width,height:900});
-      await check(log,width,'logger'); await check(clips,width,'clips');
+      if (width < 1100) await page.getByRole('button', {name:de ? 'Daten' : 'Play data', exact:true}).click();
+      await check(log,width,'logger');
+      if (width < 1100) await page.getByRole('button', {name:'Clips',exact:true}).click();
+      await showSessionFilters(page);
+      await check(clips,width,'clips');
     }
     const popupEvent=page.waitForEvent('popup');
     await log.getByRole('button',{name:de?'Eingabefenster öffnen':'Open entry window'}).click();
@@ -4826,7 +5014,7 @@ test('profile changes login email and initials, preserving the selected clip and
   await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');
   await selected(page, 1);
   await button('Breakdown').click();
-  await page.getByLabel('Formation for First play').fill('Unsaved motion');
+  await page.getByLabel('Formation for First play', {exact:true}).fill('Unsaved motion');
   await button('My profile').click();
   await button('Edit profile').click();
   const editor = page.locator('.profileEditor');
@@ -4860,7 +5048,7 @@ test('profile changes login email and initials, preserving the selected clip and
   await page.locator('.localeSwitch select').selectOption('en');
   await button('Back to film').click();
   assert.equal(new URL(page.url()).searchParams.get('play'), 'fixture-play-1');
-  assert.equal(await page.getByLabel('Formation for First play').inputValue(), 'Unsaved motion');
+  assert.equal(await page.getByLabel('Formation for First play', {exact:true}).inputValue(), 'Unsaved motion');
   assert.equal(counts.documents, 1);
 });
 
@@ -4996,6 +5184,7 @@ test('profile tabs preserve the film selection and filters without playing the h
   const {page} = await fixture(t);
   await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');
   await selected(page,1);
+  await showSessionFilters(page);
   await page.locator('.clipFilterRegister .reviewFilter').click();
   await selected(page,2);
   await mockDrawingVideo(page);
@@ -5170,6 +5359,7 @@ test('scouting columns sort display independently and QB remains editable and fi
   assert.match(await rows.nth(1).textContent(), /QB 12/);
   await page.getByRole('button', { name: 'Next play', exact: true }).click();
   await selected(page, 2);
+  await showSessionFilters(page);
   await page.getByRole('region', { name: 'Clip filters' }).getByRole('tab', { name: /Offense/ }).click();
   await page.getByRole('region', { name: 'Clip filters' }).getByRole('combobox', { name: 'Quarterback' }).fill('QB 3');
   assert.equal(await rows.count(), 1);
@@ -5434,19 +5624,26 @@ test('comments tab fits compact header and long threads do not stretch video', a
   await page.goto(base+'/sessions/fixture-session?play=fixture-play-1'); await selected(page,1);
   for(const language of ['en','de']) {
     await page.getByLabel(/^(Language|Sprache)$/).selectOption(language);
-    const header=page.locator('.reviewDetails .playLogHeader');
+    const header=page.locator('.gameViews');
     const buttons=header.locator('button'); const bounds=await buttons.evaluateAll(items=>items.map(el=>{const b=el.getBoundingClientRect();return {left:b.left,right:b.right,top:b.top,bottom:b.bottom}}));
     const outer=await header.boundingBox();
-    assert.ok(bounds.every(b=>b.left>=outer.x && b.right<=outer.x+outer.width && Math.abs(b.top-bounds[0].top)<2));
+    assert.ok(bounds.every(b=>b.left>=outer.x-0.1 && b.right<=outer.x+outer.width+0.1 && Math.abs(b.top-bounds[0].top)<2));
     assert.ok(bounds.slice(0,4).every(b=>b.right-b.left>=44));
-    assert.ok(Math.abs((bounds[1].right-bounds[1].left)-(bounds[2].right-bounds[2].left))<2);
-    const comment=page.getByRole('tab',{name:language==='de'?'Kommentare':'Comments',exact:true});
+    assert.ok(bounds.every((b,i)=>!i || b.left>=bounds[i-1].right));
+    assert.ok(bounds.every(b=>b.bottom-b.top>=44));
+    const comment=header.getByRole('button',{name:language==='de'?'Kommentare':'Comments',exact:true});
     const videoBefore=await page.locator('.cinemaPlayer video').boundingBox();
     await comment.click(); await page.locator('.commentList article').first().waitFor();
     const videoAfter=await page.locator('.cinemaPlayer video').boundingBox();
     assert.equal(videoAfter.height,videoBefore.height);
     assert.ok(await page.locator('.commentList').evaluate(el=>el.scrollHeight>el.clientHeight));
-    await header.getByRole('tab',{name:language==='de'?'Allgemein':'General',exact:true}).click();
+    await header.getByRole('button',{name:language==='de'?'Daten':'Play data',exact:true}).click();
+    const logTabs = page.locator('.reviewDetails .playLogHeader [role=tab]');
+    const widths = await logTabs.evaluateAll(tabs=>tabs.map(tab=>tab.getBoundingClientRect().width));
+    assert.equal(widths.length, 3);
+    assert.ok(widths.every(width => width >= 44));
+    assert.ok(Math.abs(widths[1] - widths[2]) < 2);
+    await page.locator('.reviewDetails').getByRole('tab',{name:language==='de'?'Allgemein':'General',exact:true}).click();
   }
 });
 
@@ -5455,6 +5652,7 @@ test('logger controls remain evenly sized at desktop and phone widths', async t 
   const {page}=await fixture(t);
   for(const width of [320,1440]) {
     await page.setViewportSize({width,height:900}); await page.goto(base+'/sessions/fixture-session?play=fixture-play-1'); await selected(page,1);
+    if (width < 1100) await page.getByRole('button', {name:'Play data',exact:true}).click();
     const form=page.getByRole('form',{name:'Play information for First play'});
     if(width === 1440) { const details=await page.locator('.reviewDetails').boundingBox(); const player=await page.locator('.cinemaPlayer').boundingBox(); assert.ok(Math.abs(details.height-player.height)<2); }
     const distance=await form.getByLabel('Distance',{exact:true}).boundingBox();
@@ -5541,19 +5739,27 @@ test('comments connect directly to tabs without an empty panel for coaches and p
       await page.setViewportSize({width, height: 900});
       await page.goto(base + '/sessions/fixture-session?play=fixture-play-1');
       await selected(page, 1);
-      await page.getByRole('tab', {name:'Comments', exact:true}).click();
-      const tabs = page.locator('.reviewDetails .playLogTabs');
+      const compact = width < 1100;
+      const tabs = page.locator(compact ? '.gameViews' : '.reviewDetails .playLogTabs');
+      const commentTab = tabs.getByRole(compact ? 'button' : 'tab', {name:'Comments', exact:true});
+      await commentTab.click();
       const metadata = page.locator('.reviewDetails > .playMetadata');
       const comments = page.getByRole('complementary', {name:'Team comments'});
       const tabBox = await tabs.boundingBox();
-      const metadataBox = await metadata.boundingBox();
       const commentBox = await comments.boundingBox();
-      assert.ok(Math.abs((tabBox.y + tabBox.height) - commentBox.y) <= 2);
-      assert.ok(Math.abs((metadataBox.y + metadataBox.height) - commentBox.y) <= 1);
-      assert.equal(await metadata.evaluate(el => getComputedStyle(el).borderBottomLeftRadius), '0px');
+      if (compact) {
+        assert.equal(await metadata.isVisible(), false);
+        assert.ok(Math.abs(tabBox.y + tabBox.height - commentBox.y) <= 10);
+      } else {
+        const metadataBox = await metadata.boundingBox();
+        assert.ok(Math.abs((tabBox.y + tabBox.height) - commentBox.y) <= 2);
+        assert.ok(Math.abs((metadataBox.y + metadataBox.height) - commentBox.y) <= 1);
+        assert.equal(await metadata.evaluate(el => getComputedStyle(el).borderBottomLeftRadius), '0px');
+      }
       await comments.getByLabel('Your comment').fill('Draft remains');
-      await tabs.getByRole('tab', {name:role === 'coach' ? 'General' : 'Details', exact:true}).click();
-      await page.getByRole('tab', {name:'Comments', exact:true}).click();
+      if (compact) await tabs.getByRole('button', {name:'Play data', exact:true}).click();
+      else await tabs.getByRole('tab', {name:role === 'coach' ? 'General' : 'Details', exact:true}).click();
+      await commentTab.click();
       assert.equal(await comments.getByLabel('Your comment').inputValue(), 'Draft remains');
     }
   }
@@ -5630,7 +5836,7 @@ test('long comment authors do not overlap delete action or waste space for read-
   for (const width of [320,1440]) {
     await page.setViewportSize({width,height:900});
     await page.goto(base+'/sessions/fixture-session?play=fixture-play-1'); await selected(page,1);
-    await page.getByRole('tab',{name:'Comments',exact:true}).click();
+    await page.getByRole(width<1100?'button':'tab',{name:'Comments',exact:true}).click();
     const card=page.getByRole('complementary',{name:'Team comments'});
     const strong=card.getByText(author,{exact:true}); await strong.waitFor();
     const text=await strong.boundingBox();

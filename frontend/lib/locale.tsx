@@ -448,6 +448,8 @@ const german = {
   Goal: "Endzone",
   Clips: "Clips",
   "Library sections": "Bibliotheksbereiche",
+  "Session views": "Einheitsansichten",
+  "Play data": "Daten",
   "Clip filters": "Clip-Filter",
   "Clip filter sections": "Clip-Filterbereiche",
   "All play filters": "Spielzugfilter",

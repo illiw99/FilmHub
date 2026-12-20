@@ -1,7 +1,7 @@
 "use client";
 import { useId, useRef, useState } from "react";
 import ActionIcon from "../../components/action-icon";
-import SegmentedChoice, { isPlayChoice, playChoices } from "../../components/segmented-choice";
+import SegmentedChoice from "../../components/segmented-choice";
 import SessionSelect from "../../components/session-select";
 import { IconButton } from "../../components/ui";
 import { useLocale } from "../../lib/locale";
@@ -15,6 +15,7 @@ import {
 } from "./play-filters";
 import { sessionTypes } from "./session-form";
 import SavedViews from "./saved-views";
+import { useFieldChips, ActiveFilters } from "./active-filters";
 
 export type LibraryPlayFilters = {
   query: string;
@@ -90,25 +91,13 @@ export default function LibraryFilters({
     t("Ungrouped").toLocaleLowerCase().includes(sessionQuery);
   const matchCount = matchingGames.length + Number(showUngrouped);
 
-  const active = [];
-  for (const [field, label] of Object.values(filterGroups).flat()) {
-    const value = f.fields[field];
-    if (!value) continue;
-    const choice = isPlayChoice(field)
-      ? playChoices[field].find((item) => item.value === value)
-      : null;
-    const text = choice ? (choice.label === "PAT" ? choice.label : t(choice.label)) : value;
-    active.push({
-      key: field,
-      label: field === "review" ? t(label) : `${t(label)}: ${text}`,
-      remove: () =>
-        setFilters((current) => ({
-          ...current,
-          fields: { ...current.fields, [field]: "" },
-          exact: current.exact.filter((item) => item !== field),
-        })),
-    });
-  }
+  const active = useFieldChips(f.fields, (field) =>
+    setFilters((current) => ({
+      ...current,
+      fields: { ...current.fields, [field]: "" },
+      exact: current.exact.filter((item) => item !== field),
+    })),
+  );
   for (const session of f.sessions) {
     const name = session
       ? (games.find((game) => game.id === session)?.title ?? `${t("Missing session")}: ${session}`)
@@ -211,41 +200,7 @@ export default function LibraryFilters({
             `${resultCount} ${resultCount === 1 ? (locale === "de" ? "Clip" : "clip") : locale === "de" ? "Clips" : "clips"}`}
         </span>
       </div>
-      {(active.length > 0 || f.query) && (
-        <div className="libraryActiveFilters" role="group" aria-label={t("Active filters")}>
-          <div className="libraryChips">
-            {active.map((chip) => (
-              <button
-                type="button"
-                key={chip.key}
-                className="libraryFilterChip"
-                aria-label={`${t("Remove filter")}: ${chip.label}`}
-                title={chip.label}
-                onClick={() => {
-                  chip.remove();
-                  filterButton.current?.focus({ preventScroll: true });
-                }}
-              >
-                <span>{chip.label}</span>
-                <ActionIcon name="close" />
-              </button>
-            ))}
-          </div>
-          <button
-            type="button"
-            aria-label={t("Clear filters")}
-            title={t("Clear filters")}
-            className="allPlaysClear labelledTool"
-            onClick={() => {
-              clear();
-              filterButton.current?.focus({ preventScroll: true });
-            }}
-          >
-            <ActionIcon name="reset" />
-            <span>{t("Clear filters")}</span>
-          </button>
-        </div>
-      )}
+      <ActiveFilters active={active} query={f.query} clear={clear} filterButton={filterButton} />
       <div hidden={panel !== "saved"} id={id + "-saved"} className="libraryFilterPanel">
         <SavedViews
           teamKey={teamKey}

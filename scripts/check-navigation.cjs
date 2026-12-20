@@ -5374,6 +5374,9 @@ test('text placement preserves short right-side anchors and fits long text', asy
   assert.match(await short.textContent(), /Fixture Coach/);
   bounds = await surface.boundingBox();
   await surface.click({position:{x:bounds.width * .1,y:bounds.height * .25}});
+  // Emulate WebKit's follow-up mouse press landing on the editor padding.
+  await page.locator('.drawingTextBox').click({position:{x:4,y:50}});
+  assert.ok(await page.locator('.drawingTextBox textarea:focus').isVisible());
   await page.getByLabel('Annotation text').fill('W'.repeat(120));
   await page.getByLabel('Annotation text').press('Enter');
   const long = page.locator('.drawingCard').last();

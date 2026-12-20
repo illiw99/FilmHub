@@ -8,4 +8,26 @@
     max-height: 58svh;
     object-fit: contain;
   }
+
+  /* On short frames the floating pen row would cover the top of the play.
+     Keep it and its settings in flow after transport without moving the video. */
+  .fullscreenPlayer > video.inlineFilm ~ .drawingToolbar {
+    position: relative;
+    inset: auto;
+    max-width: none;
+    justify-content: center;
+    border-top: 1px solid var(--theme-border);
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .fullscreenPlayer > video.inlineFilm ~ .drawingToolbar > button {
+    width: 40px;
+    height: 40px;
+  }
+  .fullscreenPlayer > video.inlineFilm ~ .drawingToolbar .drawingPenSettings {
+    position: static;
+    order: 1;
+    max-width: 100%;
+    box-shadow: none;
+  }
 }

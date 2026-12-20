@@ -908,6 +908,12 @@ export default function VideoDrawings({
             {editing && tool === "text" && textBox && (
               <div
                 className="drawingTextBox"
+                onMouseDown={(event) => {
+                  // WebKit can synthesize a mouse press on the new editor's
+                  // padding after a placement tap. Keep textarea focus until
+                  // the user taps outside, without blocking text selection.
+                  if (!(event.target instanceof HTMLTextAreaElement)) event.preventDefault();
+                }}
                 data-light-surface={lightTextSurface(color)}
                 style={{
                   left:

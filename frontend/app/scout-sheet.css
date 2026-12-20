@@ -1,173 +1,342 @@
+/* Session workbook: the first column owns playback, progress and row recovery. */
 .scoutSheet {
-  display: grid;
-  gap: var(--ui-space-2);
   min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ui-space-2);
 }
-.scoutSheetHeader {
+.scoutSheet .scoutSheetHeader,
+.scoutSheetHeader h2,
+.scoutSaveTools,
+.scoutSaveSummary,
+.scoutSheet .scoutRetryAll {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--ui-space-2);
-}
-.scoutSheetHeader h2 {
+  gap: 8px;
   margin: 0;
 }
-.scoutSheetHeader p {
-  margin: 4px 0 0;
-  color: var(--theme-muted);
-  font-size: 0.875rem;
+.scoutSheet .scoutSheetHeader {
+  padding: 0;
+  justify-content: space-between;
+  border: 0;
+}
+.scoutSheetHeader h2 {
+  font-size: 17px;
+  line-height: 1.2;
+}
+.scoutSheetHeader h2 .actionIcon,
+.scoutSaveSummary .actionIcon {
+  color: var(--theme-accent);
 }
 .scoutSaveTools {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--ui-space-2);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--theme-muted);
 }
-.scoutSaveTools > span {
-  font-size: 0.85rem;
+.scoutSaveSummary b {
+  display: none;
+}
+.scoutSaveSummary[data-failed="true"] .actionIcon {
+  color: var(--theme-danger);
+}
+.scoutSaveSummary {
+  font-variant-numeric: tabular-nums;
+  gap: 4px;
+}
+.scoutSheet .scoutRetryAll {
+  font-size: 13px;
+  font-weight: 600;
+  height: 40px;
+  padding: 0 10px;
+}
+.scoutRetryAll[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: default;
+}
+.scoutGroups {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  border: 1px solid var(--theme-border);
+  border-radius: var(--ui-radius-panel);
+  background: var(--theme-surface);
+  gap: 4px;
+  padding: 4px;
+}
+.scoutGroups button {
+  border-radius: var(--ui-radius-control);
+  border: 1px solid transparent;
+  color: var(--theme-muted);
+  background: none;
+  padding: 4px;
+  min-height: 36px;
+  font-size: 13px;
   font-weight: 600;
 }
+.scoutGroups button:hover {
+  background: var(--theme-raised);
+}
+.scoutGroups button[aria-pressed="true"] {
+  color: var(--theme-accent);
+  border-color: color-mix(in srgb, var(--theme-accent) 32%, transparent);
+  background: var(--theme-selected);
+}
+.scoutGroupShort {
+  display: none;
+}
 .scoutSheetScroll {
+  --scout-pin: 176px;
+  min-width: 0;
+  max-height: 68dvh;
   overflow: auto;
-  max-height: 70vh;
+  scroll-padding-left: calc(var(--scout-pin) + 6px);
+  scroll-padding-top: 40px;
   border: 1px solid var(--theme-border);
-  border-radius: 8px;
+  border-radius: var(--ui-radius-panel);
 }
 .scoutSheet table {
-  border-collapse: separate;
+  width: 100%;
   border-spacing: 0;
-  min-width: 100%;
-  width: max-content;
-  font-size: 0.82rem;
+  font-size: 13px;
 }
 .scoutSheet th,
 .scoutSheet td {
-  padding: 5px;
-  border-right: 1px solid var(--theme-border);
+  padding: 5px 8px;
   border-bottom: 1px solid var(--theme-border);
   background: var(--theme-surface);
   text-align: left;
+}
+.scoutSheet tbody tr:last-child > * {
+  border-bottom: 0;
 }
 .scoutSheet thead {
   position: sticky;
   top: 0;
   z-index: 2;
 }
-.scoutSheet thead tr:first-child th {
+.scoutSheet thead th {
+  font-size: 12px;
+  padding-block: 9px;
+  color: var(--theme-muted);
   background: var(--theme-raised);
-  text-align: center;
+  white-space: nowrap;
 }
-.scoutSheet thead tr:nth-child(2) th {
-  top: 34px;
-  background: var(--theme-raised);
-}
-.scoutSheet tbody th {
+.scoutSheet th:first-child {
   position: sticky;
   left: 0;
   z-index: 1;
-  min-width: 150px;
+  width: var(--scout-pin);
+  min-width: var(--scout-pin);
+  max-width: var(--scout-pin);
+  border-right: 1px solid var(--theme-border);
 }
-.scoutSheet input,
-.scoutSheet select {
+.scoutClip {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.scoutSheet .scoutClipLink {
+  flex: 1;
+  min-width: 0;
+  color: var(--theme-text);
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  padding: 0;
+  text-align: left;
+  min-height: 36px;
+  margin: 0;
+}
+.scoutClipLink > span {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.scoutClipLink small {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  margin-top: 3px;
+  white-space: nowrap;
+  padding-right: 20px;
+}
+.scoutClipLink small > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.scoutClipLink small .actionIcon {
+  width: 13px;
+  height: 13px;
+  color: var(--theme-accent);
+  flex: none;
+}
+.scoutClipLink:hover > span {
+  color: var(--theme-accent);
+  text-decoration: underline;
+}
+.scoutRowState {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  color: var(--theme-muted);
+  line-height: 0;
+}
+.scoutRowState .actionIcon {
+  width: 16px;
+  height: 16px;
+}
+.scoutClip:has(.scoutDiscard) .scoutRowState {
+  right: 34px;
+  color: var(--theme-accent);
+}
+.scoutClip:has(.scoutDiscard) .scoutClipLink small > span {
+  display: none;
+}
+.scoutSheet .scoutClip .scoutDiscard {
+  flex: none;
+}
+.scoutRowError {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.scoutSheet tr[data-error="true"] .scoutRowState,
+.scoutSheet .scoutRowError [role="alert"] {
+  color: var(--theme-danger);
+}
+.scoutRowError [role="alert"] {
+  flex: 1 0 100%;
+  margin: 3px 0;
+  font-weight: 500;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.scoutSheet .scoutSaveCell .secondary {
+  display: grid;
+  place-items: center;
+  min-height: 30px;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  margin: 0;
+  border-radius: 6px;
+}
+.scoutSheet input {
   box-sizing: border-box;
-  width: 130px;
-  min-height: 34px;
-  padding: 5px 7px;
+  width: 100%;
+  min-width: 140px;
+  height: 36px;
+  margin: 0;
+  padding: 5px 8px;
   border: 1px solid var(--theme-border);
-  border-radius: 4px;
+  border-radius: var(--ui-radius-control);
   font: inherit;
 }
+.scoutSheet .segments {
+  min-width: max-content;
+  height: 38px;
+  padding: 2px;
+}
+.scoutSheet .segments button {
+  flex: 1 0 auto;
+  padding: 3px 7px;
+  min-width: 31px;
+  max-width: 138px;
+  font-size: 12px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.scoutSheet tbody tr:is(:focus-within, :hover) > * {
+  background: var(--theme-selected);
+}
 .scoutSheet input:focus,
-.scoutSheet select:focus,
 .scoutSheet button:focus-visible {
   outline: 2px solid var(--theme-focus);
   outline-offset: 1px;
 }
-.scoutSheet .scoutGroupToggle,
-.scoutSheet .scoutClipLink {
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
+@media (max-width: 760px) {
+  .scoutSheetScroll {
+    --scout-pin: 118px;
+    max-height: 62dvh;
+  }
+  .scoutSheet th,
+  .scoutSheet td {
+    padding-inline: 5px;
+  }
+  .scoutSheet .scoutClipLink {
+    font-size: 12px;
+  }
+  .scoutSheetHeader h2 {
+    font-size: 15px;
+  }
+  .scoutSheet .scoutRetryAll {
+    width: 40px;
+    justify-content: center;
+    padding: 0;
+  }
+  .scoutSheet .scoutRetryAll span {
+    display: none;
+  }
+  .scoutSaveSummary {
+    font-size: 12px;
+  }
+  .scoutSheet .segments button {
+    padding-inline: 6px;
+  }
 }
-.scoutSheet .scoutClipLink {
-  padding: 0;
-  text-align: left;
-  text-decoration: underline;
-  font-weight: 600;
+@media (max-width: 560px) {
+  .scoutSheetHeader h2 {
+    font-size: 14px;
+  }
+  .scoutSheetHeader h2 .actionIcon {
+    display: none;
+  }
+  .scoutSaveSummary > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip: rect(0, 0, 0, 0);
+    overflow: hidden;
+  }
+  .scoutSaveSummary {
+    width: 46px;
+    justify-content: flex-end;
+    gap: 2px;
+  }
+  .scoutSaveSummary b {
+    display: block;
+    font-size: 11px;
+  }
+  .scoutGroups {
+    grid-template-columns: 1.3fr 1.25fr 0.72fr 0.72fr 1.25fr;
+    gap: 2px;
+    padding: 3px;
+  }
+  .scoutGroups button {
+    font-size: 12px;
+    padding: 2px;
+  }
+  .scoutGroupShort {
+    display: inline;
+  }
+  .scoutGroupFull {
+    display: none;
+  }
 }
-.scoutSheet tbody th small {
-  display: block;
-  color: var(--theme-muted);
-  font-weight: 400;
-}
-.scoutSaveCell {
-  position: sticky;
-  right: 0;
-  z-index: 1;
-  min-width: 140px;
-}
-.filmApp .scoutSaveCell .secondary {
-  margin: 2px;
-  padding: 5px 8px;
-}
-.scoutSaveCell [role="alert"] {
-  display: block;
-  max-width: 180px;
-  color: var(--theme-danger);
-  font-size: 0.75rem;
-}
-.scoutSheetEmpty {
-  padding: 24px;
-  text-align: center;
-  border: 1px dashed var(--theme-border);
-  border-radius: 8px;
-}
-.scoutSheetSrOnly {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
-}
-@media (max-width: 700px) {
-  .scoutSheetHeader {
-    align-items: flex-start;
-    flex-direction: column;
+@media (max-width: 360px) {
+  .scoutGroups button {
+    font-size: 11px;
   }
   .scoutSheetScroll {
-    max-height: 62vh;
+    --scout-pin: 108px;
   }
-}
-
-.scoutSheet .scoutGroups {
-  flex-wrap: wrap;
-  margin: 0;
-}
-.scoutSheetHeader {
-  padding: 0;
-  margin: 0;
-  border: 0;
-}
-@media (max-width: 700px) {
-  .scoutSaveCell {
-    position: static;
+  .scoutSheet .scoutClipLink {
+    font-size: 11px;
   }
-  .scoutSheet tbody th {
-    min-width: 85px;
-    max-width: 110px;
-    overflow-wrap: anywhere;
-  }
-}
-
-.scoutSheet thead th:first-child {
-  position: sticky;
-  left: 0;
-  z-index: 1;
-  background: var(--theme-raised);
 }

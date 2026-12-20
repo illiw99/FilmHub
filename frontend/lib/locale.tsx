@@ -121,12 +121,20 @@ const german = {
   Outcome: "Ergebnis",
   "Pass outcome": "Passergebnis",
   "Coach scouting workbook": "Scouting-Tabelle für Coaches",
+  "Workbook shortcuts": "Tastenkürzel der Scouting-Tabelle",
+  "Next field": "Nächstes Feld",
+  "Previous or next clip": "Vorheriger oder nächster Clip",
+  "Save text entry": "Texteingabe speichern",
+  "Edits save automatically. Select a clip name to replay it.":
+    "Änderungen werden automatisch gespeichert. Wähle einen Clipnamen für die Wiedergabe.",
   "Scouting workbook": "Scouting-Tabelle",
   "Tab across · Alt + ↑/↓ between clips · Enter saves a text entry":
     "Tab zum nächsten Feld · Alt + ↑/↓ zwischen Clips · Enter speichert eine Texteingabe",
   "All changes saved": "Alle Änderungen gespeichert",
   "Retry all": "Alle erneut versuchen",
   "Scouting fields": "Scouting-Felder",
+  "Select Add clips to start your breakdown.":
+    "Wähle „Clips hinzufügen“, um mit der Auswertung zu beginnen.",
   "No clips to scout yet.": "Noch keine Clips zum Scouting.",
   Clip: "Clip",
   Changes: "Änderungen",
@@ -152,6 +160,16 @@ const german = {
   "4th": "4.",
   "Clear session search": "Einheitssuche löschen",
   "No sessions match.": "Keine passenden Einheiten.",
+  "Reading the report": "Auswertung lesen",
+  "The cards summarize this session. Choose a snap count to replay it, or completions to see passing results.":
+    "Die Übersicht gilt für diese Einheit. Wähle Offense oder Defense für die Clips und die Passquote für die Passstatistik.",
+  "Bars show each value’s share of its column. Select a count to watch those clips.":
+    "Die Balken zeigen den Anteil pro Spalte. Wähle eine Zahl, um die Clips anzusehen.",
+  "Markers show the most frequent down, situation and game phase in this session.":
+    "Die Symbole zeigen, welches Down, welche Spielsituation und welche Spielphase am häufigsten vorkommen.",
+  "This game": "Dieses Spiel",
+  "Count + %": "Anzahl + %",
+  Completions: "Passquote",
   "Game statistics": "Spielstatistik",
   "Offensive snaps": "Offensive Spielzüge",
   "Defensive snaps": "Defensive Spielzüge",

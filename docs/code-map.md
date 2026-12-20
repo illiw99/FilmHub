@@ -8,6 +8,7 @@ when moving responsibilities; read only the paths needed for a task.
 | Product plan for the game library, clips, replay and game statistics | `docs/README.md` |
 | Repeatable coach, device, cloud and session acceptance checks | `docs/film-room-recheck.md` |
 | Game library, all-plays library, game views, selected clip and filtered playback | `frontend/app/page.tsx`, `frontend/features/library/all-plays.tsx`, `frontend/features/library/play-filters.tsx` |
+| Workbook and report layout, keyboard focus, shortcut help and comparison bars | `frontend/app/scout-sheet.css`, `frontend/features/library/game-stats.css`, `frontend/features/library/report-tools.tsx` |
 | Workbook rows, cross-game reports, CSV export, stat sample sizes and trend markers, clip actions | `frontend/features/library/scout-sheet.tsx`, `frontend/features/library/game-stats.tsx`, `frontend/features/film/play-metadata.tsx`, `frontend/features/library/clip-actions.tsx` |
 | Home link, session/clip URLs, browser Back/Forward and shared links | `frontend/components/brand-home.tsx`, `frontend/features/library/film-navigation.ts`, `frontend/app/sessions/[sessionId]/page.tsx`, `frontend/app/page.tsx`, `scripts/check-navigation.cjs` |
 | Film session metadata, modal and tags and bulk organization | `frontend/features/library/session-form.tsx`, `frontend/features/library/session-dialog.tsx`, `frontend/features/library/organize-plays.tsx` |

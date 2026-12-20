@@ -1,0 +1,489 @@
+.scoutReport .statThirds {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+}
+.scoutReport .statThirds i {
+  width: 3px;
+  border-radius: 1px;
+  background: var(--theme-border);
+}
+.scoutReport .statThirds i:nth-child(1) {
+  height: 5px;
+}
+.scoutReport .statThirds i:nth-child(2) {
+  height: 7px;
+}
+.scoutReport .statThirds i:nth-child(3) {
+  height: 9px;
+}
+.scoutReport .statThirds i.on {
+  background: var(--theme-accent);
+}
+
+.gameStats {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ui-space-2);
+  font-variant-numeric: tabular-nums;
+}
+.statHighlights,
+.reportControls,
+.reportActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.statHighlights {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: stretch;
+}
+.statHighlights > button,
+.reportControls,
+.reportScroll {
+  color: var(--theme-text);
+  border: 1px solid var(--theme-border);
+  background: var(--theme-surface);
+  border-radius: var(--ui-radius-panel);
+}
+.statHighlights > button {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  text-align: left;
+  column-gap: 12px;
+  padding: 12px 16px;
+  margin: 0;
+  align-items: center;
+}
+.statHighlights > button > .actionIcon {
+  grid-row: span 2;
+  width: 36px;
+  height: 36px;
+  padding: 8px;
+  background: var(--theme-selected);
+  border-radius: 10px;
+  color: var(--theme-accent);
+}
+.statHighlights > button:disabled {
+  cursor: default;
+  opacity: 1;
+}
+.statHighlights > button:not(:disabled):hover {
+  border-color: var(--theme-accent);
+}
+.statHighlights :is(.summaryShort, .summaryLabel) {
+  color: var(--theme-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.statHighlights strong {
+  margin-top: 3px;
+  font-size: clamp(18px, 2vw, 24px);
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.statHighlights .noAttempts {
+  font-size: 14px;
+  font-weight: 500;
+}
+.summaryShort {
+  display: none;
+}
+.reportControls {
+  display: grid;
+  align-items: end;
+  grid-template-columns: minmax(0, 1.3fr) minmax(224px, 1.2fr) minmax(0, 1fr) minmax(0, 0.8fr) auto;
+  padding: 10px 12px;
+}
+.reportControls[data-compare="false"] {
+  grid-template-columns: minmax(0, 1.4fr) minmax(225px, 1fr) minmax(0, 1fr) auto;
+}
+.reportControls label,
+.reportControls .segmentedField {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  font-size: 12px;
+  font-weight: 600;
+}
+.reportControls select,
+.reportControls .segments {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  min-height: 40px;
+  padding: 2px;
+  margin: 0;
+  border-radius: var(--ui-radius-control);
+}
+.reportControls select {
+  font-size: 13px;
+  font-weight: 400;
+  padding-inline: 8px;
+  text-overflow: ellipsis;
+}
+.reportControls .segments button {
+  flex: 1 0 auto;
+  padding: 4px;
+}
+.reportActions .secondary,
+.scoutSheet .reportHelpButton,
+.reportHelp .secondary {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  height: 40px;
+  min-height: 40px;
+  padding: 0 10px;
+  gap: 6px;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.reportActions .reportHelpButton,
+.scoutSheet .reportHelpButton,
+.reportHelp .secondary {
+  width: 40px;
+  padding: 0;
+}
+.reportHelp {
+  margin: auto;
+  padding: 12px 16px;
+  background: var(--theme-surface);
+  color: var(--theme-text);
+  border: 1px solid var(--theme-border);
+  border-radius: var(--ui-radius-panel);
+  width: min(340px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  box-shadow: 0 10px 36px #0003;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.reportHelp:popover-open {
+  display: block;
+}
+@supports (position-area: bottom span-left) {
+  @media (min-width: 540px) and (min-height: 760px) {
+    .reportHelp:popover-open {
+      /* With the trigger at mid-screen, allow for half its height and the gap.
+         On smaller screens the native centered popover uses the full viewport. */
+      max-height: calc(50dvh - 40px);
+      inset: auto;
+      position-area: bottom span-left;
+      position-try-fallbacks: flip-block;
+      justify-self: end;
+      margin: 6px 0;
+    }
+  }
+}
+.reportHelp > div,
+.reportHelp dl > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.reportHelp dl,
+.reportHelp p {
+  margin: 8px 0;
+  color: var(--theme-muted);
+}
+.reportHelp kbd {
+  background: var(--theme-raised);
+  color: var(--theme-text);
+  border: 1px solid var(--theme-border);
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 12px;
+}
+.reportHelp dd {
+  margin: 0;
+  text-align: right;
+}
+.reportHelp dt {
+  white-space: nowrap;
+}
+.reportHelp dl > div {
+  padding-block: 5px;
+}
+.reportScroll {
+  max-width: 100%;
+  overflow: auto;
+  max-height: 68dvh;
+  --label-width: clamp(140px, 34vw, 400px);
+  --value-width: 178px;
+  scroll-padding-left: var(--label-width);
+}
+.scoutReport {
+  table-layout: fixed;
+  width: 100%;
+  border-spacing: 0;
+  font-size: 13px;
+}
+.scoutReport[data-comparison="true"] {
+  min-width: calc(var(--label-width) + var(--report-columns) * var(--value-width));
+}
+.scoutReport th,
+.scoutReport td {
+  padding: 4px 12px;
+  text-align: right;
+  background: var(--theme-surface);
+  border-bottom: 1px solid var(--theme-border);
+  overflow-wrap: anywhere;
+}
+.scoutReport th:first-child {
+  text-align: left;
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  width: var(--label-width);
+  border-right: 1px solid var(--theme-border);
+}
+.scoutReport thead {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+.scoutReport thead th,
+.scoutReport tfoot :is(td, th) {
+  padding-block: 10px;
+  font-weight: 600;
+  background: var(--theme-raised);
+}
+.scoutReport tfoot :is(td, th) {
+  border-bottom: 0;
+}
+.scoutReport thead small {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  margin-top: 2px;
+}
+.reportName {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.scoutReport tbody tr:is(:hover, :focus-within) :is(td, th) {
+  background: var(--theme-selected);
+}
+.scoutReport td button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  min-height: 40px;
+  padding: 0 6px;
+  margin: 0;
+  border: 0;
+  background: none;
+  color: var(--theme-accent);
+  font-size: 13px;
+  font-weight: 600;
+}
+.scoutReport td button > span:last-child {
+  flex: 0 0 6ch;
+  text-align: right;
+}
+.scoutReport[data-percent="true"] td button > span:last-child {
+  flex-basis: 21ch;
+}
+/* Share one scale across every row, even when counts have different widths. */
+.scoutReport[data-comparison="true"] td button {
+  flex-direction: column-reverse;
+  align-items: stretch;
+  justify-content: center;
+  gap: 5px;
+}
+.scoutReport[data-comparison="true"] td button > span:last-child {
+  flex: none;
+}
+.scoutReport[data-comparison="true"] .statBar {
+  height: 5px;
+  flex: none;
+}
+.scoutReport td button:hover > span:last-child {
+  text-decoration: underline;
+}
+.scoutReport td button:focus-visible {
+  outline-offset: -2px;
+}
+.statBar {
+  flex: 1;
+  min-width: 0;
+  height: 7px;
+  border-radius: 4px;
+  background: var(--theme-raised);
+  overflow: hidden;
+}
+.statBar > span {
+  display: block;
+  height: 100%;
+  background: var(--theme-accent);
+  border-radius: inherit;
+}
+.scoutReport .statTrends {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: 3px;
+}
+.statTrends [role="img"],
+.statTrends [role="img"] > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.statTrends [role="img"] {
+  background: var(--theme-raised);
+  color: var(--theme-muted);
+  border-radius: 4px;
+  padding: 2px 5px;
+  font-size: 11px;
+  line-height: 1.25;
+  font-weight: 500;
+  max-width: 100%;
+}
+.statTrends .actionIcon {
+  width: 12px;
+  height: 12px;
+  flex: none;
+}
+@media (max-width: 1080px) {
+  .reportActions .secondary {
+    width: 40px;
+    padding: 0;
+  }
+  .reportActions button span {
+    display: none;
+  }
+  .reportControls select {
+    font-size: 12px;
+  }
+}
+@media (max-width: 940px) {
+  .reportControls,
+  .reportControls[data-compare="false"] {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  }
+  .reportActions {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .reportFormat {
+    grid-column: span 2;
+  }
+  .reportControls[data-compare="false"] .reportFormat {
+    grid-column: 1/-1;
+  }
+  .statHighlights > button {
+    padding: 10px;
+    column-gap: 8px;
+  }
+}
+@media (max-width: 720px) {
+  .statHighlights {
+    grid-template-columns: 1fr 1fr 1.5fr;
+    gap: 6px;
+  }
+  .statHighlights > button {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: flex-start;
+    padding: 9px;
+    min-width: 0;
+    gap: 2px;
+  }
+  .statHighlights .actionIcon {
+    display: none;
+  }
+  .summaryShort {
+    display: block;
+  }
+  .statHighlights .summaryLabel {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip: rect(0, 0, 0, 0);
+    overflow: hidden;
+  }
+  .statHighlights strong {
+    font-size: clamp(14px, 4.1vw, 16px);
+  }
+  .statHighlights .noAttempts {
+    font-size: 12px;
+  }
+  .statHighlights .summaryShort {
+    font-size: 12px;
+  }
+  .reportControls,
+  .reportControls[data-compare="false"] {
+    padding: 8px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 8px;
+  }
+  .reportControls .reportField {
+    grid-column: 1/-1;
+    grid-row: 1;
+    margin-right: 96px;
+  }
+  .reportFormat {
+    grid-column: auto;
+  }
+  .reportActions {
+    grid-column: 1/-1;
+    grid-row: 1;
+    justify-self: end;
+  }
+  .reportControls .segmentedField {
+    grid-column: 1/-1;
+  }
+  .reportControls .segmentedField > span {
+    display: none;
+  }
+  .scoutReport th,
+  .scoutReport td {
+    padding: 4px 7px;
+  }
+  .scoutReport td button {
+    padding: 0 2px;
+    gap: 4px;
+    font-size: 12px;
+  }
+  .scoutReport[data-percent="true"] td button {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    justify-content: center;
+    gap: 5px;
+  }
+  .scoutReport[data-percent="true"] td button > span:last-child {
+    flex: none;
+  }
+  .scoutReport[data-percent="true"] .statBar {
+    height: 5px;
+    flex: none;
+  }
+  .reportScroll {
+    --value-width: 158px;
+    --label-width: clamp(124px, 38vw, 180px);
+  }
+  .statTrends [role="img"] {
+    padding: 1px 3px;
+  }
+  .scoutReport thead th {
+    font-size: 12px;
+  }
+}

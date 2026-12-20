@@ -1143,6 +1143,17 @@ export default function Home() {
       {!compact && editSession}
     </SessionNavigation>
   );
+  // Only an explicit report drill-down should move the page. A normal playback
+  // advance must keep the current scroll position in the film room.
+  function revealReportPlayer() {
+    requestAnimationFrame(() => {
+      const room = document.querySelector<HTMLElement>(".watchScreen .reviewWorkspace");
+      if (!room) return;
+      const top = room.getBoundingClientRect().top;
+      const header = document.querySelector(".appTopbar")?.getBoundingClientRect().bottom ?? 0;
+      if (top < header) window.scrollBy(0, top - header - 8);
+    });
+  }
   const report =
     reviewView === "breakdown" && game && coach ? (
       <ScoutSheet
@@ -1156,6 +1167,7 @@ export default function Home() {
           clearClipFilters();
           setGameView("clips");
           selectPlay(id);
+          revealReportPlayer();
         }}
       />
     ) : reviewView === "stats" && game ? (
@@ -1185,6 +1197,7 @@ export default function Home() {
               !!window.history.state?.filmhubFromLibrary,
             );
             setSelectedId(first.id);
+            revealReportPlayer();
           }
         }}
       />

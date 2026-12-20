@@ -1,8 +1,11 @@
 import ActionIcon from "../../components/action-icon";
+import { EmptyState } from "../../components/content-state";
+import { ReportHelp, revealReportControl } from "./report-tools";
+import "./game-stats.css";
 import { Button } from "../../components/ui";
 import SegmentedChoice, { playChoices } from "../../components/segmented-choice";
 
-import { useState } from "react";
+import { type CSSProperties, useState } from "react";
 import { useLocale, type TranslationKey } from "../../lib/locale";
 import type { Film, Game, PassOutcome, ScoutData } from "../../lib/types";
 
@@ -305,6 +308,11 @@ export default function GameStats({
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
+  const metric = (count: number, total: number) => (
+    <span className="statBar" aria-hidden="true">
+      <span style={{ width: total ? `${(count / total) * 100}%` : "0%" }} />
+    </span>
+  );
   const passing = counts(current, "pass_outcome", "");
   const complete = passing.get("complete")?.count ?? 0;
   const attempts =
@@ -318,7 +326,13 @@ export default function GameStats({
             onClick={() => onSelect(game.id, { field: "unit", value, unit: "" })}
             disabled={!current.some((film) => film.scout?.unit === value)}
           >
-            <span>{t(value === "O" ? "Offensive snaps" : "Defensive snaps")}</span>
+            <ActionIcon name={value === "O" ? "route" : "shield"} />
+            <span className="summaryLabel">
+              {t(value === "O" ? "Offensive snaps" : "Defensive snaps")}
+            </span>
+            <span className="summaryShort" aria-hidden="true">
+              {t(value === "O" ? "Offense" : "Defense")}
+            </span>
             <strong>{current.filter((film) => film.scout?.unit === value).length}</strong>
           </button>
         ))}
@@ -329,16 +343,20 @@ export default function GameStats({
             setField("pass_outcome");
           }}
         >
-          <span>{t("Pass completions")}</span>
-          <strong>
+          <ActionIcon name="target" />
+          <span className="summaryLabel">{t("Pass completions")}</span>
+          <span className="summaryShort" aria-hidden="true">
+            {t("Completions")}
+          </span>
+          <strong className={!attempts ? "noAttempts" : undefined}>
             {attempts
               ? `${complete}/${attempts} (${Math.round((complete / attempts) * 100)}%)`
               : t("No recorded attempts")}
           </strong>
         </button>
       </div>
-      <div className="reportControls">
-        <label>
+      <div className="reportControls" data-compare={games.length > 1}>
+        <label className="reportField">
           {t("Breakdown")}
           <select value={field} onChange={(e) => setField(e.target.value as Field)}>
             {Object.entries(reportFields).map(([key, name]) => (
@@ -355,7 +373,7 @@ export default function GameStats({
           onChange={(next) => setUnit(next as Unit)}
         />
         {games.length > 1 && (
-          <label>
+          <label className="reportCompare">
             {t("Compare game")}
             <select
               value={allGames ? "*" : compareId}
@@ -364,7 +382,7 @@ export default function GameStats({
                 setCompareId(e.target.value === "*" ? "" : e.target.value);
               }}
             >
-              <option value="">{t("This game only")}</option>
+              <option value="">{t("This game")}</option>
               <option value="*">{t("All games")}</option>
               {games
                 .filter((item) => item.id !== game.id)
@@ -377,149 +395,220 @@ export default function GameStats({
             </select>
           </label>
         )}
-        <label>
+        <label className="reportFormat">
           {t("Show")}
           <select
+            title={t(percent ? "Count and % of column" : "Clip count")}
             value={percent ? "share" : "count"}
             onChange={(e) => setPercent(e.target.value === "share")}
           >
             <option value="count">{t("Clip count")}</option>
-            <option value="share">{t("Count and % of column")}</option>
+            <option value="share">{t("Count + %")}</option>
           </select>
         </label>
-        <Button variant="secondary" className="labelledTool" type="button" onClick={exportReport}>
-          <ActionIcon name="download" />
-          {t("Export CSV")}
-        </Button>
-      </div>
-      <div className="reportScroll">
-        <table className="scoutReport">
-          <caption className="srOnly">
-            {t(reportFields[field] as TranslationKey)} {locale === "de" ? "nach Spiel" : "by game"}
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col">{t(reportFields[field] as TranslationKey)}</th>
-              {columns.map((item, index) => (
-                <th key={item.id} scope="col">
-                  {item.title}
-                  {columns.length > 1 && item.played_on && <small>{item.played_on}</small>}
-                  {columns.length > 1 && (
-                    <small className="statColumnCount">{ofClips(totals[index])}</small>
-                  )}
-                </th>
-              ))}
-              {columns.length > 1 && (
-                <th scope="col">
-                  {t("Total")}
-                  <small className="statColumnCount">{ofClips(sum(totals))}</small>
-                </th>
+        <div className="reportActions">
+          <Button
+            variant="secondary"
+            aria-label={t("Export CSV")}
+            title={t("Export CSV")}
+            type="button"
+            onClick={exportReport}
+          >
+            <ActionIcon name="download" />
+            <span>{t("Export CSV")}</span>
+          </Button>
+          <ReportHelp label={t("Reading the report")}>
+            <p>
+              {t(
+                "The cards summarize this session. Choose a snap count to replay it, or completions to see passing results.",
               )}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map(({ key, label, values, trend }) => {
-              const rowLabel = displayStat({ field, value: label });
-              const phase = (third: 1 | 2 | 3) => {
-                const key =
-                  third === 1 ? "early in the game" : third === 2 ? "mid-game" : "late in the game";
-                const label = t(key);
-                return label.charAt(0).toUpperCase() + label.slice(1);
-              };
-              const trendText = {
-                down: trend?.down
-                  ? `${statLabel({ field: "down", value: trend.down.value })} · ${shareLabel(trend.down.support, trend.down.total)}`
-                  : null,
-                situation: trend?.situation
-                  ? `${t("Situation")}: ${trend.situation.value} · ${shareLabel(trend.situation.support, trend.situation.total)}`
-                  : null,
-                sequence: trend?.sequence
-                  ? `${phase(trend.sequence.third)} · ${shareLabel(trend.sequence.support, trend.sequence.total)}`
-                  : null,
-              };
-              return (
-                <tr key={key}>
-                  <th scope="row">
-                    {rowLabel}
-                    {trend && (trendText.down || trendText.situation || trendText.sequence) && (
-                      <span className="statTrends" role="group" aria-label={t("Trend markers")}>
-                        {trend.down && (
-                          <span
-                            role="img"
-                            aria-label={trendText.down ?? undefined}
-                            title={trendText.down ?? undefined}
-                          >
-                            <span aria-hidden="true">
-                              ↓{trend.down.value === "0" ? "P" : trend.down.value}
-                            </span>
-                          </span>
-                        )}
-                        {trend.situation && (
-                          <span
-                            role="img"
-                            aria-label={trendText.situation ?? undefined}
-                            title={trendText.situation ?? undefined}
-                          >
-                            <span aria-hidden="true">
-                              ⚑{" "}
-                              {trend.situation.value.length > 14
-                                ? trend.situation.value.slice(0, 13) + "…"
-                                : trend.situation.value}
-                            </span>
-                          </span>
-                        )}
-                        {trend.sequence && (
-                          <span
-                            role="img"
-                            aria-label={trendText.sequence ?? undefined}
-                            title={trendText.sequence ?? undefined}
-                          >
-                            <span className="statThirds" aria-hidden="true">
-                              <i className={trend.sequence.third >= 1 ? "on" : ""} />
-                              <i className={trend.sequence.third >= 2 ? "on" : ""} />
-                              <i className={trend.sequence.third >= 3 ? "on" : ""} />
-                            </span>
-                          </span>
-                        )}
-                      </span>
+            </p>
+            <p>
+              {t(
+                "Bars show each value’s share of its column. Select a count to watch those clips.",
+              )}
+            </p>
+            <p>
+              {t("Markers show the most frequent down, situation and game phase in this session.")}
+            </p>
+          </ReportHelp>
+        </div>
+      </div>
+      {!rows.length ? (
+        <EmptyState title={t("No clips in this breakdown.")}>
+          {(unit || field === "pass_outcome") &&
+            films.some(
+              (film) =>
+                film.status !== "deleting" && columns.some((column) => film.game_id === column.id),
+            ) && (
+              <Button
+                variant="secondary"
+                type="button"
+                onClick={() => {
+                  setUnit("");
+                  if (field === "pass_outcome") setField("formation");
+                }}
+              >
+                <ActionIcon name="reset" />
+                {t("Clear filters")}
+              </Button>
+            )}
+        </EmptyState>
+      ) : (
+        <div
+          className="reportScroll"
+          key={JSON.stringify([field, unit, compareId, allGames])}
+          onFocus={revealReportControl}
+        >
+          <table
+            className="scoutReport"
+            data-comparison={columns.length > 1}
+            data-percent={percent}
+            style={
+              { "--report-columns": columns.length + (columns.length > 1 ? 1 : 0) } as CSSProperties
+            }
+          >
+            <caption className="srOnly">
+              {t(reportFields[field] as TranslationKey)}{" "}
+              {locale === "de" ? "nach Spiel" : "by game"}
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">{t(reportFields[field] as TranslationKey)}</th>
+                {columns.map((item, index) => (
+                  <th key={item.id} scope="col">
+                    <span className="reportName" title={item.title}>
+                      {item.title}
+                    </span>
+                    {columns.length > 1 && item.played_on && <small>{item.played_on}</small>}
+                    {columns.length > 1 && (
+                      <small className="statColumnCount">{ofClips(totals[index])}</small>
                     )}
                   </th>
-                  {values.map((count, index) => (
-                    <td key={columns[index].id}>
-                      {count ? (
-                        <button
-                          aria-label={cellAria(
-                            rowLabel,
-                            count,
-                            totals[index],
-                            columns[index].title,
+                ))}
+                {columns.length > 1 && (
+                  <th scope="col">
+                    {t("Total")}
+                    <small className="statColumnCount">{ofClips(sum(totals))}</small>
+                  </th>
+                )}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map(({ key, label, values, trend }) => {
+                const rowLabel = displayStat({ field, value: label });
+                const phase = (third: 1 | 2 | 3) => {
+                  const key =
+                    third === 1
+                      ? "early in the game"
+                      : third === 2
+                        ? "mid-game"
+                        : "late in the game";
+                  const label = t(key);
+                  return label.charAt(0).toUpperCase() + label.slice(1);
+                };
+                const trendText = {
+                  down: trend?.down
+                    ? `${statLabel({ field: "down", value: trend.down.value })} · ${shareLabel(trend.down.support, trend.down.total)}`
+                    : null,
+                  situation: trend?.situation
+                    ? `${t("Situation")}: ${trend.situation.value} · ${shareLabel(trend.situation.support, trend.situation.total)}`
+                    : null,
+                  sequence: trend?.sequence
+                    ? `${phase(trend.sequence.third)} · ${shareLabel(trend.sequence.support, trend.sequence.total)}`
+                    : null,
+                };
+                return (
+                  <tr key={key}>
+                    <th scope="row">
+                      <span className="reportName" title={rowLabel}>
+                        {rowLabel}
+                      </span>
+                      {trend && (trendText.down || trendText.situation || trendText.sequence) && (
+                        <span className="statTrends" role="group" aria-label={t("Trend markers")}>
+                          {trend.down && (
+                            <span
+                              role="img"
+                              aria-label={trendText.down ?? undefined}
+                              title={trendText.down ?? undefined}
+                            >
+                              <span aria-hidden="true">
+                                <ActionIcon name="down" />
+                                {trend.down.value === "0" ? "P" : trend.down.value}
+                              </span>
+                            </span>
                           )}
-                          onClick={() => onSelect(columns[index].id, { field, value: label, unit })}
-                        >
-                          {cellText(count, totals[index])} <span aria-hidden="true">›</span>
-                        </button>
-                      ) : (
-                        "0"
+                          {trend.situation && (
+                            <span
+                              role="img"
+                              aria-label={trendText.situation ?? undefined}
+                              title={trendText.situation ?? undefined}
+                            >
+                              <span aria-hidden="true">
+                                <ActionIcon name="flag" />
+                                {trend.situation.value.length > 14
+                                  ? trend.situation.value.slice(0, 13) + "…"
+                                  : trend.situation.value}
+                              </span>
+                            </span>
+                          )}
+                          {trend.sequence && (
+                            <span
+                              role="img"
+                              aria-label={trendText.sequence ?? undefined}
+                              title={trendText.sequence ?? undefined}
+                            >
+                              <span className="statThirds" aria-hidden="true">
+                                <i className={trend.sequence.third >= 1 ? "on" : ""} />
+                                <i className={trend.sequence.third >= 2 ? "on" : ""} />
+                                <i className={trend.sequence.third >= 3 ? "on" : ""} />
+                              </span>
+                            </span>
+                          )}
+                        </span>
                       )}
-                    </td>
-                  ))}
-                  {columns.length > 1 && <td>{cellText(sum(values), sum(totals))}</td>}
-                </tr>
-              );
-            })}
-          </tbody>
-          <tfoot>
-            <tr>
-              <th scope="row">{t("Total")}</th>
-              {totals.map((n, i) => (
-                <td key={columns[i].id}>{n}</td>
-              ))}
-              {columns.length > 1 && <td>{sum(totals)}</td>}
-            </tr>
-          </tfoot>
-        </table>
-      </div>
-      {!rows.length && <p className="muted">{t("No clips in this breakdown.")}</p>}
+                    </th>
+                    {values.map((count, index) => (
+                      <td key={columns[index].id}>
+                        {count ? (
+                          <button
+                            aria-label={cellAria(
+                              rowLabel,
+                              count,
+                              totals[index],
+                              columns[index].title,
+                            )}
+                            onClick={() =>
+                              onSelect(columns[index].id, { field, value: label, unit })
+                            }
+                          >
+                            {metric(count, totals[index])}
+                            <span>
+                              {cellText(count, totals[index])} <span aria-hidden="true">›</span>
+                            </span>
+                          </button>
+                        ) : (
+                          "0"
+                        )}
+                      </td>
+                    ))}
+                    {columns.length > 1 && <td>{cellText(sum(values), sum(totals))}</td>}
+                  </tr>
+                );
+              })}
+            </tbody>
+            <tfoot>
+              <tr>
+                <th scope="row">{t("Total")}</th>
+                {totals.map((n, i) => (
+                  <td key={columns[i].id}>{n}</td>
+                ))}
+                {columns.length > 1 && <td>{sum(totals)}</td>}
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      )}
     </section>
   );
 }

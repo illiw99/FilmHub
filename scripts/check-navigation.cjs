@@ -3084,8 +3084,8 @@ test('sessions with only clips pending deletion explain the wait without a blank
     assert.equal(await page.locator('.watchScreen .emptyState button, .clipBrowser, .playListScroll, video').count(),0);
     assert.equal(await page.getByRole('button',{name:'Add clips',exact:true}).count(),role==='coach'?1:0);
     await page.locator('.gameViews').getByRole('button',{name:'Stats',exact:true}).click();
-    await page.locator('.gameStats').waitFor();
-    assert.equal(await status.count(),0);
+    await page.locator('.gameStats').getByRole('status').getByText('No clips in this breakdown.',{exact:true}).waitFor();
+    assert.equal(await status.filter({hasText:'All clips are pending deletion.'}).count(),0);
     await page.locator('.gameViews').getByRole('button',{name:'Clips',exact:true}).click();
     await page.locator('.localeSwitch select').selectOption('de');
     await status.getByText('Alle Clips werden gelöscht.',{exact:true}).waitFor();
@@ -6841,5 +6841,175 @@ test('phone report controls leave enough room for localized report options', asy
       }));
     }
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  }
+});
+
+test('workbook keeps the current row, save controls and keyboard focus visible behind pinned labels', async t => {
+  const { page, films } = await fixture(t);
+  for (let i=4; i<=30; i++) films.push({
+    ...films[0], id:'drill-'+i, position:i, title:'Sunset tournament clip '+i,
+  });
+  await page.setViewportSize({width:320,height:660});
+  await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');
+  await selected(page,1);
+  const button = name => page.getByRole('button',{name,exact:true});
+  await button('Breakdown').click();
+  const sheet = page.locator('.scoutSheet');
+  const scroll = sheet.locator('.scoutSheetScroll');
+  const tabs = sheet.locator('.scoutGroups');
+  const help = sheet.getByRole('button',{name:'Workbook shortcuts'});
+  await help.focus();
+  await page.keyboard.press('Enter');
+  const popup = sheet.locator('.reportHelp:popover-open');
+  await popup.getByText('Save text entry').waitFor();
+  assert.ok(await popup.evaluate(el=>{
+    const rect=el.getBoundingClientRect();
+    return rect.left >= 0 && rect.right <= innerWidth && rect.top >= 0 && rect.bottom <= innerHeight;
+  }));
+  await page.keyboard.press('Escape');
+  await popup.waitFor({state:'hidden'});
+  assert.ok(await help.evaluate(el=>document.activeElement===el));
+  await tabs.getByRole('button',{name:'Offense',exact:true}).click();
+  const deep = sheet.getByLabel('Receiver for Sunset tournament clip 18',{exact:true});
+  await deep.focus();
+  await page.waitForFunction(()=>{
+    const input=document.activeElement;
+    const rect=input.getBoundingClientRect();
+    const pin=document.querySelector('.scoutSheet thead th').getBoundingClientRect();
+    return input.id==='scout-drill-18-receiver' && rect.left>=pin.right && rect.right<=innerWidth &&
+      rect.top>=pin.bottom && input===document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2);
+  });
+  const position = await scroll.evaluate(el=>[el.scrollLeft,el.scrollTop]);
+  assert.ok(position[0]>0 && position[1]>0);
+  await tabs.getByRole('button',{name:'Overview'}).click();
+  assert.deepEqual(await scroll.evaluate(el=>[el.scrollLeft,el.scrollTop]),[0,position[1]]);
+  const tracks = () => sheet.locator('.scoutRetryAll, .reportHelpButton').evaluateAll(nodes=>
+    nodes.map(el=>[el.offsetLeft,el.offsetWidth,el.offsetHeight]));
+  const before = await tracks();
+  const first = sheet.getByLabel('Formation for First play',{exact:true});
+  await page.route('**/mock-api/api/films/fixture-play-1',route=>
+    route.fulfill({status:503,json:{detail:'Try again'}}),{times:1});
+  await first.fill('Stack');await first.press('Enter');
+  await sheet.getByRole('alert').getByText('Try again').waitFor();
+  const row=sheet.locator('tbody tr').first();
+  assert.ok(await scroll.evaluate(el=>el.scrollLeft>0));
+  for (const name of ['Retry','Discard']) {
+    assert.ok(await row.getByRole('button',{name,exact:true}).evaluate(el=>{
+      const r=el.getBoundingClientRect();
+      return r.left>=0 && r.right<=innerWidth && el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+    }));
+  }
+  assert.deepEqual(await tracks(),before);
+  await row.getByRole('button',{name:'Discard',exact:true}).click();
+  assert.equal(await first.inputValue(),'Trips');
+  await sheet.getByRole('button',{name:'Sunset tournament clip 18'}).click();
+  await page.waitForURL(/play=drill-18/);
+  await page.waitForFunction(()=>document.querySelector('video').getBoundingClientRect().top >=
+    document.querySelector('.appTopbar').getBoundingClientRect().bottom);
+});
+
+test('stat bars share one column scale, keep long comparisons readable and drill down on phones', async t => {
+  const {page,films,games}=await fixture(t);
+  for(let i=4;i<=13;i++)films.push({...films[0],id:'sample-'+i,position:i});
+  games[1].title='Comparison '.repeat(10);
+  for(let i=0;i<5;i++)games.push({...games[1],id:'empty-game-'+i});
+  await page.setViewportSize({width:390,height:844});
+  await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');
+  await selected(page,1);
+  await page.getByRole('button',{name:'Stats',exact:true}).click();
+  const stats=page.locator('.gameStats');
+  const compare=stats.getByLabel('Compare game');
+  const show=stats.getByRole('combobox',{name:'Show',exact:true});
+  const bars = stats.locator('tbody tr td:first-of-type .statBar');
+  async function checkBars() {
+    const metrics=await bars.evaluateAll(nodes=>nodes.map(el=>({
+      width:el.getBoundingClientRect().width,fill:el.firstElementChild.getBoundingClientRect().width,
+    })));
+    assert.equal(metrics.length,2);
+    assert.ok(metrics[0].width>64);
+    assert.equal(metrics[0].width,metrics[1].width);
+    for(const [index,count] of [12,1].entries())
+      assert.ok(Math.abs(metrics[index].fill-metrics[index].width*count/13)<1);
+  }
+  await checkBars();
+  await show.selectOption('share');
+  await compare.selectOption('*');
+  for(const width of [320,390,768,1440]) {
+    await page.setViewportSize({width,height:844});
+    await checkBars();
+    if (width<500)assert.equal((await compare.boundingBox()).y,(await show.boundingBox()).y);
+    assert.ok(await stats.evaluate(el=>{
+      const scroll=el.querySelector('.reportScroll');
+      const pin=el.querySelector('thead th');
+      const left=pin.getBoundingClientRect().left;
+      scroll.scrollLeft=scroll.scrollWidth;
+      const last=el.querySelector('thead th:last-child').getBoundingClientRect();
+      const aligned=last.right<=scroll.getBoundingClientRect().right+1 && Math.abs(pin.getBoundingClientRect().left-left)<1;
+      scroll.scrollLeft=0;
+      return aligned && document.documentElement.scrollWidth <= innerWidth && pin.getBoundingClientRect().height<120;
+    }));
+  }
+  // An empty comparison contributes zero, not a clickable or colored bar.
+  assert.equal(await stats.locator('tbody tr:first-child td').nth(2).innerText(),'0');
+  assert.equal(await stats.locator('tbody tr:first-child td').nth(2).locator('button,.statBar').count(),0);
+  await page.setViewportSize({width:320,height:660});
+  await stats.locator('tbody tr').first().locator('td button').nth(1).click();
+  await page.waitForURL(base+'/sessions/comparison?play=compare-1');
+  await page.waitForFunction(()=>document.querySelector('video').getBoundingClientRect().top>=
+    document.querySelector('.appTopbar').getBoundingClientRect().bottom);
+});
+
+test('stat help dismisses and a defense-only passing report can recover without losing comparison', async t => {
+  const { page, films } = await fixture(t);
+  for(const film of films)film.scout.unit='D';
+  await page.setViewportSize({width:320,height:660});
+  await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');
+  await selected(page,1);
+  await page.getByRole('button',{name:'Stats',exact:true}).click();
+  const stats=page.locator('.gameStats');
+  await stats.getByRole('button',{name:'Reading the report'}).click();
+  const guide=stats.locator('.reportHelp:popover-open');
+  await guide.getByText(/^Bars show/).waitFor();
+  await guide.getByRole('button',{name:'Close',exact:true}).click();
+  await guide.waitFor({state:'hidden'});
+  const compare=stats.getByLabel('Compare game');
+  await compare.selectOption('*');
+  await stats.getByRole('combobox',{name:'Breakdown'}).selectOption('pass_outcome');
+  await stats.getByText('No clips in this breakdown.').waitFor();
+  assert.equal(await stats.locator('.statBar').count(),0);
+  await stats.getByRole('button',{name:'Clear filters'}).click();
+  assert.equal(await compare.inputValue(),'*');
+  await stats.getByRole('button',{name:'Formations / motions: Trips, 2 clips in Practice Fixture'}).waitFor();
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+});
+
+test('German report help stays reachable with its trigger in the middle of a short viewport', async t => {
+  const { page, films } = await fixture(t);
+  for (let i=4; i<=24; i++) films.push({
+    ...films[0], id:'help-'+i, position:i, formation:'Formation '+i,
+  });
+  await page.setViewportSize({width:320,height:640});
+  await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');
+  await selected(page,1);
+  await page.getByLabel('Language').selectOption('de');
+  for (const [view, guide] of [['Statistik','Auswertung lesen'],['Auswertung','Tastenkürzel der Scouting-Tabelle']]) {
+    await page.locator('.gameViews').getByRole('button',{name:view,exact:true}).click();
+    const trigger=page.getByRole('button',{name:guide,exact:true});
+    const help=page.locator('.reportHelp:popover-open');
+    for (const [width,height] of [[320,640],[390,750],[568,320],[540,760]]) {
+      await page.setViewportSize({width,height});
+      await trigger.evaluate(el=>scrollBy(0,el.getBoundingClientRect().top-innerHeight/2-20));
+      await trigger.click();
+      await help.waitFor();
+      assert.ok(await help.evaluate(el=>{
+        const rect=el.getBoundingClientRect();
+        el.scrollTop=el.scrollHeight;
+        const end=el.lastElementChild.getBoundingClientRect();
+        return rect.top>=0 && rect.left>=0 && rect.bottom<=innerHeight+1 && rect.right<=innerWidth+1 &&
+          end.bottom<=rect.bottom+1 && el.scrollWidth<=el.clientWidth+1;
+      }),guide+' at '+width+'×'+height);
+      await page.keyboard.press('Escape');
+      await help.waitFor({state:'hidden'});
+    }
   }
 });

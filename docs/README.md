@@ -57,9 +57,36 @@ asks before discarding a changed preset; cancelling keeps the draft. Changing
 language does not discard it. The retained manager browser regressions use a
 disposable test-only navigation button; see `scripts/check-navigation.cjs`.
 
-In **Breakdown**, each row is one clip. Use **Overview** for the most common fields, or switch to Situation, Offense, Defense or Outcome. Tab across a row or use Alt + Up/Down to keep the same column on the next clip. Select a suggestion or enter your own terminology. Rows save automatically. **Discard** cancels a pending row edit, and **Retry** resubmits after a failed save. Wait for save confirmation before closing the browser.
+### Breakdown
 
-The scouting workbook’s *Auswertung* sheet counts offensive snaps, formations, sides and calls per tape. In **Stats**, choose a breakdown and a unit, then choose a second game or **All games**. The Total column combines selected games. **Count and % of column** shows how often a value occurred among eligible clips, including unlogged clips, and keeps the column's sample size visible beside every percentage (e.g. **2 (67% of 3)**); with a compared game, each column header also shows its clip count. Every row shows compact trend markers for the dominant down, situation and position in the game, each labeled with its supporting clip count (e.g. **2 of 3 clips**). Select a positive game count to replay its contributing clips in game order. **Export CSV** downloads the current breakdown, game columns and totals in its unchanged count-and-percentage format. Receivers, positions and defensive looks use the same report. Column values come from the team's logged plays. A blank field appears as *Unlogged*. Each play counts once, regardless of how often it is replayed.
+Each row represents one clip. Open **Overview** for the most common fields,
+or choose **Situation**, **Offense**, **Defense** or **Outcome**. The first
+column stays in view as you scroll across the sheet. Select a clip name there
+to replay it.
+
+- Use Tab across a row and Alt + ↑/↓ to move between clips in the same column.
+  Press Enter to save a text field. The information button lists these shortcuts.
+- Edits save automatically. **Discard** drops the pending changes in one row.
+  If a save fails, the clip column shows the problem and the retry controls.
+  **Retry all** resubmits eligible failed rows without resending successful edits.
+
+### Stats
+
+The summary cards describe the current session. Select the offensive or
+defensive snap count to see the clips, or select completions to see passing
+outcomes. Use the report controls to choose a field, filter by unit, and
+compare with another game or **All games**.
+
+Each bar shows the value’s share of eligible clips in **its own column**.
+For example, **2 (67% of 3)** means two of three clips in that game. The
+**Total** column uses combined counts, not an average of game percentages.
+Blank fields count as *Unlogged*. Replaying a clip never changes the totals.
+
+Trend markers describe the current session’s most frequent down, situation
+and phase of play when supported by the data. Select a nonzero game count
+to replay the matching clips in game order. **Export CSV** downloads the
+current breakdown, game columns and totals using the selected count or
+percentage format.
 
 For offensive snaps, Catch and Catch FD count as complete. Inc, Incomplete and Drop count as incomplete, and Pick counts as intercepted. A coach can set **Offensive pass** explicitly for ambiguous results such as TD. An explicit classification takes precedence. Defensive snaps, non-attempts and unclassified outcomes are excluded from the completion-rate denominator.
 

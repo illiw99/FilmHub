@@ -23,6 +23,16 @@ the avatar uses initials. **Preferences** controls language and appearance
 on this browser. In account mode, **Security** lets you change your password.
 Migration `0020` adds the profile photo table.
 
+In **Profile → Edit profile**, account users can change their display name or
+sign-in email. A name change updates the initials without changing the login.
+Changing the email requires the current password and takes effect immediately:
+use the new address for the next sign-in and password reset. The current session
+stays open, other sessions end, and old password-reset links stop working.
+Check the spelling before saving. The address must not belong to another
+account or be reserved by an active invitation. A username-only login can be
+kept when editing the name, or replaced with a valid email address.
+Development and proxy identities are managed outside Film Hub.
+
 From the profile, maintainers can open **Admin console** to invite people, change team roles,
 grant/revoke maintainer access, disable accounts, revoke sessions and issue reset
 links. The last active maintainer cannot be disabled or demoted. Only maintainers

@@ -4456,6 +4456,103 @@ for (const mode of ['unauthorized', 'forbidden', 'session-expired']) {
   });
 }
 
+test('profile changes login email and initials, preserving the selected clip and workbook draft', async t => {
+  const {page, identity, counts} = await fixture(t);
+  Object.assign(identity, {user_id:'coach-a', email:'coach@example.test'});
+  const writes = [];
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  await page.route('**/mock-api/api/me', async route => {
+    if (route.request().method() !== 'PATCH') return route.fallback();
+    const body = route.request().postDataJSON();
+    writes.push(body);
+    if (body.current_password === 'wrong')
+      return route.fulfill({status:400, json:{detail:'Current password is incorrect.'}});
+    await pending;
+    Object.assign(identity, {username:body.name, email:body.email.toLowerCase()});
+    return route.fulfill({json:identity});
+  });
+  const button = name => page.getByRole('button', {name, exact:true});
+  await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');
+  await selected(page, 1);
+  await button('Breakdown').click();
+  await page.getByLabel('Formation for First play').fill('Unsaved motion');
+  await button('My profile').click();
+  await button('Edit profile').click();
+  const editor = page.locator('.profileEditor');
+  assert.ok(await button('Save changes').isDisabled());
+  await editor.getByLabel('Your name').fill('Alexander Willert');
+  await editor.getByLabel('Email', {exact:true}).fill('New@Example.test');
+  const password = editor.getByLabel('Current password');
+  await password.fill('wrong');
+  await button('Save changes').click();
+  await editor.getByRole('alert').getByText('Current password is incorrect.').waitFor();
+  assert.equal(await password.inputValue(), '');
+  assert.equal(await button('My profile').innerText(), 'FC');
+  await page.locator('.localeSwitch select').selectOption('de');
+  await editor.getByRole('alert').getByText('Das aktuelle Passwort ist falsch.').waitFor();
+  await page.setViewportSize({width:320,height:760});
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await editor.getByLabel('Aktuelles Passwort').fill('fixture password');
+  const started = page.waitForRequest(request => request.method()==='PATCH' && request.url().endsWith('/api/me'));
+  await button('Änderungen speichern').click();
+  await started;
+  await button('Zurück zum Film').click();
+  await button('Mein Profil').click();
+  assert.ok(await editor.locator('button[type=submit]').isDisabled());
+  assert.ok(await button('Abmelden').isDisabled());
+  release();
+  await page.getByText('Profil gespeichert.', {exact:true}).waitFor();
+  assert.equal(writes.length, 2);
+  assert.deepEqual(writes[1], {name:'Alexander Willert', email:'New@Example.test', expected_user_id:'coach-a', current_password:'fixture password'});
+  assert.equal(await button('Mein Profil').innerText(), 'AW');
+  await page.getByText('new@example.test', {exact:true}).waitFor();
+  await page.locator('.localeSwitch select').selectOption('en');
+  await button('Back to film').click();
+  assert.equal(new URL(page.url()).searchParams.get('play'), 'fixture-play-1');
+  assert.equal(await page.getByLabel('Formation for First play').inputValue(), 'Unsaved motion');
+  assert.equal(counts.documents, 1);
+});
+
+test('players can cancel or save just their name without changing a legacy login', async t => {
+  const {page, identity} = await fixture(t, true, 'player');
+  Object.assign(identity, {email:'legacy', user_id:'player-a'});
+  let writes = 0;
+  await page.route('**/mock-api/api/me', route => {
+    if (route.request().method() !== 'PATCH') return route.fallback();
+    writes++;
+    assert.deepEqual(route.request().postDataJSON(), {expected_user_id:'player-a', name:'New Player'});
+    if (writes === 1) return route.fulfill({json:{...identity,username:'Different user',user_id:'other'}});
+    identity.username = 'New Player';
+    return route.fulfill({json:identity});
+  });
+  const button = name => page.getByRole('button', {name, exact:true});
+  await page.goto(base+'/profile');
+  await button('Edit profile').click();
+  await page.getByLabel('Username or email').fill('other@example.test');
+  await button('Cancel').click();
+  assert.equal(writes,0);
+  await button('Edit profile').click();
+  assert.equal(await page.getByLabel('Username or email').inputValue(),'legacy');
+  await page.getByLabel('Your name').fill(' New Player ');
+  assert.equal(await page.locator('#profile-password').count(),0);
+  await button('Save changes').click();
+  await page.getByText('Could not update your profile. Please try again.').waitFor();
+  assert.equal(await button('My profile').innerText(), 'FC');
+  await button('Save changes').click();
+  await page.getByText('Profile saved.').waitFor();
+  await page.reload();
+  await page.getByText('New Player', {exact:true}).waitFor();
+  await page.getByText('legacy', {exact:true}).waitFor();
+  assert.equal(await button('My profile').innerText(), 'NP');
+  for (const mode of ['development','proxy']) {
+    identity.mode = mode;
+    await page.reload();
+    await page.locator('.profilePage').waitFor();
+    assert.equal(await button('Edit profile').count(),0);
+  }
+});
+
 test('profile avatar upload, replacement, reload and removal respect the signed-in user', async t => {
   const { page, identity } = await fixture(t);
   identity.username = 'Alexander Willert';

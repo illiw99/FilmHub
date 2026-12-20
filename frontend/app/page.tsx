@@ -127,17 +127,22 @@ export default function Home() {
   const [authAction, setAuthAction] = useState<"login" | "invite" | "reset">("login");
   const [authToken, setAuthToken] = useState("");
   const [profileOpen, setProfileOpen] = useState(false);
+  const [profileSaving, setProfileSaving] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [profileError, setProfileError] = useState("");
   const profileOrigin = useRef<string | null>(null);
   const profileButton = useRef<HTMLButtonElement>(null);
   const [adminOpen, setAdminOpen] = useState(false);
   const [identity, setIdentity] = useState<Identity | null>(null);
-  const scoutDraftStore = useScoutDraftStore(
+  const draftOwner =
     identity?.role === "coach"
-      ? JSON.stringify([identity.mode, identity.email || identity.username, identity.team_id])
-      : "",
-  );
+      ? JSON.stringify([
+          identity.mode,
+          identity.user_id || identity.email || identity.username,
+          identity.team_id,
+        ])
+      : "";
+  const scoutDraftStore = useScoutDraftStore(draftOwner);
   const [games, setGames] = useState<Game[]>([]);
   const [films, setFilms] = useState<Film[]>([]);
   const [gameId, setGameId] = useState("");
@@ -198,7 +203,7 @@ export default function Home() {
   latestDrafts.current = drafts;
   const drawingAutosave = useDrawingAutosave(
     api,
-    identity?.role === "coach" ? identity.username + ":" + (identity.team_id ?? "") : "",
+    draftOwner,
     drawingDrafts,
     setDrawingDrafts,
     films,
@@ -1056,7 +1061,7 @@ export default function Home() {
         </p>
       )}
       {topbar}
-      {(profileOpen || photoBusy) && identity && (
+      {(profileOpen || photoBusy || profileSaving) && identity && (
         <div hidden={!profileOpen}>
           <ProfilePage
             key={identity.user_id ?? identity.username}
@@ -1064,6 +1069,16 @@ export default function Home() {
             identity={identity}
             busy={busy || playbookBusy}
             error={profileError}
+            saving={profileSaving}
+            onSavingChange={setProfileSaving}
+            onProfileChange={(updated) => {
+              setIdentity((current) => {
+                if (current?.mode !== "accounts" || current.user_id !== updated.user_id)
+                  return current;
+                // Keep independently updated role, team and photo state.
+                return { ...current, username: updated.username, email: updated.email };
+              });
+            }}
             photoBusy={photoBusy}
             onPhotoBusyChange={setPhotoBusy}
             onPhotoChange={(version) => {

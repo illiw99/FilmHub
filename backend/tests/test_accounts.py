@@ -13,6 +13,7 @@ from app.account_models import (
     Audit,
     LoginSession,
     Membership,
+    ProfileAvatar,
     Team,
     User,
     now,
@@ -1491,6 +1492,198 @@ def test_bootstrap_cli_audits_creation_without_credentials(tmp_path):
         assert "password" not in str([e.details for e in events]).lower()
         assert user.password_hash not in str([e.details for e in events])
     engine.dispose()
+
+
+def test_profile_login_change_preserves_identity_and_revokes_other_access(accounts):
+    client, sessions = accounts
+    login(client)
+    reset = client.post("/admin/users/player/reset-password", headers=ORIGIN)
+    assert reset.status_code == 200
+    with sessions.begin() as db:
+        db.add(ProfileAvatar(account_id="player", version="photo", image=b"fixture"))
+        db.add(
+            AccountToken(
+                id="new-address-reset",
+                digest=digest("stale-link"),
+                kind="reset",
+                email="new@example.test",
+                team_id=INITIAL_TEAM,
+                role="player",
+                expires_at=now() + timedelta(hours=1),
+            )
+        )
+    login(client, "player")
+    previous = client.get("/api/me").json()
+    with TestClient(app) as other:
+        assert login(other, "player").status_code == 200
+        update = {
+            "name": "  New Name ",
+            "email": " New@Example.Test ",
+            "current_password": "correct password",
+            "expected_user_id": "player",
+        }
+        result = client.patch("/api/me", json=update, headers=ORIGIN)
+        assert result.status_code == 200
+        assert result.json() == {
+            **previous,
+            "email": "new@example.test",
+            "username": "New Name",
+            "avatar_version": "photo",
+        }
+        assert client.get("/api/me").json() == result.json()
+        assert other.get("/api/me").status_code == 401
+        assert login(other, "player").status_code == 401
+        assert (
+            other.post(
+                "/auth/login",
+                json={"email": "NEW@example.test", "password": "correct password"},
+                headers=ORIGIN,
+            ).status_code
+            == 200
+        )
+    for secret in [token(reset), "stale-link"]:
+        assert (
+            client.post(
+                "/auth/reset-password",
+                json={"token": secret, "password": "new dummy password"},
+                headers=ORIGIN,
+            ).status_code
+            == 400
+        )
+    with sessions() as db:
+        event = db.scalar(
+            select(Audit).where(Audit.action == "users.update", Audit.actor == "player")
+        )
+        assert set(event.details["changes"]) == {"email", "name"}
+        assert "correct password" not in str(event.details)
+        assert db.get(Membership, "player").team_id == INITIAL_TEAM
+
+
+def test_profile_rejects_bad_requests_without_mutation(accounts, monkeypatch):
+    client, sessions = accounts
+    path = "/api/me"
+    assert client.patch(path, json={"name": "Test"}, headers=ORIGIN).status_code == 401
+    login(client)
+    invited = client.post(
+        "/admin/invitations",
+        json={"email": "invited@example.com", "team_id": "other"},
+        headers=ORIGIN,
+    )
+    assert invited.status_code == 201
+    login(client, "player")
+    original = client.get(path).json()
+    update = {
+        "name": "Changed",
+        "email": "new@example.test",
+        "current_password": "correct password",
+    }
+    assert client.patch(path, json=update).status_code == 403
+    for invalid, status in [
+        ({}, 422),
+        ({"name": "   "}, 422),
+        ({"name": "X" * 121}, 422),
+        ({"name": "A\nB"}, 422),
+        ({"name": None}, 422),
+        ({"name": "Changed", "role": "coach"}, 422),
+        ({"email": "not-a-login"}, 422),
+        ({"email": "a..b@example.com"}, 422),
+        ({"email": "new@example.test"}, 400),
+        ({**update, "current_password": "wrong"}, 400),
+        ({**update, "current_password": "x" * 1025}, 422),
+        ({**update, "expected_user_id": "admin"}, 409),
+        ({**update, "email": "OTHER@EXAMPLE.COM"}, 409),
+        ({**update, "email": "Invited@example.com"}, 409),
+    ]:
+        result = client.patch(path, json=invalid, headers=ORIGIN)
+        assert result.status_code == status
+        assert "correct password" not in result.text and "xxxx" not in result.text
+    assert client.get(path).json() == original
+    with sessions() as db:
+        assert not db.get(AccountToken, invited.json()["id"]).used
+        assert not db.scalar(select(Audit).where(Audit.action == "users.update"))
+    for mode in ["proxy", "development"]:
+        monkeypatch.setattr(config, "AUTH_MODE", mode)
+        assert client.patch(path, json=update, headers=ORIGIN).status_code == 404
+
+
+def test_profile_name_change_preserves_legacy_login_and_no_team_access(accounts):
+    client, sessions = accounts
+    with sessions.begin() as db:
+        db.get(User, "ops").email = "legacy-user"
+    credentials = {"email": "legacy-user", "password": "correct password"}
+    assert client.post("/auth/login", json=credentials, headers=ORIGIN).status_code == 200
+    reset = client.post("/admin/users/ops/reset-password", headers=ORIGIN)
+    with TestClient(app) as other:
+        assert other.post("/auth/login", json=credentials, headers=ORIGIN).status_code == 200
+        result = client.patch("/api/me", json={"name": "  Anna Müller  "}, headers=ORIGIN)
+        assert result.status_code == 200
+        assert result.json()["username"] == "Anna Müller"
+        assert result.json()["email"] == "legacy-user"
+        assert result.json()["team_id"] is None and result.json()["is_maintainer"]
+        assert other.get("/api/me").json() == result.json()
+        assert (
+            other.post(
+                "/auth/reset-password",
+                json={"token": token(reset), "password": "another dummy password"},
+                headers=ORIGIN,
+            ).status_code
+            == 200
+        )
+
+
+def test_profile_and_password_change_share_reauthentication_limit(accounts):
+    client, _ = accounts
+    login(client, "player")
+    for _ in range(10):
+        assert (
+            client.patch(
+                "/api/me",
+                json={"email": "new@example.test", "current_password": "bad"},
+                headers=ORIGIN,
+            ).status_code
+            == 400
+        )
+    assert (
+        client.patch(
+            "/api/me", json={"email": "new@example.test", "current_password": "bad"}, headers=ORIGIN
+        ).status_code
+        == 429
+    )
+    assert (
+        client.post(
+            "/auth/change-password",
+            json={"current_password": "bad", "password": "new dummy password"},
+            headers=ORIGIN,
+        ).status_code
+        == 429
+    )
+
+
+def test_profile_change_cannot_issue_reset_to_released_address(accounts, monkeypatch):
+    from app import accounts as auth
+
+    client, sessions = accounts
+    login(client)
+    monkeypatch.setattr(config, "SMTP_HOST", "fixture.invalid")
+    delivered = []
+    monkeypatch.setattr(auth, "deliver", lambda *args: delivered.append(args))
+    original_lock = auth.lock_registration_emails
+
+    def race(db, *emails):
+        # Simulate another transaction winning the claim after the initial lookup.
+        with sessions.begin() as other:
+            account = other.get(User, "player")
+            account.email = "updated@example.test"
+        original_lock(db, *emails)
+
+    monkeypatch.setattr(auth, "lock_registration_emails", race)
+    response = client.post(
+        "/auth/forgot-password", json={"email": "player@example.com"}, headers=ORIGIN
+    )
+    assert response.status_code == 200
+    assert not delivered
+    with sessions() as db:
+        assert not db.scalar(select(AccountToken).where(AccountToken.kind == "reset"))
 
 
 def test_change_password_verifies_current_revokes_other_sessions_and_audits(accounts):

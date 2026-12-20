@@ -3,9 +3,10 @@
 import { useRef, useState } from "react";
 import ActionIcon from "../../components/action-icon";
 import ThemeToggle from "../../components/theme-toggle";
-import { Button } from "../../components/ui";
+import { Actions, Button, Feedback } from "../../components/ui";
 import { useLocale } from "../../lib/locale";
 import type { Identity } from "../../lib/types";
+import ProfileEditor from "./profile-editor";
 import ChangePassword from "./change-password";
 import { AvatarEditor } from "./profile-avatar";
 
@@ -15,6 +16,9 @@ type Props = {
   identity: Identity;
   api: string;
   busy: boolean;
+  saving: boolean;
+  onSavingChange: (saving: boolean) => void;
+  onProfileChange: (updated: Identity) => void;
   photoBusy: boolean;
   onPhotoBusyChange: (busy: boolean) => void;
   onPhotoChange: (version: string | null) => void;
@@ -28,6 +32,9 @@ export default function ProfilePage({
   identity,
   api,
   busy,
+  saving,
+  onSavingChange,
+  onProfileChange,
   photoBusy,
   onPhotoBusyChange,
   onPhotoChange,
@@ -38,6 +45,7 @@ export default function ProfilePage({
 }: Props) {
   const { t, locale, setLocale } = useLocale();
   const [section, setSection] = useState<Section>("Profile");
+  const [edit, setEdit] = useState<"idle" | "editing" | "saved">("idle");
   const tabs = useRef<HTMLDivElement>(null);
   const sections: Section[] = ["Profile", "Preferences"];
   if (identity.mode === "accounts") sections.push("Security");
@@ -103,16 +111,33 @@ export default function ProfilePage({
             busy={photoBusy}
             onBusyChange={onPhotoBusyChange}
           />
+          {edit === "editing" && (
+            <ProfileEditor
+              api={api}
+              identity={identity}
+              saving={saving}
+              onSavingChange={onSavingChange}
+              onSaved={(updated) => {
+                onProfileChange(updated);
+                setEdit("saved");
+              }}
+              onCancel={() => setEdit("idle")}
+            />
+          )}
           <dl className="profileFacts">
-            <div>
-              <dt>{t("Your name")}</dt>
-              <dd>{identity.username}</dd>
-            </div>
-            {identity.email && (
-              <div>
-                <dt>{t("Email")}</dt>
-                <dd>{identity.email}</dd>
-              </div>
+            {edit !== "editing" && (
+              <>
+                <div>
+                  <dt>{t("Your name")}</dt>
+                  <dd>{identity.username}</dd>
+                </div>
+                {identity.email && (
+                  <div>
+                    <dt>{t("Email")}</dt>
+                    <dd>{identity.email}</dd>
+                  </div>
+                )}
+              </>
             )}
             <div>
               <dt>{t("Team")}</dt>
@@ -125,17 +150,31 @@ export default function ProfilePage({
               </div>
             )}
           </dl>
-          {onManage && (
-            <Button
-              variant="secondary"
-              type="button"
-              className="labelledTool"
-              disabled={busy || photoBusy}
-              onClick={onManage}
-            >
-              <ActionIcon name="team" />
-              {t(identity.is_maintainer ? "Admin console" : "Team members")}
-            </Button>
+          {edit === "saved" && <Feedback kind="status">{t("Profile saved.")}</Feedback>}
+          {edit !== "editing" && identity.mode === "accounts" && (
+            <Actions className="profileActions">
+              <Button
+                variant="secondary"
+                type="button"
+                className="labelledTool"
+                disabled={busy || photoBusy}
+                onClick={() => setEdit("editing")}
+              >
+                <ActionIcon name="rename" /> {t("Edit profile")}
+              </Button>
+              {onManage && (
+                <Button
+                  variant="secondary"
+                  type="button"
+                  className="labelledTool"
+                  disabled={busy || photoBusy}
+                  onClick={onManage}
+                >
+                  <ActionIcon name="team" />
+                  {t(identity.is_maintainer ? "Admin console" : "Team members")}
+                </Button>
+              )}
+            </Actions>
           )}
         </div>
         <div
@@ -183,7 +222,7 @@ export default function ProfilePage({
           type="button"
           variant="secondary"
           className="labelledTool profileLogout"
-          disabled={busy || photoBusy}
+          disabled={busy || photoBusy || saving}
           onClick={onSignOut}
         >
           <ActionIcon name="signOut" />

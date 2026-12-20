@@ -244,8 +244,31 @@ html[data-theme] .filmApp .localeSwitch select {
   font-weight: 600;
 }
 .profilePage .profileLogout,
-.profileFacts + button {
+.profileActions {
   margin-top: var(--ui-space-3);
+}
+.profileEditor {
+  display: grid;
+  gap: var(--ui-space-3);
+  margin-top: 20px;
+  padding-top: var(--ui-space-4);
+  border-top: 1px solid var(--theme-border);
+}
+.profileEditor .uiFormGrid {
+  align-items: start;
+}
+.profileEditor input {
+  min-width: 0;
+  min-height: 42px;
+}
+.profileEditor small {
+  color: var(--theme-muted);
+}
+.profileEditor .uiActions button,
+.profileActions button {
+  margin: 0;
+  width: auto;
+  padding: 8px 14px;
 }
 .profilePage .passwordSettings {
   max-width: none;
@@ -309,5 +332,11 @@ html[data-theme] .filmApp .localeSwitch select {
   .avatarEditor .profileAvatar {
     width: 64px;
     font-size: 22px;
+  }
+}
+@media (max-width: 400px) {
+  .profileActions button,
+  .profileEditor .uiActions button {
+    flex: 1 1 100%;
   }
 }

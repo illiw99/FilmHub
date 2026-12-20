@@ -209,6 +209,23 @@ const german = {
     "Melde dich für die Videoanalyse an. Neue Konten sind nur auf Einladung möglich.",
   Email: "E-Mail",
   "Your name": "Dein Name",
+  "Edit profile": "Profil bearbeiten",
+  "Save changes": "Änderungen speichern",
+  "Profile saved.": "Profil gespeichert.",
+  "Please enter a name.": "Bitte gib einen Namen ein.",
+  "Enter a valid email address.": "Bitte gib eine gültige E-Mail-Adresse ein.",
+  "This email is already in use.": "Diese E-Mail-Adresse ist bereits vergeben.",
+  "Use this email address to sign in.": "Mit dieser E-Mail-Adresse meldest du dich an.",
+  "You can replace your username with an email address for sign-in.":
+    "Du kannst für die Anmeldung deinen Benutzernamen durch eine E-Mail-Adresse ersetzen.",
+  "Changing your email signs you out on other devices.":
+    "Wenn du die E-Mail-Adresse änderst, wirst du auf anderen Geräten abgemeldet.",
+  "This account changed. Refresh and try again.":
+    "Das Konto wurde geändert. Lade die Seite neu und versuche es noch einmal.",
+  "Invalid profile details.": "Bitte überprüfe deine Profilangaben.",
+  "Too many attempts. Try again later.": "Zu viele Versuche. Bitte versuche es später erneut.",
+  "Could not update your profile. Please try again.":
+    "Das Profil konnte nicht gespeichert werden. Bitte versuche es erneut.",
   Password: "Passwort",
   "New password": "Neues Passwort",
   "Confirm password": "Passwort bestätigen",

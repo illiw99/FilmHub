@@ -535,26 +535,22 @@ def accept(payload: Accept, response: Response, db: Session = Depends(get_db)):
     return profile_identity(signed_in, db)
 
 
-@router.post("/auth/change-password", dependencies=[Depends(account_mode)])
-def change_password(
-    payload: PasswordChange,
-    request: Request,
-    user: Identity = Depends(identity),
-    db: Session = Depends(get_db),
-):
-    account_key = ("password-change-failure", user.user_id)
-    rate_limit(account_key, 10, increment=False)
-    lock_registration_emails(db, user.email)
-    # Reset follows the same email -> token -> user order.
-    tokens = db.scalars(
-        select(AccountToken)
-        .where(
-            AccountToken.email == user.email,
-            AccountToken.kind == "reset",
-            AccountToken.used.is_(False),
-        )
-        .with_for_update()
-    ).all()
+def lock_current_account(db, request, user, *, new_email=None, changing_password=False):
+    """Lock claims, tokens, user, then recheck the session after any competing changes."""
+    emails = [user.email, new_email] if new_email else [user.email]
+    lock_registration_emails(db, *emails)
+    tokens = []
+    if changing_password or new_email:
+        tokens = db.scalars(
+            select(AccountToken)
+            .where(
+                AccountToken.email.in_(emails),
+                AccountToken.kind.in_(["reset", "invite"] if new_email else ["reset"]),
+                AccountToken.used.is_(False),
+            )
+            .order_by(AccountToken.id)
+            .with_for_update()
+        ).all()
     account = db.scalar(
         select(User)
         .where(User.id == user.user_id)
@@ -562,24 +558,32 @@ def change_password(
         .execution_options(populate_existing=True)
     )
     current_digest = digest(request.cookies.get(COOKIE, ""))
-    current = db.get(LoginSession, current_digest, populate_existing=True)
+    current = db.get(LoginSession, current_digest, populate_existing=True, with_for_update=True)
     if (
-        not current
+        not account
+        or account.disabled
+        or not current
         or current.user_id != user.user_id
         or not unexpired(current.expires_at)
         or not unexpired(current.idle_expires_at)
     ):
         raise HTTPException(401, "Please sign in.")
-    if (
-        not account
-        or account.disabled
-        or not verify(payload.current_password, account.password_hash)
-    ):
+    if account.email != user.email:
+        raise HTTPException(409, "This account changed. Refresh and try again.")
+    return account, current_digest, tokens
+
+
+def verify_current_password(account, password):
+    account_key = ("password-change-failure", account.id)
+    rate_limit(account_key, 10, increment=False)
+    if not password or not verify(password, account.password_hash):
         rate_limit(account_key, 10)
         raise HTTPException(400, "Current password is incorrect.")
     with _attempt_lock:
         _attempts.pop(account_key, None)
-    account.password_hash = password_hash(payload.password)
+
+
+def revoke_other_access(db, account, current_digest, tokens):
     for token in tokens:
         token.used = True
     db.execute(
@@ -587,19 +591,50 @@ def change_password(
             LoginSession.user_id == account.id, LoginSession.digest != current_digest
         )
     )
+
+
+@router.post("/auth/change-password", dependencies=[Depends(account_mode)])
+def change_password(
+    payload: PasswordChange,
+    request: Request,
+    user: Identity = Depends(identity),
+    db: Session = Depends(get_db),
+):
+    account, current_digest, tokens = lock_current_account(
+        db, request, user, changing_password=True
+    )
+    verify_current_password(account, payload.current_password)
+    account.password_hash = password_hash(payload.password)
+    revoke_other_access(db, account, current_digest, tokens)
     audit(db, account.id, "password.change", account.id, actor_name=account.name)
     db.commit()
     return {"ok": True}
+
+
+def reset_link(db, user):
+    # Revalidate the original recipient under the same lock as profile changes.
+    # Otherwise an old address could get a fresh reset link after being released.
+    team_id = default_team(db)
+    if not lock_team_for_reference(db, team_id):
+        raise HTTPException(404, "Team not found.")
+    lock_registration_emails(db, user.email)
+    if not db.scalar(
+        select(User.id).where(
+            User.id == user.id, User.email == user.email, User.disabled.is_(False)
+        )
+    ):
+        return None
+    return token_link(db, user.email, "reset", team_id=team_id)
 
 
 @router.post("/auth/forgot-password", dependencies=[Depends(account_mode)])
 def forgot(payload: Email, db: Session = Depends(get_db)):
     if config.SMTP_HOST:
         user = db.scalar(select(User).where(User.email == payload.email, User.disabled.is_(False)))
-        if user:
-            token, link = token_link(db, user.email, "reset")
+        if user and (result := reset_link(db, user)):
+            token, link = result
             db.commit()
-            deliver(user.email, link, "Password reset")
+            deliver(token.email, link, "Password reset")
     return {"ok": True}
 
 
@@ -775,15 +810,74 @@ class PrivateValidationRoute(APIRoute):
             try:
                 return await handler(request)
             except RequestValidationError:
-                return JSONResponse(status_code=422, content={"detail": "Invalid member details."})
+                detail = (
+                    "Invalid profile details."
+                    if request.url.path == "/api/me"
+                    else "Invalid member details."
+                )
+                return JSONResponse(status_code=422, content={"detail": detail})
 
         return safe_handler
 
 
-member_creation_router = APIRouter(route_class=PrivateValidationRoute)
+private_router = APIRouter(route_class=PrivateValidationRoute)
 
 
-@member_creation_router.post("/admin/users", status_code=201)
+class ProfileChange(BaseModel, extra="forbid"):
+    expected_user_id: str | None = Field(default=None, max_length=36)
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    email: str | None = Field(default=None, max_length=254)
+    current_password: str | None = Field(default=None, max_length=1024)
+
+    @field_validator("name", "email", mode="before")
+    @classmethod
+    def trim(cls, value):
+        if not isinstance(value, str) or not value.strip() or any(ord(char) < 32 for char in value):
+            raise ValueError("Invalid profile details.")
+        return value.strip()
+
+
+@private_router.patch("/api/me", dependencies=[Depends(account_mode)], response_model=Identity)
+def update_profile(
+    payload: ProfileChange,
+    request: Request,
+    user: Identity = Depends(identity),
+    db: Session = Depends(get_db),
+):
+    # A different account might have signed in elsewhere in the same browser.
+    if payload.expected_user_id is not None and payload.expected_user_id != user.user_id:
+        raise HTTPException(409, "This account changed. Refresh and try again.")
+    if not payload.model_fields_set.intersection({"name", "email"}):
+        raise HTTPException(422, "Invalid profile details.")
+    # Leave existing username-only logins untouched when just changing a name.
+    new_email = None
+    if payload.email is not None and payload.email.lower() != user.email:
+        try:
+            new_email = Email(email=payload.email).email
+        except ValidationError:
+            raise HTTPException(422, "Enter a valid email address.")
+    account, current_digest, tokens = lock_current_account(db, request, user, new_email=new_email)
+    if new_email:
+        verify_current_password(account, payload.current_password)
+        if db.scalar(select(User.id).where(User.email == new_email)) or any(
+            t.kind == "invite" and t.email == new_email and unexpired(t.expires_at) for t in tokens
+        ):
+            raise HTTPException(409, "This email is already in use.")
+        revoke_other_access(db, account, current_digest, tokens)
+        account.email = new_email
+    if payload.name is not None:
+        account.name = payload.name
+    # The existing User audit hook records just the changed profile fields.
+    updated = user.model_copy(update={"username": account.name, "email": account.email})
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "This email is already in use.")
+    return profile_identity(updated, db)
+
+
+@private_router.post("/admin/users", status_code=201)
 def create_member(
     payload: DirectMember, actor: Identity = Depends(maintainer), db: Session = Depends(get_db)
 ):
@@ -1035,12 +1129,12 @@ def revoke(user_id: str, actor: Identity = Depends(maintainer), db: Session = De
 @router.post("/admin/users/{user_id}/reset-password")
 def issue_reset(user_id: str, actor: Identity = Depends(maintainer), db: Session = Depends(get_db)):
     user = db.get(User, user_id)
-    if not user or user.disabled:
+    if not user or user.disabled or not (result := reset_link(db, user)):
         raise HTTPException(404, "User not found.")
-    token, link = token_link(db, user.email, "reset")
+    token, link = result
     audit(db, actor.user_id, "reset.issue", user_id)
     db.commit()
-    delivered = deliver(user.email, link, "Password reset") if "@" in user.email else False
+    delivered = deliver(token.email, link, "Password reset") if "@" in token.email else False
     return dict(link=link, expires_at=token.expires_at, delivered=delivered)
 
 
@@ -1117,7 +1211,7 @@ def prevent_cross_team_invite(db, email, team_id):
         raise HTTPException(409, "Unable to create account. Contact a maintainer.")
 
 
-@member_creation_router.post("/api/team/members", status_code=201)
+@private_router.post("/api/team/members", status_code=201)
 def create_team_member(
     payload: DirectMember, actor: Identity = Depends(team_coach), db: Session = Depends(get_db)
 ):
@@ -1156,7 +1250,7 @@ def invite_team_member(
     }
 
 
-router.include_router(member_creation_router)
+router.include_router(private_router)
 
 
 @router.delete("/admin/invitations/{token_id}")

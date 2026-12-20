@@ -73,5 +73,28 @@ PY
 printf 'Production image smoke passed.\n'
 
 if [[ ${1:-} == --browser ]]; then
+  # Create only in this run's empty database. Pipe the random credentials
+  # directly to the real browser check, never to the logs or command line.
+  "${compose[@]}" exec -T backend python - <<'PYTHON' | node scripts/check-password-change.cjs
+import json
+import secrets
+from uuid import uuid4
+
+from sqlalchemy import select
+from app.account_models import INITIAL_TEAM, Membership, Team, User
+from app.accounts import password_hash
+from app.db import SessionLocal
+
+player = str(uuid4())
+password = secrets.token_urlsafe(24)
+with SessionLocal.begin() as db:
+    if db.scalar(select(User.id).limit(1)) is not None or not db.get(Team, INITIAL_TEAM):
+        raise SystemExit("Password smoke requires an empty, migrated CI stack.")
+    db.add(User(id=player, email=f"ci-{player}@example.test", name="Smoke Player",
+                password_hash=password_hash(password)))
+    db.flush()
+    db.add(Membership(id=str(uuid4()), user_id=player, team_id=INITIAL_TEAM, role="player"))
+print(json.dumps({"id": player, "password": password}))
+PYTHON
   NAVIGATION_BASE_URL="http://127.0.0.1:$WEB_PORT" node --test scripts/check-navigation.cjs
 fi

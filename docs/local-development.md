@@ -280,6 +280,14 @@ NODE_PATH=/tmp/filmhub-browser-check/node_modules node --test scripts/check-navi
 Chromium requires its usual system libraries. The checks mock API/video responses
 using synthetic fixtures and do not upload files or change a live library.
 
+CI also runs a separate [password-change check](../scripts/check-password-change.cjs)
+through the [disposable registry stack](../scripts/ci-registry-smoke.sh) with
+`--browser`. Unlike the mocked checks above, it uses the real login form, API
+and PostgreSQL database. It signs a temporary player in twice and verifies that
+a password change keeps the current session, ends the other one, and replaces
+the old password. The smoke script supplies the temporary account; do not
+provide credentials from an existing installation.
+
 ### Database migrations
 
 The backend runs `alembic upgrade head` before starting. Initial schema is

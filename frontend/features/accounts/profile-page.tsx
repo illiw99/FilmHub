@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import ActionIcon from "../../components/action-icon";
-import ThemeToggle from "../../components/theme-toggle";
+import PalettePicker from "./palette-picker";
 import { Actions, Button, Feedback } from "../../components/ui";
 import { useLocale } from "../../lib/locale";
 import type { Identity } from "../../lib/types";
@@ -43,7 +43,7 @@ export default function ProfilePage({
   onSignOut,
   error,
 }: Props) {
-  const { t, locale, setLocale } = useLocale();
+  const { t } = useLocale();
   const [section, setSection] = useState<Section>("Profile");
   const [edit, setEdit] = useState<"idle" | "editing" | "saved">("idle");
   const tabs = useRef<HTMLDivElement>(null);
@@ -183,23 +183,7 @@ export default function ProfilePage({
           aria-labelledby="account-tab-Preferences"
           hidden={section !== "Preferences"}
         >
-          <div className="profileLanguage" role="group" aria-label={t("Language")}>
-            <strong>{t("Language")}</strong>
-            <div className="playToggle">
-              {(["en", "de"] as const).map((code) => (
-                <button
-                  key={code}
-                  type="button"
-                  lang={code}
-                  aria-pressed={locale === code}
-                  onClick={() => setLocale(code)}
-                >
-                  {code === "en" ? "English" : "Deutsch"}
-                </button>
-              ))}
-            </div>
-          </div>
-          <ThemeToggle />
+          <PalettePicker />
         </div>
         {identity.mode === "accounts" && (
           <div

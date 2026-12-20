@@ -9,7 +9,7 @@ scouting and drawing controls intentionally retain their own interaction and lay
 
 | Surface | Layout rule |
 | --- | --- |
-| App shell | Keep the mark and account controls on one line. The team name may shorten before the language switch or menu moves off screen. Let full names wrap in the content area. |
+| App shell | Keep the mark and account controls on one line. In signed-in views show language, a light/dark toggle, then the avatar. Shorten the team name before moving controls off screen. Let full names wrap in the content area. |
 | Signed-out access | Use the Playbook layout for sign-in, invitations and password recovery. Keep the form in one column, up to 360px wide. On phones the route diagram becomes a short banner above the form. It is decorative, not a clickable video. Keep the form and appearance controls reachable on short screens. |
 | Account and team forms | Keep one readable form column: use the existing 460px account card or 440px management form. Align mode selectors with the form. Give labels 4px of space before controls and separate neighbouring actions by at least 8px. |
 | Session and library views | Center the library and cap its width on wide displays. Align the header, tabs, filter bar, viewer and lists to the same content edges. Keep the existing phone gutters. Do not apply the library width cap to the in-session player or fullscreen. |
@@ -49,6 +49,12 @@ put. Verify that focus outlines and touch targets still fit.
 - Keep related actions with their objects. Group saved-view tools with their selector or name, workbook retry with save status, and copy with the issued link. Don't separate a field from its icon when the row wraps. Use theme surfaces and borders for registers and themed status/error treatments in both appearances.
 
 ## Color, sizing and accessibility
+
+- Keep mode and color scheme independent. Use one thumbnail per scheme in
+  Preferences, showing the same miniature film room split between light and
+  dark. Use the actual palette tokens; the preview should not change when
+  the surrounding page switches mode. Reserve space for the check mark so
+  selection never moves the label or adjacent cards.
 
 - Use theme semantic tokens (background, surface, raised, input, text, muted,
   border, accent, selected, focus, danger and primary). Their definitions and

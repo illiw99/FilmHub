@@ -52,12 +52,14 @@ Read README only for setup, host Docker commands, and operational details.
 
 Frontend routes and global styles remain in `frontend/app/`; `frontend/features/` groups account, library, film and playbook code, `frontend/components/` holds reusable UI, and `frontend/lib/` holds locale and API contracts.
 
-The semantic GUI palette lives in the `html[data-theme="light"]` and
-`html[data-theme="dark"]` blocks in `frontend/app/globals.css`. Adjust the
+The page and palette previews share the light and dark theme selectors in
+`frontend/app/globals.css`. Adjust the
 background, surface, input, text, muted, border, accent, selected, focus and
 primary tokens there for the library, account header, session dialog and
 Clip library. Video content and specialized status colors are intentionally separate.
 
-Appearance mode and palette preferences are initialized before paint in
-`frontend/app/layout.tsx` and controlled by `frontend/components/theme-toggle.tsx`;
-the Football Play mark is in `frontend/components/brand-mark.tsx`; app icons live in `frontend/app/`.
+Appearance preferences are initialized before paint in `frontend/app/layout.tsx`.
+The shared palette list is in `frontend/lib/appearance.ts`, the mode switch and
+state in `frontend/components/theme-toggle.tsx`, and the split profile previews
+in `frontend/features/accounts/palette-picker.tsx`.
+The Football Play mark is in `frontend/components/brand-mark.tsx`; app icons live in `frontend/app/`.

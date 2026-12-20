@@ -3,11 +3,13 @@
   --control-face: 32px;
 }
 .localeSwitch,
+.modeToggle,
 .appearanceMenu summary {
   position: relative;
   isolation: isolate;
 }
 .localeSwitch::before,
+.modeToggle::before,
 .appearanceMenu summary::before {
   content: "";
   position: absolute;
@@ -21,10 +23,12 @@
   border-radius: var(--control-face);
   pointer-events: none;
 }
+.modeToggle::before,
 .appearanceMenu summary::before {
   width: var(--control-face);
 }
 .localeSwitch:hover::before,
+.modeToggle:hover::before,
 .appearanceMenu summary:hover::before {
   border-color: var(--theme-accent);
 }
@@ -107,6 +111,7 @@ html[data-theme] .filmApp .localeSwitch select {
     outline-offset: -2px;
   }
 }
+.modeToggle,
 .profileButton {
   display: grid;
   place-items: center;
@@ -280,22 +285,158 @@ html[data-theme] .filmApp .localeSwitch select {
   margin: 0;
   font-size: 18px;
 }
-.profileLanguage {
-  display: grid;
-  gap: var(--ui-space-3);
-  padding-bottom: 20px;
-  margin-bottom: 20px;
-  border-bottom: 1px solid var(--theme-border);
+.palettePicker {
+  max-width: 552px;
+  margin-inline: auto;
 }
-.profileLanguage .playToggle {
-  height: auto;
-}
-.profilePage .appearanceControls {
-  gap: var(--ui-space-4);
-}
-.profilePage .appearanceControls label {
-  font-size: 14px;
+.paletteHeading,
+.paletteStatus,
+.paletteCaption {
+  display: flex;
+  align-items: center;
   gap: 6px;
+}
+.paletteHeading {
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+.paletteStatus {
+  color: var(--theme-muted);
+  font-size: 12px;
+}
+.paletteStatus::before {
+  content: "";
+  background: var(--theme-accent);
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.paletteGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
+  gap: var(--ui-space-3);
+}
+.paletteOption {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  min-width: 0;
+  padding: 6px 6px 0;
+  text-align: left;
+  border: 1px solid var(--theme-border);
+  background: var(--theme-surface);
+}
+.paletteOption:hover,
+.paletteOption[aria-pressed="true"] {
+  background: var(--theme-selected);
+  border-color: var(--theme-accent);
+}
+.paletteOption[aria-pressed="true"] {
+  box-shadow: 0 0 0 1px var(--theme-accent);
+}
+.paletteFrame {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 188 / 100;
+  border-radius: 6px;
+  overflow: hidden;
+}
+/* WebKit can cache an aspect-ratio row's old height until the first tap
+   after a resize. Size directly from the card when container units exist. */
+@supports (width: 1cqw) {
+  .paletteOption {
+    container-type: inline-size;
+  }
+  .paletteFrame {
+    height: calc(100cqw * 100 / 188);
+    aspect-ratio: auto;
+  }
+}
+.palettePreview {
+  --preview-tint: color-mix(in srgb, var(--theme-accent) 20%, var(--theme-surface));
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: var(--theme-accent);
+}
+.palettePreview[data-theme="dark"] {
+  clip-path: polygon(55% 0, 100% 0, 100% 100%, 45% 100%);
+}
+.paletteCaption {
+  justify-content: space-between;
+  min-height: 34px;
+  padding: 5px 3px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.paletteCheck {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  border: 1px solid var(--theme-border);
+}
+.paletteCheck svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 3;
+  visibility: hidden;
+}
+.paletteOption[aria-pressed="true"] .paletteCheck {
+  border-color: var(--theme-accent);
+  background: var(--theme-accent);
+  color: var(--theme-surface);
+}
+.paletteOption[aria-pressed="true"] .paletteCheck svg {
+  visibility: visible;
+}
+@media (max-width: 540px) {
+  .palettePicker {
+    max-width: 326px;
+  }
+  .paletteGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+}
+@media (max-width: 610px) {
+  .paletteCaption {
+    padding-inline: 1px;
+    font-size: 12px;
+    letter-spacing: -0.12px;
+    gap: 4px;
+  }
+}
+@media (max-width: 370px) {
+  #account-panel-Preferences {
+    padding-inline: 12px;
+  }
+  .paletteHeading {
+    font-size: 13px;
+  }
+  .paletteStatus {
+    font-size: 11.5px;
+  }
+  .paletteCheck {
+    width: 15px;
+    height: 15px;
+  }
+  .paletteOption {
+    padding: 4px 4px 0;
+  }
+  .paletteGrid {
+    gap: 8px;
+  }
+  .paletteCaption {
+    font-size: 11.5px;
+    letter-spacing: -0.2px;
+    gap: 3px;
+  }
 }
 @media (max-width: 480px) {
   html[data-theme] .filmApp .localeSwitch select {

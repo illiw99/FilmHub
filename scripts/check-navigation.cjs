@@ -3724,12 +3724,17 @@ test('language and profile controls align with equal session action tracks in Ge
     const menu = page.locator('.profileButton');
     assert.equal(await menu.getAttribute('aria-label'), 'Mein Profil');
     assert.equal(await menu.getAttribute('title'), 'Mein Profil');
-    const controls = await page.locator('.accountActions > .localeSwitch select, .accountActions > .profileButton').evaluateAll(elements => elements.map(element => {
+    const mode = page.locator('.accountActions > .localeSwitch + .modeToggle');
+    await mode.waitFor();
+    assert.equal(await page.locator('.accountActions > .modeToggle + .profileButton').count(), 1);
+    assert.equal(await mode.evaluate(el => getComputedStyle(el, '::before').height), '32px');
+    const controls = await page.locator('.accountActions > .localeSwitch select, .accountActions > .modeToggle, .accountActions > .profileButton').evaluateAll(elements => elements.map(element => {
       const rect = element.getBoundingClientRect(); return [rect.width, rect.height, rect.top];
     }));
-    assert.equal(controls.length, 2);
+    assert.equal(controls.length, 3);
     assert.ok(controls[0][0] >= 44 && controls[0][1] === 44);
     assert.deepEqual(controls[1].slice(0,2), [44,44]);
+    assert.deepEqual(controls[2].slice(0,2), [44,44]);
     assert.equal(new Set(controls.map(rect => rect[2])).size, 1);
     const avatar = await menu.locator('.profileAvatar').boundingBox();
     assert.equal(avatar.width, 32);
@@ -4165,8 +4170,14 @@ test('appearance preferences work independently in both account states and langu
     for (const [locale, modeLabel, paletteLabel] of [['en','Mode','Palette'], ['de','Modus','Farbpalette']]) {
       await page.getByLabel(/^(Language|Sprache)$/).selectOption(locale);
       await openPreferences();
-      await page.getByLabel(modeLabel).selectOption('light');
-      await page.getByLabel(paletteLabel).selectOption('orange');
+      if (signedIn) {
+        const button = page.getByRole('button', {name:locale === 'de' ? 'Hellen Modus aktivieren' : 'Switch to light mode'});
+        await button.press('Enter');
+        await page.getByRole('button', {name:locale === 'de' ? 'Stadion-Orange' : 'Stadium Orange'}).click();
+      } else {
+        await page.getByLabel(modeLabel).selectOption('light');
+        await page.getByLabel(paletteLabel).selectOption('orange');
+      }
       assert.equal(await page.locator('html').getAttribute('data-theme'), 'light');
       assert.equal(await page.locator('html').getAttribute('data-palette'), 'orange');
       if (process.env.FILMHUB_RENDER_DIR) await page.screenshot({path:`${process.env.FILMHUB_RENDER_DIR}/appearance-${signedIn}-${locale}-light.png`,fullPage:true});
@@ -4174,15 +4185,103 @@ test('appearance preferences work independently in both account states and langu
       assert.equal(await page.locator('html').getAttribute('data-theme'), 'light');
       assert.equal(await page.locator('html').getAttribute('data-palette'), 'orange');
       await openPreferences();
-      await page.getByLabel(modeLabel).selectOption('dark');
+      if (signedIn) {
+        const button = page.getByRole('button', {name:locale === 'de' ? 'Dunklen Modus aktivieren' : 'Switch to dark mode'});
+        await button.press('Space');
+        assert.equal(await page.locator('.paletteStatus').innerText(), locale === 'de' ? 'Stadion-Orange · Dunkel' : 'Stadium Orange · Dark');
+      } else {
+        await page.getByLabel(modeLabel).selectOption('dark');
+      }
       assert.equal(await page.locator('html').getAttribute('data-palette'), 'orange');
-      await page.getByLabel(paletteLabel).selectOption('charcoal');
+      if (signedIn) await page.getByRole('button', {name:locale === 'de' ? 'Anthrazit' : 'Charcoal'}).click();
+      else await page.getByLabel(paletteLabel).selectOption('charcoal');
+      assert.equal(await page.locator('html').getAttribute('data-palette'), 'charcoal');
       assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       if (process.env.FILMHUB_RENDER_DIR) await page.screenshot({path:`${process.env.FILMHUB_RENDER_DIR}/appearance-${signedIn}-${locale}-dark.png`,fullPage:true});
       if (signedIn) await opener.click(); else await opener.press('Enter');
     }
   }
+});
+
+test('paired scheme previews match both modes and remain compact on desktop and phone', async t => {
+  const {page} = await fixture(t, true, 'player');
+  await page.emulateMedia({colorScheme:'light'});
+  await page.goto(base + '/profile');
+  await page.getByRole('tab', {name:'Preferences'}).click();
+  const panel = page.locator('#account-panel-Preferences');
+  const grid = panel.getByRole('group', {name:/^(Color scheme|Farbschema)$/});
+  const options = grid.getByRole('button');
+  assert.equal(await panel.locator('select, .profileLanguage, [lang]').count(), 0);
+  assert.equal(await page.locator('.accountActions .appearanceMenu').count(), 0);
+  assert.deepEqual(await options.allTextContents(), ['Indigo','Charcoal','Stadium Orange','Ocean','Forest','Orchid']);
+  const toggle = page.locator('.modeToggle');
+  const colors = el => ['--theme-bg','--theme-surface','--theme-accent'].map(k => getComputedStyle(el).getPropertyValue(k));
+  const accents = new Set();
+  for (const id of ['indigo','charcoal','orange','ocean','forest','orchid']) {
+    const option = grid.getByRole('button').filter({has:page.locator('[data-palette="'+id+'"]')});
+    await option.press('Enter');
+    assert.equal(await options.and(page.locator('[aria-pressed=true]')).count(), 1);
+    assert.equal(await option.getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.locator('html').getAttribute('data-palette'), id);
+    for (const mode of ['light','dark']) {
+      const preview = option.locator('.palettePreview[data-theme="'+mode+'"]');
+      const current = await page.locator('html').evaluate(colors);
+      assert.equal(await page.locator('html').getAttribute('data-theme'), mode);
+      assert.deepEqual(await preview.evaluate(colors), current);
+      accents.add(current[2]);
+      if (mode === 'dark') assert.match(await preview.evaluate(el => getComputedStyle(el).clipPath), /^polygon/);
+      await toggle.click();
+    }
+  }
+  assert.equal(accents.size, 12);
+  for (const width of [320,350,375,390,540,541,600,610,768,1440]) {
+    await page.locator('.localeSwitch select').selectOption(width === 390 ? 'en' : 'de');
+    await options.first().click();
+    // Nothing may be activated between the resize and the first measurement.
+    await page.setViewportSize({width,height:900});
+    const bounds = () => options.evaluateAll(items => items.map(el => {
+      const r = el.getBoundingClientRect();
+      return [r.x,r.y,r.width,r.height];
+    }));
+    const before = await bounds();
+    assert.equal(new Set(before.map(b=>b[0])).size, width <= 540 ? 2 : 3);
+    assert.ok(before.every(([x,,w,h])=>w <= 176 && x >= 0 && x+w <= width && Math.abs(h - before[0][3]) < 1));
+    const frames = await grid.locator('.paletteFrame').evaluateAll(nodes => nodes.map(el => {
+      const r = el.getBoundingClientRect();
+      return Math.abs(r.width * 100 / 188 - r.height);
+    }));
+    assert.ok(frames.every(delta => delta < 1), 'Every thumbnail keeps its aspect ratio after a resize');
+    await options.nth(2).click(); // Longest label in both languages.
+    assert.deepEqual(await bounds(), before, 'First scheme selection after resize at ' + width);
+    await toggle.click();
+    assert.deepEqual(await bounds(), before);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
+  }
+  await options.nth(3).click();
+  await page.reload();
+  await page.locator('.modeToggle').waitFor();
+  assert.equal(await page.locator('html').getAttribute('data-palette'), 'ocean');
+});
+
+test('header mode follows the system until explicitly chosen, including with blocked storage', async t => {
+  const {page} = await fixture(t);
+  await page.addInitScript(() => Object.defineProperty(window, 'localStorage', {
+    get() { throw new DOMException('Unavailable', 'SecurityError'); },
+  }));
+  await page.emulateMedia({colorScheme:'light'});
+  await page.goto(base + '/sessions/fixture-session?play=fixture-play-1');
+  await selected(page, 1);
+  await page.emulateMedia({colorScheme:'dark'});
+  await page.getByRole('button', {name:'Switch to light mode'}).waitFor();
+  const player = await page.locator('video').elementHandle();
+  await page.locator('.modeToggle').click();
+  await page.emulateMedia({colorScheme:'light'});
+  await page.emulateMedia({colorScheme:'dark'});
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  assert.equal(await page.locator('html').getAttribute('data-theme'), 'light');
+  assert.ok(await player.evaluate(el=>el === document.querySelector('video')));
+  await selected(page, 1);
 });
 
 test('fixed play choices appear in both filters and both logger windows with usable localized tracks', async t => {
@@ -4738,7 +4837,8 @@ test('profile tabs preserve the film selection and filters without playing the h
   await page.keyboard.press('Space');
   assert.ok(await page.locator('video').evaluate(video => video.paused));
   await page.getByRole('tab', {name:'Profile', exact:true}).press('ArrowRight');
-  await page.getByRole('button', {name:'Deutsch'}).click();
+  await page.getByRole('group', {name:'Color scheme'}).waitFor();
+  await page.locator('.localeSwitch select').selectOption('de');
   await page.getByRole('tab', {name:'Sicherheit'}).click();
   await page.getByLabel('Aktuelles Passwort').waitFor();
   await page.goBack();

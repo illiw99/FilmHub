@@ -2,7 +2,7 @@
 import { Button, Field, IconButton } from "../../components/ui";
 import { useState, type FormEvent } from "react";
 import { apiJson } from "../../lib/api-client";
-import ThemeToggle from "../../components/theme-toggle";
+import { AppearanceMenu } from "../../components/theme-toggle";
 import LocaleSwitch from "../../components/locale-switch";
 import ActionIcon from "../../components/action-icon";
 import BrandMark from "../../components/brand-mark";
@@ -110,7 +110,7 @@ export default function AccountAccess({
         </div>
         <div className="accountActions">
           <LocaleSwitch compact />
-          <ThemeToggle standalone icon={<ActionIcon name="moon" />} />
+          <AppearanceMenu />
         </div>
       </div>
       <div className="accessPanel">

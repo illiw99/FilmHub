@@ -19,8 +19,15 @@ Select your photo or initials in the top right to open **My profile** (`/profile
 JPEG, PNG or WebP photo (still image, up to 5 MB and 16 megapixels).
 Only a square 256×256 copy is stored in the database, not the original file.
 Photos belong to the signed-in identity, not to the team. Without a photo,
-the avatar uses initials. **Preferences** controls language and appearance
-on this browser. In account mode, **Security** lets you change your password.
+the avatar uses initials. In account mode, **Security** lets you change your password.
+
+Change the language in the top bar. The moon or sun between the language
+selector and your avatar switches between light and dark mode without
+changing your colors. Open **My profile → Preferences → Color scheme** to
+choose a palette. Each preview shows the same
+screen in light mode on the left and dark mode on the right. Choosing a palette
+keeps the active mode. Both preferences are saved in this browser.
+
 Migration `0020` adds the profile photo table.
 
 In **Profile → Edit profile**, account users can change their display name or

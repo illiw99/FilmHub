@@ -40,7 +40,7 @@ import { useDrawingAutosave } from "../features/film/use-drawing-autosave";
 import type { DrawingDraft, DrawingDrafts } from "../features/film/video-drawings";
 import FilmReview, { ControlIcon } from "../features/film/film-review";
 import ConversionProgress from "../features/film/conversion-progress";
-import ThemeToggle from "../components/theme-toggle";
+import { AppearanceMenu, ModeToggle } from "../components/theme-toggle";
 import BrandMark from "../components/brand-mark";
 import PlaybookManager from "../features/playbook/playbook-manager";
 import PlayMetadata, { type PlayDraft } from "../features/film/play-metadata";
@@ -997,7 +997,7 @@ export default function Home() {
       </div>
       <div className="accountActions">
         {(identity || startupIssue) && <LocaleSwitch />}
-        {!identity && startupIssue && <ThemeToggle standalone />}
+        {identity ? <ModeToggle /> : startupIssue && <AppearanceMenu />}
         {identity && (
           <button
             type="button"

@@ -1,5 +1,6 @@
 "use client";
 import ActionIcon from "../../components/action-icon";
+import "./player-viewport.css";
 import type { DrawingUpdate } from "./use-drawing-autosave";
 import VideoDrawings, { type DrawingDrafts, type DrawingDraft } from "./video-drawings";
 
@@ -45,6 +46,39 @@ type Props = {
   onPrevious?: () => void;
   onPlaybackError?: () => void;
 };
+
+// A rotated Safari tab can reveal its toolbar after the layout viewport has
+// resized. Follow the visible rectangle without interrupting playback or zoom.
+function fitVisibleViewport(viewer: HTMLElement) {
+  const viewport = window.visualViewport;
+  if (!viewport) return;
+  let frame = 0;
+  function fit() {
+    frame = 0;
+    if (!viewport || viewport.scale !== 1 || !viewport.width || !viewport.height) return;
+    viewer.style.width = `${viewport.width}px`;
+    viewer.style.height = `${viewport.height}px`;
+    viewer.style.left = `${viewport.offsetLeft}px`;
+    viewer.style.top = `${viewport.offsetTop}px`;
+  }
+  function scheduleFit() {
+    if (!frame) frame = requestAnimationFrame(fit);
+  }
+  fit();
+  viewport.addEventListener("resize", scheduleFit);
+  viewport.addEventListener("scroll", scheduleFit);
+  window.addEventListener("resize", scheduleFit);
+  window.addEventListener("orientationchange", scheduleFit);
+  return () => {
+    cancelAnimationFrame(frame);
+    viewport.removeEventListener("resize", scheduleFit);
+    viewport.removeEventListener("scroll", scheduleFit);
+    window.removeEventListener("resize", scheduleFit);
+    window.removeEventListener("orientationchange", scheduleFit);
+    for (const property of ["width", "height", "left", "top"])
+      viewer.style.removeProperty(property);
+  };
+}
 
 function timestamp(seconds: number) {
   return `${Math.floor(seconds / 60)}:${(seconds % 60).toFixed(1).padStart(4, "0")}`;
@@ -361,6 +395,7 @@ export default function FilmReview({
       inlineScrollY.current = null;
       return;
     }
+    const releaseViewport = fitVisibleViewport(viewer);
     const trigger = fullscreenButton.current;
     // Keep keyboard and screen-reader navigation within the player, just as
     // the browser does during element fullscreen. Preserve pre-existing inert state.
@@ -383,6 +418,7 @@ export default function FilmReview({
     window.addEventListener("keydown", escape);
     window.addEventListener("popstate", close);
     return () => {
+      releaseViewport?.();
       window.removeEventListener("keydown", escape);
       window.removeEventListener("popstate", close);
       for (const element of background) element.inert = false;
@@ -408,7 +444,7 @@ export default function FilmReview({
     }
     if (document.fullscreenEnabled && container.requestFullscreen) {
       try {
-        await container.requestFullscreen();
+        await container.requestFullscreen({ navigationUI: "hide" });
         return;
       } catch {
         // Some WebKit hosts expose the API but reject non-video elements.
@@ -626,6 +662,7 @@ export default function FilmReview({
         )}
         <video
           aria-label={t("Play preview")}
+          className={!wideView && !fullscreen ? "inlineFilm" : undefined}
           style={
             wideView && !fullscreen && wideSize
               ? { width: wideSize.width, height: wideSize.height }

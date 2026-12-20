@@ -1,0 +1,11 @@
+/* Below the side-by-side review breakpoint, size the box to the actual clip.
+   Reserve 16:9 before metadata arrives; cap tall video without cropping it. */
+@media (max-width: 1099px) {
+  .cinemaPlayer .fullscreenPlayer > video.inlineFilm {
+    height: auto;
+    aspect-ratio: auto 16 / 9;
+    max-height: 58vh;
+    max-height: 58svh;
+    object-fit: contain;
+  }
+}

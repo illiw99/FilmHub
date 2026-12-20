@@ -806,13 +806,62 @@ test('small screens keep playback icons on one row and hide keyboard shortcuts',
   }
 });
 
+test('home-screen launch keeps the Film Hub player outside browser chrome', async t => {
+  const { page } = await fixture(t);
+  await page.goto(base);
+  const manifestUrl = await page.locator('link[rel=manifest]').getAttribute('href');
+  const response = await page.request.get(new URL(manifestUrl, base).href);
+  assert.ok(response.ok());
+  const manifest = await response.json();
+  assert.equal(manifest.display, 'standalone');
+  assert.equal(manifest.start_url, '/');
+  assert.equal(manifest.scope, '/');
+  assert.equal(await page.locator('meta[name=mobile-web-app-capable]').getAttribute('content'), 'yes');
+  for (const {src} of manifest.icons) {
+    assert.ok((await page.request.get(new URL(src, base).href)).ok(), src);
+  }
+});
+
+test('inline mobile video fits the decoded frame and caps portrait footage in both players', async t => {
+  const { page } = await fixture(t);
+  await page.setViewportSize({width:390,height:844});
+  await page.goto(base);
+  const wide = Buffer.from(await recordFixtureVideo(page, 160, 90));
+  const portrait = Buffer.from(await recordFixtureVideo(page, 90, 160));
+  await page.route('**/mock-api/api/films/*/video', route => route.fulfill({
+    contentType:'video/webm', body:route.request().url().includes('fixture-play-2') ? portrait : wide
+  }));
+  const video = page.locator('video');
+  async function checkWide() {
+    await page.waitForFunction(() => document.querySelector('video')?.videoWidth === 160);
+    for (const width of [390,768,390]) {
+      await page.setViewportSize({width,height:844});
+      const box = await video.boundingBox();
+      assert.ok(Math.abs(box.height - box.width * 9/16) < 1, JSON.stringify(box));
+    }
+  }
+  await page.locator('.allPlaysTab').click();
+  await checkWide();
+  await page.getByRole('button', {name:'Open in session'}).click();
+  await selected(page, 1);
+  await checkWide();
+  await page.getByRole('button', {name:'Play 2: Second play'}).click();
+  await page.waitForFunction(() => document.querySelector('video')?.videoWidth === 90);
+  const box = await video.boundingBox();
+  assert.ok(box.height > box.width && box.height <= 844 * .6);
+  assert.equal(await video.evaluate(el => getComputedStyle(el).objectFit), 'contain');
+});
+
 for (const mode of ['unavailable', 'rejected']) {
   test(`viewport fullscreen keeps Film Hub controls when element fullscreen is ${mode}`, async t => {
     const { page } = await fixture(t, true, 'coach', true);
     await page.setViewportSize({width:384, height:830});
     await page.addInitScript(mode => {
       Object.defineProperty(document, 'fullscreenEnabled', {value:mode === 'rejected'});
-      HTMLElement.prototype.requestFullscreen = async () => { throw new Error('Unsupported'); };
+      HTMLElement.prototype.requestFullscreen = async options => {
+        window.fullscreenUI = options.navigationUI;
+        throw new Error('Unsupported');
+      };
       HTMLVideoElement.prototype.webkitEnterFullscreen = () => { window.videoOnly = true; };
     }, mode);
     await page.goto(base);
@@ -830,7 +879,12 @@ for (const mode of ['unavailable', 'rejected']) {
     await mockDrawingVideo(page);
     const button = name => page.getByRole('button', {name,exact:true});
     const enter = button('Enter fullscreen');
-    await enter.evaluate(button => button.scrollIntoView({block:'center'}));
+    // A compact inline video may now fit above the fold. Force a scrolled
+    // starting point even when the fixture has very few clips.
+    await page.evaluate(() => {
+      document.body.style.minHeight = '175vh';
+      scrollTo(0, 100);
+    });
     const before = await page.evaluate(() => scrollY);
     assert.ok(before > 0, 'Use a scrolled page to verify restoration');
     const video = await page.locator('video').elementHandle();
@@ -838,6 +892,7 @@ for (const mode of ['unavailable', 'rejected']) {
     const viewer = page.getByRole('dialog', {name:'Play preview'});
     await viewer.waitFor();
     assert.equal(await page.evaluate(() => window.videoOnly), undefined);
+    if (mode === 'rejected') assert.equal(await page.evaluate(() => window.fullscreenUI), 'hide');
     assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).overflowY), 'hidden');
     for (const [width, height] of [[384,830],[830,384],[384,830]]) {
       await page.setViewportSize({width,height});
@@ -846,6 +901,28 @@ for (const mode of ['unavailable', 'rejected']) {
         return box.width === innerWidth && box.height === innerHeight;
       });
       assert.equal(await viewer.getByRole('slider').isVisible(), true);
+      if (width > height) {
+        // Safari's browser controls can appear *after* the layout viewport rotates.
+        await page.evaluate(() => {
+          Object.defineProperties(visualViewport, {
+            height: {value:320, configurable:true},
+            offsetTop: {value:16, configurable:true},
+          });
+          visualViewport.dispatchEvent(new Event('resize'));
+        });
+        await page.waitForFunction(() => {
+          const box = document.querySelector('.viewportFullscreen video').getBoundingClientRect();
+          return box.height === 320 && box.top === 16;
+        });
+        const bar = await viewer.locator('.replayBar').boundingBox();
+        assert.ok(bar.y + bar.height <= 336);
+        await page.evaluate(() => {
+          delete visualViewport.height;
+          delete visualViewport.offsetTop;
+          visualViewport.dispatchEvent(new Event('resize'));
+        });
+        await page.waitForFunction(() => document.querySelector('.viewportFullscreen video').clientHeight === innerHeight);
+      }
     }
     await button('Next play').tap();
     await page.waitForFunction(() => document.querySelector('video')?.src.includes('/fixture-play-2/'));
@@ -3303,10 +3380,10 @@ test('session dialog keyboard order follows visible fields and German validation
   await page.getByRole('dialog', {name:'Neue Einheit'}).waitFor();
 });
 
-async function recordFixtureVideo(page) {
-  return page.evaluate(async () => {
+async function recordFixtureVideo(page, width = 64, height = 64) {
+  return page.evaluate(async ({width, height}) => {
     const canvas = document.createElement('canvas');
-    canvas.width = 64; canvas.height = 64;
+    canvas.width = width; canvas.height = height;
     const stream = canvas.captureStream(10), chunks = [];
     const recorder = new MediaRecorder(stream, {mimeType:'video/webm;codecs=vp8'});
     recorder.ondataavailable = event => chunks.push(event.data);
@@ -3314,13 +3391,13 @@ async function recordFixtureVideo(page) {
     recorder.start();
     for (let i=0; i<6; i++) {
       canvas.getContext('2d').fillStyle = i % 2 ? 'blue' : 'green';
-      canvas.getContext('2d').fillRect(0,0,64,64);
+      canvas.getContext('2d').fillRect(0,0,width,height);
       await new Promise(resolve => setTimeout(resolve,100));
     }
     recorder.stop(); await stopped; stream.getTracks().forEach(track => track.stop());
     const buffer = new Uint8Array(await new Blob(chunks, {type:'video/webm'}).arrayBuffer());
     return Array.from(buffer);
-  });
+  }, {width, height});
 }
 
 test('all plays reports unavailable and HTTP media errors and recovers with actual WebM playback', async t => {

@@ -13,10 +13,18 @@ Use a disposable game, two short moving clips and a coach account. Keep team foo
 
 ## iPhone Air fullscreen seeking
 
+Safari decides whether its address bar is visible in a regular tab. For a
+window without that bar, open the Film Hub site in Safari, use **Share → Add
+to Home Screen**, turn on **Open as Web App** when offered, and start Film Hub
+from that icon. This does not enable offline playback. See
+[Apple's instructions](https://support.apple.com/guide/iphone/turn-a-website-into-an-app-iph42ab2f3a7/ios).
+
+
 The reported symptom affects every uploaded video tried on an iPhone Air. Dragging the native fullscreen timeline lets the picture advance briefly and then freeze while the playback bar continues. Record the browser and iOS version when reproducing it.
 
 - [ ] In both Sessions → Clips and Clip library, confirm the timeline and transport rows have matching left and right edges in portrait. Enter fullscreen using Film Hub's button. The player should keep its own clip controls, using an inline viewport when the browser cannot fullscreen the entire player. Safari's toolbar may remain visible.
 - [ ] With a converted clip showing continuous motion, seek forward and backward several times. Release the scrubber and watch for at least ten seconds each time. Check that the **picture**, not just the timer, continues changing.
+- [ ] Compare entering fullscreen in portrait then rotating to landscape with entering directly in landscape. Let the Safari toolbar settle, then reveal or collapse it. In both paths the picture and controls should fit the visible area and playback should continue. Repeat from the Home Screen web app.
 - [ ] Rotate between portrait and landscape, try Next play and Previous play, then exit. Check that the clip stays selected and the original page scroll position returns.
 - [ ] Repeat with a drawing marker. Exit fullscreen and confirm that inline playback, drawings and replay still work.
 - [ ] Record whether the picture, audio and clock each advance, and whether the same clip plays inline. A moving clock alone cannot demonstrate successful video decoding.

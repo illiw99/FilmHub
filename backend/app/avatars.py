@@ -12,10 +12,10 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
 from .account_models import ProfileAvatar
-from .accounts import Identity, identity
+from .accounts import Identity, audit, identity, lock_managed_account, maintainer
 from .db import get_db
 
-router = APIRouter(prefix="/api/me/avatar")
+router = APIRouter()
 MAX_BYTES = 5 * 1024 * 1024
 MAX_PIXELS = 16_000_000
 FORMATS = {"image/jpeg": "JPEG", "image/png": "PNG", "image/webp": "WEBP"}
@@ -55,7 +55,7 @@ async def read_photo(request: Request, user: Identity = Depends(identity)) -> by
     return await to_thread.run_sync(normalize_photo, data, image_format, limiter=decode_limit)
 
 
-@router.get("")
+@router.get("/api/me/avatar")
 def get_avatar(
     v: str | None = None, user: Identity = Depends(identity), db: Session = Depends(get_db)
 ):
@@ -74,7 +74,7 @@ def get_avatar(
     )
 
 
-@router.put("")
+@router.put("/api/me/avatar")
 def put_avatar(
     user: Identity = Depends(identity),
     image: bytes = Depends(read_photo),
@@ -89,7 +89,58 @@ def put_avatar(
     return {"avatar_version": values["version"]}
 
 
-@router.delete("", status_code=204)
+@router.delete("/api/me/avatar", status_code=204)
 def remove_avatar(user: Identity = Depends(identity), db: Session = Depends(get_db)):
     db.execute(delete(ProfileAvatar).filter_by(**user.avatar_owner()))
+    db.commit()
+
+
+@router.put("/admin/users/{user_id}/avatar")
+def replace_member_avatar(
+    user_id: str,
+    expected_actor_id: str,
+    version: str,
+    request: Request,
+    actor: Identity = Depends(maintainer),
+    image: bytes = Depends(read_photo),
+    db: Session = Depends(get_db),
+):
+    lock_managed_account(db, request, actor, expected_actor_id, user_id)
+    values = {"version": str(uuid4()), "image": image}
+    insert = pg_insert if db.get_bind().dialect.name == "postgresql" else sqlite_insert
+    statement = insert(ProfileAvatar).values(account_id=user_id, **values)
+    # "none" is create-only. Never overwrite a photo changed since opening the editor.
+    if version == "none":
+        statement = statement.on_conflict_do_nothing(index_elements=["account_id"])
+    else:
+        statement = (
+            ProfileAvatar.__table__.update()
+            .where(ProfileAvatar.account_id == user_id, ProfileAvatar.version == version)
+            .values(**values)
+        )
+    if db.scalar(statement.returning(ProfileAvatar.version)) is None:
+        raise HTTPException(409, "This account changed. Refresh and try again.")
+    audit(db, actor.user_id, "user.photo.update", user_id, actor_name=actor.username)
+    db.commit()
+    return {"avatar_version": values["version"]}
+
+
+@router.delete("/admin/users/{user_id}/avatar", status_code=204)
+def remove_member_avatar(
+    user_id: str,
+    expected_actor_id: str,
+    version: str,
+    request: Request,
+    actor: Identity = Depends(maintainer),
+    db: Session = Depends(get_db),
+):
+    lock_managed_account(db, request, actor, expected_actor_id, user_id)
+    removed = db.scalar(
+        delete(ProfileAvatar)
+        .where(ProfileAvatar.account_id == user_id, ProfileAvatar.version == version)
+        .returning(ProfileAvatar.version)
+    )
+    if removed is None:
+        raise HTTPException(409, "This account changed. Refresh and try again.")
+    audit(db, actor.user_id, "user.photo.remove", user_id, actor_name=actor.username)
     db.commit()

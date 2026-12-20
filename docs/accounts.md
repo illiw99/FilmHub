@@ -79,11 +79,34 @@ Alternatively, use **Invitations** to email an invitation so the recipient choos
 their own password. SMTP must be configured for automatic delivery; otherwise copy
 and share the single-use invitation link privately.
 
-Previously created username-only accounts continue to work until converted. In
-**Users**, use **Set email** on the account to assign a real email address.
-This preserves their membership, role, tags and content, invalidates outstanding
-links and signs them out. The existing password remains valid with the new email.
-No database migration or fabricated email addresses are needed.
+### Editing a member
+
+In **Admin console → Users**, select the pencil on the member’s initials
+(**Edit user**). Check the login shown at the top before making changes.
+Team, team role, maintainer access, account status and tags are still edited
+directly in the roster.
+
+- **Display name** changes how the person appears in Film Hub. A name-only
+  edit does not sign them out.
+- **Login email** replaces the address used for sign-in and password resets.
+  Existing username-only accounts can keep their username when changing a
+  name or password, or switch to a valid email address. The new address
+  cannot already belong to an account or an outstanding invitation.
+- **Change password** lets you set a new password of at least 12 characters.
+  Enter it twice. Existing passwords are never displayed. To let the member
+  choose their own password instead, use **Reset link** in the roster.
+- **Profile photo** changes are confirmed and saved separately, even if you
+  later cancel the form. You can upload, replace or remove a photo. Other
+  people’s images are not shown to maintainers. The usual file and image
+  size limits apply.
+
+To change an email or password, enter **your own maintainer password**.
+**Save changes** applies the name, login and password together. A login
+or password change ends the member’s sessions and invalidates outstanding
+password-reset links. When editing your own account, your current session
+stays open. If a change conflicts with another edit, refresh the roster and
+reopen the account to review the current details.
+
 Maintainers can assign up to 20 comma-separated member tags (1–40 characters
 each, unique ignoring case) and filter the roster by tag. Tags belong to the
 displayed team membership, not the user globally. Transferring a membership clears

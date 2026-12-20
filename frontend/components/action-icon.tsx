@@ -34,6 +34,7 @@ const paths = {
   back: "m11 5-7 7 7 7M4 12h16",
   close: "m6 6 12 12M18 6 6 18",
   copy: "M9 8h11v13H9zM15 5V3H4v13h2",
+  upload: "M4 16v4h16v-4M12 16V4m-5 5 5-5 5 5",
   download: "M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4",
   globe: "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2c5 5 5 15 0 20-5-5-5-15 0-20",
   chevron: "m6 9 6 6 6-6",

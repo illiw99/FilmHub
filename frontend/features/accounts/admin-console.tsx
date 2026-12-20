@@ -1,5 +1,6 @@
 "use client";
 import { initials } from "./profile-avatar";
+import AdminUserEditor, { type MemberProfile } from "./admin-user-editor";
 import "./admin-console.css";
 import { useConfirm } from "../../components/confirmation";
 import { EmptyState, LoadingState } from "../../components/content-state";
@@ -10,10 +11,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { apiFetch, apiJson } from "../../lib/api-client";
 import { useLocale, type TranslationKey } from "../../lib/locale";
 
-type User = {
-  id: string;
-  email: string;
-  name: string;
+type User = MemberProfile & {
   disabled: boolean;
   is_maintainer: boolean;
   role: string | null;
@@ -70,12 +68,18 @@ type Audit = {
 };
 const auditActions: Record<string, string> = {
   "user.create": "Created member",
+  "users.update": "Account updated",
+  "user.password.change": "Password changed.",
+  "user.photo.update": "Photo updated.",
+  "user.photo.remove": "Photo removed.",
   "team.delete": "Deleted team",
   "film.upload": "Uploaded play",
   "film.delete": "Requested play deletion",
   "film.metadata.update": "Updated play information",
 };
 const auditFields: Record<string, string> = {
+  name: "Display name",
+  email: "Login email",
   title: "Clip name",
   pass_outcome: "Offensive pass",
   ...Object.fromEntries(Object.entries(scoutLabels).map(([key, label]) => ["scout." + key, label])),
@@ -116,10 +120,12 @@ type Diagnostics = {
 type LinkResult = { link: string; expires_at: string; delivered?: boolean };
 
 export default function AdminConsole({
+  actorId,
   api,
   onClose,
   onChanged,
 }: {
+  actorId: string;
   api: string;
   onClose: () => void;
   onChanged: () => void;
@@ -128,9 +134,11 @@ export default function AdminConsole({
   const confirm = useConfirm();
   const roleLabel = (role: string) =>
     locale === "de" ? (role === "coach" ? "Coach" : "Spieler") : role;
+  const [editor, setEditor] = useState<{ user: User; opener: HTMLButtonElement } | null>(null);
   const [tab, setTab] = useState(currentSection);
   useEffect(() => {
     const sync = () => {
+      setEditor(null);
       if (location.pathname === "/profile/admin") setTab(currentSection());
     };
     window.addEventListener("popstate", sync);
@@ -351,6 +359,39 @@ export default function AdminConsole({
   }
   return (
     <section className="adminConsole" aria-labelledby="admin-title">
+      {editor && tab === "users" && (
+        <AdminUserEditor
+          api={api}
+          actorId={actorId}
+          user={editor.user}
+          opener={editor.opener}
+          onClose={() => setEditor(null)}
+          onSaved={async (changes, photo) => {
+            const id = editor.user.id;
+            setUsers((current) =>
+              current.map((person) => (person.id === id ? { ...person, ...changes } : person)),
+            );
+            if (!photo) {
+              setTagDrafts((current) =>
+                current[id] ? { ...current, [id]: { ...current[id], ...changes } } : current,
+              );
+              setLink(null);
+              setMessage(t("Changes saved."));
+            }
+            setError("");
+            onChanged();
+            setSaving(true);
+            try {
+              await refresh();
+            } catch {
+              setError(t("Could not load administration."));
+            } finally {
+              setSaving(false);
+              if (!photo) setEditor(null);
+            }
+          }}
+        />
+      )}
       <header className="adminHeading">
         <div>
           <h1 id="admin-title">
@@ -773,37 +814,25 @@ export default function AdminConsole({
                       <tr role="row" key={user.id}>
                         <td className="adminIdentity">
                           <div>
-                            <span className="adminInitials" aria-hidden="true">
-                              {initials(user.name || user.email)}
-                            </span>
+                            <button
+                              type="button"
+                              className="adminEditUser"
+                              disabled={busy || !actorId}
+                              aria-label={t("Edit user") + ": " + user.email}
+                              title={t("Edit user") + ": " + user.email}
+                              aria-haspopup="dialog"
+                              onClick={(event) => setEditor({ user, opener: event.currentTarget })}
+                            >
+                              <span className="adminInitials" aria-hidden="true">
+                                {initials(user.name || user.email)}
+                              </span>
+                              <ActionIcon name="rename" />
+                            </button>
                             <div>
                               <strong>{user.name}</strong>
                               <small>{user.email}</small>
                             </div>
                           </div>
-                          {!user.email.includes("@") && (
-                            <form
-                              onSubmit={async (event) => {
-                                event.preventDefault();
-                                const email = new FormData(event.currentTarget).get("email");
-                                if (
-                                  await confirm(
-                                    "Update email",
-                                    t("Update the email and sign this member out?"),
-                                  )
-                                )
-                                  void mutate(`users/${user.id}/email`, "PUT", { email });
-                              }}
-                            >
-                              <label>
-                                {t("Email")}
-                                <input type="email" name="email" required maxLength={254} />
-                              </label>
-                              <IconButton type="submit" label={t("Set email")} disabled={busy}>
-                                <ActionIcon name="save" />
-                              </IconButton>
-                            </form>
-                          )}
                         </td>
                         <td data-label={t("Team")}>
                           <select

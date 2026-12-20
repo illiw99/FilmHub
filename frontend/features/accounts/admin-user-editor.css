@@ -1,0 +1,165 @@
+html:has(#admin-user-editor[open]) {
+  overflow: hidden;
+}
+#admin-user-editor {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  width: min(440px, calc(100vw - 24px));
+  max-width: none;
+  max-height: calc(100dvh - 24px);
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--theme-border);
+  border-radius: var(--ui-radius-panel);
+  background: var(--theme-surface);
+  color: var(--theme-text);
+  box-shadow: 0 18px 62px #0005;
+  text-align: left;
+  overflow-wrap: anywhere;
+  --editor-space: clamp(12px, 4vw, 20px);
+}
+#admin-user-editor[open],
+#admin-user-editor form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+#admin-user-editor::backdrop {
+  background: #070b1394;
+}
+#admin-user-editor :is(header, footer) {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 12px var(--editor-space);
+}
+#admin-user-editor header {
+  border-bottom: 1px solid var(--theme-border);
+}
+#admin-user-editor header div {
+  min-width: 0;
+  flex: 1;
+}
+#admin-editor-login {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#admin-user-editor small {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--theme-muted);
+  font-weight: 400;
+}
+#admin-user-editor footer {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  border-top: 1px solid var(--theme-border);
+}
+#admin-user-editor footer button {
+  max-width: 100%;
+}
+#admin-user-editor [role="alert"] {
+  color: var(--theme-danger);
+  font-size: 14px;
+  flex: 1 0 100%;
+}
+/* A fieldset can paint its anonymous content box beyond a flex item's bounds. */
+.memberEditScroll {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 6px;
+}
+#admin-user-editor .memberEditFields {
+  display: grid;
+  min-width: 0;
+  margin: 0;
+  grid-auto-rows: max-content;
+  gap: 12px;
+  padding: var(--editor-space);
+}
+#admin-user-editor label {
+  margin: 0;
+  display: grid;
+  gap: 5px;
+}
+#admin-user-editor .memberPasswordToggle {
+  width: 100%;
+  justify-content: start;
+  gap: 8px;
+}
+.memberPasswordToggle .actionIcon:last-child {
+  margin-left: auto;
+}
+.memberPasswordToggle[aria-expanded="true"] .actionIcon:last-child {
+  transform: rotate(180deg);
+}
+.memberPasswords {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 8px;
+}
+.memberPasswords small {
+  grid-column: 1/-1;
+}
+.memberEditPhoto {
+  border-top: 1px solid var(--theme-border);
+  padding-top: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.memberEditPhoto small {
+  flex: 1 0 100%;
+}
+#admin-user-editor .memberEditPhoto input[hidden] {
+  display: none;
+}
+@media (max-width: 500px) {
+  #admin-user-editor input {
+    font-size: 16px;
+  }
+  .memberPasswords {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 360px) {
+  #admin-user-editor footer {
+    display: grid;
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+    gap: 6px;
+  }
+  #admin-user-editor footer [role="alert"] {
+    grid-column: 1/-1;
+  }
+  #admin-user-editor footer button {
+    height: 100%;
+    padding-inline: 6px;
+  }
+}
+
+@media (max-height: 440px) {
+  #admin-user-editor :is(header, footer) {
+    padding-block: 6px;
+    gap: 6px;
+  }
+  #admin-user-editor h2 {
+    font-size: 16px;
+  }
+  #admin-user-editor .memberEditFields {
+    padding-block: 10px;
+    gap: 10px;
+  }
+  #admin-user-editor [role="alert"] {
+    font-size: 13px;
+    line-height: 1.3;
+  }
+}

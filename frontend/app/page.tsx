@@ -1320,6 +1320,7 @@ export default function Home() {
         {managementPage === "/profile/admin" && identity.is_maintainer && (
           <AdminConsole
             key={ownerKey}
+            actorId={identity.user_id ?? ""}
             api={api}
             onClose={closeAccountPage}
             onChanged={() => {

@@ -2,6 +2,17 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
 const german = {
+  "Edit user": "Konto bearbeiten",
+  "Display name": "Anzeigename",
+  "Login email": "E-Mail für die Anmeldung",
+  "Your maintainer password": "Dein Admin-Passwort",
+  "Other sessions and reset links will be revoked.":
+    "Andere Sitzungen werden beendet und Links zum Zurücksetzen ungültig.",
+  "This member will be signed out on all devices. Reset links will expire.":
+    "Dieses Mitglied wird auf allen Geräten abgemeldet. Links zum Zurücksetzen werden ungültig.",
+  "Photos save separately. JPEG, PNG or WebP · up to 5 MB":
+    "Fotos werden separat gespeichert. JPEG, PNG oder WebP · bis zu 5 MB",
+  "Account updated": "Konto aktualisiert",
   "Created member": "Mitglied erstellt",
   "Deleted team": "Team gelöscht",
   "Transferred to": "Übertragen an",

@@ -31,6 +31,7 @@ when moving responsibilities; read only the paths needed for a task.
 | Login, invitation acceptance, password reset and signed-in password change | `frontend/features/accounts/account-access.tsx`, `frontend/features/accounts/account-access.css`, `frontend/public/login-play.svg`, `frontend/features/accounts/change-password.tsx`, `frontend/lib/api-client.ts`, `backend/app/accounts.py` |
 | Profile, maintainer and team member routes, history and return to the film room | `frontend/app/profile/page.tsx`, `frontend/app/profile/admin/page.tsx`, `frontend/app/profile/team/page.tsx`, `frontend/features/library/film-navigation.ts`, `frontend/app/page.tsx` |
 | Maintainer team, user and invitation console and coach team onboarding | `frontend/features/accounts/admin-console.tsx`, `frontend/features/accounts/admin-console.css`, `scripts/check-admin.cjs`, `frontend/features/accounts/team-members.tsx` |
+| Maintainer edits to a member’s name, sign-in details and private photo | `frontend/features/accounts/admin-user-editor.tsx`, `frontend/features/accounts/admin-user-editor.css`, `backend/app/accounts.py`, `backend/app/avatars.py`, `docs/accounts.md` |
 | Accounts, sessions, invitations, audit and bootstrap | `backend/app/accounts.py`, `backend/app/account_models.py` |
 | Transactional change audit, worker history and display | `backend/app/team_access.py`, `backend/app/main.py`, `backend/app/accounts.py`, `backend/app/worker.py`, `frontend/features/accounts/admin-console.tsx`, `docs/accounts.md` |
 | Request-scoped team isolation | `backend/app/team_access.py` |

@@ -104,3 +104,47 @@ def test_external_photos_separate_proxy_identities_and_development(client, monke
     assert client.get(URL, headers=headers).status_code == 200
     assert client.get(URL, headers={**headers, "X-Filmhub-User": "other"}).status_code == 404
     assert client.get(URL, headers=headers, params={"v": local}).status_code == 404
+
+
+def test_maintainer_can_replace_but_never_read_another_members_photo(accounts):
+    client, sessions = accounts
+    url = "/admin/users/player/avatar"
+    params = {"expected_actor_id": "admin", "version": "none"}
+
+    def put(**changes):
+        return client.put(url, headers=HEADERS, params={**params, **changes}, content=photo())
+
+    assert put().status_code == 401
+    for role in ["other", "player"]:
+        login(client, role)
+        assert put().status_code == 403
+        assert client.delete(url, headers=ORIGIN, params=params).status_code == 403
+    login(client)
+    assert put(expected_actor_id="ops").status_code == 409
+    assert (
+        client.put(
+            url, headers={"Content-Type": "image/png"}, params=params, content=photo()
+        ).status_code
+        == 403
+    )
+    assert client.put(url, headers=HEADERS, params=params, content=b"invalid").status_code == 422
+    first = put().json()["avatar_version"]
+    assert client.get(url).status_code == 405
+    assert client.get(URL, params={"v": first}).status_code == 404
+    assert put().status_code == 409
+    second = put(version=first).json()["avatar_version"]
+    assert second != first
+    assert (
+        client.delete(url, params={**params, "version": first}, headers=ORIGIN).status_code == 409
+    )
+    roster = {user["id"]: user for user in client.get("/admin/users").json()}
+    assert roster["player"]["avatar_version"] == second
+    with sessions() as db:
+        saved = db.scalar(select(ProfileAvatar).filter_by(account_id="player"))
+        assert saved.version == second
+        assert Image.open(BytesIO(saved.image)).size == (256, 256)
+    assert (
+        client.delete(url, params={**params, "version": second}, headers=ORIGIN).status_code == 204
+    )
+    login(client, "player")
+    assert client.get(URL).status_code == 404

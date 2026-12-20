@@ -369,14 +369,30 @@ html[data-theme] .adminTable .adminPermission[aria-pressed="true"] {
   flex: 1 0 100%;
   min-width: 0;
 }
-.adminIdentity form {
-  display: flex;
-  align-items: end;
-  gap: 6px;
-  margin-top: 8px;
+.adminRoster button.adminEditUser {
+  position: relative;
+  border: none;
+  padding: 0;
+  background: transparent;
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
 }
-.adminIdentity form label {
-  flex: 1;
+.adminEditUser .actionIcon {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 17px;
+  height: 17px;
+  padding: 2px;
+  background: var(--theme-primary);
+  color: var(--theme-primary-text, white);
+  border: 1px solid var(--theme-surface);
+  border-radius: 50%;
+}
+.adminEditUser:is(:hover, :focus-visible) .adminInitials {
+  box-shadow: 0 0 0 2px var(--theme-focus);
 }
 .memberTagsError {
   color: var(--theme-danger);
@@ -612,10 +628,10 @@ html[data-theme] .adminTable .adminPermission[aria-pressed="true"] {
   }
   .adminRoster .adminIdentity > div {
     display: grid;
-    grid-template-columns: 34px minmax(0, 1fr);
+    grid-template-columns: 40px minmax(0, 1fr);
     gap: 2px 8px;
   }
-  .adminIdentity .adminInitials {
+  .adminIdentity .adminEditUser {
     grid-row: span 2;
   }
   .adminIdentity > div > div {

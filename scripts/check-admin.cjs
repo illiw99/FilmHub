@@ -695,3 +695,170 @@ test("maintainer section survives reload and browser Back from profile", async (
   await page.goBack();
   await expectAudit();
 });
+
+for (const locale of ["en", "de"]) {
+  test(`maintainer edits member login, name, password and photo safely (${locale})`, async t => {
+    const browser = await chromium.launch({
+      ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}),
+    });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 320, height: 740 } });
+    page.setDefaultTimeout(5000);
+    await page.addInitScript(lang => localStorage.setItem("filmhub-locale", lang), locale);
+    const de = locale === "de";
+    const originalEmail = de ? "a".repeat(60) + "@" + ("b".repeat(60) + ".").repeat(3) + "test" : "jordan@example.test";
+    const member = {
+      id: "member", name: "Jordan Lee", email: originalEmail, team_id: "one",
+      role: "player", disabled: false, is_maintainer: false, membership_id: "member-one",
+      tags: ["Receiver"], tags_version: 0, avatar_version: null,
+    };
+    const changes = [], photos = [];
+    let conflict = false;
+    await page.route("**/config", route => route.fulfill({ json: { apiUrl: base + "/mock-api" } }));
+    await page.route("**/mock-api/**", route => {
+      const request=route.request();
+      const url=new URL(request.url());
+      const path=url.pathname.replace("/mock-api", "");
+      if (path === "/api/me") return route.fulfill({ json: {
+        username: "Maintainer", user_id: "owner", role: "coach", mode: "accounts",
+        team_id: "one", team_name: "Test", is_maintainer: true,
+      }});
+      if (path === "/admin/users") return route.fulfill({json:[member]});
+      if (path === "/admin/teams") return route.fulfill({json:[{id:"one",name:"Test"}]});
+      if (path === "/admin/diagnostics") return route.fulfill({json:{processing_failures:[]}});
+      if (path === "/admin/users/member/profile") {
+        assert.equal(request.method(),"PATCH");
+        const payload=request.postDataJSON();
+        changes.push(payload);
+        if (conflict) return route.fulfill({status:409,json:{detail:"This email is already in use."}});
+        if (payload.name) member.name=payload.name;
+        if (payload.email) member.email=payload.email;
+        return route.fulfill({json:member});
+      }
+      if (path === "/admin/users/member/avatar") {
+        assert.equal(url.searchParams.get("expected_actor_id"),"owner");
+        assert.equal(url.searchParams.get("version"),member.avatar_version||"none");
+        const method=request.method();
+        photos.push(method);
+        if (method === "PUT") {
+          assert.equal(request.headers()["content-type"],"image/png");
+          member.avatar_version="new-photo";
+          return route.fulfill({json:{avatar_version:member.avatar_version}});
+        }
+        assert.equal(method,"DELETE");
+        member.avatar_version=null;
+        return route.fulfill({status:204});
+      }
+      return route.fulfill({json:[]});
+    });
+    await page.goto(base+"/profile/admin");
+    const edit = page.getByRole("button",{name:(de?"Konto bearbeiten: ":"Edit user: ")+member.email,exact:true});
+    const editor=page.getByRole("dialog",{name:de?"Konto bearbeiten":"Edit user",exact:true});
+    const name=editor.locator("#admin-member-name");
+    const email=editor.locator("#admin-member-email");
+    const password=editor.locator("#admin-member-new-password");
+    const repeat=editor.locator("#admin-member-repeat");
+    const current=editor.locator("#admin-member-current");
+    const save=editor.getByRole("button",{name:de?"Änderungen speichern":"Save changes",exact:true});
+    const drafts=page.locator(".memberTagsForm input");
+    await drafts.fill("Keep draft");
+    await edit.click();
+    assert.equal(await name.inputValue(),member.name);
+    assert.ok(await editor.evaluate(el=>{
+      const rect=selector=>el.querySelector(selector).getBoundingClientRect();
+      return rect("footer").y-rect(".memberEditPhoto").bottom<=21 && rect("header").bottom+21>=rect("label").y;
+    }),"The account dialog should fit its contents");
+    assert.ok(await save.isDisabled());
+    await name.fill("Discard");
+    await page.keyboard.press("Escape");
+    await editor.waitFor({state:"detached"});
+    await page.waitForFunction(()=>document.activeElement?.classList.contains("adminEditUser"));
+    assert.ok(await edit.evaluate(el=>document.activeElement===el));
+    assert.deepEqual(changes, []);
+    await edit.click();
+    await name.fill("  Jordan Moore  ");
+    assert.equal(await current.count(),0);
+    await save.click();
+    await editor.waitFor({state:"detached"});
+    await page.waitForFunction(()=>document.activeElement?.classList.contains("adminEditUser"));
+    assert.ok(await edit.evaluate(el=>document.activeElement===el));
+    assert.deepEqual(changes,[{expected_actor_id:"owner",expected_name:"Jordan Lee",expected_email:member.email,name:"Jordan Moore"}]);
+    assert.equal(await drafts.inputValue(),"Keep draft");
+    await edit.click();
+    await email.fill("NEW@example.test");
+    await editor.getByRole("button",{name:de?"Passwort ändern":"Change password"}).click();
+    for(const width of [320,390,1440]){
+      await page.setViewportSize({width,height:width===390?390:740});
+      assert.ok(await editor.evaluate(node=>{
+        const box=node.getBoundingClientRect();
+        const footer=node.querySelector("footer").getBoundingClientRect();
+        return box.x>=0&&box.y>=0&&box.right<=innerWidth+1&&box.bottom<=innerHeight+1&&
+          footer.bottom<=box.bottom+1&&node.scrollWidth<=node.clientWidth+1;
+      }));
+    }
+    await password.fill("new member password");
+    await repeat.fill("different password");
+    await current.fill("maintainer secret");
+    await save.click();
+    await editor.getByRole("alert").waitFor();
+    assert.equal(changes.length,1);
+    await repeat.fill("new member password");
+    conflict=true;
+    await save.click();
+    await editor.getByText(de?"Diese E-Mail-Adresse ist bereits vergeben.":"This email is already in use.").waitFor();
+    for(const input of [password,repeat,current]) assert.equal(await input.inputValue(),"");
+    assert.equal(await email.inputValue(),"NEW@example.test");
+    assert.equal(await editor.locator("#admin-editor-login").getAttribute("title"),originalEmail);
+    // Scrolling a native fieldset can paint fields over the footer in Chromium.
+    // Test actual hit targets with both a visible error and a long login identifier.
+    for(const [width,height] of [[320,568],[568,320],[390,400]]) {
+      await page.setViewportSize({width,height});
+      for (const input of [name,email,password,repeat,current]) {
+        await input.focus();
+        // A mobile browser may finish scrolling the focused field on a later frame.
+        await page.waitForFunction(id=>{
+          const el=document.getElementById(id);
+          const rect=el.getBoundingClientRect();
+          return el===document.activeElement && el===document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2);
+        },await input.getAttribute("id"));
+      }
+      assert.ok(await editor.evaluate(el=>{
+        const area=el.querySelector(".memberEditScroll").getBoundingClientRect();
+        const footer=el.querySelector("footer").getBoundingClientRect();
+        return area.height>=90 && area.bottom<=footer.top+1 && footer.bottom<=innerHeight &&
+          [...el.querySelectorAll("footer button, footer [role=alert]")].every(control=>{
+            const box=control.getBoundingClientRect();
+            return control.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2));
+          });
+      }),`Editor feedback or actions covered at ${width}×${height}`);
+    }
+    conflict=false;
+    await password.fill("new member password");
+    await repeat.fill("new member password");
+    await current.fill("maintainer secret");
+    await save.click();
+    await editor.waitFor({state:"detached"});
+    assert.deepEqual(changes[2],{
+      expected_actor_id:"owner", expected_name:"Jordan Moore", expected_email:originalEmail,
+      new_password:"new member password", current_password:"maintainer secret", email:"NEW@example.test",
+    });
+    assert.equal(await drafts.inputValue(),"Keep draft");
+    await page.locator(".adminEditUser").click();
+    await editor.locator('input[type="file"]').setInputFiles({name:"photo.png",mimeType:"image/png",buffer:Buffer.from("photo fixture")});
+    const approve=page.locator(".confirmAction");
+    await approve.click();
+    const remove=editor.getByRole("button",{name:de?"Foto entfernen":"Remove photo"});
+    await remove.click();
+    await approve.waitFor();
+    await page.keyboard.press("Escape");
+    await approve.waitFor({state:"detached"});
+    assert.deepEqual(photos,["PUT"]);
+    await remove.click();
+    await approve.click();
+    await remove.waitFor({state:"detached"});
+    assert.deepEqual(photos,["PUT","DELETE"]);
+    assert.doesNotMatch(page.url(),/secret|password|photo/);
+    await editor.getByRole("button",{name:de?"Abbrechen":"Cancel"}).click();
+    await editor.waitFor({state:"detached"});
+  });
+}

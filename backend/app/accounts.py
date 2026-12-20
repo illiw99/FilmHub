@@ -535,28 +535,36 @@ def accept(payload: Accept, response: Response, db: Session = Depends(get_db)):
     return profile_identity(signed_in, db)
 
 
+def lock_credential_claims(db, previous, new_email, changing_password):
+    emails = [previous, new_email] if new_email else [previous]
+    lock_registration_emails(db, *emails)
+    if not changing_password and not new_email:
+        return []
+    return db.scalars(
+        select(AccountToken)
+        .where(
+            AccountToken.email.in_(emails),
+            AccountToken.kind.in_(["reset", "invite"] if new_email else ["reset"]),
+            AccountToken.used.is_(False),
+        )
+        .order_by(AccountToken.id)
+        .with_for_update()
+    ).all()
+
+
 def lock_current_account(db, request, user, *, new_email=None, changing_password=False):
     """Lock claims, tokens, user, then recheck the session after any competing changes."""
-    emails = [user.email, new_email] if new_email else [user.email]
-    lock_registration_emails(db, *emails)
-    tokens = []
-    if changing_password or new_email:
-        tokens = db.scalars(
-            select(AccountToken)
-            .where(
-                AccountToken.email.in_(emails),
-                AccountToken.kind.in_(["reset", "invite"] if new_email else ["reset"]),
-                AccountToken.used.is_(False),
-            )
-            .order_by(AccountToken.id)
-            .with_for_update()
-        ).all()
+    tokens = lock_credential_claims(db, user.email, new_email, changing_password)
     account = db.scalar(
         select(User)
         .where(User.id == user.user_id)
         .with_for_update()
         .execution_options(populate_existing=True)
     )
+    return account, check_locked_session(db, request, user, account), tokens
+
+
+def check_locked_session(db, request, user, account):
     current_digest = digest(request.cookies.get(COOKIE, ""))
     current = db.get(LoginSession, current_digest, populate_existing=True, with_for_update=True)
     if (
@@ -570,7 +578,7 @@ def lock_current_account(db, request, user, *, new_email=None, changing_password
         raise HTTPException(401, "Please sign in.")
     if account.email != user.email:
         raise HTTPException(409, "This account changed. Refresh and try again.")
-    return account, current_digest, tokens
+    return current_digest
 
 
 def verify_current_password(account, password):
@@ -823,8 +831,7 @@ class PrivateValidationRoute(APIRoute):
 private_router = APIRouter(route_class=PrivateValidationRoute)
 
 
-class ProfileChange(BaseModel, extra="forbid"):
-    expected_user_id: str | None = Field(default=None, max_length=36)
+class ProfileFields(BaseModel, extra="forbid"):
     name: str | None = Field(default=None, min_length=1, max_length=120)
     email: str | None = Field(default=None, max_length=254)
     current_password: str | None = Field(default=None, max_length=1024)
@@ -835,6 +842,26 @@ class ProfileChange(BaseModel, extra="forbid"):
         if not isinstance(value, str) or not value.strip() or any(ord(char) < 32 for char in value):
             raise ValueError("Invalid profile details.")
         return value.strip()
+
+
+class ProfileChange(ProfileFields):
+    expected_user_id: str | None = Field(default=None, max_length=36)
+
+
+def changed_email(value, previous):
+    if value is None or value.lower() == previous:
+        return None
+    try:
+        return Email(email=value).email
+    except ValidationError:
+        raise HTTPException(422, "Enter a valid email address.")
+
+
+def check_email_available(db, email, tokens):
+    if db.scalar(select(User.id).where(User.email == email)) or any(
+        t.kind == "invite" and t.email == email and unexpired(t.expires_at) for t in tokens
+    ):
+        raise HTTPException(409, "This email is already in use.")
 
 
 @private_router.patch("/api/me", dependencies=[Depends(account_mode)], response_model=Identity)
@@ -850,19 +877,11 @@ def update_profile(
     if not payload.model_fields_set.intersection({"name", "email"}):
         raise HTTPException(422, "Invalid profile details.")
     # Leave existing username-only logins untouched when just changing a name.
-    new_email = None
-    if payload.email is not None and payload.email.lower() != user.email:
-        try:
-            new_email = Email(email=payload.email).email
-        except ValidationError:
-            raise HTTPException(422, "Enter a valid email address.")
+    new_email = changed_email(payload.email, user.email)
     account, current_digest, tokens = lock_current_account(db, request, user, new_email=new_email)
     if new_email:
         verify_current_password(account, payload.current_password)
-        if db.scalar(select(User.id).where(User.email == new_email)) or any(
-            t.kind == "invite" and t.email == new_email and unexpired(t.expires_at) for t in tokens
-        ):
-            raise HTTPException(409, "This email is already in use.")
+        check_email_available(db, new_email, tokens)
         revoke_other_access(db, account, current_digest, tokens)
         account.email = new_email
     if payload.name is not None:
@@ -975,7 +994,85 @@ def convert_legacy_email(
 
 @router.get("/admin/users")
 def users(actor: Identity = Depends(maintainer), db: Session = Depends(get_db)):
-    return [user_out(db, u) for u in db.scalars(select(User).order_by(User.email))]
+    # The console may replace a photo, but its private image bytes stay owner-only.
+    roster = db.execute(
+        select(User, ProfileAvatar.version)
+        .outerjoin(ProfileAvatar, ProfileAvatar.account_id == User.id)
+        .order_by(User.email)
+    )
+    return [dict(user_out(db, user), avatar_version=version) for user, version in roster]
+
+
+class ManagedProfileChange(ProfileFields):
+    expected_actor_id: str = Field(min_length=1, max_length=36)
+    expected_name: str = Field(max_length=120)
+    expected_email: str = Field(max_length=254)
+    new_password: str | None = Field(default=None, min_length=12, max_length=1024)
+
+
+def lock_managed_account(db, request, actor, expected_actor_id, user_id):
+    # Match the order of the role/last-maintainer guard, including two admins
+    # editing each other. Check the authorizing session again after locking.
+    if actor.user_id != expected_actor_id:
+        raise HTTPException(409, "This account changed. Refresh and try again.")
+    locked = db.scalars(
+        select(User)
+        .where(User.id.in_([actor.user_id, user_id]))
+        .order_by(User.is_maintainer.desc(), User.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    accounts = {user.id: user for user in locked}
+    acting = accounts.get(actor.user_id)
+    current_digest = check_locked_session(db, request, actor, acting)
+    if not acting.is_maintainer:
+        raise HTTPException(403, "Maintainer access required.")
+    if user_id not in accounts:
+        raise HTTPException(404, "User not found.")
+    return acting, accounts[user_id], current_digest
+
+
+@private_router.patch("/admin/users/{user_id}/profile")
+def edit_member_profile(
+    user_id: str,
+    payload: ManagedProfileChange,
+    request: Request,
+    actor: Identity = Depends(maintainer),
+    db: Session = Depends(get_db),
+):
+    new_email = changed_email(payload.email, payload.expected_email)
+    sensitive = new_email is not None or payload.new_password is not None
+    if not sensitive and payload.name is None:
+        raise HTTPException(422, "Invalid profile details.")
+    # Use the same lock order as sign-in, self-service profile changes and password resets.
+    tokens = lock_credential_claims(
+        db, payload.expected_email, new_email, bool(payload.new_password)
+    )
+    acting, target, current_digest = lock_managed_account(
+        db, request, actor, payload.expected_actor_id, user_id
+    )
+    if target.email != payload.expected_email or target.name != payload.expected_name:
+        raise HTTPException(409, "This account changed. Refresh and try again.")
+    if sensitive:
+        verify_current_password(acting, payload.current_password)
+        if new_email:
+            check_email_available(db, new_email, tokens)
+        # Exempt the acting session only when the maintainer edits their own account.
+        revoke_other_access(db, target, current_digest, tokens)
+    if new_email:
+        target.email = new_email
+    if payload.name is not None:
+        target.name = payload.name
+    if payload.new_password:
+        target.password_hash = password_hash(payload.new_password)
+        audit(db, acting.id, "user.password.change", target.id, actor_name=actor.username)
+    # User's existing audit hook records only allowed name/email differences.
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "This email is already in use.")
+    return user_out(db, target)
 
 
 class MembershipTags(BaseModel):

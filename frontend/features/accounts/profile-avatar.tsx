@@ -7,8 +7,8 @@ import { useLocale, type TranslationKey } from "../../lib/locale";
 import type { Identity } from "../../lib/types";
 
 type AvatarProps = { identity: Identity; api: string };
-const photoTypes = ["image/jpeg", "image/png", "image/webp"];
-const invalidImage = "Choose a JPEG, PNG or WebP image up to 5 MB.";
+export const photoTypes = ["image/jpeg", "image/png", "image/webp"];
+export const invalidImage = "Choose a JPEG, PNG or WebP image up to 5 MB.";
 
 export function initials(username: string) {
   const name = username.trim().split("@")[0];

@@ -434,3 +434,22 @@ def test_legacy_login_cannot_outlive_identifier_conversion(app_clients, monkeypa
         login_result = login.result(10)
         me = invitee.get("/api/me")
         assert me.status_code == 401, (login_result.status_code, me.status_code)
+
+
+def test_maintainer_photo_create_and_stale_writes_use_returned_version(app_clients):
+    from test_avatars import photo
+
+    _, _, admin, member, _, _ = app_clients
+    url = "/admin/users/coach1/avatar"
+    headers = {**ORIGIN, "Content-Type": "image/png"}
+    params = {"expected_actor_id": "owner", "version": "none"}
+    created = admin.put(url, params=params, headers=headers, content=photo())
+    assert created.status_code == 200
+    assert admin.put(url, params=params, headers=headers, content=photo()).status_code == 409
+    params["version"] = created.json()["avatar_version"]
+    replaced = admin.put(url, params=params, headers=headers, content=photo())
+    assert replaced.status_code == 200
+    assert member.get("/api/me").json()["avatar_version"] == replaced.json()["avatar_version"]
+    assert admin.delete(url, params=params, headers=ORIGIN).status_code == 409
+    params["version"] = replaced.json()["avatar_version"]
+    assert admin.delete(url, params=params, headers=ORIGIN).status_code == 204

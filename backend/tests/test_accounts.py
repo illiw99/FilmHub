@@ -1874,3 +1874,191 @@ def test_comment_delete_uses_account_identity_and_team_scope(accounts):
     c.post("/auth/logout", headers=ORIGIN)
     login(c, "admin")
     assert c.delete(url + "/" + own["id"], headers=ORIGIN).status_code == 204
+
+
+def test_maintainer_profile_requires_access_fresh_identity_and_private_validation(accounts):
+    client, sessions = accounts
+    url = "/admin/users/player/profile"
+    fields = {
+        "expected_actor_id": "admin",
+        "expected_name": "player",
+        "expected_email": "player@example.com",
+        "name": "  New Name  ",
+    }
+
+    def edit(**changes):
+        return client.patch(url, json={**fields, **changes}, headers=ORIGIN)
+
+    assert edit().status_code == 401
+    for role in ["player", "other"]:
+        login(client, role)
+        assert edit().status_code == 403
+    login(client)
+    assert client.patch(url, json=fields).status_code == 403
+    for invalid in [
+        {"is_maintainer": True},
+        {"name": "   "},
+        {"name": "Member\nName"},
+        {"name": "a" * 121},
+        {"new_password": "too short"},
+        {"email": "invalid"},
+    ]:
+        response = edit(**invalid, current_password="not exposed")
+        assert response.status_code == 422 and "not exposed" not in response.text
+    for stale in [
+        {"expected_actor_id": "ops"},
+        {"expected_email": "stale@example.com"},
+        {"expected_name": "Stale"},
+    ]:
+        assert edit(**stale).status_code == 409
+    assert edit(email="changed@example.com").status_code == 400
+    assert (
+        edit(new_password="another securely long password", current_password="wrong").status_code
+        == 400
+    )
+    assert edit(email="OPS@example.com", current_password="correct password").status_code == 409
+    assert client.post(
+        "/admin/invitations",
+        json={"email": "invited@example.com", "team_id": INITIAL_TEAM},
+        headers=ORIGIN,
+    ).is_success
+    assert edit(email="Invited@example.com", current_password="correct password").status_code == 409
+    with sessions() as db:
+        target = db.get(User, "player")
+        assert (target.name, target.email, target.is_maintainer) == (
+            "player",
+            "player@example.com",
+            False,
+        )
+
+    with TestClient(app) as player:
+        login(player, "player")
+        assert edit().json()["name"] == "New Name"
+        assert player.get("/api/me").json()["username"] == "New Name"
+        assert edit().status_code == 409
+
+
+def test_maintainer_changes_login_and_password_atomically_and_revokes_old_access(accounts):
+    client, sessions = accounts
+    login(client)
+    with TestClient(app) as member:
+        login(member, "player")
+        reset = token(client.post("/admin/users/player/reset-password", headers=ORIGIN))
+        new_password = "member's private password"
+        fields = {
+            "expected_actor_id": "admin",
+            "expected_name": "player",
+            "expected_email": "player@example.com",
+            "email": "  Receiver@Example.com ",
+            "name": "Receiver",
+            "current_password": "correct password",
+            "new_password": new_password,
+        }
+        response = client.patch("/admin/users/player/profile", json=fields, headers=ORIGIN)
+        assert response.status_code == 200
+        assert response.json()["name"] == "Receiver"
+        assert response.json()["email"] == "receiver@example.com"
+        assert "password" not in response.text
+        assert member.get("/api/me").status_code == 401
+        assert client.get("/api/me").status_code == 200
+        assert (
+            member.post(
+                "/auth/reset-password",
+                json={"token": reset, "password": "unusable password"},
+                headers=ORIGIN,
+            ).status_code
+            == 400
+        )
+        assert login(member, "player").status_code == 401
+        assert login(member, "receiver").status_code == 401
+        assert (
+            member.post(
+                "/auth/login",
+                json={"email": "receiver@example.com", "password": new_password},
+                headers=ORIGIN,
+            ).status_code
+            == 200
+        )
+    with sessions() as db:
+        target = db.get(User, "player")
+        audit = db.scalars(select(Audit).filter_by(actor="admin", target="player")).all()
+        assert {event.action for event in audit} >= {"users.update", "user.password.change"}
+        for event in audit:
+            assert all(
+                value not in str(event.details)
+                for value in [target.password_hash, new_password, fields["current_password"], reset]
+            )
+        assert db.get(Membership, "player").role == "player"
+
+
+def test_maintainer_self_edit_verifies_own_password_and_keeps_only_current_session(accounts):
+    client, sessions = accounts
+    with sessions.begin() as db:
+        db.get(User, "admin").password_hash = password_hash("different admin password")
+
+    def admin_login(c):
+        return c.post(
+            "/auth/login",
+            json={"email": "admin@example.com", "password": "different admin password"},
+            headers=ORIGIN,
+        )
+
+    assert admin_login(client).status_code == 200
+    changes = {
+        "expected_actor_id": "admin",
+        "expected_name": "player",
+        "expected_email": "player@example.com",
+        "new_password": "replaced secret",
+    }
+    for password, expected in [("correct password", 400), ("different admin password", 200)]:
+        response = client.patch(
+            "/admin/users/player/profile",
+            json={**changes, "current_password": password},
+            headers=ORIGIN,
+        )
+        assert response.status_code == expected
+    with TestClient(app) as other:
+        assert admin_login(other).status_code == 200
+        response = client.patch(
+            "/admin/users/admin/profile",
+            json={
+                **changes,
+                "expected_name": "admin",
+                "expected_email": "admin@example.com",
+                "name": "Admin Name",
+                "email": "new@example.com",
+                "current_password": "different admin password",
+            },
+            headers=ORIGIN,
+        )
+        assert response.status_code == 200
+        assert client.get("/api/me").json()["email"] == "new@example.com"
+        assert other.get("/api/me").status_code == 401
+        assert client.get("/admin/users").status_code == 200
+
+
+def test_maintainer_edits_legacy_name_without_forcing_login_conversion(accounts):
+    client, sessions = accounts
+    with sessions.begin() as db:
+        db.get(User, "player").email = "username"
+    login(client, "ops")
+    fields = {
+        "expected_actor_id": "ops",
+        "expected_name": "player",
+        "expected_email": "username",
+        "name": "Real Name",
+    }
+    url = "/admin/users/player/profile"
+    assert client.patch(url, json=fields, headers=ORIGIN).json()["email"] == "username"
+    response = client.patch(
+        url,
+        json={
+            **fields,
+            "expected_name": "Real Name",
+            "email": "player@example.com",
+            "current_password": "correct password",
+        },
+        headers=ORIGIN,
+    )
+    assert response.status_code == 200
+    assert login(client, "player").json()["username"] == "Real Name"

@@ -8,8 +8,7 @@ import { FilterCount, PlayFilters } from "./play-filters";
 import "./session-review.css";
 
 type Props = Omit<ComponentProps<typeof PlayFilters>, "children" | "library"> & {
-  query: string;
-  onQuery: (query: string) => void;
+  searchKey: number;
   terms: string[];
   onTerms: (terms: string[]) => void;
   tag: string;
@@ -22,8 +21,7 @@ type Props = Omit<ComponentProps<typeof PlayFilters>, "children" | "library"> & 
 };
 
 export default function SessionClipFilters({
-  query,
-  onQuery,
+  searchKey,
   terms,
   onTerms,
   tag,
@@ -68,8 +66,7 @@ export default function SessionClipFilters({
       <div className="libraryFilterBar sessionClipBar">
         <ClipSearch
           films={play.films}
-          query={query}
-          onQuery={onQuery}
+          key={searchKey}
           terms={terms}
           fields={play.fields}
           tag={tag}
@@ -80,7 +77,6 @@ export default function SessionClipFilters({
               play.setFields((current) => ({ ...current, [field]: value }));
               play.setExact((current) => [...current.filter((item) => item !== field), field]);
             }
-            onQuery("");
           }}
         />
         <button
@@ -119,7 +115,6 @@ export default function SessionClipFilters({
       <ActiveFilters
         noResults={resultCount === 0 ? t("No clips match your search or filters.") : undefined}
         active={chips}
-        query={query}
         clear={onClear}
         filterButton={filterButton}
       />

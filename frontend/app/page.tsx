@@ -209,7 +209,7 @@ export default function Home() {
   const [typeFilter, setTypeFilter] = useState("");
   const [tagFilters, setTagFilters] = useState<string[]>([]);
   const [librarySort, setLibrarySort] = useState("recent");
-  const [clipQuery, setClipQuery] = useState("");
+  const [clipSearchKey, setClipSearchKey] = useState(0);
   const [clipTerms, setClipTerms] = useState<string[]>([]);
   const [clipFields, setClipFields] = useState<Partial<Record<FilterField, string>>>({});
   const [exactClipFields, setExactClipFields] = useState<FilterField[]>([]);
@@ -312,7 +312,7 @@ export default function Home() {
   );
   const visiblePlays = plays
     .map((film, index) => ({ film, index }))
-    .filter(({ film }) => matchesPlay(film, clipQuery, clipFields, exactClipFields, clipTerms))
+    .filter(({ film }) => matchesPlay(film, clipTerms, clipFields, exactClipFields))
     .filter(
       ({ film }) =>
         film.status !== "deleting" &&
@@ -385,7 +385,6 @@ export default function Home() {
     setSelectedId(location.selectedId);
     setPlayIntent(false);
     setShowUpload(false);
-    setClipQuery("");
     setMessage("");
     setAdminOpen(false);
     clearClipFilters();
@@ -393,7 +392,7 @@ export default function Home() {
 
   function clearClipFilters() {
     setStatFilter(null);
-    setClipQuery("");
+    setClipSearchKey((key) => key + 1);
     setClipTerms([]);
     setClipFields({});
     setExactClipFields([]);
@@ -573,18 +572,12 @@ export default function Home() {
       location.selectedId !== selectedId
     )
       return;
-    if (
-      !currentFilm &&
-      (activeClipFilters || clipQuery) &&
-      plays.some((film) => film.id === selectedId)
-    )
-      return;
+    if (!currentFilm && activeClipFilters && plays.some((film) => film.id === selectedId)) return;
     const nextId = currentFilm?.id || null;
     if (
       selectedId &&
       selectedId !== nextId &&
       !activeClipFilters &&
-      !clipQuery &&
       !plays.some((item) => item.id === selectedId)
     ) {
       setMessage(
@@ -2075,8 +2068,7 @@ export default function Home() {
                     setExact={setExactClipFields}
                     group={filterGroup}
                     setGroup={setFilterGroup}
-                    query={clipQuery}
-                    onQuery={setClipQuery}
+                    searchKey={clipSearchKey}
                     terms={clipTerms}
                     onTerms={setClipTerms}
                     tag={clipTag}

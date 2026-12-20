@@ -737,6 +737,10 @@ test('session filter disclosure keeps badges, search and removable criteria usab
   await register.getByRole('button',{name:'Remove filter: Formation: Trips'}).click();
   assert.equal(await page.locator('.playListSelect').count(),2);
   await search.fill('Third');
+  assert.equal(await page.locator('.playListSelect').count(),2);
+  assert.equal(await toggle.locator('.libraryFilterCount').innerText(),'1');
+  await selected(page,1);
+  await search.press('Enter');
   await selected(page,3);
   assert.equal(await page.locator('.playListSelect').count(),1);
   await register.getByRole('button',{name:'Clear filters'}).click();
@@ -744,6 +748,65 @@ test('session filter disclosure keeps badges, search and removable criteria usab
   assert.equal(await search.inputValue(),'');
   assert.deepEqual(await tracks(),before);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+});
+
+test('clip search drafts leave selection, playback and layout alone until a filter is applied', async t => {
+  const { page } = await fixture(t);
+  await page.goto(base + '/sessions/fixture-session?play=fixture-play-2');
+  await selected(page, 2);
+  const register = page.locator('.sessionClipFilters');
+  const search = register.locator('#clip-search');
+  const snapshot = () => register.evaluate(bar => ({
+    url: location.href,
+    video: document.querySelector('video')?.src,
+    current: document.querySelector('.playListSelect[aria-current=true]')?.getAttribute('aria-label'),
+    rows: Array.from(document.querySelectorAll('.playListSelect'), row => row.getAttribute('aria-label')),
+    count: bar.querySelector('.libraryResultCount').textContent,
+    badge: bar.querySelector('.libraryFilterCount')?.textContent,
+    filters: bar.querySelector('.libraryActiveFilters')?.textContent,
+    empty: !!bar.querySelector('.emptyState'),
+    height: bar.getBoundingClientRect().height,
+  }));
+  const initial = await snapshot();
+  const video = await page.locator('video').elementHandle();
+  assert.match(initial.video, /fixture-play-2\/video$/);
+  await search.fill('does not match');
+  await register.getByRole('option', {name:'Search: does not match'}).waitFor();
+  assert.deepEqual(await snapshot(), initial);
+  await search.press('Escape');
+  await search.press('Tab');
+  assert.equal(await search.inputValue(), 'does not match');
+  assert.deepEqual(await snapshot(), initial);
+  await search.fill('Trips');
+  await search.press('ArrowDown');
+  await search.press('ArrowUp');
+  assert.deepEqual(await snapshot(), initial);
+  assert.ok(await video.evaluate(node => node === document.querySelector('video')));
+  await search.press('Enter');
+  await selected(page, 1);
+  const stacked = await snapshot();
+  assert.equal(stacked.rows.length, 2);
+  assert.equal(stacked.badge, '1');
+  assert.match(stacked.video, /fixture-play-1\/video$/);
+  await search.fill('Third');
+  await search.press('Tab');
+  assert.deepEqual(await snapshot(), stacked);
+  await search.focus();
+  await search.press('Enter');
+  await selected(page, 3);
+  assert.equal(await page.locator('.playListSelect').count(), 1);
+  assert.equal(await register.locator('.libraryFilterCount').innerText(), '2');
+  await search.fill('not applied');
+  await search.press('Escape');
+  await register.getByRole('button', {name:'Clear filters'}).click();
+  assert.equal(await search.inputValue(), '');
+  assert.equal(await page.locator('.playListSelect').count(), 3);
+  await search.fill('another draft');
+  await page.getByRole('link', {name:/^Film Hub/}).click();
+  await page.getByRole('button', {name:/Comparison Game/}).click();
+  await page.waitForURL(base + '/sessions/comparison?play=compare-1');
+  assert.equal(await search.inputValue(), '');
+  assert.equal(await register.locator('.libraryActiveFilters').count(), 0);
 });
 
 test('clip search pins exact and free-text filters with Enter, intersects them and clears independently', async t => {
@@ -826,6 +889,8 @@ test('clip search supports keyboard, IME and touch choices without replacing act
   assert.equal(await page.locator('.playListSelect').count(), 0);
   await register.getByRole('button', {name:'Remove filter: Search: Trips Left'}).click();
   await search.fill('ali');
+  assert.equal(await page.locator('.playListSelect').count(), 1);
+  assert.equal(await register.locator('.libraryFilterCount').innerText(), '1');
   await register.getByRole('option', {name:'Alignment: Wide'}).tap();
   assert.equal(await search.inputValue(), '');
   assert.equal(await page.locator('.playListSelect').count(), 1);
@@ -2949,7 +3014,15 @@ test('no-result actions clear the complete filter without duplicate controls', a
   await selected(page,1);
   await showSessionFilters(page);
   await page.locator('.sessionClipFilters').getByLabel('Tag',{exact:true}).selectOption('Review');
-  await page.locator('#clip-search').fill('Nothing here');
+  await selected(page,2);
+  const search = page.locator('#clip-search');
+  await search.fill('Nothing here');
+  assert.equal(await page.locator('.playListSelect').count(),1);
+  assert.equal(await page.locator('.sessionClipFilters .emptyState').count(),0);
+  await search.press('Enter');
+  assert.equal(await page.locator('.playListSelect').count(),0);
+  await search.fill('new draft');
+  await search.press('Escape');
   await clear('No clips match your search or filters.');
   assert.equal(await page.locator('#clip-search').inputValue(),'');
   assert.equal(await page.locator('.playListSelect').count(),3);

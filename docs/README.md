@@ -15,7 +15,9 @@ comments sit beside the player. In **Clips**, search directly or open **Filters*
 for General, Offense, Defense, tags and **For review**. Close the filters to see
 more rows. Remove an active filter by its label or clear all filters.
 
-In a session’s **Search clips** box, type **Spread** and press **Enter**.
+In a session’s **Search clips** box, typing only updates the suggestions.
+The current video, playlist and result count stay unchanged until you press
+**Enter** or choose a suggestion. For example, type **Spread** and press **Enter**.
 If only the formation matches exactly, **Formation: Spread** stays active and
 the box clears. Type **Slant** and press **Enter** again to show only clips
 matching both filters. For partial or ambiguous matches, Enter keeps the words

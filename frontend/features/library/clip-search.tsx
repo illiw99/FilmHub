@@ -10,11 +10,9 @@ import { filterGroups, filterValue, type FilterField } from "./play-filters";
 type Suggestion = { field: FilterField | "tag" | "search"; value: string; label: string };
 type Props = {
   films: Film[];
-  query: string;
   terms: string[];
   fields: Partial<Record<FilterField, string>>;
   tag: string;
-  onQuery: (query: string) => void;
   onSelect: (option: Suggestion) => void;
 };
 
@@ -37,7 +35,12 @@ function sessionOptions(films: Film[], t: ReturnType<typeof useLocale>["t"]) {
   return options;
 }
 
-function suggestions(options: Suggestion[], { query, tag, fields, terms }: Props, search: string) {
+function suggestions(
+  options: Suggestion[],
+  query: string,
+  { tag, fields, terms }: Props,
+  search: string,
+) {
   const value = query.trim();
   const text = value.toLowerCase();
   let duplicate = terms.some((term) => term.toLowerCase() === text);
@@ -68,7 +71,9 @@ function suggestions(options: Suggestion[], { query, tag, fields, terms }: Props
 }
 
 export default function ClipSearch(props: Props) {
-  const { query, films, onQuery, onSelect } = props;
+  const { films, onSelect } = props;
+  // Draft text only drives suggestions; the player sees committed filters only.
+  const [query, setQuery] = useState("");
   const { t } = useLocale();
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
@@ -78,7 +83,7 @@ export default function ClipSearch(props: Props) {
   const searching = !!query.trim();
   const options = useMemo(() => (searching ? sessionOptions(films, t) : []), [searching, films, t]);
   const { choices, duplicate } = searching
-    ? suggestions(options, props, t("Search"))
+    ? suggestions(options, query, props, t("Search"))
     : { choices: [], duplicate: false };
   const expanded = open && choices.length > 0;
   const active = index !== null && index < choices.length ? index : duplicate ? -1 : 0;
@@ -125,6 +130,7 @@ export default function ClipSearch(props: Props) {
 
   function select(choice: Suggestion) {
     onSelect(choice);
+    setQuery("");
     setOpen(false);
     setIndex(null);
     input.current?.focus({ preventScroll: true });
@@ -157,7 +163,7 @@ export default function ClipSearch(props: Props) {
           setIndex(null);
         }}
         onChange={(event) => {
-          onQuery(event.target.value);
+          setQuery(event.target.value);
           setOpen(true);
           setIndex(null);
         }}
@@ -170,7 +176,7 @@ export default function ClipSearch(props: Props) {
           } else if (event.key === "Enter" && query.trim()) {
             event.preventDefault();
             if (choices[active]) select(choices[active]);
-            else onQuery(""); // Already applied.
+            else setQuery(""); // Already applied.
           } else if (query.trim() && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
             event.preventDefault();
             setOpen(true);

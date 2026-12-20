@@ -46,7 +46,7 @@ export function ActiveFilters({
 }: {
   noResults?: string;
   active: Chip[];
-  query: string;
+  query?: string;
   clear: () => void;
   filterButton: RefObject<HTMLButtonElement | null>;
 }) {

@@ -67,11 +67,11 @@ export function filterValue(film: Film, field: FilterField): string {
 }
 export function matchesPlay(
   film: Film,
-  query: string,
+  query: string | readonly string[],
   fields: Partial<Record<FilterField, string>>,
   exact: FilterField[],
-  terms: readonly string[] = [],
 ) {
+  const terms = typeof query === "string" ? [query] : query;
   const search = [
     film.title,
     film.down === 0 ? "PAT" : film.down,
@@ -87,7 +87,6 @@ export function matchesPlay(
     .join(" ")
     .toLowerCase();
   return (
-    search.includes(query.toLowerCase()) &&
     terms.every((term) => search.includes(term.toLowerCase())) &&
     Object.entries(fields).every(([key, value]) => {
       if (!value) return true;

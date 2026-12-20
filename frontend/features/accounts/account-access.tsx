@@ -102,13 +102,7 @@ export default function AccountAccess({
 
   return (
     <main className="filmApp accessScreen playbookAccess">
-      <div className="accessIllustration" aria-hidden="true">
-        <div className="accessFilmstrip">
-          <span>00:04</span>
-          <span className="accessProgress" />
-          <span>00:11</span>
-        </div>
-      </div>
+      <div className="accessIllustration" aria-hidden="true" />
       <div className="appTopbar">
         <div className="teamBrand">
           <BrandMark />

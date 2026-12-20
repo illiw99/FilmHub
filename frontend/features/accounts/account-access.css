@@ -11,33 +11,9 @@ html[data-theme] .filmApp.playbookAccess {
 }
 
 .playbookAccess .accessIllustration {
-  position: relative;
   background:
     url("/login-play.svg") center / 100% 100% no-repeat,
     radial-gradient(ellipse at 90% 15%, #434dbc, #222b79 59%, #121841);
-  color: white;
-}
-
-.accessFilmstrip {
-  position: absolute;
-  inset: auto 8% 28px;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  font:
-    11px/1.2 ui-monospace,
-    monospace;
-  color: #eaf1ff;
-}
-.accessFilmstrip::before {
-  content: "";
-  border-left: 9px solid;
-  border-block: 6px solid transparent;
-}
-.accessProgress {
-  flex: 1;
-  height: 2px;
-  background: linear-gradient(to right, #a9f6d4 38%, #ffffff45 38%);
 }
 
 .filmApp.playbookAccess > .appTopbar {
@@ -53,12 +29,12 @@ html[data-theme] .filmApp.playbookAccess {
 }
 .playbookAccess .teamBrand {
   gap: 6px;
-  font-size: 19px;
+  font-size: 22px;
   letter-spacing: -0.7px;
 }
 .playbookAccess .brandMark {
-  width: 41px;
-  height: 41px;
+  width: 48px;
+  height: 48px;
 }
 
 .playbookAccess .localeSwitch::before,
@@ -209,11 +185,8 @@ html[data-theme] .playbookAccess .accessCard .primary {
     background: linear-gradient(#121841f5, #141d59d9 70%, transparent);
   }
   .playbookAccess .teamBrand {
-    font-size: 17px;
+    font-size: 20px;
     gap: 4px;
-  }
-  .accessFilmstrip {
-    display: none;
   }
   .playbookAccess .accessPanel {
     align-items: start;

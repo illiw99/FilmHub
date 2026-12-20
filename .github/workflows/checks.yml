@@ -33,6 +33,7 @@ jobs:
       - run: bash scripts/format.sh --check
       - run: bash scripts/check.sh
       - run: python scripts/check-agents.py
+      - run: python scripts/check-devcontainer-instructions.py
       - name: Install browser test dependencies
         run: |
           npm install --prefix "$RUNNER_TEMP/browser" --no-package-lock playwright@1.56.1

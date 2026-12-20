@@ -40,7 +40,7 @@ when moving responsibilities; read only the paths needed for a task.
 | Home-server deployment and Nginx | `compose.home.yaml`, `compose.nginx-network.yaml`, `deploy/nginx-filmhub.conf`, `docs/home-server.md` |
 | Local service wiring and storage | `compose.yaml`, `compose.accounts.yaml`, service Dockerfiles |
 | Local account activation and maintainer setup | `scripts/setup-local-accounts.sh` |
-| Editor environment | `.devcontainer/`, `scripts/setup-workspace.sh` |
+| Editor environment and optional host AI instructions | `.devcontainer/`, `scripts/init-devcontainer.sh`, `scripts/setup-workspace.sh`, `scripts/restore-editor-state.sh` |
 | Contributor setup and formatting | `CONTRIBUTING.md`, `docs/local-development.md`, `scripts/format.sh`, `pyproject.toml`, `frontend/.prettierrc.json` |
 | Checks and initialization | `scripts/check.sh`, `scripts/init-env.sh` |
 | Agent workflow | `AGENTS.md`, `.codex/config.toml`, `.codex/agents/` |

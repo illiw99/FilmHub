@@ -56,6 +56,38 @@ user, so files created in the editor belong to you. The application services run
 separately and start automatically. There is no Docker socket mounted in the
 editor container; run Docker commands in a **host terminal**.
 
+### Personal AI instructions
+
+**Dev Containers: Rebuild Container** picks up the following optional files from
+the home directory of the user starting the Dev Container. Only the editor
+service sees them, as read-only file mounts under `/home/vscode`. Missing files
+and directories are skipped. This does not install agents, copy credentials, or
+share whole configuration directories.
+
+| Tool | Host file | Container file |
+| --- | --- | --- |
+| Codex | `~/.codex/AGENTS.md` | `/home/vscode/.codex/AGENTS.md` |
+| GitHub Copilot CLI | `~/.copilot/copilot-instructions.md` | `/home/vscode/.copilot/copilot-instructions.md` |
+| Claude Code | `~/.claude/CLAUDE.md` | `/home/vscode/.claude/CLAUDE.md` |
+
+If you use `~/.copilot/AGENTS.md` or `~/.claude/AGENTS.md`, the file also
+appears at the same relative path in the container. When the tool's native file
+is missing, that tool's `AGENTS.md` provides it. If both exist, the native file
+wins. Project instructions in [AGENTS.md](../AGENTS.md) remain separate.
+
+Edit these files on the **host**. Rebuild after adding, removing or replacing a
+file and start a fresh agent session. To check a mount inside the editor without
+printing its contents, run e.g. `findmnt -T ~/.codex/AGENTS.md -o TARGET,OPTIONS`
+and look for the file itself with `ro` in the options.
+
+VS Code runs [the host initializer](../scripts/init-devcontainer.sh) before
+Compose. It regenerates the ignored `.devcontainer/compose.instructions.yaml`
+using file paths, not file contents. Standalone `devcontainer build` and
+`devcontainer read-configuration --include-merged-configuration` do not run
+that initializer. Run `bash scripts/init-devcontainer.sh` on the host first
+when using either command. The ordinary application-only Compose stack
+needs no changes.
+
 ### Preserve Codex chats across editor rebuilds
 
 The editor mounts named volumes at `/home/vscode/.codex` (Codex sessions,
@@ -66,7 +98,8 @@ also removes their saved state; volume persistence is not a backup.
 
 If `.devcontainer/editor-state-backup/` exists, the editor setup automatically
 restores its `codex/` and `vscode-data/` snapshots on the first setup of each
-new state volume. A marker prevents repeated restoration on later rebuilds.
+new state volume. A read-only host instruction mount takes precedence over a
+backup copy of `AGENTS.md`. A marker prevents repeated restoration on later rebuilds.
 This private, Git-ignored recovery folder can contain authentication; do not
 share it or include it in project ZIPs. Remove it after verifying the restored
 history and persistent mounts. VS Code extension binaries are reinstalled
@@ -92,9 +125,16 @@ and restore from the same host terminal before opening Codex again:
 ```bash
 editor_id=$(docker compose -f compose.yaml -f .devcontainer/compose.devcontainer.yaml ps -q workspace)
 test -n "$editor_id" || { echo "Start the editor container before restoring"; exit 1; }
-docker cp "$backup_dir/codex/." "$editor_id:/home/vscode/.codex/"
+# Restore only writable state; never copy over or chown a read-only host file.
+if docker exec "$editor_id" mountpoint -q /home/vscode/.codex/AGENTS.md; then
+  tar -C "$backup_dir/codex" --exclude=./AGENTS.md -cf - . |
+    docker exec -i --user vscode "$editor_id" tar -xf - -C /home/vscode/.codex
+else
+  docker cp "$backup_dir/codex/." "$editor_id:/home/vscode/.codex/"
+  docker exec --user root "$editor_id" chown -R vscode:vscode /home/vscode/.codex
+fi
 docker cp "$backup_dir/vscode-server/." "$editor_id:/home/vscode/.vscode-server/"
-docker exec --user root "$editor_id" chown -R vscode:vscode /home/vscode/.codex /home/vscode/.vscode-server
+docker exec --user root "$editor_id" chown -R vscode:vscode /home/vscode/.vscode-server
 ```
 
 If closing VS Code stops the container, start just the existing editor with
@@ -209,6 +249,10 @@ docker compose config --quiet
 docker compose -f compose.yaml -f .devcontainer/compose.devcontainer.yaml config --quiet
 ```
 
+To test optional editor mounts using disposable home directories, run
+`python3 scripts/check-devcontainer-instructions.py` on a host with Python 3 and
+Docker Compose v2. This check does not need a running Docker daemon.
+
 Compose project names are `film-hub` (local) and `film-hub-home` (home server).
 Database and video volumes retain their original storage names so the rename
 preserves existing data.
@@ -274,7 +318,8 @@ To rebuild and recreate the entire local Dev Container stack, close the remote
 VS Code window, then run this from the project root in a **host terminal**:
 
 ```bash
-docker compose -f compose.yaml -f .devcontainer/compose.devcontainer.yaml -f compose.accounts.yaml up -d --build --force-recreate
+bash scripts/init-devcontainer.sh
+docker compose -f compose.yaml -f .devcontainer/compose.devcontainer.yaml -f compose.accounts.yaml -f .devcontainer/compose.instructions.yaml up -d --build --force-recreate
 ```
 
 Then open the project in VS Code and run **Dev Containers: Reopen in Container**.

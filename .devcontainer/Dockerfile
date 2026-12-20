@@ -11,4 +11,5 @@ RUN ln -s /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
     && chown -R vscode:vscode /home/vscode/.codex /home/vscode/.vscode-server
 ENV PATH="/home/vscode/.venv/bin:${PATH}" PYTHONDONTWRITEBYTECODE=1
 USER vscode
+RUN mkdir -p /home/vscode/.copilot /home/vscode/.claude
 WORKDIR /workspace

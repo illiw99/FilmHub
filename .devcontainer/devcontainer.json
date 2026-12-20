@@ -3,7 +3,8 @@
   "dockerComposeFile": [
     "../compose.yaml",
     "compose.devcontainer.yaml",
-    "../compose.accounts.yaml"
+    "../compose.accounts.yaml",
+    "compose.instructions.yaml"
   ],
   "service": "workspace",
   "runServices": [
@@ -17,7 +18,7 @@
   "shutdownAction": "stopCompose",
   "remoteUser": "vscode",
   "updateRemoteUserUID": true,
-  "initializeCommand": "bash scripts/init-env.sh",
+  "initializeCommand": "bash scripts/init-devcontainer.sh",
   "postCreateCommand": "bash scripts/setup-workspace.sh",
   "customizations": {
     "vscode": {

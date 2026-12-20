@@ -3882,7 +3882,8 @@ html[data-theme] .filmApp .reviewFilter[aria-pressed="true"] {
 /* Use the native centered popover on short screens or without anchor positioning. */
 @supports (position-area: bottom span-left) {
   @media (min-height: 760px) {
-    .shortcutPanel {
+    /* WebKit can stall hiding a room if a closed popover still has a position fallback. */
+    .shortcutPanel:popover-open {
       inset: auto;
       position-area: bottom span-left;
       position-try-fallbacks: flip-block;

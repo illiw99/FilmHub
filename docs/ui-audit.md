@@ -8,9 +8,10 @@ line for visual extraction. No environment files or footage were read.
 
 ## Screen layout review
 
-Film Hub has two authored page entries: the [library](../frontend/app/page.tsx)
-and the [session deep link](../frontend/app/sessions/[sessionId]/page.tsx).
-Many screens are role-, hash- or selection-dependent views inside these entries.
+The [library](../frontend/app/page.tsx), [session deep link](../frontend/app/sessions/[sessionId]/page.tsx),
+[profile](../frontend/app/profile/page.tsx), [maintainer console](../frontend/app/profile/admin/page.tsx)
+and [team members](../frontend/app/profile/team/page.tsx) share a shell.
+Each management URL is checked against the signed-in user’s access.
 The initial layout review used Chromium with synthetic data (no real accounts or
 footage). Film/library views were rendered at 320, 390, 768 and 1440px with
 light and dark samples. Account/administration views were rendered at 320px

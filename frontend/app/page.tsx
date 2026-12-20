@@ -53,7 +53,12 @@ import PlaybookManager from "../features/playbook/playbook-manager";
 import PlayMetadata, { type PlayDraft } from "../features/film/play-metadata";
 import UploadPlays from "../features/film/upload-plays";
 import {
+  accountOrigin,
+  accountPath,
+  entryPair,
+  filmUrl,
   readFilmLocation,
+  type AccountPath,
   writeFilmLocation,
   type FilmLocation,
 } from "../features/library/film-navigation";
@@ -134,13 +139,21 @@ export default function Home() {
   const [authAction, setAuthAction] = useState<"login" | "invite" | "reset">("login");
   const [authToken, setAuthToken] = useState("");
   const [accessRevision, setAccessRevision] = useState(0);
-  const [profileOpen, setProfileOpen] = useState(false);
+  const [{ page: accountPage, underneath }, setAccount] = useState<{
+    page: AccountPath | null;
+    underneath?: AccountPath | null;
+  }>({ page: null });
+  function setAccountPage(page: AccountPath | null) {
+    setAccount({ page });
+  }
+  const profileOpen = accountPage === "/profile";
+  const managementPage = underneath ?? accountPage;
+  const adminOpen = accountPage === "/profile/admin" || accountPage === "/profile/team";
   const [profileSaving, setProfileSaving] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [profileError, setProfileError] = useState("");
   const profileOrigin = useRef<string | null>(null);
   const profileButton = useRef<HTMLButtonElement>(null);
-  const [adminOpen, setAdminOpen] = useState(false);
   const [identity, setIdentity] = useState<Identity | null>(null);
   const ownerKey = identity
     ? JSON.stringify([
@@ -375,7 +388,8 @@ export default function Home() {
   );
 
   function applyLocation(location: FilmLocation) {
-    setProfileOpen(window.location.pathname === "/profile");
+    profileOrigin.current = null;
+    setAccountPage(accountPath());
     setCreating(false);
     setEditingGame(false);
     setGameView("clips");
@@ -386,7 +400,6 @@ export default function Home() {
     setPlayIntent(false);
     setShowUpload(false);
     setMessage("");
-    setAdminOpen(false);
     clearClipFilters();
   }
 
@@ -436,46 +449,72 @@ export default function Home() {
   }
 
   function openProfile() {
-    profileOrigin.current = window.location.pathname + window.location.search;
-    window.history.pushState({ filmhubProfile: profileOrigin.current }, "", "/profile");
-    setProfileOpen(true);
+    // Keep the live room mounted so uploads, playback position and drafts survive Back.
+    const current = new URL(window.location.href);
+    const origin = adminOpen ? accountOrigin() : filmUrl(readFilmLocation(current), current);
+    if (!adminOpen) profileOrigin.current = origin;
+    window.history.pushState(
+      { filmhubProfile: origin, filmhubManagement: adminOpen },
+      "",
+      "/profile",
+    );
+    setAccount({ page: "/profile", underneath: accountPage });
   }
 
-  function closeProfile() {
-    if (profileOrigin.current && window.history.state?.filmhubProfile) {
-      window.history.back();
+  function showRoom() {
+    const current = new URL(window.location.href);
+    const room = readFilmLocation(current);
+    setFocusedEntry(current.searchParams.get("entry") === "play");
+    setEntryPairId(entryPair(current));
+    if (profileOrigin.current === filmUrl(room, current)) {
+      setAccountPage(null);
+      profileButton.current?.focus({ preventScroll: true });
     } else {
-      window.history.replaceState(null, "", "/");
-      setProfileOpen(false);
-      profileButton.current?.focus();
+      // A hard reload has no mounted room to reveal; restore it from the actual URL.
+      applyLocation(room);
     }
   }
 
+  function closeAccountPage() {
+    if (
+      profileOpen &&
+      (underneath || (profileOrigin.current && window.history.state?.filmhubProfile))
+    ) {
+      window.history.back();
+      return;
+    }
+    window.history.replaceState(null, "", accountOrigin());
+    showRoom();
+  }
+
   useEffect(() => {
-    if (!profileOpen) return;
+    if (!accountPage) return;
     setProfileError("");
     setPlayIntent(false);
     document.querySelectorAll("video").forEach((video) => video.pause());
     window.scrollTo({ top: 0 });
-  }, [profileOpen]);
+  }, [accountPage]);
 
   useEffect(() => {
-    function restoreLocation(event?: PopStateEvent) {
-      if (window.location.pathname === "/profile") {
-        if (event?.state?.filmhubProfile) profileOrigin.current = event.state.filmhubProfile;
-        setProfileOpen(true);
-        return;
-      }
-      // Back from the profile reveals the same mounted room, including pending uploads.
-      const fromProfile =
-        window.location.pathname + window.location.search === profileOrigin.current;
-      profileOrigin.current = null;
-      if (fromProfile) {
-        setProfileOpen(false);
-        profileButton.current?.focus({ preventScroll: true });
-        return;
-      }
-      applyLocation(readFilmLocation(new URL(window.location.href)));
+    if (!identity || !adminOpen) return;
+    const allowed =
+      accountPage === "/profile/admin"
+        ? identity.is_maintainer
+        : identity.mode === "accounts" && identity.role === "coach" && identity.team_id;
+    if (!allowed) {
+      window.history.replaceState(null, "", "/profile");
+      setAccountPage("/profile");
+    }
+  }, [accountPage, adminOpen, identity]);
+
+  useEffect(() => {
+    function restoreLocation() {
+      const account = accountPath();
+      if (account === "/profile" && window.history.state?.filmhubManagement) {
+        // Forward into a profile detour should not remount the open management form.
+        setAccount((previous) => ({ page: account, underneath: previous.page }));
+      } else if (account) setAccountPage(account);
+      else showRoom();
     }
     restoreLocation();
     setNavigationReady(true);
@@ -484,9 +523,8 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    setFocusedEntry(new URL(window.location.href).searchParams.get("entry") === "play");
-    setEntryPairId(new URL(window.location.href).searchParams.get("entryPair") || "");
-  }, []);
+    if (!accountPage && libraryTab === "playbook") setPlaybookMounted(true);
+  }, [accountPage, libraryTab]);
 
   useEffect(() => {
     if (!entryPairId || typeof BroadcastChannel === "undefined") return;
@@ -514,7 +552,7 @@ export default function Home() {
         setRemoteSaveFailedFilmId(data.failed ? data.filmId : null);
       } else if (data.type === "resetting" && typeof data.filmId === "string") {
         setResettingFilmId(data.active ? data.filmId : null);
-      } else if (data.type === "selection" && typeof data.gameId === "string") {
+      } else if (data.type === "selection" && typeof data.gameId === "string" && !accountPath()) {
         const location: FilmLocation = {
           screen: "watch",
           gameId: data.gameId,
@@ -632,11 +670,10 @@ export default function Home() {
       setDrafts({});
       setDrawingDrafts({});
       setDrawingSessions({});
-      setProfileOpen(false);
+      setAccountPage(null);
       setNeedsLogin(true);
       setAuthAction("login");
       setAuthToken("");
-      setAdminOpen(false);
       setScreen("library");
       setPlayIntent(false);
     }
@@ -651,6 +688,7 @@ export default function Home() {
     window.scrollTo({ top: 0 });
   }
   function selectPlay(id: string, start = true) {
+    if (accountPath()) return;
     writeFilmLocation(
       { screen: "watch", gameId, selectedId: id },
       "replace",
@@ -708,7 +746,7 @@ export default function Home() {
       setFilms([]);
       setGames([]);
       if (status.mode === "accounts") {
-        setProfileOpen(false);
+        setAccountPage(null);
         setNeedsLogin(true);
         return;
       }
@@ -729,7 +767,7 @@ export default function Home() {
       ["films", "games"].map((path) => apiFetch(`${base}/api/${path}`)),
     );
     if (me.mode === "accounts" && responses.some((response) => response.status === 401)) {
-      setProfileOpen(false);
+      setAccountPage(null);
       setNeedsLogin(true);
       return;
     }
@@ -766,7 +804,7 @@ export default function Home() {
         setAuthAction(fragment.has("invite") ? "invite" : "reset");
         setAuthToken(token);
         history.replaceState(null, "", location.pathname + location.search);
-        setProfileOpen(false);
+        setAccountPage(null);
         setNeedsLogin(true);
         return;
       }
@@ -793,7 +831,7 @@ export default function Home() {
       setAuthAction(fragment.has("invite") ? "invite" : "reset");
       setAuthToken(token);
       history.replaceState(null, "", location.pathname + location.search);
-      setProfileOpen(false);
+      setAccountPage(null);
       setNeedsLogin(true);
     }
     window.addEventListener("hashchange", accessLink);
@@ -876,7 +914,7 @@ export default function Home() {
       updateDrawingDraft(film.id);
       revision.current += 1;
       setFilms((items) => items.map((item) => (item.id === updated.id ? updated : item)));
-      if (currentFilm?.id === film.id) {
+      if (currentFilm?.id === film.id && !accountPath()) {
         const nextId =
           visiblePlays[currentIndex + 1]?.film.id ||
           visiblePlays[currentIndex - 1]?.film.id ||
@@ -935,11 +973,10 @@ export default function Home() {
       setDrawingDrafts({});
       setDrawingSessions({});
       writeFilmLocation({ screen: "library", gameId: "", selectedId: null }, "replace");
-      setAdminOpen(false);
       setScreen("library");
       setAuthAction("login");
       setAuthToken("");
-      setProfileOpen(false);
+      setAccountPage(null);
       setNeedsLogin(true);
     } catch (e) {
       setProfileError(e instanceof Error ? e.message : t("Could not sign out."));
@@ -1170,7 +1207,7 @@ export default function Home() {
             aria-label={t("My profile")}
             title={t("My profile")}
             aria-current={profileOpen ? "page" : undefined}
-            onClick={profileOpen ? closeProfile : openProfile}
+            onClick={profileOpen ? closeAccountPage : openProfile}
           >
             <Avatar api={api} identity={identity} />
           </button>
@@ -1218,12 +1255,12 @@ export default function Home() {
 
   return (
     <main
-      className={`filmApp ${screen === "watch" ? "watchScreen" : "libraryScreen"}${focusedEntry ? " focusedPlayEntry" : ""}`}
+      className={`filmApp ${!accountPage && screen === "watch" ? "watchScreen" : "libraryScreen"}${focusedEntry && !accountPage ? " focusedPlayEntry" : ""}`}
       onPointerUpCapture={(event) =>
         (event.target as Element).closest<HTMLButtonElement>("button")?.blur()
       }
     >
-      {focusedEntry && (
+      {focusedEntry && !accountPage && (
         <p className="entryCurrentClip" role="status">
           {t("Current clip")}: <strong>{currentFilm?.title || t("No clip selected")}</strong>
           {game?.title ? ` · ${game.title}` : ""}
@@ -1261,53 +1298,55 @@ export default function Home() {
                 return { ...current, avatar_version: version };
               });
             }}
-            onClose={closeProfile}
+            onClose={closeAccountPage}
             onSignOut={signOut}
             onManage={
               identity.is_maintainer ||
               (identity.mode === "accounts" && identity.role === "coach" && identity.team_id)
                 ? async () => {
-                    if (!adminOpen && playbookMounted && !(await leavePlaybook())) return;
-                    setAdminOpen(true);
-                    closeProfile();
+                    if (underneath) return closeAccountPage();
+                    if (playbookMounted && !(await leavePlaybook())) return;
+                    if (accountPath() !== "/profile") return;
+                    const path = identity.is_maintainer ? "/profile/admin" : "/profile/team";
+                    window.history.pushState({ filmhubProfile: accountOrigin() }, "", path);
+                    setAccountPage(path);
                   }
                 : undefined
             }
           />
         </div>
       )}
-      <div hidden={profileOpen && !!identity}>
-        {pollFailed && hasPending && !adminOpen && (
-          <p className="notice" role="status">
-            {t("Could not refresh processing status.")}
-          </p>
-        )}
-        {adminOpen && identity?.is_maintainer ? (
+      <div hidden={!adminOpen}>
+        {managementPage === "/profile/admin" && identity.is_maintainer && (
           <AdminConsole
+            key={ownerKey}
             api={api}
-            onClose={() => {
-              if (libraryTab === "playbook") setPlaybookMounted(true);
-              setAdminOpen(false);
-            }}
+            onClose={closeAccountPage}
             onChanged={() => {
               void load().catch((e) => setError(e.message));
             }}
           />
-        ) : adminOpen &&
-          identity?.mode === "accounts" &&
+        )}
+        {managementPage === "/profile/team" &&
+          identity.mode === "accounts" &&
           identity.role === "coach" &&
-          identity.team_id ? (
-          <TeamMembers
-            key={identity.team_id}
-            api={api}
-            teamId={identity.team_id}
-            teamName={identity.team_name || t("Team library")}
-            onClose={() => {
-              if (libraryTab === "playbook") setPlaybookMounted(true);
-              setAdminOpen(false);
-            }}
-          />
-        ) : identity?.mode === "accounts" && !identity.team_id ? (
+          identity.team_id && (
+            <TeamMembers
+              key={ownerKey}
+              api={api}
+              teamId={identity.team_id}
+              teamName={identity.team_name || t("Team library")}
+              onClose={closeAccountPage}
+            />
+          )}
+      </div>
+      <div hidden={!!accountPage}>
+        {pollFailed && hasPending && (
+          <p className="notice" role="status">
+            {t("Could not refresh processing status.")}
+          </p>
+        )}
+        {identity.mode === "accounts" && !identity.team_id ? (
           <section className="accessCard">
             <h1>{t("Your account is ready")}</h1>
             <p>
@@ -2026,6 +2065,20 @@ export default function Home() {
                                 setRemoteSaveFailedFilmId(null);
                                 setResettingFilmId(null);
                                 const current = new URL(window.location.href);
+                                if (accountPath()) {
+                                  // The popup can close while the room is hidden under an account page.
+                                  const origin = new URL(accountOrigin(), current.origin);
+                                  origin.searchParams.delete("entryPair");
+                                  profileOrigin.current = origin.pathname + origin.search;
+                                  window.history.replaceState(
+                                    {
+                                      ...window.history.state,
+                                      filmhubProfile: profileOrigin.current,
+                                    },
+                                    "",
+                                  );
+                                  return;
+                                }
                                 current.searchParams.delete("entryPair");
                                 window.history.replaceState(
                                   window.history.state,

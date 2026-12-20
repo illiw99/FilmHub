@@ -44,6 +44,14 @@ From the profile, maintainers can open **Admin console** to invite people, chang
 grant/revoke maintainer access, disable accounts, revoke sessions and issue reset
 links. The last active maintainer cannot be disabled or demoted. Only maintainers
 can manage accounts globally. A coach in account mode can invite or directly create members for their own team using **My profile → Team members**. Players cannot create or invite accounts. A coach cannot access the maintainer console or change existing members through this screen.
+
+The maintainer console has its own address, `/profile/admin`. The coach’s
+**Team members** page is at `/profile/team`. Reloading the page stays in
+the selected workspace. Browser Back steps through **My profile** to the
+original clip. **Back to Film Hub** returns to the film room directly, or
+to Sessions when you opened the management page from a bookmark.
+A direct link does not grant access: you still need the corresponding role.
+
 The account roster can be searched by name or email and filtered by team, role
 and account status. **Create member** creates an account directly with an email,
 password, team and role. Passwords require at least 12 characters. The member

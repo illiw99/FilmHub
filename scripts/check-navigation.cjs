@@ -5825,6 +5825,168 @@ test('pending photo changes stay locked across profile navigation and recover on
   assert.match(await page.locator('.profileButton img').getAttribute('src'), /v=first$/);
 });
 
+async function stubManagement(page) {
+  const calls = [];
+  await page.route('**/mock-api/admin/**', async route => {
+    const operation = new URL(route.request().url()).pathname.split('/').pop();
+    calls.push(operation);
+    await route.fulfill({ json: operation === 'diagnostics'
+      ? {email_configured:true, email_delivery_failed:false, processing_failures:[]} : [] });
+  });
+  return calls;
+}
+
+for (const maintainer of [true, false]) {
+  const path = maintainer ? '/profile/admin' : '/profile/team';
+  const action = maintainer ? 'Admin console' : 'Team members';
+  test(`${action} has a reloadable URL, browser history and a safe return to the clip`, async t => {
+    const {page, identity, counts} = await fixture(t);
+    identity.is_maintainer = maintainer;
+    const calls = await stubManagement(page);
+    const button = name => page.getByRole('button', {name, exact:true});
+    const panel = page.locator(maintainer ? '#admin-panel' : '#team-members-title');
+    const profile = page.locator('.profilePage');
+    await page.goto(base + '/sessions/fixture-session?play=fixture-play-2');
+    await selected(page, 2);
+    const baseline = {...counts};
+    await button('My profile').click();
+    await page.waitForURL(base + '/profile');
+    await button(action).click();
+    await panel.waitFor();
+    assert.equal(page.url(), base + path);
+    assert.deepEqual(counts, baseline);
+    assert.equal(await page.locator('.playListSelect').first().isVisible(), false);
+    await page.reload();
+    await panel.waitFor();
+    assert.equal(page.url(), base + path);
+    await page.goBack();
+    await profile.waitFor();
+    assert.equal(page.url(), base + '/profile');
+    await page.goBack();
+    await selected(page, 2);
+    await page.goForward();
+    await profile.waitFor();
+    await page.goForward();
+    await panel.waitFor();
+    assert.equal(page.url(), base + path);
+    const field = maintainer ? page.locator('#admin-account-search') : page.getByLabel('Email', {exact:true});
+    const draft = 'member@example.test';
+    const requests = calls.length;
+    await field.fill(draft);
+    for (const close of [() => page.goBack(), () => button('Back to film').click()]) {
+      await button('My profile').click();
+      await profile.waitFor();
+      assert.equal(await panel.isVisible(), false);
+      assert.equal(page.url(), base + '/profile');
+      await close();
+      await panel.waitFor();
+      assert.equal(page.url(), base + path);
+      assert.equal(await field.inputValue(), draft);
+      assert.equal(calls.length, requests);
+    }
+    await button('Back to Film Hub').click();
+    await selected(page, 2);
+    await page.goto(base + path);
+    await panel.waitFor();
+    await page.evaluate(() => history.replaceState({filmhubProfile:'//example.invalid/unsafe'}, '', location.href));
+    await button('Back to Film Hub').click();
+    await page.locator('#library-tab-games[aria-selected=true]').waitFor();
+    assert.equal(page.url(), base + '/');
+    assert.equal(calls.length > 0, maintainer);
+  });
+}
+
+test('management detour preserves a mounted session filter and queued uploads', async t => {
+  const {page, identity, counts} = await fixture(t);
+  identity.is_maintainer = true;
+  await stubManagement(page);
+  await page.goto(base + '/sessions/fixture-session?play=fixture-play-1');
+  await selected(page, 1);
+  const baseline = {...counts};
+  const button = name => page.getByRole('button', {name, exact:true});
+  await showSessionFilters(page);
+  await page.locator('.sessionClipFilters .reviewFilter').click();
+  await selected(page, 2);
+  await button('Add clips').click();
+  await page.locator('#add-plays-panel input[type=file]').setInputFiles({
+    name:'queued.webm', mimeType:'video/webm', buffer:Buffer.from('fixture')
+  });
+  await page.locator('.queueFile strong').waitFor();
+  // A position fallback on a closed popover can stall WebKit when hiding its player.
+  assert.ok(await page.locator('.shortcutPanel').evaluate(node =>
+    !CSS.supports('position-try-fallbacks', 'flip-block') || getComputedStyle(node).positionTryFallbacks === 'none'));
+  await button('My profile').click();
+  await button('Admin console').click();
+  await page.locator('#admin-panel').waitFor();
+  await page.locator('a.teamBrand').click();
+  await answerConfirmation(page, 'Discard', false);
+  assert.equal(page.url(), base + '/profile/admin');
+  await button('Back to Film Hub').click();
+  await selected(page, 2);
+  assert.equal(await page.locator('.queueFile strong').innerText(), 'queued.webm');
+  assert.equal(await page.locator('.reviewFilter').getAttribute('aria-pressed'), 'true');
+  assert.deepEqual(counts, baseline);
+});
+
+test('management preserves paired clip navigation through console and film reloads', async t => {
+  const {page, identity} = await fixture(t);
+  identity.is_maintainer = true;
+  await stubManagement(page);
+  const target = number => `/sessions/fixture-session?play=fixture-play-${number}&entryPair=console-pair`;
+  const send = async number => {
+    await page.evaluate(number => {
+      const channel = new BroadcastChannel('filmhub-play-entry:console-pair');
+      channel.postMessage({type:'selection', gameId:'fixture-session', filmId:'fixture-play-' + number});
+      channel.close();
+    }, number);
+    await page.waitForURL(base + target(number));
+    await page.locator(`.playListSelect[aria-current=true][aria-label^="Play ${number}:"]`).waitFor();
+  };
+  const button = name => page.getByRole('button', {name, exact:true});
+  await page.goto(base + target(1));
+  await page.locator('.playListSelect[aria-current=true]').waitFor();
+  await send(2);
+  await page.evaluate(() => history.replaceState(null, '', location.href + '&unrelated=private#unrelated'));
+  await button('My profile').click();
+  await button('Admin console').click();
+  await page.locator('#admin-panel').waitFor();
+  assert.equal(page.url(), base + '/profile/admin');
+  assert.equal(await page.evaluate(() => history.state.filmhubProfile), target(2));
+  await page.reload();
+  await page.locator('#admin-panel').waitFor();
+  await button('Back to Film Hub').click();
+  await page.waitForURL(base + target(2));
+  await page.locator('.playListSelect[aria-current=true]').waitFor();
+  await send(1);
+  await page.reload();
+  await page.locator('.playListSelect[aria-current=true]').waitFor();
+  await send(2);
+});
+
+test('management URLs enforce role checks and restore a teamless maintainer after login', async t => {
+  for (const [role, path] of [['player','admin'], ['player','team'], ['coach','admin']]) {
+    const {page} = await fixture(t, true, role);
+    const calls = await stubManagement(page);
+    await page.goto(base + '/profile/' + path);
+    await page.locator('.profilePage').waitFor();
+    assert.equal(page.url(), base + '/profile');
+    assert.equal(await page.locator('.adminConsole, #team-members-title').count(), 0);
+    assert.deepEqual(calls, []);
+  }
+  const {page, identity, counts} = await fixture(t, false);
+  Object.assign(identity, {is_maintainer:true, role:'player', team_id:null, team_name:null});
+  const calls = await stubManagement(page);
+  await page.goto(base + '/profile/admin?section=audit');
+  await page.locator('#account-email').fill('maintainer@example.test');
+  await page.locator('#account-password').fill('synthetic-password');
+  assert.deepEqual(calls, []);
+  await page.getByRole('button', {name:'Sign in', exact:true}).click();
+  await page.locator('#admin-panel').waitFor();
+  assert.equal(page.url(), base + '/profile/admin?section=audit');
+  assert.equal(counts.films + counts.games, 0);
+  assert.ok(calls.includes('users'));
+});
+
 test('profile tabs preserve the film selection and filters without playing the hidden video', async t => {
   const {page} = await fixture(t);
   await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');

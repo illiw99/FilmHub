@@ -21,11 +21,23 @@ export function readFilmLocation(url: URL): FilmLocation {
   return { screen: "library", gameId: "", selectedId: null };
 }
 
-export function filmUrl(location: FilmLocation): string {
-  if (location.screen === "library") return "/";
+export function entryPair(url: URL): string {
+  const pair = url.searchParams.get("entryPair");
+  return pair && /^[a-zA-Z0-9_-]{1,128}$/.test(pair) ? pair : "";
+}
+
+// Copy only the entry-window settings owned by Film Hub, never an arbitrary query or hash.
+export function filmUrl(location: FilmLocation, source: URL): string {
+  const path =
+    location.screen === "library"
+      ? "/"
+      : `/sessions/${encodeURIComponent(location.gameId || "ungrouped")}`;
   const query = new URLSearchParams();
-  if (location.selectedId) query.set("play", location.selectedId);
-  return `/sessions/${encodeURIComponent(location.gameId || "ungrouped")}${query.size ? `?${query}` : ""}`;
+  if (location.screen === "watch" && location.selectedId) query.set("play", location.selectedId);
+  if (source.searchParams.get("entry") === "play") query.set("entry", "play");
+  const pair = entryPair(source);
+  if (pair) query.set("entryPair", pair);
+  return query.size ? `${path}?${query}` : path;
 }
 
 export function writeFilmLocation(
@@ -33,15 +45,7 @@ export function writeFilmLocation(
   mode: "push" | "replace",
   fromLibrary = false,
 ) {
-  let url = filmUrl(location);
-  const current = new URL(window.location.href);
-  if (current.searchParams.get("entry") === "play" || current.searchParams.has("entryPair")) {
-    const target = new URL(url, current.origin);
-    if (current.searchParams.get("entry") === "play") target.searchParams.set("entry", "play");
-    const pair = current.searchParams.get("entryPair");
-    if (pair) target.searchParams.set("entryPair", pair);
-    url = `${target.pathname}${target.search}`;
-  }
+  const url = filmUrl(location, new URL(window.location.href));
   if (`${window.location.pathname}${window.location.search}` === url) return;
   // Let Next.js retain its own router state; store only our navigation marker.
   window.history[mode === "push" ? "pushState" : "replaceState"](
@@ -49,4 +53,20 @@ export function writeFilmLocation(
     "",
     url,
   );
+}
+
+export type AccountPath = "/profile" | "/profile/admin" | "/profile/team";
+
+export function accountPath(): AccountPath | null {
+  const path = window.location.pathname;
+  return path === "/profile" || path === "/profile/admin" || path === "/profile/team" ? path : null;
+}
+
+// Persist only a canonical room path, never a hash, token or arbitrary redirect.
+export function accountOrigin(): string {
+  const path = window.history.state?.filmhubProfile;
+  if (typeof path !== "string" || !(path.startsWith("/sessions/") || path.startsWith("/?")))
+    return "/";
+  const url = new URL(path, window.location.origin);
+  return filmUrl(readFilmLocation(url), url) === path ? path : "/";
 }

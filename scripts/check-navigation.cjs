@@ -713,7 +713,7 @@ test('session filter disclosure keeps badges, search and removable criteria usab
   await selected(page,1);
   const register=page.getByRole('region',{name:'Clip filters'});
   const toggle=register.getByRole('button',{name:'Filters',exact:true});
-  const search=register.getByRole('searchbox',{name:'Search clips'});
+  const search=register.getByRole('combobox',{name:'Search clips'});
   const tracks=()=>register.locator('#clip-search,.libraryFilterToggle,.columnPicker summary,.libraryResultCount').evaluateAll(nodes=>nodes.map(el=>{
     const {x,width,height}=el.getBoundingClientRect();return [x,width,height];
   }));
@@ -739,6 +739,204 @@ test('session filter disclosure keeps badges, search and removable criteria usab
   assert.equal(await search.inputValue(),'');
   assert.deepEqual(await tracks(),before);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+});
+
+test('clip search pins exact and free-text filters with Enter, intersects them and clears independently', async t => {
+  const { page, films } = await fixture(t);
+  films[0].formation = films[2].formation = 'Spread';
+  films[1].formation = 'Spread Left';
+  films[0].comment = films[1].comment = 'read the edge';
+  films[2].comment = 'check the edge';
+  await page.goto(base + '/sessions/fixture-session?play=fixture-play-1');
+  await selected(page, 1);
+  const register = page.locator('.sessionClipFilters');
+  const search = register.getByRole('combobox', {name:'Search clips'});
+  const rows = page.locator('.playListSelect');
+  const active = register.locator('.libraryFilterCount');
+  async function pin(text) {
+    await search.fill(text);
+    await search.press('Enter');
+    assert.equal(await search.inputValue(), '');
+    assert.ok(await search.evaluate(el => el === document.activeElement));
+    assert.equal(await search.getAttribute('aria-expanded'), 'false');
+  }
+  await search.fill('spread');
+  assert.equal(await rows.count(), 3);
+  assert.equal(await register.getByRole('option', {selected:true}).getAttribute('title'), 'Formation: Spread');
+  await search.press('Enter');
+  assert.equal(await rows.count(), 2);
+  await pin('Spread');
+  assert.equal(await active.innerText(), '1', 'Repeated terms do not add redundant filters');
+  await pin('edge');
+  await pin('  read the  ');
+  assert.equal(await active.innerText(), '3');
+  assert.equal(await rows.count(), 1);
+  await selected(page, 1);
+  await pin('READ THE');
+  assert.equal(await active.innerText(), '3');
+  await pin('nothing-matches');
+  assert.equal(await rows.count(), 0);
+  await register.getByRole('button', {name:'Remove filter: Search: nothing-matches'}).click();
+  assert.equal(await rows.count(), 1);
+  await register.getByRole('button', {name:'Remove filter: Search: read the'}).click();
+  assert.equal(await rows.count(), 2);
+  await register.getByRole('button', {name:'Remove filter: Formation: Spread'}).click();
+  assert.equal(await rows.count(), 3);
+  assert.equal(await active.innerText(), '1');
+  await register.getByRole('button', {name:'Clear filters'}).click();
+  assert.equal(await active.count(), 0);
+  assert.equal(await rows.count(), 3);
+});
+
+test('clip search supports keyboard, IME and touch choices without replacing active filters', async t => {
+  const {page, films} = await fixture(t, true, 'player', true);
+  films[0].scout.receiver = 'Trips';
+  films[0].scout.alignment = 'Wide';
+  films[2].formation = 'Trips Left';
+  await page.setViewportSize({width:390, height:844});
+  await page.goto(base + '/sessions/fixture-session?play=fixture-play-1');
+  await selected(page, 1);
+  const register = page.locator('.sessionClipFilters');
+  const search = register.locator('#clip-search');
+  const selectedOption = register.getByRole('option', {selected:true});
+  await search.fill('Trips');
+  assert.equal(await selectedOption.getAttribute('title'), 'Search: Trips', 'Ambiguous query remains free text');
+  await search.dispatchEvent('keydown', {key:'Enter', isComposing:true});
+  assert.equal(await search.inputValue(), 'Trips');
+  await search.press('Escape');
+  assert.equal(await search.inputValue(), 'Trips');
+  assert.equal(await register.getByRole('listbox').count(), 0);
+  await search.fill('Tri');
+  await search.press('ArrowDown');
+  assert.equal(await selectedOption.getAttribute('title'), 'Formation: Trips');
+  assert.equal(await search.getAttribute('aria-activedescendant'), await selectedOption.getAttribute('id'));
+  await search.press('ArrowUp');
+  assert.equal(await selectedOption.getAttribute('title'), 'Search: Tri');
+  await search.press('ArrowDown');
+  await search.press('Enter');
+  assert.equal(await page.locator('.playListSelect').count(), 1);
+  await search.fill('Trips Left');
+  await search.press('Enter');
+  assert.equal(await register.locator('.libraryFilterCount').innerText(), '2');
+  assert.equal(await page.locator('.playListSelect').count(), 0);
+  await register.getByRole('button', {name:'Remove filter: Search: Trips Left'}).click();
+  await search.fill('ali');
+  await register.getByRole('option', {name:'Alignment: Wide'}).tap();
+  assert.equal(await search.inputValue(), '');
+  assert.equal(await page.locator('.playListSelect').count(), 1);
+  await search.fill('Pass');
+  await register.getByRole('option', {name:'Tag: Pass'}).click();
+  assert.equal(await register.locator('.libraryFilterCount').innerText(), '3');
+  await register.getByRole('button', {name:'Clear filters'}).click();
+  await search.fill('Slot B');
+  assert.equal(await register.getByRole('option').count(), 1, 'No suggestions from other sessions');
+  await search.fill('review');
+  await search.press('Enter');
+  await selected(page, 2);
+  await register.getByRole('button', {name:'Remove filter: For review'}).click();
+  assert.equal(await page.locator('.playListSelect').count(), 3);
+});
+
+test('clip search retains unused fields with the same value without automatically pinning a duplicate', async t => {
+  const { page, films } = await fixture(t, true, 'coach', true);
+  films[0].formation = films[1].formation = 'Spread';
+  films[0].tags = ['Spread'];
+  films[2].formation = 'Spread tight';
+  await page.goto(base + '/sessions/fixture-session?play=fixture-play-1');
+  await selected(page, 1);
+  const register = page.locator('.sessionClipFilters');
+  const search = register.locator('#clip-search');
+  const chips = register.locator('.libraryFilterChip');
+  const formation = register.getByRole('option', {name:'Formation: Spread', exact:true});
+  const tag = register.getByRole('option', {name:'Tag: Spread', exact:true});
+  await search.fill('Spread');
+  await formation.tap();
+  await search.fill('spread');
+  assert.equal(await formation.count(), 0);
+  assert.equal(await tag.isVisible(), true);
+  assert.equal(await search.getAttribute('aria-activedescendant'), null);
+  await search.press('Enter');
+  assert.deepEqual(await chips.allTextContents(), ['Formation: Spread']);
+  assert.equal(await page.locator('.playListSelect').count(), 2);
+  await search.fill('Spread');
+  await search.press('ArrowDown');
+  assert.equal(await tag.getAttribute('aria-selected'), 'true');
+  await search.press('Enter');
+  assert.deepEqual(await chips.allTextContents(), ['Formation: Spread', 'Tag: Spread']);
+  assert.equal(await page.locator('.playListSelect').count(), 1);
+  await register.locator('.allPlaysClear').click();
+  await search.fill('Spread');
+  await search.press('Enter');
+  await search.fill('Spread');
+  assert.equal(await formation.isVisible(), true);
+  assert.equal(await tag.isVisible(), true);
+  await search.press('Enter');
+  assert.deepEqual(await chips.allTextContents(), ['Search: Spread']);
+  await search.fill('Spread');
+  await tag.tap();
+  assert.deepEqual(await chips.allTextContents(), ['Search: Spread', 'Tag: Spread']);
+  assert.equal(await page.locator('.playListSelect').count(), 1);
+});
+
+test('clip search keeps the result count beside Columns across digit changes and locales', async t => {
+  const { page, films } = await fixture(t);
+  for (let i=0; i<10; i++) films.push({...films[2], id:'extra-'+i, position:i+10});
+  await page.goto(base + '/sessions/fixture-session?play=fixture-play-1');
+  await selected(page, 1);
+  const register = page.locator('.sessionClipFilters');
+  const search = register.locator('#clip-search');
+  const geometry = () => register.locator('#clip-search,.libraryFilterToggle,.columnPicker summary,.libraryResultCount')
+    .evaluateAll(nodes => nodes.map(node => {
+      const {x,width,height} = node.getBoundingClientRect();
+      return {x,width,height};
+    }));
+  for (const width of [320, 390, 768, 1440]) {
+    await page.setViewportSize({width,height:900});
+    for (const locale of ['en','de']) {
+      await page.locator('.localeSwitch select').selectOption(locale);
+      const before = await geometry();
+      const [, , columns, count] = before;
+      const gap = count.x - columns.x - columns.width;
+      assert.ok(gap >= 4 && gap <= 8, JSON.stringify({width, locale, gap}));
+      await search.fill('First');
+      assert.equal(await register.getByRole('option', {selected:true}).getAttribute('title'),
+        locale === 'de' ? 'Suche: First' : 'Search: First');
+      await search.press('Enter');
+      assert.equal(await register.locator('.libraryResultCount [aria-hidden=true]').innerText(), '1/13');
+      assert.deepEqual(await geometry(), before);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await register.locator('.allPlaysClear').click();
+    }
+  }
+});
+
+test('clip search suggestions fit above a low toolbar and keep keyboard navigation inside the list', async t => {
+  const { page, films } = await fixture(t);
+  films[0].tags = Array.from({length:10}, (_, i) => 'Call ' + i);
+  await page.setViewportSize({width:390, height:420});
+  await page.goto(base + '/sessions/fixture-session?play=fixture-play-1');
+  await selected(page, 1);
+  const search = page.locator('#clip-search');
+  await search.fill('Call');
+  await search.evaluate(el => window.scrollBy(0, el.getBoundingClientRect().bottom + 10 - innerHeight));
+  await page.waitForFunction(() => {
+    const list = document.querySelector('.clipSearchSuggestions').getBoundingClientRect();
+    const search = document.querySelector('#clip-search').getBoundingClientRect();
+    return list.top >= 0 && list.bottom <= search.top && list.height > 100;
+  });
+  const scroll = await page.evaluate(() => scrollY);
+  await page.keyboard.press('ArrowUp');
+  assert.equal(await page.evaluate(() => scrollY), scroll);
+  assert.ok(await page.locator('.clipSearchSuggestions').evaluate(menu => {
+    const selected = menu.querySelector('[aria-selected=true]').getBoundingClientRect();
+    return selected.bottom <= menu.getBoundingClientRect().bottom && selected.top >= 0;
+  }));
+  await page.setViewportSize({width:390, height:1000});
+  await page.waitForFunction(() => {
+    const list = document.querySelector('.clipSearchSuggestions').getBoundingClientRect();
+    const search = document.querySelector('#clip-search').getBoundingClientRect();
+    return list.top >= search.bottom && list.bottom <= innerHeight;
+  });
 });
 
 test('grouped clip filters intersect and set playback; clearing retains the clip', async t => {

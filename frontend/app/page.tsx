@@ -209,6 +209,7 @@ export default function Home() {
   const [tagFilters, setTagFilters] = useState<string[]>([]);
   const [librarySort, setLibrarySort] = useState("recent");
   const [clipQuery, setClipQuery] = useState("");
+  const [clipTerms, setClipTerms] = useState<string[]>([]);
   const [clipFields, setClipFields] = useState<Partial<Record<FilterField, string>>>({});
   const [exactClipFields, setExactClipFields] = useState<FilterField[]>([]);
   const [filterGroup, setFilterGroup] = useState<keyof typeof filterGroups>("General");
@@ -295,17 +296,21 @@ export default function Home() {
         .filter(Boolean)
         .join(" · ")
     : "";
-  const plays = films
-    .filter((film) => (film.game_id || "") === gameId)
-    .sort(
-      (a, b) =>
-        a.position - b.position ||
-        a.created_at.localeCompare(b.created_at) ||
-        a.id.localeCompare(b.id),
-    );
+  const plays = useMemo(
+    () =>
+      films
+        .filter((film) => (film.game_id || "") === gameId)
+        .sort(
+          (a, b) =>
+            a.position - b.position ||
+            a.created_at.localeCompare(b.created_at) ||
+            a.id.localeCompare(b.id),
+        ),
+    [films, gameId],
+  );
   const visiblePlays = plays
     .map((film, index) => ({ film, index }))
-    .filter(({ film }) => matchesPlay(film, clipQuery, clipFields, exactClipFields))
+    .filter(({ film }) => matchesPlay(film, clipQuery, clipFields, exactClipFields, clipTerms))
     .filter(
       ({ film }) =>
         film.status !== "deleting" &&
@@ -354,9 +359,12 @@ export default function Home() {
   );
   const canPrevious = currentIndex > 0;
   const canNext = currentIndex + 1 < visiblePlays.length;
-  const activeClipFilters = [...Object.values(clipFields), clipTag, statFilter].filter(
-    Boolean,
-  ).length;
+  const activeClipFilters = [
+    ...Object.values(clipFields),
+    ...clipTerms,
+    clipTag,
+    statFilter,
+  ].filter(Boolean).length;
   const actionFilm = plays.find((film) => film.id === actionFilmId && film.status !== "deleting");
   const missingSession = !!gameId && !game;
   const hasPending = films.some(
@@ -384,6 +392,7 @@ export default function Home() {
   function clearClipFilters() {
     setStatFilter(null);
     setClipQuery("");
+    setClipTerms([]);
     setClipFields({});
     setExactClipFields([]);
     setFilterGroup("General");
@@ -2005,6 +2014,8 @@ export default function Home() {
                     setGroup={setFilterGroup}
                     query={clipQuery}
                     onQuery={setClipQuery}
+                    terms={clipTerms}
+                    onTerms={setClipTerms}
                     tag={clipTag}
                     onTag={setClipTag}
                     stat={statFilter ? statDisplay(statFilter) : ""}

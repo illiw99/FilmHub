@@ -3,12 +3,15 @@ import { useId, useRef, useState, type ComponentProps, type ReactNode } from "re
 import ActionIcon from "../../components/action-icon";
 import { useLocale } from "../../lib/locale";
 import { ActiveFilters, useFieldChips } from "./active-filters";
+import ClipSearch from "./clip-search";
 import { FilterCount, PlayFilters } from "./play-filters";
 import "./session-review.css";
 
 type Props = Omit<ComponentProps<typeof PlayFilters>, "children" | "library"> & {
   query: string;
   onQuery: (query: string) => void;
+  terms: string[];
+  onTerms: (terms: string[]) => void;
   tag: string;
   onTag: (tag: string) => void;
   stat: string;
@@ -21,6 +24,8 @@ type Props = Omit<ComponentProps<typeof PlayFilters>, "children" | "library"> & 
 export default function SessionClipFilters({
   query,
   onQuery,
+  terms,
+  onTerms,
   tag,
   onTag,
   stat,
@@ -38,6 +43,13 @@ export default function SessionClipFilters({
     play.setFields((current) => ({ ...current, [field]: "" }));
     play.setExact((current) => current.filter((key) => key !== field));
   });
+  for (const term of terms) {
+    chips.push({
+      key: "search:" + term,
+      label: t("Search") + ": " + term,
+      remove: () => onTerms(terms.filter((item) => item !== term)),
+    });
+  }
   if (tag) chips.push({ key: "tag", label: t("Tag") + ": " + tag, remove: () => onTag("") });
   if (stat) chips.push({ key: "stat", label: stat, remove: onRemoveStat });
   const tags = expanded
@@ -54,18 +66,23 @@ export default function SessionClipFilters({
   return (
     <section className="clipFilterRegister sessionClipFilters" aria-label={t("Clip filters")}>
       <div className="libraryFilterBar sessionClipBar">
-        <label className="allPlaysSearch">
-          <ActionIcon name="search" />
-          <input
-            id="clip-search"
-            type="search"
-            aria-label={t("Search clips")}
-            placeholder={t("Search clips")}
-            title={t("Search plays, calls, tags or comments")}
-            value={query}
-            onChange={(event) => onQuery(event.target.value)}
-          />
-        </label>
+        <ClipSearch
+          films={play.films}
+          query={query}
+          onQuery={onQuery}
+          terms={terms}
+          fields={play.fields}
+          tag={tag}
+          onSelect={({ field, value }) => {
+            if (field === "search") onTerms([...terms, value]);
+            else if (field === "tag") onTag(value);
+            else {
+              play.setFields((current) => ({ ...current, [field]: value }));
+              play.setExact((current) => [...current.filter((item) => item !== field), field]);
+            }
+            onQuery("");
+          }}
+        />
         <button
           ref={filterButton}
           type="button"
@@ -81,17 +98,23 @@ export default function SessionClipFilters({
           <span>{t("Filters")}</span>
           <FilterCount count={chips.length} />
         </button>
-        {children}
-        <span className="libraryResultCount" role="status">
-          <span aria-hidden="true">
-            {resultCount}/{play.films.length}
+        <div className="sessionColumnTools">
+          {children}
+          <span
+            className="libraryResultCount"
+            role="status"
+            style={{ width: `${2 * String(play.films.length).length + 1}ch` }}
+          >
+            <span aria-hidden="true">
+              {resultCount}/{play.films.length}
+            </span>
+            <span className="srOnly">
+              {locale === "de"
+                ? `${resultCount} von ${play.films.length} Clips angezeigt.`
+                : `Showing ${resultCount} of ${play.films.length} clips.`}
+            </span>
           </span>
-          <span className="srOnly">
-            {locale === "de"
-              ? `${resultCount} von ${play.films.length} Clips angezeigt.`
-              : `Showing ${resultCount} of ${play.films.length} clips.`}
-          </span>
-        </span>
+        </div>
       </div>
       <ActiveFilters active={chips} query={query} clear={onClear} filterButton={filterButton} />
       <div

@@ -2,9 +2,23 @@
 import type { RefObject } from "react";
 import ActionIcon from "../../components/action-icon";
 import { isPlayChoice, playChoices } from "../../components/segmented-choice";
-import { useLocale } from "../../lib/locale";
+import { useLocale, type TranslationKey } from "../../lib/locale";
 import { filterGroups, type FilterField } from "./play-filters";
 type Chip = { key: string; label: string; remove: () => void };
+export function fieldLabel(
+  field: FilterField,
+  label: TranslationKey,
+  value: string,
+  t: ReturnType<typeof useLocale>["t"],
+) {
+  if (field === "review") return t(label);
+  const choice = isPlayChoice(field)
+    ? playChoices[field].find((item) => item.value === value)
+    : null;
+  const text = choice ? (choice.label === "PAT" ? choice.label : t(choice.label)) : value;
+  return `${t(label)}: ${text}`;
+}
+
 export function useFieldChips(
   fields: Partial<Record<FilterField, string>>,
   remove: (field: FilterField) => void,
@@ -14,13 +28,9 @@ export function useFieldChips(
   for (const [field, label] of Object.values(filterGroups).flat()) {
     const value = fields[field];
     if (!value) continue;
-    const choice = isPlayChoice(field)
-      ? playChoices[field].find((item) => item.value === value)
-      : null;
-    const text = choice ? (choice.label === "PAT" ? choice.label : t(choice.label)) : value;
     active.push({
       key: field,
-      label: field === "review" ? t(label) : `${t(label)}: ${text}`,
+      label: fieldLabel(field, label, value, t),
       remove: () => remove(field),
     });
   }

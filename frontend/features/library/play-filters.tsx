@@ -70,6 +70,7 @@ export function matchesPlay(
   query: string,
   fields: Partial<Record<FilterField, string>>,
   exact: FilterField[],
+  terms: readonly string[] = [],
 ) {
   const search = [
     film.title,
@@ -87,6 +88,7 @@ export function matchesPlay(
     .toLowerCase();
   return (
     search.includes(query.toLowerCase()) &&
+    terms.every((term) => search.includes(term.toLowerCase())) &&
     Object.entries(fields).every(([key, value]) => {
       if (!value) return true;
       const field = key as FilterField;

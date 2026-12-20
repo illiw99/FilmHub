@@ -15,6 +15,14 @@ comments sit beside the player. In **Clips**, search directly or open **Filters*
 for General, Offense, Defense, tags and **For review**. Close the filters to see
 more rows. Remove an active filter by its label or clear all filters.
 
+In a session’s **Search clips** box, type **Spread** and press **Enter**.
+If only the formation matches exactly, **Formation: Spread** stays active and
+the box clears. Type **Slant** and press **Enter** again to show only clips
+matching both filters. For partial or ambiguous matches, Enter keeps the words
+as a text filter. Use the arrow keys and Enter, or tap a suggestion, to choose
+a particular field instead. Escape closes the suggestions without applying one.
+The count beside **Columns** shows matching clips / total clips.
+
 ## 1. Make the game library easy to scan
 
 Show the active team, a compact list of recent sessions and one primary action, **＋ New session**. Each row shows the opponent or session title, date and clip count. Show an upload status only while a clip needs attention. Put search at the top, filters behind a filter button, and team and user administration under **My profile** (the photo or initials in the upper right).

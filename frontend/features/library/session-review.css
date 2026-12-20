@@ -81,10 +81,61 @@
   height: 42px;
   background: var(--theme-raised);
 }
+.sessionColumnTools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
 .sessionClipBar .libraryResultCount {
-  min-width: 9ch;
-  width: auto;
-  text-align: end;
+  margin: 0;
+  text-align: start;
+  font-weight: 600;
+}
+.clipSearchSuggestions {
+  position: absolute;
+  z-index: 8;
+  inset-inline-start: 0;
+  top: calc(100% + 4px);
+  width: min(28rem, max(100%, 66vw));
+  max-height: 18rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-border);
+  border-radius: var(--ui-radius-control);
+  box-shadow: 0 6px 18px #0003;
+}
+.clipSearchSuggestions.opensAbove {
+  top: auto;
+  bottom: calc(100% + 4px);
+}
+.clipSearchSuggestions [role="option"] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 40px;
+  padding: 6px 10px;
+  font-size: 14px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.clipSearchSuggestions [role="option"] span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.clipSearchSuggestions [role="option"]:hover {
+  background: var(--theme-raised);
+}
+.clipSearchSuggestions [aria-selected="true"] {
+  color: var(--theme-accent);
+  background: var(--theme-selected);
+  font-weight: 600;
+}
+.clipSearchSuggestions kbd {
+  font: inherit;
 }
 .sessionClipBar .columnPicker > div {
   margin-top: 4px;

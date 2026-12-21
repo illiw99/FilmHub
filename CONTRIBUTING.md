@@ -1,8 +1,11 @@
 # Contributing
 
 Start with [README.md](README.md), [local setup](docs/local-development.md) and
-[the code map](docs/code-map.md). Licensing is pending; clarify contribution
-terms with the maintainer before submitting code for public redistribution.
+[the code map](docs/code-map.md).
+
+Unless you explicitly state otherwise, contributions you intentionally submit
+for inclusion in Film Hub are licensed under the [Apache License, Version 2.0](LICENSE),
+as described in Section 5.
 
 ## Working on a change
 

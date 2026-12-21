@@ -99,6 +99,11 @@ The application does not provide adaptive HLS, video export, automated backups o
 
 ## License
 
-A license has not yet been selected. Public availability alone does not grant
-permission to use, modify or redistribute this code. The maintainer must choose
-and add a license before presenting the project as open source.
+Copyright 2026 Alexander Willert
+
+Film Hub is licensed under the [Apache License, Version 2.0](LICENSE)
+(`Apache-2.0`). You may use, modify, host and distribute it, including
+commercially, under the terms of that license.
+
+Third-party components retain their own licenses. The software license
+does not grant rights to footage or other content uploaded by users.

@@ -42,9 +42,16 @@ jobs:
         env:
           FILMHUB_IMAGE_TAG: sha-${{ github.sha }}
         run: |
+          set -euo pipefail
           export FILMHUB_IMAGE_PREFIX="ghcr.io/${GITHUB_REPOSITORY,,}"
+          # Stage the repository license in each image's existing build context.
+          test -s LICENSE
+          cp LICENSE backend/LICENSE
+          cp LICENSE frontend/public/filmhub-license.txt
           docker build --platform linux/amd64 --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$FILMHUB_IMAGE_PREFIX/backend:$FILMHUB_IMAGE_TAG" backend
           docker build --platform linux/amd64 --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --label "org.opencontainers.image.revision=$GITHUB_SHA" -f frontend/Dockerfile.home -t "$FILMHUB_IMAGE_PREFIX/frontend:$FILMHUB_IMAGE_TAG" frontend
+          docker run --rm --network none --entrypoint cat "$FILMHUB_IMAGE_PREFIX/backend:$FILMHUB_IMAGE_TAG" /app/LICENSE | cmp - LICENSE
+          docker run --rm --network none --entrypoint cat "$FILMHUB_IMAGE_PREFIX/frontend:$FILMHUB_IMAGE_TAG" /app/public/filmhub-license.txt | cmp - LICENSE
           NODE_PATH="$RUNNER_TEMP/browser/node_modules" bash scripts/ci-registry-smoke.sh --browser
       - name: Export the checked production images
         env:

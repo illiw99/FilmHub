@@ -8373,3 +8373,53 @@ test('empty club and inactive-only team offer one invitation with the correct sc
   assert.equal(await invite.count(),1);
   assert.doesNotMatch(await panel.innerText(),/No matching members|No members yet|All active members already belong/);
 });
+
+test('club and team logos keep their full shape without changing the initials footprint',async t=>{
+  const {page,identity}=await fixture(t);
+  const club={id:'a',name:'Saints',is_admin:true,logo_version:'wide'};
+  const teams=[{id:'one',name:'Herren'},{id:'two',name:'Damen',logo_version:'tall'},
+    {id:'three',name:'Junior Squad',logo_version:'broken'}];
+  Object.assign(identity,{role:null,team_id:null,team_name:null,memberships:[],organizations:[club]});
+  const images=await page.evaluate(()=>[[320,80],[80,320]].map(([w,h])=>{
+    const canvas=document.createElement('canvas');
+    canvas.width=w;canvas.height=h;
+    const ctx=canvas.getContext('2d');
+    ctx.fillRect(0,0,w,h);
+    return canvas.toDataURL().split(',')[1];
+  }));
+  await page.route('**/mock-api/api/organizations/a**',route=>{
+    const url=new URL(route.request().url());
+    const version=url.searchParams.get('v');
+    if(!version)return route.fulfill({json:{...club,teams,members:[],invitations:[]}});
+    if(version==='broken')return route.fulfill({status:404});
+    return route.fulfill({contentType:'image/png',body:Buffer.from(images[version==='wide'?0:1],'base64')});
+  });
+  const button=name=>page.getByRole('button',{name,exact:true});
+  async function checkMark(mark,w,h,size){
+    const metrics=await mark.evaluate(async el=>{
+      const img=el.querySelector('img');
+      await img.decode();
+      const style=getComputedStyle(el);
+      return [img.naturalWidth,img.naturalHeight,getComputedStyle(img).objectFit,
+        el.offsetWidth,el.offsetHeight,img.offsetWidth,img.offsetHeight,
+        style.borderTopWidth,style.borderRadius,style.boxShadow,style.backgroundColor];
+    });
+    assert.deepEqual(metrics,[w,h,'contain',size,size,size,size,'0px','0px','none','rgba(0, 0, 0, 0)']);
+  }
+  await page.goto(base+'/clubs');
+  const marks=page.locator('.clubDirectory .clubMark');
+  await marks.nth(2).filter({hasText:'JS'}).waitFor();
+  await checkMark(page.locator('.singleClub .clubMark'),320,80,38);
+  await checkMark(marks.nth(0),320,80,34);
+  await checkMark(marks.nth(1),80,320,34);
+  assert.deepEqual(await marks.nth(2).evaluate(el=>[el.innerText,el.offsetWidth,el.offsetHeight,getComputedStyle(el).borderTopWidth]),['JS',34,34,'1px']);
+  await button('Team settings: Damen').click();
+  const preview=page.locator('.identityPreview .clubMark');
+  await checkMark(preview,80,320,92);
+  await page.setViewportSize({width:320,height:820});
+  await checkMark(preview,80,320,62);
+  await button('Back to teams').click();
+  await button('Team settings: Herren').click();
+  await checkMark(preview,320,80,62);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+});

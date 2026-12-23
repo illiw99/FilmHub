@@ -35,13 +35,15 @@
 .identityPreview .clubMark {
   width: 92px;
   height: 92px;
+  margin: auto auto 6px;
+}
+.identityPreview .clubMarkInitials {
   border-radius: 22px;
   font-size: 30px;
   font-weight: 700;
   background: var(--theme-surface);
   box-shadow: 0 6px 24px color-mix(in srgb, var(--preview-color) 15%, transparent);
   border: 3px solid var(--preview-color);
-  margin: auto auto 6px;
 }
 .identityPreview .previewTitle {
   font-size: clamp(18px, 2vw, 24px);
@@ -160,9 +162,11 @@
     height: 62px;
     grid-row: 1/4;
     grid-column: 1;
+    margin: 0;
+  }
+  .identityPreview .clubMarkInitials {
     font-size: 22px;
     border-radius: 16px;
-    margin: 0;
   }
   .identityPreview .previewLabel,
   .identityPreview .previewTitle,

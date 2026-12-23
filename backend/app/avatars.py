@@ -1,4 +1,4 @@
-"""Private, size-bounded profile photos. Uploaded source files are never served."""
+"""Private, size-bounded profile photos and logos. Uploaded source files are never served."""
 
 from io import BytesIO
 from uuid import uuid4
@@ -23,25 +23,30 @@ FORMATS = {"image/jpeg": "JPEG", "image/png": "PNG", "image/webp": "WEBP"}
 decode_limit = CapacityLimiter(2)
 
 
-def normalize_photo(data: bytearray, image_format: str) -> bytes:
+def _normalize_image(data: bytearray, image_format: str, logo: bool) -> bytes:
     try:
         with Image.open(BytesIO(data), formats=[image_format]) as source:
             if source.width * source.height > MAX_PIXELS or getattr(source, "is_animated", False):
                 raise HTTPException(422, "Choose a still image up to 16 megapixels.")
             source.load()
-            photo = ImageOps.fit(
-                source.convert("RGBA"), (256, 256), method=Image.Resampling.LANCZOS
-            )
+            photo = source.convert("RGBA")
+            if logo:
+                # A wordmark or crest needs the entire image, including its transparent edges.
+                photo.thumbnail((512, 512), Image.Resampling.LANCZOS)
+            else:
+                photo = ImageOps.fit(photo, (256, 256), method=Image.Resampling.LANCZOS)
             ImageOps.exif_transpose(photo, in_place=True)
             photo.info.clear()
             output = BytesIO()
             photo.save(output, format="PNG")
             return output.getvalue()
     except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as error:
-        raise HTTPException(422, "Invalid profile image.") from error
+        raise HTTPException(
+            422, "Invalid logo image." if logo else "Invalid profile image."
+        ) from error
 
 
-async def read_photo(request: Request, user: Identity = Depends(identity)) -> bytes:
+async def _read_image(request: Request, *, logo: bool) -> bytes:
     image_format = FORMATS.get(
         request.headers.get("content-type", "").split(";")[0].strip().lower()
     )
@@ -50,9 +55,22 @@ async def read_photo(request: Request, user: Identity = Depends(identity)) -> by
     data = bytearray()
     async for chunk in request.stream():
         if len(data) + len(chunk) > MAX_BYTES:
-            raise HTTPException(413, "Profile images must be at most 5 MB.")
+            raise HTTPException(
+                413,
+                "Logos must be at most 5 MB." if logo else "Profile images must be at most 5 MB.",
+            )
         data.extend(chunk)
-    return await to_thread.run_sync(normalize_photo, data, image_format, limiter=decode_limit)
+    return await to_thread.run_sync(
+        _normalize_image, data, image_format, logo, limiter=decode_limit
+    )
+
+
+async def read_photo(request: Request, user: Identity = Depends(identity)) -> bytes:
+    return await _read_image(request, logo=False)
+
+
+async def read_logo(request: Request, user: Identity = Depends(identity)) -> bytes:
+    return await _read_image(request, logo=True)
 
 
 @router.get("/api/me/avatar")

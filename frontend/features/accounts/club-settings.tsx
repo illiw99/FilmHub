@@ -10,7 +10,7 @@ import {
 import ActionIcon from "../../components/action-icon";
 import { useConfirm } from "../../components/confirmation";
 import { IconButton } from "../../components/ui";
-import { apiJson } from "../../lib/api-client";
+import { apiJson, ApiResponseError } from "../../lib/api-client";
 import { useLocale, type TranslationKey } from "../../lib/locale";
 import type { ClubTeam, Organization } from "../../lib/types";
 import { BrandMark } from "./branding";
@@ -111,7 +111,10 @@ export default function IdentitySettings({
     if (locked) return;
     setError("");
     setStatus(undefined);
-    if (kind === "logo" && (!file || !photoTypes.includes(file.type) || file.size > 5242880)) {
+    if (
+      kind === "logo" &&
+      (!file || !photoTypes.includes(file.type) || !file.size || file.size > 5 * 1024 * 1024)
+    ) {
       setError(t(invalidImage));
       return;
     }
@@ -142,7 +145,9 @@ export default function IdentitySettings({
         kind === "remove" ? "Logo removed" : kind === "logo" ? "Changed logo" : "Changes saved.",
       );
     } catch (e) {
-      setError(e instanceof Error ? e.message : t("Could not save changes."));
+      if (kind === "logo" && e instanceof ApiResponseError && e.status === 422)
+        setError(t("Choose a valid still image up to 16 megapixels."));
+      else setError(e instanceof Error ? e.message : t("Could not save changes."));
     } finally {
       setPending(false);
       onPendingChange?.(false);
@@ -243,7 +248,7 @@ export default function IdentitySettings({
               )}
             </div>
             <small>
-              {t("Upload a still PNG, JPEG or WebP up to 5 MB.")}{" "}
+              {t("Still PNG, JPEG or WebP up to 5 MB. Use PNG or WebP for transparency.")}{" "}
               {t("Logo changes are saved immediately.")}
             </small>
           </div>

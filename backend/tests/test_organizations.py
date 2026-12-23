@@ -443,7 +443,7 @@ def test_logos_are_private_normalized_and_scoped(accounts):
         login(manager, "other")
         logo = member.get(ROOT + "/logo?v=" + version)
         assert logo.status_code == 200 and logo.headers["cache-control"] == "private, no-store"
-        assert Image.open(BytesIO(logo.content)).size == (256, 256)
+        assert Image.open(BytesIO(logo.content)).size == (20, 30)
         assert member.put(ROOT + "/logo", headers=headers, content=data).status_code == 403
         # A team move preserves the account's independent old club affiliation.
         assert manager.get(ROOT + "/logo").status_code == 200
@@ -463,6 +463,68 @@ def test_logos_are_private_normalized_and_scoped(accounts):
                 action="organization.logo.update", organization_id=INITIAL_ORGANIZATION
             )
         )
+
+
+def test_logos_keep_the_whole_mark_and_strip_metadata(accounts):
+    client, _ = accounts
+    login(client)
+    for endpoint, fmt, rotation in [
+        (ROOT + "/logo", "PNG", 1),
+        (ROOT + "/teams/other/logo", "WEBP", 1),
+        (ROOT + "/teams/other/logo", "JPEG", 6),
+    ]:
+        # Distinct ends on a transparent wordmark expose clipping and rotation errors.
+        image = Image.new("RGBA", (1024, 256))
+        image.paste("red", (0, 0, 64, 256))
+        image.paste("blue", (960, 0, 1024, 256))
+        exif = Image.Exif()
+        exif[274] = rotation
+        exif[305] = "private metadata"
+        output = BytesIO()
+        if fmt == "JPEG":
+            image = image.convert("RGB")
+        image.save(output, format=fmt, exif=exif)
+        headers = {**ORIGIN, "Content-Type": "image/" + fmt.lower()}
+        assert client.put(endpoint, headers=headers, content=output.getvalue()).status_code == 200
+        result = client.get(endpoint)
+        assert result.headers["content-type"] == "image/png"
+        with Image.open(BytesIO(result.content)) as saved:
+            assert saved.mode == "RGBA" and not saved.info
+            assert saved.size == ((128, 512) if rotation == 6 else (512, 128))
+            assert saved.getpixel((4, 4))[0] > 240
+            assert saved.getpixel((saved.width - 5, saved.height - 5))[2] > 240
+            if fmt != "JPEG":
+                assert saved.getpixel((256, 64))[3] == 0
+
+
+def test_rejected_logo_does_not_replace_a_valid_one(accounts, monkeypatch):
+    from app import avatars
+
+    client, _ = accounts
+    login(client)
+    url = ROOT + "/teams/other/logo"
+    headers = {**ORIGIN, "Content-Type": "image/png"}
+    output = BytesIO()
+    image = Image.new("RGBA", (30, 60), "red")
+    image.save(output, format="PNG")
+    original = output.getvalue()
+    assert client.put(url, headers=headers, content=original).status_code == 200
+    before = client.get(url).content
+    assert Image.open(BytesIO(before)).size == (30, 60)
+    animated = BytesIO()
+    image.save(animated, format="PNG", save_all=True, append_images=[Image.new("RGBA", image.size)])
+    assert client.put(url, headers=headers, content=animated.getvalue()).status_code == 422
+    assert (
+        client.put(
+            url, headers={**ORIGIN, "Content-Type": "image/svg+xml"}, content=b"<svg/>"
+        ).status_code
+        == 415
+    )
+    monkeypatch.setattr(avatars, "MAX_PIXELS", 100)
+    assert client.put(url, headers=headers, content=original).status_code == 422
+    monkeypatch.setattr(avatars, "MAX_BYTES", len(original) - 1)
+    assert client.put(url, headers=headers, content=original).status_code == 413
+    assert client.get(url).content == before
 
 
 def test_audit_filters_precede_the_limit_and_keep_global_actions_out_of_clubs(accounts):

@@ -85,8 +85,11 @@ Development and proxy modes keep their single-library behavior.
    saving. Uploading or removing a logo takes effect immediately. To create another
    club, use the **shield → Clubs → Create club**.
    Add a color and optionally upload a still JPEG, PNG or WebP logo (5 MB,
-   16 megapixels maximum). Teams can override the club logo and color under
-   **Team settings**. The account theme remains personal.
+   16 megapixels maximum). Logos keep their proportions and transparency,
+   stored as a PNG up to 512 pixels on the longest side. Use a transparent
+   PNG or WebP for a round crest. If an earlier upload was cropped, upload
+   the original again to recover the edges. Teams can override the club
+   logo and color under **Team settings**. The account theme remains personal.
 4. Under **Teams**, select the settings icon next to a team to edit it.
    Preview the name and color, then choose **Save settings**. Use **Back to teams**
    to return to the list. Logo uploads and removals save immediately; removing

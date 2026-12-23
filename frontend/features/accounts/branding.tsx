@@ -7,13 +7,14 @@ import "./organizations.css";
 export function BrandMark({ name, brand, base }: { name: string; brand: Branding; base: string }) {
   const [failed, setFailed] = useState<string>();
   const src = brand.logo_version ? base + "/logo?v=" + encodeURIComponent(brand.logo_version) : "";
+  const showLogo = src && failed !== src;
   return (
     <span
       aria-hidden="true"
-      className="clubMark"
+      className={showLogo ? "clubMark" : "clubMark clubMarkInitials"}
       style={{ "--club-color": brand.color || "var(--theme-accent)" } as CSSProperties}
     >
-      {src && failed !== src ? (
+      {showLogo ? (
         <img alt="" crossOrigin="use-credentials" src={src} onError={() => setFailed(src)} />
       ) : (
         initials(name)

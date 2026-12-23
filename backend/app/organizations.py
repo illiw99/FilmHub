@@ -38,7 +38,7 @@ from .accounts import (
     member_label,
     token_link,
 )
-from .avatars import read_photo
+from .avatars import read_logo
 from .db import get_db
 from .organization_memberships import ensure_affiliation
 from .team_trash import detach_members, retention_dates, change_retention
@@ -618,7 +618,7 @@ def upload_logo(
     org_id: str,
     request: Request,
     actor: Identity = Depends(identity),
-    image: bytes = Depends(read_photo),
+    image: bytes = Depends(read_logo),
     db: Session = Depends(get_db),
 ):
     return change_logo(db, actor, logo_access(db, actor, org_id, request, write=True), image)

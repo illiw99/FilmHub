@@ -31,7 +31,8 @@ const german = {
   Preview: "Vorschau",
   "Your teams inherit this look unless they have their own logo or color.":
     "Deine Teams übernehmen dieses Design, sofern sie kein eigenes Logo oder keine eigene Farbe haben.",
-  "Upload a still PNG, JPEG or WebP up to 5 MB.": "PNG, JPEG oder WebP als Standbild, bis zu 5 MB.",
+  "Still PNG, JPEG or WebP up to 5 MB. Use PNG or WebP for transparency.":
+    "PNG, JPEG oder WebP als Standbild bis 5 MB. Für Transparenz PNG oder WebP verwenden.",
   "Custom color": "Eigene Farbe",
   "Default color": "Standardfarbe",
   "Logo changes are saved immediately.": "Logoänderungen werden sofort gespeichert.",

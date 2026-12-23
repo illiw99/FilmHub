@@ -6014,7 +6014,6 @@ html[data-theme] .filmApp .appearanceControls select {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  color: #c5cbd6;
   font-size: 11px;
   font-weight: 600;
   line-height: 1.2;
@@ -6036,14 +6035,13 @@ html[data-theme] .filmApp .appearanceControls select {
   border: 0;
   border-radius: 50%;
   background: transparent;
-  color: #c5cbd6;
+  color: inherit;
   font-size: 19px;
   cursor: pointer;
 }
 .drawingCardHeader button:hover,
 .drawingCardHeader button:focus-visible {
   background: #ffffff24;
-  color: white;
 }
 .drawingCardText {
   box-sizing: border-box;
@@ -6062,6 +6060,7 @@ html[data-theme] .filmApp .appearanceControls select {
   gap: 4px;
 }
 html[data-theme] .filmApp .drawingTextBox textarea {
+  color: inherit;
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
@@ -6207,25 +6206,6 @@ html[data-theme] .filmApp .drawingTextBox textarea {
     resize: none;
     overflow-y: auto;
   }
-}
-
-.drawingCard[data-light-surface="true"],
-.drawingTextBox[data-light-surface="true"] {
-  background: rgba(248, 250, 253, 0.96);
-  border-color: rgba(26, 34, 48, 0.3);
-}
-.drawingCard[data-light-surface="true"] .drawingCardHeader,
-.drawingTextBox[data-light-surface="true"] .drawingCardHeader,
-.drawingCard[data-light-surface="true"] .drawingCardHeader button,
-.drawingTextBox[data-light-surface="true"] .drawingCardHeader button {
-  color: #364152;
-}
-.drawingCard[data-light-surface="true"] .drawingCardHeader button:hover,
-.drawingCard[data-light-surface="true"] .drawingCardHeader button:focus-visible,
-.drawingTextBox[data-light-surface="true"] .drawingCardHeader button:hover,
-.drawingTextBox[data-light-surface="true"] .drawingCardHeader button:focus-visible {
-  background: #18233720;
-  color: #121923;
 }
 
 /* Read-only tabs sit above the details, not in the coach form's flexible space. */

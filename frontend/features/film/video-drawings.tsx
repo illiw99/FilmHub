@@ -41,15 +41,6 @@ export type DrawingDrafts = Record<string, DrawingDraft>;
 const timestamp = (us: number) => (us / 1000000).toFixed(3) + "s";
 const same = (a: Shape[], b: Shape[]) => JSON.stringify(a) === JSON.stringify(b);
 
-// Choose a contrasting surface for the selected RGB text color.
-function lightTextSurface(color: string) {
-  const channels = [1, 3, 5].map((offset) => {
-    const value = parseInt(color.slice(offset, offset + 2), 16) / 255;
-    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-  });
-  return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722 < 0.18;
-}
-
 export default function VideoDrawings({
   api,
   filmId,
@@ -434,7 +425,7 @@ export default function VideoDrawings({
         {
           id: crypto.randomUUID(),
           type: "text",
-          color,
+          color: "#ffffff",
           width,
           style,
           points: [{ x, y }],
@@ -815,11 +806,9 @@ export default function VideoDrawings({
                       key={shape.id}
                       className={"drawingCard" + (editing ? " drawingCardEditable" : "")}
                       data-card={shape.id}
-                      data-light-surface={lightTextSurface(shape.color)}
                       style={{
                         left: `min(${shape.points[0].x * 100}%, max(0px, 100% - 220px))`,
                         top: `min(${shape.points[0].y * 100}%, max(0px, 100% - min(150px, 100%)))`,
-                        color: shape.color,
                       }}
                       onPointerDown={(event) => {
                         if (!editing || !canEdit || (event.target as HTMLElement).closest("button"))
@@ -917,7 +906,6 @@ export default function VideoDrawings({
                   // the user taps outside, without blocking text selection.
                   if (!(event.target instanceof HTMLTextAreaElement)) event.preventDefault();
                 }}
-                data-light-surface={lightTextSurface(color)}
                 style={{
                   left:
                     box.left +
@@ -959,7 +947,6 @@ export default function VideoDrawings({
                       aria-label={t("Annotation text")}
                       value={textValue}
                       maxLength={240}
-                      style={{ color }}
                       onChange={(event) => setTextValue(event.target.value)}
                       onBlur={acceptText}
                       onKeyDown={(event) => {

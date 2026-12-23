@@ -6873,28 +6873,75 @@ test('logger controls remain evenly sized at desktop and phone widths', async t 
   }
 });
 
-test('text card keeps its placement and contrasts dark custom colors', async t => {
-  const {page}=await fixture(t); await page.goto(base+'/sessions/fixture-session?play=fixture-play-1'); await selected(page,1); await mockDrawingVideo(page);
-  await page.getByRole('button',{name:'Draw',exact:true}).click();
-  await page.getByRole('button',{name:'Pen settings',exact:true}).click();
+async function assertWhiteAnnotation(card) {
+  const colors = await card.evaluate(el => [
+    getComputedStyle(el).backgroundColor,
+    getComputedStyle(el.querySelector('.drawingCardHeader span')).color,
+    getComputedStyle(el.querySelector('textarea, .drawingCardText')).color,
+  ]);
+  assert.deepEqual(colors, ['rgba(20, 23, 30, 0.86)', 'rgb(255, 255, 255)', 'rgb(255, 255, 255)']);
+}
+
+test('text cards stay white and keep their placement without changing the pen color', async t => {
+  const {page}=await fixture(t);
+  await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');
+  await selected(page,1); await mockDrawingVideo(page);
+  const button = name => page.getByRole('button',{name,exact:true});
+  await button('Draw').click();
+  await button('Pen settings').click();
   await page.getByLabel('Drawing color',{exact:true}).fill('#15171c');
-  await page.getByRole('button',{name:'Pen settings',exact:true}).click();
-  await page.getByRole('button',{name:'Add text annotation'}).click();
-  const surface=page.getByLabel('Video drawing surface');let rect=await surface.boundingBox();
+  await button('Add text annotation').click();
+  const surface=page.getByLabel('Video drawing surface');
+  const rect=await surface.boundingBox();
   await surface.click({position:{x:rect.width*.92,y:rect.height*.92}});
-  const editor=page.locator('.drawingTextBox');let before=await editor.boundingBox();
-  assert.equal(await editor.getAttribute('data-light-surface'),'true');
-  await editor.getByLabel('Annotation text').fill('Dark text');await editor.getByLabel('Annotation text').press('Enter');
-  const card=page.locator('.drawingCard').first();await card.waitFor();let after=await card.boundingBox();
+  const editor=page.locator('.drawingTextBox');
+  const before=await editor.boundingBox();
+  await editor.getByLabel('Annotation text').fill('Read the blitz');
+  await assertWhiteAnnotation(editor);
+  const saved=page.waitForRequest(r=>r.method()==='POST' && r.url().endsWith('/drawings'));
+  await editor.getByLabel('Annotation text').press('Enter');
+  assert.equal((await saved).postDataJSON().shapes[0].color,'#ffffff');
+  const card=page.locator('.drawingCard').first();
+  const after=await card.boundingBox();
   assert.ok(Math.abs(before.x-after.x)<1 && Math.abs(before.y-after.y)<1 && Math.abs(before.width-after.width)<1);
-  assert.equal(await card.getAttribute('data-light-surface'),'true');
-  assert.equal(await card.locator('.drawingCardText').evaluate(el=>getComputedStyle(el).color),'rgb(21, 23, 28)');
-  await page.getByRole('button',{name:'Pen settings',exact:true}).click();
-  await page.getByLabel('Drawing color',{exact:true}).fill('#003366');
-  await page.getByRole('button',{name:'Pen settings',exact:true}).click();
-  rect=await surface.boundingBox();await surface.click({position:{x:rect.width*.05,y:rect.height*.8}});
-  await page.getByLabel('Annotation text').fill('Custom dark');await page.getByLabel('Annotation text').press('Enter');
-  assert.equal(await page.locator('.drawingCard').last().getAttribute('data-light-surface'),'true');
+  await assertWhiteAnnotation(card);
+  await button('Pen settings').click();
+  assert.equal(await page.getByLabel('Drawing color',{exact:true}).inputValue(),'#15171c');
+  await page.getByLabel('Drawing color',{exact:true}).fill('#ff384c');
+  await button('Pen settings').click();
+  await surface.click({position:{x:rect.width*.05,y:rect.height*.3}});
+  await page.getByLabel('Annotation text').fill('Motion');
+  await assertWhiteAnnotation(editor);
+  await page.getByLabel('Annotation text').press('Enter');
+  await assertWhiteAnnotation(page.locator('.drawingCard').last());
+  await button('Draw freehand').click();
+  await stroke(page);
+  assert.equal(await page.locator('.drawingSurface polyline').getAttribute('stroke'),'#ff384c');
+});
+
+test('players see legacy colored text in white in either theme without rewriting the scene', async t=>{
+  const {page}=await fixture(t,true,'player');
+  const shapes=[
+    {id:'note',type:'text',color:'#003366',width:.004,points:[{x:.2,y:.2}],text:'Look left',author:'Original coach'},
+    {id:'stroke',type:'freehand',color:'#ffcc00',width:.004,points:[{x:.1,y:.1},{x:.5,y:.5}]},
+  ];
+  const writes=[];
+  await page.route('**/mock-api/api/films/fixture-play-1/drawings**',route=>{
+    if(route.request().method()!=='GET') writes.push(route.request().method());
+    return route.fulfill({json:[{id:'scene',film_id:'fixture-play-1',time_us:2000000,schema_version:1,shapes,revision:1,author:'Coach'}]});
+  });
+  await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');
+  await selected(page,1);await mockDrawingVideo(page);
+  await page.getByRole('button',{name:'Drawing at 2.000s',exact:true}).click();
+  const card=page.locator('.drawingCard');
+  await card.getByText('Look left').waitFor();
+  await card.getByText('Original coach').waitFor();
+  for(const theme of ['light','dark']){
+    await page.evaluate(value=>{document.documentElement.dataset.theme=value},theme);
+    await assertWhiteAnnotation(card);
+    assert.equal(await page.locator('.drawingSurface polyline').getAttribute('stroke'),'#ffcc00');
+  }
+  assert.deepEqual(writes,[]);
 });
 
 test('annotation editor keeps wrapped text and caret inside the card at screen edges', async t => {

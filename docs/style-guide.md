@@ -15,6 +15,7 @@ scouting and drawing controls intentionally retain their own interaction and lay
 | Session and library views | Center the library and cap its width on wide displays. Align the header, tabs, filter bar, viewer and lists to the same content edges. Keep the existing phone gutters. Do not apply the library width cap to the in-session player or fullscreen. |
 | Reports and registers | Align headings and summary controls above the data. A wide spreadsheet, clip list or admin table scrolls inside its own container, not the page. Keep labels and counts readable rather than shrinking the whole table. |
 | Film review | Treat the video and the attached logger as a pair on desktop; read-only details start at the top. The detached entry board has no video beside it, so it grows with its own fields. On narrow screens keep the player above the session tabs, start with the playlist and put the tabbed logger under **Play data**. Keep advanced filters collapsed until requested. |
+| Video annotations | Keep text and author names white on a dark translucent card in every theme, while typing and during playback. Pen colors apply to drawing strokes only. |
 | Dialogs and feedback | Keep the title, close action and footer inside the viewport. Let content scroll when height is limited. Empty and unavailable states use the theme's text and muted colors, not colors intended for video overlays. |
 
 For a layout check, open both the library and a direct session link with fixture

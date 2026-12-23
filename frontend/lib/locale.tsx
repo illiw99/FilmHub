@@ -65,8 +65,7 @@ const german = {
   "Choose member": "Mitglied auswählen",
   "All active members already belong to this team.":
     "Alle aktiven Mitglieder gehören bereits zu diesem Team.",
-  "No club members yet. Invite someone first.":
-    "Noch keine Vereinsmitglieder. Lade zuerst jemanden ein.",
+  "No active club members.": "Keine aktiven Vereinsmitglieder.",
   "You can assign yourself as a player or coach. Only another administrator can change your manager role.":
     "Du kannst dich selbst als Spieler oder Coach zuweisen. Nur ein anderer Admin kann deine Rolle als Teamleitung ändern.",
   "Open team settings": "Teameinstellungen öffnen",

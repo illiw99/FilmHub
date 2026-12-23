@@ -457,12 +457,15 @@ function OrganizationWorkspace({
     }
   };
   const teamName = (id: string) => data?.teams.find((team) => team.id === id)?.name || id;
+  const selectedTeam = data?.teams.find((team) => team.id === filter);
+  const search = query.trim().toLocaleLowerCase();
   const visible =
     data?.members.filter(
       (m) =>
-        (!filter || m.memberships.some((ms) => ms.team_id === filter)) &&
-        m.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()),
+        (!selectedTeam || m.memberships.some((ms) => ms.team_id === selectedTeam.id)) &&
+        m.name.toLocaleLowerCase().includes(search),
     ) ?? [];
+  const searchMiss = !!search && !visible.length;
   const invites =
     data?.invitations.filter(
       (invite) => !invite.used && Date.parse(invite.expires_at) > Date.now(),
@@ -484,7 +487,7 @@ function OrganizationWorkspace({
     if (next === "teams") url.searchParams.delete("section");
     else url.searchParams.set("section", next);
     history.replaceState({ filmhubProfile: history.state?.filmhubProfile }, "", url);
-    setInviteTeam("");
+    setInviteTeam(next === "invitations" ? teamId || "" : "");
     setLink("");
     setNotice("");
     setProblem("");
@@ -780,6 +783,7 @@ function OrganizationWorkspace({
                       </div>
                       {adding === team.id && (
                         <AssignMember
+                          onInvite={() => void show("invitations", team.id)}
                           members={data.members}
                           team={team}
                           actor={identity.user_id}
@@ -811,7 +815,7 @@ function OrganizationWorkspace({
                 >
                   <ActionIcon name="refresh" />
                 </IconButton>
-                {(filter || query) && (
+                {(selectedTeam || search) && (
                   <button
                     type="button"
                     className="secondary"
@@ -825,7 +829,7 @@ function OrganizationWorkspace({
                   </button>
                 )}
               </div>
-              {platform && (
+              {platform && !selectedTeam && !search && (
                 <AddAccount
                   api={api}
                   org={org}
@@ -845,7 +849,10 @@ function OrganizationWorkspace({
                 </label>
                 <label>
                   {t("Team")}
-                  <select value={filter} onChange={(event) => setFilter(event.target.value)}>
+                  <select
+                    value={selectedTeam?.id || ""}
+                    onChange={(event) => setFilter(event.target.value)}
+                  >
                     <option value="">{t("All teams")}</option>
                     {data.teams.map((team) => (
                       <option key={team.id} value={team.id}>
@@ -855,31 +862,39 @@ function OrganizationWorkspace({
                   </select>
                 </label>
               </div>
-              {!visible.length && (
-                <div className="clubInline">
-                  <p>{t(data.members.length ? "No matching members." : "No members yet.")}</p>
-                  <button type="button" className="secondary" onClick={() => show("invitations")}>
-                    {t("New invitation")}
-                  </button>
-                </div>
+              {searchMiss ? (
+                <p role="status">{t("No matching members.")}</p>
+              ) : selectedTeam ? (
+                <section className="clubRow" key={selectedTeam.id}>
+                  <h3>
+                    {t("Add member")} · {selectedTeam.name}
+                  </h3>
+                  <AssignMember
+                    onInvite={() => void show("invitations", selectedTeam.id)}
+                    members={data.members}
+                    team={selectedTeam}
+                    actor={identity.user_id}
+                    platform={platform}
+                    busy={saving}
+                    mutate={mutate}
+                  />
+                </section>
+              ) : (
+                !data.members.length && (
+                  <div className="clubInline clubInvitePrompt">
+                    <p>{t("No members yet.")}</p>
+                    <button
+                      type="button"
+                      className="secondary"
+                      disabled={saving}
+                      onClick={() => show("invitations")}
+                    >
+                      <ActionIcon name="mail" />
+                      {t("New invitation")}
+                    </button>
+                  </div>
+                )
               )}
-              {data.teams
-                .filter((team) => team.id === filter)
-                .map((team) => (
-                  <section className="clubRow" key={team.id}>
-                    <h3>
-                      {t("Add member")} · {team.name}
-                    </h3>
-                    <AssignMember
-                      members={data.members}
-                      team={team}
-                      actor={identity.user_id}
-                      platform={platform}
-                      busy={saving}
-                      mutate={mutate}
-                    />
-                  </section>
-                ))}
               <div className="clubDirectory">
                 {visible.map((member) => (
                   <MemberRow

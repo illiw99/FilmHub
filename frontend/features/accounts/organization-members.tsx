@@ -281,6 +281,7 @@ export function MemberRow({
 }
 
 export function AssignMember({
+  onInvite,
   members,
   team,
   actor,
@@ -288,6 +289,7 @@ export function AssignMember({
   busy,
   mutate,
 }: {
+  onInvite: () => void;
   members: Member[];
   team: ClubTeam;
   actor?: string | null;
@@ -304,13 +306,19 @@ export function AssignMember({
   const member = choices.find((m) => m.id === selected);
   if (!choices.length)
     return (
-      <p>
-        {t(
-          members.length
-            ? "All active members already belong to this team."
-            : "No club members yet. Invite someone first.",
-        )}
-      </p>
+      <div className="clubInline clubInvitePrompt">
+        <p>
+          {t(
+            members.some((m) => !m.disabled)
+              ? "All active members already belong to this team."
+              : "No active club members.",
+          )}
+        </p>
+        <button type="button" className="secondary" disabled={busy} onClick={onInvite}>
+          <ActionIcon name="mail" />
+          {t("New invitation")}
+        </button>
+      </div>
     );
   return (
     <form

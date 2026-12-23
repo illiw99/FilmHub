@@ -152,3 +152,73 @@
   border: 0;
   background: transparent;
 }
+
+/* Keep the library's gutters and toolbar geometry through a full team change. */
+.filmApp.libraryLoading {
+  max-width: 1440px;
+  margin-inline: auto;
+  --skeleton-fill: color-mix(in srgb, var(--theme-muted) 16%, var(--theme-surface));
+}
+html:has(.libraryLoading) {
+  overflow-y: scroll;
+}
+.filmApp[hidden] {
+  display: none;
+}
+.skeletonTeam,
+.skeletonAccount span,
+.skeletonSearch span,
+.skeletonTabs span {
+  display: block;
+  background: var(--skeleton-fill);
+  border-radius: var(--ui-radius-control);
+}
+.skeletonTeam {
+  width: min(20vw, 205px);
+  height: 32px;
+}
+.skeletonAccount,
+.skeletonSearch,
+.skeletonTabs {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+}
+.skeletonAccount {
+  margin-inline-end: 6px;
+}
+.skeletonAccount span {
+  width: 32px;
+  height: 32px;
+  border-radius: 20px;
+}
+.skeletonAccount span:first-child {
+  width: clamp(44px, 9vw, 106px);
+}
+.skeletonTabs {
+  height: 45px;
+  background: var(--theme-surface);
+  border-bottom: 1px solid var(--theme-border);
+  padding-inline: 16px;
+  gap: 24px;
+}
+.skeletonTabs span {
+  width: 76px;
+  height: 12px;
+}
+.skeletonTabs span + span {
+  width: 92px;
+}
+.skeletonSearch {
+  margin: var(--ui-space-3) 0;
+}
+.skeletonSearch span {
+  height: 40px;
+  width: 40px;
+}
+.skeletonSearch span:first-child {
+  flex: 1;
+}
+.libraryLoading .skeletonRow {
+  padding: 12px var(--ui-space-2);
+}

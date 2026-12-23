@@ -26,6 +26,7 @@ export type TeamProps = {
 export type TeamSwitchProps = TeamProps & {
   canLeave: () => Promise<boolean>;
   onSwitch: () => void;
+  onSwitchingChange: (active: boolean) => void;
 };
 
 type TeamAction = "active-team" | "join-team";
@@ -102,7 +103,16 @@ export function DefaultTeam({ api, identity, disabled, onUpdate, onPendingChange
 }
 
 function useTeamSwitch(
-  { api, identity, disabled, onUpdate, onPendingChange, canLeave, onSwitch }: TeamSwitchProps,
+  {
+    api,
+    identity,
+    disabled,
+    onUpdate,
+    onPendingChange,
+    canLeave,
+    onSwitch,
+    onSwitchingChange,
+  }: TeamSwitchProps,
   active: boolean,
 ) {
   const [saving, setSaving] = useState(false);
@@ -138,12 +148,17 @@ function useTeamSwitch(
         onCancel?.();
         return;
       }
+      if (action === "active-team") {
+        document.querySelectorAll("video").forEach((video) => video.pause());
+        onSwitchingChange(true);
+      }
       const field = action === "active-team" ? "team_id" : "token";
       const updated = await teamRequest(api, action, { [field]: value });
       if (!updated.team_id || (action === "active-team" && updated.team_id !== value))
         throw new Error(unavailable);
       onSwitch();
     } catch (e) {
+      if (action === "active-team") onSwitchingChange(false);
       if (
         action === "join-team" &&
         e instanceof ApiResponseError &&
@@ -284,11 +299,12 @@ export default function TeamSwitcher(props: TeamSwitchProps) {
     else trigger.current?.focus({ preventScroll: true });
   }
   useLayoutEffect(() => {
-    if (!open) return;
+    // Restore keyboard access if a failed switch reveals the menu again.
+    if (!open || disabled || saving) return;
     const target = root.current?.querySelector<HTMLElement>('[aria-current="true"]');
     target?.focus({ preventScroll: true });
     target?.scrollIntoView({ block: "nearest" });
-  }, [open]);
+  }, [open, disabled, saving]);
 
   useEffect(() => {
     if (!open || saving) return;

@@ -7221,6 +7221,113 @@ test('team dropdown switches rooms and permissions independently of the sign-in 
   assert.equal(await menu.innerText(), second.team_name);
 });
 
+test('team switch holds one stable library skeleton from confirmation to destination readiness', async t => {
+  const {page,identity,counts,games,films}=await fixture(t);
+  const oldTeam={team_id:identity.team_id,team_name:'Herren',role:'manager'};
+  const newTeam={team_id:'second',team_name:'Damen',role:'player'};
+  Object.assign(identity,oldTeam,{memberships:[oldTeam,newTeam],default_team_id:oldTeam.team_id});
+  await page.setViewportSize({width:390,height:844});
+  await page.emulateMedia({reducedMotion:'reduce',colorScheme:'dark'});
+  await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');
+  await page.locator('.teamTrigger').waitFor();
+  await page.locator('.localeSwitch select').selectOption('de');
+  let accept,finish;
+  const switchGate=new Promise(resolve=>accept=resolve);
+  const libraryGate=new Promise(resolve=>finish=resolve);
+  await page.route('**/mock-api/api/me/active-team',async route=>{
+    await switchGate;
+    assert.equal(route.request().headers()['x-filmhub-team'],oldTeam.team_id);
+    Object.assign(identity,newTeam);
+    games[0].title='Damen Training';
+    films.length=0;
+    await route.fulfill({json:identity});
+  });
+  await page.route('**/mock-api/api/games',async route=>{
+    assert.equal(route.request().headers()['x-filmhub-team'],newTeam.team_id);
+    await libraryGate;
+    await route.fallback();
+  });
+  const shell=page.locator('.libraryLoading');
+  async function checkShell(){
+    await shell.getByRole('status').filter({hasText:'Verbindung zu Film Hub'}).waitFor();
+    assert.equal(await page.locator('main:visible').count(),1);
+    assert.equal(await shell.locator('a,button,input,select,[tabindex]').count(),0);
+    assert.equal(await page.locator('.teamTrigger:visible, .watchScreen:visible, .gameRow:visible').count(),0);
+    assert.equal(await shell.locator('.stateSkeleton').evaluate(el=>getComputedStyle(el).animationName),'none');
+    const boxes=[];
+    for(const width of [320,390,768,1600]){
+      await page.setViewportSize({width,height:820});
+      boxes.push(await shell.evaluate(el=>{
+        const nodes=[...el.querySelectorAll('.appTopbar,.skeletonSearch,.stateSkeleton')];
+        return nodes.map(node=>{
+          const {x,y,width,height}=node.getBoundingClientRect();
+          return [x,y,width,height];
+        });
+      }));
+      assert.ok(await shell.evaluate(el=>document.documentElement.scrollWidth<=innerWidth &&
+        [...el.querySelectorAll('div,span:not(.srOnly)')].every(node=>node.getBoundingClientRect().right<=innerWidth+1)));
+    }
+    return boxes;
+  }
+  await page.locator('.teamTrigger').click();
+  await page.locator('.teamChoice').filter({hasText:'Damen'}).click();
+  const switching=await checkShell();
+  assert.equal(counts.documents,1);
+  const nextGames=page.waitForRequest('**/mock-api/api/games');
+  accept();
+  await nextGames;
+  assert.equal(counts.documents,2);
+  assert.deepEqual(await checkShell(),switching);
+  finish();
+  await page.locator('.gameRow').filter({hasText:'Damen Training'}).waitFor();
+  assert.equal(await shell.count(),0);
+  assert.equal((await page.locator('.teamTrigger').innerText()).trim(),'Damen');
+});
+
+test('team switch failure restores the original room and default-team changes never cover the profile', async t=>{
+  const {page,identity,counts}=await fixture(t);
+  const current={team_id:identity.team_id,team_name:'Herren',role:'coach'};
+  const other={team_id:'second',team_name:'Damen',role:'player'};
+  Object.assign(identity,current,{memberships:[current,other],default_team_id:current.team_id});
+  let fail,saveDefault;
+  const switchGate=new Promise(resolve=>fail=resolve);
+  const preferenceGate=new Promise(resolve=>saveDefault=resolve);
+  await page.route('**/mock-api/api/me/active-team',async route=>{
+    await switchGate;
+    await route.fulfill({status:503,json:{}});
+  });
+  await page.route('**/mock-api/api/me/default-team',async route=>{
+    await preferenceGate;
+    identity.default_team_id=other.team_id;
+    await route.fulfill({json:identity});
+  });
+  await page.goto(base);
+  const shell=page.locator('.libraryLoading');
+  const search=page.locator('#library-search');
+  await search.fill('Practice');
+  await page.locator('.teamTrigger').click();
+  await page.locator('.teamChoice').filter({hasText:'Damen'}).click();
+  await shell.waitFor();
+  assert.equal(await search.isVisible(),false);
+  fail();
+  await page.getByText('Could not update your teams. Please try again.').waitFor();
+  await page.locator('.teamChoice[aria-current=true]:focus').waitFor();
+  await page.keyboard.press('Escape');
+  await page.locator('.teamDropdown').waitFor({state:'detached'});
+  assert.equal(await shell.count(),0);
+  assert.equal(await search.inputValue(),'Practice');
+  assert.equal((await page.locator('.teamTrigger').innerText()).trim(),'Herren');
+  await page.locator('.profileButton').click();
+  await page.getByRole('tab',{name:'Preferences'}).click();
+  const preference=page.getByLabel('Default team',{exact:true});
+  await preference.selectOption(other.team_id);
+  await page.locator('.defaultTeam select:disabled').waitFor();
+  assert.equal(await shell.count(),0);
+  saveDefault();
+  await page.getByText('Default team saved.').waitFor();
+  assert.equal(counts.documents,1);
+});
+
 test('team switching protects a queued upload and stale tabs cannot silently change teams', async t => {
   const {page,identity} = await fixture(t);
   const current = { team_id: identity.team_id, team_name: identity.team_name, role: 'manager' };
@@ -7315,7 +7422,10 @@ test('cancelling a team switch preserves unsaved membership tags', async t => {
   await tags.fill('Linebacker');
   await page.locator('.teamTrigger').click();
   await page.locator('.teamChoice').filter({hasText:'Second team'}).click();
+  await page.getByRole('alertdialog').waitFor();
+  assert.equal(await page.locator('.libraryLoading').count(),0);
   await answerConfirmation(page,'Switch team',false);
+  assert.equal(await page.locator('.libraryLoading').count(),0);
   assert.equal(attempts,0);
   assert.equal(await tags.inputValue(),'Linebacker');
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { EmptyState, LoadingState } from "../components/content-state";
+import { EmptyState, LibraryLoading, LoadingState } from "../components/content-state";
 import { useConfirm, useConfirmationScope } from "../components/confirmation";
 import ActionIcon from "../components/action-icon";
 import SessionSelect from "../components/session-select";
@@ -121,17 +121,37 @@ function columnText(film: Film, label: string): string {
 
 export default function Home() {
   const { t } = useLocale();
-  const [leavingTeam, setLeavingTeam] = useState(false);
+  const [phase, setPhase] = useState<"idle" | "switching" | "leaving">("idle");
   useEffect(() => {
     // Unmount editors and their unload guards before opening a fresh room.
     // No filters, drafts, selections or pending responses cross team boundaries.
-    if (leavingTeam) window.location.replace("/");
-  }, [leavingTeam]);
-  if (leavingTeam) return <LoadingState label={t("Connecting to Film Hub…")} kind="list" />;
-  return <FilmRoom leaveTeam={() => setLeavingTeam(true)} />;
+    if (phase === "leaving") window.location.replace("/");
+  }, [phase]);
+  // Until the server accepts the switch, keep drafts mounted but out of view
+  // so a failed request can restore the same room and its error message.
+  return (
+    <>
+      {phase !== "idle" && <LibraryLoading label={t("Connecting to Film Hub…")} />}
+      {phase !== "leaving" && (
+        <FilmRoom
+          switching={phase === "switching"}
+          onSwitchingChange={(active) => setPhase(active ? "switching" : "idle")}
+          leaveTeam={() => setPhase("leaving")}
+        />
+      )}
+    </>
+  );
 }
 
-function FilmRoom({ leaveTeam }: { leaveTeam: () => void }) {
+function FilmRoom({
+  leaveTeam,
+  switching,
+  onSwitchingChange,
+}: {
+  leaveTeam: () => void;
+  switching: boolean;
+  onSwitchingChange: (active: boolean) => void;
+}) {
   const { locale, t } = useLocale();
   const [api, setApi] = useState("");
   const revision = useRef(0);
@@ -1387,6 +1407,7 @@ function FilmRoom({ leaveTeam }: { leaveTeam: () => void }) {
     onUpdate: updateTeams,
     onPendingChange: setTeamPending,
     canLeave: canLeaveTeam,
+    onSwitchingChange,
     onSwitch: () => {
       try {
         localStorage.setItem("filmhub-team-changed", String(Date.now()));
@@ -1487,6 +1508,8 @@ function FilmRoom({ leaveTeam }: { leaveTeam: () => void }) {
   );
 
   if (!identity) {
+    if (!startupIssue && screen === "library")
+      return <LibraryLoading label={t("Connecting to Film Hub…")} />;
     return (
       <main className="filmApp startupScreen">
         {topbar}
@@ -1514,10 +1537,7 @@ function FilmRoom({ leaveTeam }: { leaveTeam: () => void }) {
             </button>
           </section>
         ) : (
-          <LoadingState
-            label={t("Connecting to Film Hub…")}
-            kind={screen === "watch" ? "watch" : "list"}
-          />
+          <LoadingState label={t("Connecting to Film Hub…")} kind="watch" />
         )}
       </main>
     );
@@ -1525,6 +1545,7 @@ function FilmRoom({ leaveTeam }: { leaveTeam: () => void }) {
 
   return (
     <main
+      hidden={switching}
       className={`filmApp ${!accountPage && screen === "watch" ? "watchScreen" : "libraryScreen"}${focusedEntry && !accountPage ? " focusedPlayEntry" : ""}`}
       onPointerUpCapture={(event) =>
         (event.target as Element).closest<HTMLButtonElement>("button")?.blur()

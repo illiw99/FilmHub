@@ -18,9 +18,9 @@ when moving responsibilities; read only the paths needed for a task.
 | Stored per-play, author-attributed team discussion shown in viewer | `frontend/features/film/play-comments.tsx`, `backend/app/main.py` |
 | Compact clip list, column visibility and selected-play information with in-memory drafts (coach editing, player read-only) | `frontend/app/page.tsx`, `frontend/features/film/play-metadata.tsx`, `backend/app/main.py` |
 | Durable team playbook presets, General, Offense and Defense logging tabs and dependent play choices | `frontend/features/playbook/playbook-manager.tsx`, `frontend/features/playbook/playbook-options.tsx`, `frontend/features/film/play-metadata.tsx`, `backend/app/main.py`, `backend/app/models.py`, `backend/app/team_access.py` |
-| Clip library toolbar, active filters, sessions, tags and saved views | `frontend/features/library/library-filters.tsx`, `frontend/features/library/saved-views.tsx`, `frontend/features/library/all-plays.tsx` |
+| Main Clips tab toolbar, active filters, sessions, tags and saved views | `frontend/features/library/library-filters.tsx`, `frontend/features/library/saved-views.tsx`, `frontend/features/library/all-plays.tsx` |
 | Compact session panels, playlist scroll, filter toolbar and stacked search | `frontend/features/library/session-navigation.tsx`, `frontend/features/library/session-review.css`, `frontend/features/library/use-playlist-position.ts`, `frontend/features/library/session-clip-filters.tsx`, `frontend/features/library/clip-search.tsx`, `frontend/features/library/active-filters.tsx` |
-| Shared Clips/Clip library filter UI and matching, review stars (Review tag) | `frontend/features/library/play-filters.tsx`, `frontend/app/page.tsx`, `frontend/features/film/play-metadata.tsx` |
+| Shared session and cross-session Clips filter UI and matching, review stars (Review tag) | `frontend/features/library/play-filters.tsx`, `frontend/app/page.tsx`, `frontend/features/film/play-metadata.tsx` |
 | Frame-anchored video drawing and text annotation scenes, editor and API | `frontend/features/film/video-drawings.tsx`, `frontend/features/film/use-drawing-autosave.ts`, `backend/app/drawings.py` |
 | Player, keyboard controls and end-of-play callback | `frontend/features/film/film-review.tsx` |
 | Loading skeletons and empty results | `frontend/components/content-state.tsx`, `frontend/components/content-state.css` |
@@ -70,7 +70,7 @@ The page and palette previews share the light and dark theme selectors in
 `frontend/app/globals.css`. Adjust the
 background, surface, input, text, muted, border, accent, selected, focus and
 primary tokens there for the library, account header, session dialog and
-Clip library. Video content and specialized status colors are intentionally separate.
+main Clips tab. Video content and specialized status colors are intentionally separate.
 
 Appearance preferences are initialized before paint in `frontend/app/layout.tsx`.
 The shared palette list is in `frontend/lib/appearance.ts`, the mode switch and

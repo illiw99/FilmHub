@@ -220,7 +220,7 @@ export default function AllPlays({
               playlistPosition.current = event.currentTarget.scrollTop;
             }}
             className="allPlaysList"
-            aria-label={t("Clip library")}
+            aria-label={t("Clips")}
           >
             {visible.map((film) => {
               const game = games.find((item) => item.id === film.game_id);

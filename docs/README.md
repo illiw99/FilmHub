@@ -5,7 +5,7 @@ A coach coming off the field should be able to create Saturday’s game, drop in
 The organizing rule is **club → team → game → clips** in accounts mode. Opening a game gives the coach three views, **Clips**, **Breakdown** and **Stats**. A clip in the game list represents one play.
 
 Select the **Film Hub** mark or name to return to Sessions. Use the back arrow
-instead to return to your previous view. Opening a clip from **Clip library**
+instead to return to your previous view. Opening a clip from the main **Clips** tab
 and returning keeps your filter choices and playlist position.
 
 On phones and tablets, use the row below the player to switch between **Clips**,
@@ -96,9 +96,9 @@ For offensive snaps, Catch and Catch FD count as complete. Inc, Incomplete and D
 
 Open a clip with the video, play/pause, previous, next and replay immediately available. On desktop, select **?** by the clip title to see keyboard shortcuts. Press Escape or click outside to close the list. Keep speed, loop and drawing tools within reach. On a phone, put the selected play’s details below the video. Preserve the current game, filter and clip when moving between Clips and Stats.
 
-In **Clips** and **Clip library**, use **↑ / ↓** for the previous or next clip in the filtered list and **← / →** to step back or forward one second. A step stops at either end of the clip. **Space** plays or pauses, **R** replays, **L** toggles repeat and **M** toggles sound. Focused fields keep their normal controls; the focused timeline uses the arrows for precise 0.01-second adjustments instead.
+On the main **Clips** tab or in **Sessions → Clips**, use **↑ / ↓** for the previous or next clip in the filtered list and **← / →** to step back or forward one second. A step stops at either end of the clip. **Space** plays or pauses, **R** replays, **L** toggles repeat and **M** toggles sound. Focused fields keep their normal controls; the focused timeline uses the arrows for precise 0.01-second adjustments instead.
 
-Clip filters are grouped into General, Offense and Defense like the play logger. In both Clips and Clip library, choose **General → ★ For review** to see starred plays. Selections across groups, search, tags, review marks and statistic selections combine; switching groups does not filter by unit. Group counts show hidden selections, and Clear filters restores the full session. Text typed in a field filter matches that field case-insensitively; choosing a suggestion matches that value exactly. Comment filters match text within the corresponding offense or defense comment. Logger choices remain editable: type to narrow suggestions, the best exact, prefix, or substring match is highlighted automatically; press Enter to choose it or use arrow keys to select another, or press Enter on a new value to add it to the playbook.
+Clip filters are grouped into General, Offense and Defense like the play logger. In either **Clips** view, choose **General → ★ For review** to see starred plays. Selections across groups, search, tags, review marks and statistic selections combine; switching groups does not filter by unit. Group counts show hidden selections, and Clear filters restores the full session. Text typed in a field filter matches that field case-insensitively; choosing a suggestion matches that value exactly. Comment filters match text within the corresponding offense or defense comment. Logger choices remain editable: type to narrow suggestions, the best exact, prefix, or substring match is highlighted automatically; press Enter to choose it or use arrow keys to select another, or press Enter on a new value to add it to the playbook.
 
 **Acceptance check.** If Clips 4 and 9 are the only incompletions, replay stays on 4, Next takes the coach to 9, and automatic advance stops there. Clearing the filter leaves 9 selected in the full game. A player can follow the same sequence on a phone without opening an editor.
 
@@ -111,12 +111,12 @@ The separate watch, breakdown and report views follow Hudl’s football workflow
 
 The Sessions view opens session creation and editing in an in-page dialog. The
 dialog can be closed with Close, Cancel, or Escape when it is not saving.
-The Clip library tab searches the team library across sessions. Its play fields,
+The main **Clips** tab searches across the team’s sessions. Its play fields,
 session selection, type, session tags, and play tags combine as an
 intersection. The viewer plays the filtered playlist in its displayed order;
 previous, next, and automatic advance stay within those results. Opening a
 result in its session and returning retains the library filters. The language
 selector is also available before sign-in and stores the selected language in
-the browser. Clips and Clip library use the same filter fields and matching rules;
+the browser. Both **Clips** views use the same filter fields and matching rules;
 the clip logger, playback and drawing controls use the selected language without
 changing saved scouting values.

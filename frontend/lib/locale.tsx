@@ -579,7 +579,6 @@ const german = {
   "name@example.com": "name@beispiel.de",
   "Forgot password?": "Passwort vergessen?",
   Sessions: "Einheiten",
-  "Clip library": "Cliparchiv",
   "Play preview": "Spielzugvorschau",
   "Open in session": "In Einheit öffnen",
   "Selected play": "Ausgewählter Spielzug",

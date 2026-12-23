@@ -842,7 +842,7 @@ function FilmRoom({
       return;
     if (playbookMounted && !(await leavePlaybook())) return;
 
-    // Home always opens Sessions, unlike Back, which can return to Clip library.
+    // Home always opens Sessions, unlike Back, which can return to the main Clips tab.
     // Replace an in-app profile detour so Back restores the original room.
     const home: FilmLocation = { screen: "library", gameId: "", selectedId: null };
     writeFilmLocation(home, profileOpen && profileOrigin.current ? "replace" : "push");
@@ -1761,7 +1761,7 @@ function FilmRoom({
                 aria-selected={libraryTab === "plays"}
                 onClick={() => chooseLibraryTab("plays")}
               >
-                {t("Clip library")}
+                {t("Clips")}
               </button>
               {coach && (
                 <button

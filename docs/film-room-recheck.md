@@ -22,7 +22,7 @@ from that icon. This does not enable offline playback. See
 
 The reported symptom affects every uploaded video tried on an iPhone Air. Dragging the native fullscreen timeline lets the picture advance briefly and then freeze while the playback bar continues. Record the browser and iOS version when reproducing it.
 
-- [ ] In both Sessions → Clips and Clip library, confirm the timeline and transport rows have matching left and right edges in portrait. Enter fullscreen using Film Hub's button. The player should keep its own clip controls, using an inline viewport when the browser cannot fullscreen the entire player. Safari's toolbar may remain visible.
+- [ ] On the main **Clips** tab and in **Sessions → Clips**, confirm the timeline and transport rows have matching left and right edges in portrait. Enter fullscreen using Film Hub's button. The player should keep its own clip controls, using an inline viewport when the browser cannot fullscreen the entire player. Safari's toolbar may remain visible.
 - [ ] With a converted clip showing continuous motion, seek forward and backward several times. Release the scrubber and watch for at least ten seconds each time. Check that the **picture**, not just the timer, continues changing.
 - [ ] Compare entering fullscreen in portrait then rotating to landscape with entering directly in landscape. Let the Safari toolbar settle, then reveal or collapse it. In both paths the picture and controls should fit the visible area and playback should continue. Repeat from the Home Screen web app.
 - [ ] Rotate between portrait and landscape, try Next play and Previous play, then exit. Check that the clip stays selected and the original page scroll position returns.

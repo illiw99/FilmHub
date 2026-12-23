@@ -22,6 +22,7 @@ import {
   type FilterField,
   filterGroups,
 } from "../features/library/play-filters";
+import { SettingsDrafts, type SettingsStore } from "../features/accounts/club-settings";
 import OrganizationConsole from "../features/accounts/organization-console";
 import AdminConsole from "../features/accounts/admin-console";
 import TeamSwitcher, { TeamsPage } from "../features/accounts/team-switcher";
@@ -219,7 +220,10 @@ function FilmRoom({ leaveTeam }: { leaveTeam: () => void }) {
     !!identity.organizations &&
     (identity.is_maintainer || organizationAdmin || identity.role === "manager");
   const draftOwner = coach ? (ownerKey ?? "") : "";
-  // Keep unsent comments in memory across clip and panel changes, never across accounts.
+  // Keep drafts across in-app history changes, never across accounts or active teams.
+  const settingsDrafts = useMemo<SettingsStore>(() => ({ saved: new Map() }), [ownerKey]);
+  const latestSettings = useRef(settingsDrafts);
+  latestSettings.current = settingsDrafts;
   const commentDrafts = useMemo(() => new Map<string, string>(), [ownerKey]);
   const scoutDraftStore = useScoutDraftStore(draftOwner);
   const [games, setGames] = useState<Game[]>([]);
@@ -332,6 +336,8 @@ function FilmRoom({ leaveTeam }: { leaveTeam: () => void }) {
         !Object.keys(drafts).length &&
         !Object.keys(drawingDrafts).length &&
         !pendingUploads &&
+        !settingsDrafts.saved.size &&
+        !settingsDrafts.current &&
         !commentDrafts.size
       )
         return;
@@ -340,7 +346,7 @@ function FilmRoom({ leaveTeam }: { leaveTeam: () => void }) {
     };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [drafts, drawingDrafts, pendingUploads, commentDrafts]);
+  }, [drafts, drawingDrafts, pendingUploads, commentDrafts, settingsDrafts]);
   const [showUpload, setShowUpload] = useState(false);
   const [loading, setLoading] = useState(true);
   const [startupIssue, setStartupIssue] = useState<"unavailable" | "proxy" | null>(null);
@@ -583,8 +589,20 @@ function FilmRoom({ leaveTeam }: { leaveTeam: () => void }) {
   useEffect(() => {
     function restoreLocation() {
       const account = accountPath();
-      if (!account) return showRoom();
       const source = window.history.state?.filmhubManagement;
+      // Back/Forward cannot be cancelled like beforeunload. Keep a draft in
+      // memory when its editor is about to unmount. Profile and My teams
+      // detours keep that same editor mounted below them instead.
+      const store = latestSettings.current;
+      const draft = store.current;
+      if (
+        draft &&
+        account !== draft.workspace &&
+        !((account === "/profile" || account === "/teams") && source === draft.workspace)
+      ) {
+        store.saved.set(draft.scope, draft.value);
+      }
+      if (!account) return showRoom();
       // Preserve a management form only while the matching page is still mounted.
       setAccount((previous) => ({
         page: account,
@@ -784,6 +802,19 @@ function FilmRoom({ leaveTeam }: { leaveTeam: () => void }) {
     setMessage("");
   }
   async function goHome() {
+    const dirtySettings = document.querySelector(".adminConsole [data-color-dirty=true]");
+    if (
+      dirtySettings &&
+      !(await confirm(
+        "Discard",
+        t(
+          dirtySettings.closest(".teamIdentity")
+            ? "Discard unsaved team changes?"
+            : "Discard unsaved club changes?",
+        ),
+      ))
+    )
+      return;
     if (
       pendingUploads &&
       !(await confirm("Discard uploads", t("Discard pending uploads and return to Sessions?")))
@@ -1052,6 +1083,7 @@ function FilmRoom({ leaveTeam }: { leaveTeam: () => void }) {
     if (
       playbookDirty ||
       hasTagDrafts ||
+      settingsDrafts.saved.size ||
       hasMemberDraft() ||
       pendingUploads ||
       commentDrafts.size ||
@@ -1071,6 +1103,8 @@ function FilmRoom({ leaveTeam }: { leaveTeam: () => void }) {
   async function signOut() {
     if (playbookBusy) return;
     const otherPending = !!(
+      settingsDrafts.saved.size ||
+      document.querySelector(".adminConsole [data-color-dirty=true]") ||
       commentDrafts.size ||
       Object.keys(drafts).length ||
       Object.keys(drawingDrafts).length ||
@@ -1337,6 +1371,10 @@ function FilmRoom({ leaveTeam }: { leaveTeam: () => void }) {
     ) : null;
   const supportsTeams = identity?.mode === "accounts" && !!identity.memberships;
   const hasTeamMenu = supportsTeams && !!identity.memberships?.length;
+  const activeMembership = identity?.memberships?.find((item) => item.team_id === identity.team_id);
+  const activeClub = identity?.organizations?.find(
+    (club) => club.id === activeMembership?.organization_id,
+  );
   const teamActions = {
     disabled:
       busy ||
@@ -1414,7 +1452,7 @@ function FilmRoom({ leaveTeam }: { leaveTeam: () => void }) {
             aria-current={accountPage === "/clubs" ? "page" : undefined}
             onClick={() => void openManagement("/clubs")}
           >
-            <ActionIcon name="pennant" />
+            <ActionIcon name="huddle" />
           </button>
         )}
         {identity?.mode === "accounts" && identity.is_maintainer && (
@@ -1581,55 +1619,55 @@ function FilmRoom({ leaveTeam }: { leaveTeam: () => void }) {
           />
         </div>
       )}
-      <div hidden={!adminOpen}>
-        {managementPage === "/clubs" && canManageClubs && (
-          <OrganizationConsole
-            key={ownerKey}
-            api={api}
-            identity={identity}
-            onChanged={() => void load().catch((e) => setError(e.message))}
-            onClose={closeAccountPage}
-            onActiveRemoved={teamActions.onSwitch}
-            onRoster={() => void openManagement("/profile/team")}
-            onPlatform={
-              identity.is_maintainer ? () => void openManagement("/profile/admin") : undefined
-            }
-          />
-        )}
-        {managementPage === "/profile/admin" && identity.is_maintainer && (
-          <AdminConsole
-            key={ownerKey}
-            actorId={identity.user_id ?? ""}
-            onOrganizations={
-              canManageClubs
-                ? (id, invitations) => void openManagement("/clubs", id, invitations)
-                : undefined
-            }
-            onTagDraftsChange={setHasTagDrafts}
-            api={api}
-            onClose={closeAccountPage}
-            onChanged={() => {
-              void load().catch((e) => setError(e.message));
-            }}
-          />
-        )}
-        {managementPage === "/profile/team" &&
-          identity.mode === "accounts" &&
-          coach &&
-          identity.role &&
-          identity.team_id && (
-            <TeamMembers
+      <SettingsDrafts.Provider value={settingsDrafts}>
+        <div hidden={!adminOpen}>
+          {managementPage === "/clubs" && canManageClubs && (
+            <OrganizationConsole
               key={ownerKey}
               api={api}
-              role={identity.role}
-              teamId={identity.team_id}
-              membership={identity.memberships?.find((m) => m.team_id === identity.team_id)}
+              identity={identity}
               onChanged={() => load()}
-              teamName={identity.team_name || t("Team library")}
               onClose={closeAccountPage}
+              onActiveRemoved={teamActions.onSwitch}
+              onRoster={() => void openManagement("/profile/team")}
             />
           )}
-      </div>
+          {managementPage === "/profile/admin" && identity.is_maintainer && (
+            <AdminConsole
+              key={ownerKey}
+              actorId={identity.user_id ?? ""}
+              onOrganizations={
+                canManageClubs
+                  ? (id, invitations) => void openManagement("/clubs", id, invitations)
+                  : undefined
+              }
+              onTagDraftsChange={setHasTagDrafts}
+              api={api}
+              onClose={closeAccountPage}
+              onChanged={() => {
+                void load().catch((e) => setError(e.message));
+              }}
+            />
+          )}
+          {managementPage === "/profile/team" &&
+            identity.mode === "accounts" &&
+            coach &&
+            identity.role &&
+            identity.team_id && (
+              <TeamMembers
+                key={ownerKey}
+                api={api}
+                role={identity.role}
+                teamId={identity.team_id}
+                membership={activeMembership}
+                club={activeClub}
+                onChanged={() => load()}
+                teamName={identity.team_name || t("Team library")}
+                onClose={closeAccountPage}
+              />
+            )}
+        </div>
+      </SettingsDrafts.Provider>
       <div hidden={!!accountPage}>
         {pollFailed && hasPending && (
           <p className="notice" role="status">

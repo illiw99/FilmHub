@@ -77,14 +77,20 @@ Development and proxy modes keep their single-library behavior.
    membership. A teamless maintainer lands in **Admin console**, a teamless
    club admin in **Clubs**. With both, the platform takes
    precedence. Accounts with teams still land in their chosen team's film room.
-3. Use the **pennant** to open the club workspace (`/clubs`). Rename
-   the default club in **Settings**. Preview the club name and color before
+3. Use the **team huddle icon** to open the club workspace (`/clubs`).
+   When you manage one club, its name and crest appear directly. With more
+   than one, use **Switch club**. The team picker in the top bar still
+   controls which team’s film you’re watching. Rename the default club in
+   **Settings**. Preview the club name and color before
    saving. Uploading or removing a logo takes effect immediately. To create another
    club, use the **shield → Clubs → Create club**.
    Add a color and optionally upload a still JPEG, PNG or WebP logo (5 MB,
    16 megapixels maximum). Teams can override the club logo and color under
    **Team settings**. The account theme remains personal.
-4. Under **Teams**, create or rename teams. To move an existing team, a
+4. Under **Teams**, select the settings icon next to a team to edit it.
+   Preview the name and color, then choose **Save settings**. Use **Back to teams**
+   to return to the list. Logo uploads and removals save immediately; removing
+   a team logo restores the club logo if one is set. To move an existing team, a
    maintainer opens **Shield → Clubs → Team transfers**, selects the
    team and destination club and confirms **Move team**. Members, roles and
    film move together. Old invitation records and outstanding join codes are
@@ -95,17 +101,17 @@ Development and proxy modes keep their single-library behavior.
    invite a new account. **Assign team later** grants no film access. From
    **Admin console → Create member**, choose a club first and optionally
    a team. **No club** is for a platform-only account.
-6. Use **Pennant → Teams → Herren → Add member**. Pick a member and role,
+6. Use **Clubs → Teams → Herren → Add member**. Pick a member and role,
    then **Assign member**. Repeat for **Damen**. To join as a coach yourself,
    select your name marked **(You)** and **Coach**. Existing players can be
    changed to coaches under **Members**. A club admin cannot give
    themselves manager privileges or change their own manager role.
-7. **Pennant → Members** shows everyone in the club, including people
+7. **Clubs → Members** shows everyone in the club, including people
    with no team. Expand a person to add a team or edit a role. If you entered
    through a specific team, **All members** clears the team filter.
    A maintainer can delegate administration to an existing club member under
    **Shield → Clubs → Admin access**, without granting them film access.
-8. Appoint a manager for each team. A manager uses the pennant to edit their
+8. Appoint a manager for each team. A manager uses the huddle icon to edit their
    active team's name, logo and color, and open **Team members**. A manager
    cannot change the whole club or inspect other teams. The **shield** opens
    platform administration for maintainers only. If you hold both roles,
@@ -212,7 +218,7 @@ A direct link does not grant access: you still need the corresponding role.
 
 The **shield** is for platform accounts, security, club lifecycle,
 admin grants, team transfers, invitation oversight, platform history and
-system operations. The **pennant** is for team creation, club branding,
+system operations. The **team huddle icon** is for team creation, club branding,
 membership, assignments, sending invitations and club history.
 Both workspaces check permissions separately on the server. Refreshing or
 bookmarking a section keeps it selected (for example, `/profile/admin?section=audit`).
@@ -289,13 +295,13 @@ Migration `0018` initializes existing memberships with an empty tag list.
 
 ## Removing and restoring teams
 
-- Open the **pennant → Teams → team settings icon → Move to Trash**.
+- Choose **Clubs → Teams → team settings icon → Move to Trash**.
   Only club admins and maintainers may do this. Check the team name and
   deadline in the confirmation. The team immediately disappears from active
   libraries, and its film, records and team permissions become inaccessible.
   Sessions, videos, discussions, team branding and assignments are retained.
   Pending team invitations and join codes are revoked and do **not** reactivate.
-- To undo the removal, choose **pennant → Trash → Restore team** before
+- To undo the removal, choose **Clubs → Trash → Restore team** before
   the displayed deadline. The server enforces exactly 30 days from the
   removal timestamp in UTC. A restored team can resume pending work. The
   worker may finish an in-flight conversion while the team is hidden.
@@ -315,7 +321,7 @@ Migration `0018` initializes existing memberships with an empty tag list.
 to another club, or restore and move them, or wait for cleanup to finish. A
 club deletion removes its branding, directory links, admin grants and
 invitations, not the user accounts or platform audit. To keep the current club
-and its film, just rename it under **pennant → Settings** instead.
+and its film, just rename it under **Clubs → Settings** instead.
 
 In **Shield → Clubs → Team transfers**, select the source, choose a
 different destination team **in the same club** and confirm **Transfer
@@ -335,7 +341,7 @@ or attached by a coach; ask a manager for a join code or a maintainer for an ass
 
 ## Invitations and email delivery
 
-Under **Pennant → Invitations**, choose a team or **Assign team later**.
+Under **Clubs → Invitations**, choose a team or **Assign team later**.
 Maintainers can also open this workflow from **Shield → Invitations**. As a manager
 select **My profile → My teams → Team members**. Enter the recipient's email and role, and
 send an invitation. When SMTP is configured and delivery succeeds, the recipient

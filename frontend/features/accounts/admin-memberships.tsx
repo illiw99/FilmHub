@@ -157,7 +157,7 @@ export default function AdminMemberships({
               ))}
             </select>
             <button type="submit" className="secondary">
-              <ActionIcon name="pennant" />
+              <ActionIcon name="huddle" />
               {t("Add to club")}
             </button>
           </fieldset>

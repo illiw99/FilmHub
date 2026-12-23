@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import ActionIcon from "../../components/action-icon";
 import { useConfirm } from "../../components/confirmation";
 import { IconButton } from "../../components/ui";
@@ -16,8 +16,8 @@ import {
 } from "./organization-members";
 import { TeamRoleOptions } from "./admin-memberships";
 import AuditHistory, { type Audit } from "./audit-history";
-import ClubSettings from "./club-settings";
-import { BrandEditor, BrandMark } from "./branding";
+import IdentitySettings, { SettingsDrafts } from "./club-settings";
+import { BrandMark } from "./branding";
 import { roleNames } from "./team-switcher";
 import "./admin-console.css";
 import "./organizations.css";
@@ -55,12 +55,19 @@ function useDiscardChanges() {
   const confirm = useConfirm();
   const { t } = useLocale();
   return (scope: string) => {
+    const team = document.querySelector(scope + " .teamIdentity");
     const changed =
       Array.from(
         document.querySelectorAll<HTMLInputElement>(scope + " input:is([name=email],[name=name])"),
       ).some((input) => input.value !== input.defaultValue) ||
       document.querySelector(scope + " [data-color-dirty=true]");
-    return !changed || confirm("Discard", t("Discard unsaved club changes?"));
+    return (
+      !changed ||
+      confirm(
+        "Discard",
+        t(team ? "Discard unsaved team changes?" : "Discard unsaved club changes?"),
+      )
+    );
   };
 }
 
@@ -69,15 +76,13 @@ export default function OrganizationConsole({
   api,
   onChanged,
   onClose,
-  onPlatform,
   onRoster,
   onActiveRemoved,
 }: {
   identity: Identity;
   api: string;
-  onChanged: () => void;
+  onChanged: () => Promise<void>;
   onClose: () => void;
-  onPlatform?: () => void;
   onRoster: () => void;
   onActiveRemoved: () => void;
 }) {
@@ -86,6 +91,7 @@ export default function OrganizationConsole({
   const [clubs, setClubs] = useState<Organization[]>();
   const [selected, setSelected] = useState(() => new URLSearchParams(location.search).get("club"));
 
+  const [updating, setUpdating] = useState(false);
   const [failed, setFailed] = useState(false);
 
   const [revision, setRevision] = useState(0);
@@ -134,20 +140,64 @@ export default function OrganizationConsole({
   return (
     <section className="adminConsole orgConsole" aria-labelledby="org-title">
       <header className="adminHeading">
-        <h1 id="org-title">
-          <ActionIcon name="pennant" />
-          {t("Clubs")}
-        </h1>
+        {active && clubs?.length === 1 ? (
+          <h1 id="org-title" className="singleClub">
+            <BrandMark
+              name={active.name}
+              brand={active}
+              base={api + "/api/organizations/" + active.id}
+            />
+            <span>
+              <small>{t("Club")}</small>
+              {active.name}
+            </span>
+          </h1>
+        ) : (
+          <>
+            <h1 id="org-title">
+              <ActionIcon name="huddle" />
+              {t("Clubs")}
+            </h1>
+            {!!clubs?.length && (
+              <div className="orgSelector">
+                {active && (
+                  <BrandMark
+                    name={active.name}
+                    brand={active}
+                    base={api + "/api/organizations/" + active.id}
+                  />
+                )}
+                <label>
+                  {t(active ? "Switch club" : "Choose club")}
+                  <select
+                    disabled={updating}
+                    value={active?.id ?? ""}
+                    onChange={async (event) => {
+                      const id = event.target.value;
+                      if (await canDiscard(".orgConsole")) choose(id);
+                    }}
+                  >
+                    {!active && (
+                      <option value="" disabled>
+                        {t("Choose club")}
+                      </option>
+                    )}
+                    {clubs.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            )}
+          </>
+        )}
         <div className="adminHeaderTools">
-          {onPlatform && (
-            <button type="button" className="secondary" onClick={onPlatform}>
-              <ActionIcon name="shield" />
-              {t("Admin console")}
-            </button>
-          )}
           <button
             className="secondary adminBack"
             type="button"
+            disabled={updating}
             onClick={async () => {
               if (await canDiscard(".orgConsole")) onClose();
             }}
@@ -170,66 +220,28 @@ export default function OrganizationConsole({
         <LoadingState label={t("Loading administration…")} />
       ) : (
         <>
-          <div className="orgSelector">
-            {!!clubs.length && (
-              <>
-                {active && (
-                  <BrandMark
-                    name={active.name}
-                    brand={active}
-                    base={api + "/api/organizations/" + active.id}
-                  />
-                )}
-                <label>
-                  {t("Club")}
-                  <select
-                    disabled={!!active && clubs.length === 1}
-                    value={active?.id ?? ""}
-                    onChange={async (event) => {
-                      const id = event.target.value;
-                      if (await canDiscard(".orgConsole")) choose(id);
-                    }}
-                  >
-                    {!active && (
-                      <option value="" disabled>
-                        {t("Choose club")}
-                      </option>
-                    )}
-                    {clubs.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </>
-            )}
-          </div>
           {active &&
           !platform &&
           managedClub === active.id &&
           current &&
           !identity.organizations?.some((org) => org.id === active.id && org.is_admin) ? (
-            <section className="adminSurface ownTeam">
-              <div className="clubInline">
-                <h2>
-                  <ActionIcon name="team" />
-                  {current.team_name}
-                </h2>
-                <button className="secondary" type="button" onClick={onRoster}>
+            <section className="ownTeam">
+              <div className="teamSettingsBar">
+                <p>{t("You manage this team. Club-wide settings are managed by a club admin.")}</p>
+                <button className="secondary" type="button" disabled={updating} onClick={onRoster}>
                   <ActionIcon name="person" />
                   {t("Team members")}
                 </button>
               </div>
-              <p>{t("You manage this team. Club-wide settings are managed by a club admin.")}</p>
-              <h3>{t("Team settings")}</h3>
-              <BrandEditor
-                key={current.team_id + current.team_name}
-                base={api + "/api/organizations/" + active.id + "/teams/" + current.team_id}
+              <IdentitySettings
+                key={current.team_id}
+                club={active}
+                base={api + "/api/organizations/" + active.id}
                 settingsUrl={api + "/api/team/settings"}
-                record={{ ...current, name: current.team_name }}
-                team
-                onSaved={async () => onChanged()}
+                team={{ ...current, id: current.team_id, name: current.team_name }}
+                disabled={updating}
+                onPendingChange={setUpdating}
+                onSaved={onChanged}
               />
             </section>
           ) : active ? (
@@ -239,9 +251,10 @@ export default function OrganizationConsole({
               identity={identity}
               org={active}
               onActiveRemoved={onActiveRemoved}
+              onPendingChange={setUpdating}
               onChanged={() => {
                 setRevision((n) => n + 1);
-                onChanged();
+                return onChanged();
               }}
             />
           ) : clubs.length ? (
@@ -263,12 +276,14 @@ function OrganizationWorkspace({
   identity,
   onChanged,
   onActiveRemoved,
+  onPendingChange,
 }: {
+  onPendingChange: (pending: boolean) => void;
   onActiveRemoved: () => void;
   api: string;
   org: Organization;
   identity: Identity;
-  onChanged: () => void;
+  onChanged: () => Promise<void>;
 }) {
   const { t, locale } = useLocale();
   const confirm = useConfirm(org.id);
@@ -287,10 +302,42 @@ function OrganizationWorkspace({
   const [link, setLink] = useState("");
   const [inviteTeam, setInviteTeam] = useState("");
   const [retry, setRetry] = useState(0);
-  const [editing, setEditing] = useState("");
+  const drafts = useContext(SettingsDrafts);
+  const [editing, setEditing] = useState(() =>
+    section === "teams" ? (drafts?.saved.get("team:" + org.id)?.id ?? "") : "",
+  );
   const [adding, setAdding] = useState("");
   const [filter, setFilter] = useState("");
   const [query, setQuery] = useState("");
+  const editedTeam = data?.teams.find((team) => team.id === editing);
+  useEffect(() => {
+    // A team may have been removed or transferred while the user was away.
+    // Never open a different team or leave an unrecoverable unload warning.
+    if (data && editing && !editedTeam) {
+      drafts?.saved.delete("team:" + org.id);
+      setEditing("");
+    }
+  }, [data, editing, editedTeam, drafts, org.id]);
+  const returnTo = useRef("");
+  useEffect(() => {
+    if (editing || !returnTo.current) return;
+    document
+      .querySelector<HTMLButtonElement>(
+        '.clubPanel [data-team-settings="' + CSS.escape(returnTo.current) + '"]',
+      )
+      ?.focus();
+    returnTo.current = "";
+  }, [editing]);
+  async function backToTeams() {
+    if (!(await canDiscard(".clubPanel"))) return;
+    returnTo.current = editing;
+    setEditing("");
+    setProblem("");
+  }
+  function pendingChanged(pending: boolean) {
+    setSaving(pending);
+    onPendingChange(pending);
+  }
   const root = api + "/api/organizations/" + org.id;
   const platform = !!identity.is_maintainer;
   const url = (path: string) => (path.startsWith("/admin/") ? api + path : root + path);
@@ -334,7 +381,7 @@ function OrganizationWorkspace({
   async function reload() {
     const fresh = await apiJson<Directory>(root);
     setData(fresh);
-    onChanged();
+    await onChanged();
   }
   const mutate: Mutation = async (path, method, payload) => {
     if (saving || refreshing) return false;
@@ -421,7 +468,11 @@ function OrganizationWorkspace({
       (invite) => !invite.used && Date.parse(invite.expires_at) > Date.now(),
     ) ?? [];
   async function show(next: Section, teamId?: string) {
-    if (next === section || !(await canDiscard(".clubPanel"))) return;
+    if (next === section) {
+      if (next === "teams" && editing) await backToTeams();
+      return;
+    }
+    if (!(await canDiscard(".clubPanel"))) return;
     if (!data) setRetry((n) => n + 1);
     if (next === "members") {
       setFilter(teamId || "");
@@ -489,7 +540,8 @@ function OrganizationWorkspace({
       {data && (
         <div className="adminPanel clubPanel" inert={refreshing} aria-busy={saving || refreshing}>
           {section === "settings" && (
-            <ClubSettings
+            <IdentitySettings
+              onPendingChange={pendingChanged}
               base={root}
               club={data}
               onSaved={reload}
@@ -520,44 +572,117 @@ function OrganizationWorkspace({
                 )}
               </p>
               {!data.trash?.length && <p className="adminSurface">{t("No teams in Trash.")}</p>}
-              {data.trash?.map((team) => {
-                const expired = Date.parse(team.purge_at) <= Date.now();
-                return (
-                  <div key={team.id} className="clubItem clubRow">
-                    <div>
-                      <h3>{team.name}</h3>
-                      <small>
-                        {t("Deleted on")}: {new Date(team.deleted_at).toLocaleString(locale)}
-                      </small>
-                      <small>
-                        {t("Permanently deleted on")}:{" "}
-                        {new Date(team.purge_at).toLocaleString(locale)}
-                      </small>
-                    </div>
-                    <button
-                      type="button"
-                      className="secondary"
-                      disabled={saving || expired}
-                      onClick={async () => {
-                        if (
-                          await confirm(
-                            "Restore team",
-                            team.name + " · " + t("Restore the team and its memberships?"),
-                            false,
+              <div className="clubDirectory">
+                {data.trash?.map((team) => {
+                  const expired = Date.parse(team.purge_at) <= Date.now();
+                  return (
+                    <div key={team.id} className="clubItem clubRow">
+                      <div>
+                        <h3>{team.name}</h3>
+                        <small>
+                          {t("Deleted on")}: {new Date(team.deleted_at).toLocaleString(locale)}
+                        </small>
+                        <small>
+                          {t("Permanently deleted on")}:{" "}
+                          {new Date(team.purge_at).toLocaleString(locale)}
+                        </small>
+                      </div>
+                      <button
+                        type="button"
+                        className="secondary"
+                        disabled={saving || expired}
+                        onClick={async () => {
+                          if (
+                            await confirm(
+                              "Restore team",
+                              team.name + " · " + t("Restore the team and its memberships?"),
+                              false,
+                            )
                           )
-                        )
-                          await mutate("/teams/" + team.id + "/restore", "POST");
-                      }}
-                    >
-                      <ActionIcon name="reset" />
-                      {t(expired ? "Retention expired" : "Restore team")}
-                    </button>
-                  </div>
-                );
-              })}
+                            await mutate("/teams/" + team.id + "/restore", "POST");
+                        }}
+                      >
+                        <ActionIcon name="reset" />
+                        {t(expired ? "Retention expired" : "Restore team")}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
             </>
           )}
-          {section === "teams" && (
+          {section === "teams" && editedTeam && (
+            <>
+              <div className="teamSettingsBar">
+                <button
+                  type="button"
+                  className="secondary"
+                  autoFocus
+                  disabled={saving}
+                  onClick={backToTeams}
+                >
+                  <ActionIcon name="back" />
+                  {t("Back to teams")}
+                </button>
+              </div>
+              <IdentitySettings
+                key={editedTeam.id}
+                base={root}
+                club={data}
+                team={editedTeam}
+                members={
+                  data.members.filter((m) =>
+                    m.memberships.some((ms) => ms.team_id === editedTeam.id),
+                  ).length
+                }
+                onSaved={reload}
+                onPendingChange={pendingChanged}
+                disabled={saving || refreshing}
+              />
+              <div className="teamTrash">
+                <small>
+                  {t("You can restore this team, its film and its members for 30 days.")}
+                </small>
+                <button
+                  className="secondary adminDanger"
+                  type="button"
+                  disabled={saving}
+                  onClick={async () => {
+                    if (!(await canDiscard(".clubPanel"))) return;
+                    const until = new Date(Date.now() + 30 * 86400000).toLocaleDateString(locale);
+                    const text =
+                      locale === "de"
+                        ? "„" +
+                          editedTeam.name +
+                          "“ aus „" +
+                          org.name +
+                          "“ in den Papierkorb verschieben? Der Zugriff endet sofort. Einladungen und Codes verfallen. Wiederherstellung bis " +
+                          until +
+                          ", danach werden Team und Daten endgültig gelöscht."
+                        : "Move " +
+                          editedTeam.name +
+                          " from " +
+                          org.name +
+                          " to Trash? Access stops immediately and invitations and codes expire. Restore by " +
+                          until +
+                          " or the team and its data will be permanently deleted.";
+                    if (
+                      (await confirm("Move to Trash", text)) &&
+                      (await mutate("/teams/" + editedTeam.id + "/trash", "POST"))
+                    ) {
+                      setEditing("");
+                      setAdding("");
+                      setFilter("");
+                    }
+                  }}
+                >
+                  <ActionIcon name="trash" />
+                  {t("Move to Trash")}
+                </button>
+              </div>
+            </>
+          )}
+          {section === "teams" && !editedTeam && (
             <>
               <form
                 className="clubInline clubAdd"
@@ -568,145 +693,116 @@ function OrganizationWorkspace({
                   if (name && (await mutate("/teams", "POST", { name }))) form.reset();
                 }}
               >
-                <label>
-                  {t("New team name")}
-                  <input type="text" name="name" required maxLength={120} pattern=".*\S.*" />
-                </label>
+                <input
+                  type="text"
+                  aria-label={t("New team name")}
+                  placeholder={t("Team name")}
+                  name="name"
+                  required
+                  maxLength={120}
+                  pattern=".*\S.*"
+                />
                 <button className="primary" disabled={saving}>
                   <ActionIcon name="add" />
                   {t("Create team")}
                 </button>
               </form>
               {!data.teams.length && <p>{t("No teams yet.")}</p>}
-              {data.teams.map((team) => {
-                const members = data.members.filter((m) =>
-                  m.memberships.some((ms) => ms.team_id === team.id),
-                );
-                const managed = members.some(
-                  (m) =>
-                    !m.disabled &&
-                    m.memberships.some((ms) => ms.team_id === team.id && ms.role === "manager"),
-                );
-                const path = root + "/teams/" + team.id;
-                return (
-                  <section className="clubRow" key={team.id}>
-                    <div className="clubItem">
-                      <BrandMark name={team.name} brand={team} base={path} />
-                      <div>
-                        <h3>{team.name}</h3>
-                        <small>
-                          {t("Members")}: {members.length}
-                          {!managed && <> · {t("No active manager")}</>}
-                        </small>
-                      </div>
-                      <div className="clubInline">
-                        <button
-                          type="button"
-                          className="secondary"
-                          disabled={saving}
-                          onClick={() => void show("members", team.id)}
-                        >
-                          <ActionIcon name="person" />
-                          {t("Members")}
-                        </button>
-                        <button
-                          type="button"
-                          className="secondary"
-                          aria-expanded={adding === team.id}
-                          disabled={saving}
-                          onClick={() => setAdding(adding === team.id ? "" : team.id)}
-                        >
-                          <ActionIcon name="personAdd" />
-                          {t("Add member")}
-                        </button>
-                        <IconButton
-                          label={t("Team settings") + ": " + team.name}
-                          aria-expanded={editing === team.id}
-                          disabled={saving}
-                          className="secondary"
-                          onClick={async () => {
-                            if (await canDiscard(".clubPanel .brandForm"))
-                              setEditing(editing === team.id ? "" : team.id);
+              <div className="clubDirectory">
+                {data.teams.map((team) => {
+                  const members = data.members.filter((m) =>
+                    m.memberships.some((ms) => ms.team_id === team.id),
+                  );
+                  const managed = members.some(
+                    (m) =>
+                      !m.disabled &&
+                      m.memberships.some((ms) => ms.team_id === team.id && ms.role === "manager"),
+                  );
+                  const path = root + "/teams/" + team.id;
+                  return (
+                    <section className="clubRow" key={team.id}>
+                      <div className="clubItem">
+                        <BrandMark
+                          name={team.name}
+                          brand={{
+                            color: team.color || data.color,
+                            logo_version: team.logo_version || data.logo_version,
                           }}
-                        >
-                          <ActionIcon name="tune" />
-                        </IconButton>
-                      </div>
-                    </div>
-                    {adding === team.id && (
-                      <AssignMember
-                        members={data.members}
-                        team={team}
-                        actor={identity.user_id}
-                        platform={platform}
-                        busy={saving}
-                        mutate={mutate}
-                      />
-                    )}
-                    {editing === team.id && (
-                      <>
-                        <BrandEditor
-                          key={team.name}
-                          base={path}
-                          record={team}
-                          team
-                          onSaved={reload}
-                          disabled={saving}
+                          base={team.logo_version ? path : root}
                         />
-                        <div className="orgDelete">
+                        <div>
+                          <h3>{team.name}</h3>
                           <small>
-                            {t(
-                              "Teams in Trash are hidden for 30 days. You can restore their film and memberships until the date shown.",
-                            )}
+                            {t("Members")}: {members.length}
+                            {!managed && <> · {t("No active manager")}</>}
                           </small>
+                        </div>
+                        <div className="teamActions">
                           <button
-                            className="secondary adminDanger"
                             type="button"
+                            className="secondary"
+                            aria-label={t("Members")}
+                            title={t("Members")}
                             disabled={saving}
+                            onClick={() => void show("members", team.id)}
+                          >
+                            <ActionIcon name="person" />
+                            <span>{t("Members")}</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="secondary"
+                            aria-expanded={adding === team.id}
+                            aria-label={t("Add member")}
+                            title={t("Add member")}
+                            disabled={saving}
+                            onClick={() => setAdding(adding === team.id ? "" : team.id)}
+                          >
+                            <ActionIcon name="personAdd" />
+                            <span>{t("Add member")}</span>
+                          </button>
+                          <IconButton
+                            label={t("Team settings") + ": " + team.name}
+                            data-team-settings={team.id}
+                            disabled={saving}
+                            className="secondary"
                             onClick={async () => {
-                              const until = new Date(Date.now() + 30 * 86400000).toLocaleDateString(
-                                locale,
-                              );
-                              const text =
-                                locale === "de"
-                                  ? "„" +
-                                    team.name +
-                                    "“ aus „" +
-                                    org.name +
-                                    "“ in den Papierkorb verschieben? Der Zugriff endet sofort. Einladungen und Codes verfallen. Wiederherstellung bis " +
-                                    until +
-                                    ", danach werden Team und Daten endgültig gelöscht."
-                                  : "Move " +
-                                    team.name +
-                                    " from " +
-                                    org.name +
-                                    " to Trash? Access stops immediately and invitations and codes expire. Restore by " +
-                                    until +
-                                    " or the team and its data will be permanently deleted.";
-                              if (
-                                (await confirm("Move to Trash", text)) &&
-                                (await mutate("/teams/" + team.id + "/trash", "POST"))
-                              ) {
-                                setEditing("");
-                                setAdding("");
-                                setFilter("");
-                              }
+                              if (!(await canDiscard(".clubPanel"))) return;
+                              setAdding("");
+                              setNotice("");
+                              setProblem("");
+                              setEditing(team.id);
                             }}
                           >
-                            <ActionIcon name="trash" />
-                            {t("Move to Trash")}
-                          </button>
+                            <ActionIcon name="tune" />
+                          </IconButton>
                         </div>
-                      </>
-                    )}
-                  </section>
-                );
-              })}
+                      </div>
+                      {adding === team.id && (
+                        <AssignMember
+                          members={data.members}
+                          team={team}
+                          actor={identity.user_id}
+                          platform={platform}
+                          busy={saving}
+                          mutate={mutate}
+                        />
+                      )}
+                    </section>
+                  );
+                })}
+              </div>
             </>
           )}
           {section === "members" && (
             <>
               <div className="clubInline clubMemberTitle">
+                <h2>
+                  {t("Members")}{" "}
+                  <span className="adminTotal">
+                    {visible.length}/{data.members.length}
+                  </span>
+                </h2>
                 <IconButton
                   className="secondary"
                   label={t("Refresh")}
@@ -715,12 +811,6 @@ function OrganizationWorkspace({
                 >
                   <ActionIcon name="refresh" />
                 </IconButton>
-                <h2>
-                  {t("Members")}{" "}
-                  <span className="adminTotal">
-                    {visible.length}/{data.members.length}
-                  </span>
-                </h2>
                 {(filter || query) && (
                   <button
                     type="button"
@@ -744,7 +834,7 @@ function OrganizationWorkspace({
                   busy={saving}
                 />
               )}
-              <div className="clubInline">
+              <div className="clubInline clubFilters">
                 <label>
                   {t("Search members")}
                   <input
@@ -790,17 +880,19 @@ function OrganizationWorkspace({
                     />
                   </section>
                 ))}
-              {visible.map((member) => (
-                <MemberRow
-                  key={member.id}
-                  member={member}
-                  teams={data.teams}
-                  busy={saving}
-                  mutate={mutate}
-                  self={member.id === identity.user_id}
-                  platform={platform}
-                />
-              ))}
+              <div className="clubDirectory">
+                {visible.map((member) => (
+                  <MemberRow
+                    key={member.id}
+                    member={member}
+                    teams={data.teams}
+                    busy={saving}
+                    mutate={mutate}
+                    self={member.id === identity.user_id}
+                    platform={platform}
+                  />
+                ))}
+              </div>
             </>
           )}
           {section === "invitations" && (
@@ -862,35 +954,37 @@ function OrganizationWorkspace({
                 </button>
               </form>
               {!invites.length && <p>{t("No active invitations.")}</p>}
-              {invites.map((item) => (
-                <div className="clubItem clubRow" key={item.id}>
-                  <div>
-                    <strong>{item.email}</strong>
-                    <p>
-                      {item.team_id && item.role
-                        ? teamName(item.team_id) + " · " + t(roleNames[item.role])
-                        : t("Club member")}{" "}
-                      · {t("Expires")}: {new Date(item.expires_at).toLocaleDateString(locale)}
-                    </p>
-                  </div>
-                  <IconButton
-                    label={t("Cancel invitation") + ": " + item.email}
-                    className="secondary adminDanger"
-                    disabled={saving}
-                    onClick={async () => {
-                      if (
-                        await confirm(
-                          "Cancel invitation",
-                          item.email + " · " + (item.team_id ? teamName(item.team_id) : org.name),
+              <div className="clubDirectory">
+                {invites.map((item) => (
+                  <div className="clubItem clubRow" key={item.id}>
+                    <div>
+                      <strong>{item.email}</strong>
+                      <p>
+                        {item.team_id && item.role
+                          ? teamName(item.team_id) + " · " + t(roleNames[item.role])
+                          : t("Club member")}{" "}
+                        · {t("Expires")}: {new Date(item.expires_at).toLocaleDateString(locale)}
+                      </p>
+                    </div>
+                    <IconButton
+                      label={t("Cancel invitation") + ": " + item.email}
+                      className="secondary adminDanger"
+                      disabled={saving}
+                      onClick={async () => {
+                        if (
+                          await confirm(
+                            "Cancel invitation",
+                            item.email + " · " + (item.team_id ? teamName(item.team_id) : org.name),
+                          )
                         )
-                      )
-                        await mutate("/invitations/" + item.id, "DELETE");
-                    }}
-                  >
-                    <ActionIcon name="trash" />
-                  </IconButton>
-                </div>
-              ))}
+                          await mutate("/invitations/" + item.id, "DELETE");
+                      }}
+                    >
+                      <ActionIcon name="trash" />
+                    </IconButton>
+                  </div>
+                ))}
+              </div>
             </>
           )}
           {section === "audit" &&

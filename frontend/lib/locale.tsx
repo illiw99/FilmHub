@@ -13,6 +13,18 @@ const german = {
     "Verschiebe zuerst alle Teams oder warte, bis die Aufbewahrungsfrist im Papierkorb endet.",
   "Restore and move them or wait for permanent deletion.":
     "Stelle sie wieder her und verschiebe sie oder warte auf die endgültige Löschung.",
+  "Team logo": "Teamlogo",
+  "Team color": "Teamfarbe",
+  "Use club color": "Vereinsfarbe übernehmen",
+  "Using club logo": "Vereinslogo",
+  "Remove the team logo?": "Teamlogo entfernen?",
+  "Back to teams": "Zurück zu den Teams",
+  "Back to members": "Zurück zu den Mitgliedern",
+  "Discard unsaved team changes?": "Ungespeicherte Teamänderungen verwerfen?",
+  "Unless you choose your own, the team uses the club’s logo and color.":
+    "Ohne eigene Auswahl übernimmt das Team das Logo und die Farbe des Vereins.",
+  "You can restore this team, its film and its members for 30 days.":
+    "Du kannst dieses Team mit Videos und Mitgliedern 30 Tage lang wiederherstellen.",
   "Club identity": "Vereinsprofil",
   "Club color": "Vereinsfarbe",
   "Club logo": "Vereinslogo",
@@ -63,8 +75,8 @@ const german = {
   "Admin access": "Adminrechte",
   "Club workspace": "Vereinsbereich",
   "Team transfers": "Teamübertragungen",
-  "Select a club to manage its administrators and transfer teams. Use the pennant to manage its roster, branding and invitations.":
-    "Verwalte Adminrechte und Teamübertragungen. Über die Flagge gelangst du zu Mitgliedern, Vereinsdesign und Einladungen.",
+  "Select a club to manage its administrators and transfer teams. Use the team huddle to manage its roster, branding and invitations.":
+    "Verwalte Adminrechte und Teamübertragungen. Über das Gruppensymbol gelangst du zu Mitgliedern, Vereinsdesign und Einladungen.",
   "Choose a club and assign a team now or later.":
     "Wähle einen Verein und weise das Team jetzt oder später zu.",
   "Open invitations": "Einladungen öffnen",
@@ -133,6 +145,7 @@ const german = {
   "Create club": "Verein erstellen",
   "Manage clubs": "Vereine verwalten",
   "Manage club": "Verein verwalten",
+  "Switch club": "Verein wechseln",
   "Choose club": "Verein auswählen",
   "Choose a club to manage its teams and members.":
     "Wähle einen Verein aus, um Teams und Mitglieder zu verwalten.",

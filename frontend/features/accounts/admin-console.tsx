@@ -98,7 +98,7 @@ export default function AdminConsole({
 }) {
   const { t, locale } = useLocale();
   const adminTabs = legacyTabs.map((tab) =>
-    onOrganizations && tab[0] === "teams" ? (["teams", "Clubs", "pennant"] as const) : tab,
+    onOrganizations && tab[0] === "teams" ? (["teams", "Clubs", "huddle"] as const) : tab,
   );
   const confirm = useConfirm();
   const roleLabel = (role: string) =>

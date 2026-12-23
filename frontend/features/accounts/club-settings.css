@@ -49,7 +49,7 @@
   color: var(--theme-text);
   max-width: 100%;
 }
-.identityPreview p {
+.adminConsole .identityPreview p {
   max-width: 35ch;
   margin-block: auto 0;
   padding-top: 20px;
@@ -60,11 +60,11 @@
   gap: 20px;
   padding: clamp(16px, 3vw, 28px);
 }
-.orgConsole .identityFields fieldset {
+.adminConsole .identityFields fieldset {
   display: grid;
   gap: 18px;
 }
-.orgConsole .identityFields fieldset > label,
+.adminConsole .identityFields fieldset > label,
 .identityLogo,
 .paletteChoices {
   display: grid;
@@ -90,7 +90,7 @@
   gap: 8px;
   flex-wrap: wrap;
 }
-.orgConsole .clubSwatches button {
+.adminConsole .clubSwatches button {
   min-height: 32px;
   width: 32px;
   height: 32px;
@@ -105,26 +105,27 @@
   outline: 2px solid var(--swatch);
   outline-offset: 1px;
 }
-.clubSwatches button:hover {
+.clubSwatches button:hover,
+.clubSwatches button:focus-visible {
   outline: 2px solid var(--theme-focus);
 }
 .customAccent {
   justify-content: space-between;
 }
-.orgConsole .customAccent label {
+.adminConsole .customAccent label {
   margin: 0;
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
 }
-.orgConsole .customAccent input[type="color"] {
+.adminConsole .customAccent input[type="color"] {
   width: 34px;
   min-height: 32px;
   height: 32px;
   padding: 2px;
   cursor: pointer;
 }
-.orgConsole .customAccent button.secondary {
+.adminConsole .customAccent button.secondary {
   font-size: 12px;
   padding: 6px 8px;
   min-height: 32px;
@@ -174,20 +175,61 @@
   .identityFields {
     gap: 14px;
   }
-  .orgConsole .identityFields fieldset {
+  .adminConsole .identityFields fieldset {
     gap: 14px;
   }
-  .orgConsole .identityFields input[type="text"],
-  .orgConsole .identityFields input[name="name"] {
+  .adminConsole .identityFields input[type="text"],
+  .adminConsole .identityFields input[name="name"] {
     font-size: 16px;
   }
   .clubSwatches {
     justify-content: space-between;
     gap: 3px;
   }
-  .orgConsole .clubSwatches button {
+  .adminConsole .clubSwatches button {
     width: clamp(26px, 8vw, 32px);
     height: clamp(26px, 8vw, 32px);
     min-height: 26px;
   }
+}
+
+.teamManagement[hidden] {
+  display: none;
+}
+.teamConsole .adminHeaderTools {
+  flex-wrap: wrap;
+}
+.teamSettingsBar,
+.teamTrash {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.ownTeam .teamSettingsBar {
+  margin-block: 16px;
+  font-size: 13px;
+}
+.ownTeam .teamSettingsBar p,
+.teamTrash small {
+  flex: 1 1 240px;
+  color: var(--theme-muted);
+  line-height: 1.5;
+}
+.teamTrash {
+  border-radius: var(--ui-radius-panel);
+  border: 1px solid var(--theme-border);
+  padding: 14px 18px;
+  background: var(--theme-surface);
+}
+.inheritLabel {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: var(--theme-selected);
+  color: var(--theme-accent);
+  font-size: 12px;
+  font-weight: 500;
 }

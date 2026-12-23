@@ -484,7 +484,7 @@ export function TeamsPage({
                 disabled={locked}
                 onClick={onOrganizations}
               >
-                <ActionIcon name="pennant" />
+                <ActionIcon name="huddle" />
                 {t("Clubs")}
               </button>
             )}

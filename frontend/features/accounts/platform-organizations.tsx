@@ -106,7 +106,7 @@ export default function PlatformOrganizations(props: Props) {
         </h2>
         <p>
           {t(
-            "Select a club to manage its administrators and transfer teams. Use the pennant to manage its roster, branding and invitations.",
+            "Select a club to manage its administrators and transfer teams. Use the team huddle to manage its roster, branding and invitations.",
           )}
         </p>
       </div>

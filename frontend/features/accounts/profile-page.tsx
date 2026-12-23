@@ -84,7 +84,7 @@ export default function ProfilePage({
       : [
           {
             label: t(clubs.length > 1 ? "Clubs" : "Club"),
-            icon: "pennant",
+            icon: "huddle",
             value: clubs.map((club) => club.name).join(" · ") || t("No club"),
           } as const,
         ]),

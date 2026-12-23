@@ -25,7 +25,6 @@
 .clubItem,
 .clubInline,
 .auditScopes,
-.brandForm fieldset,
 .orgSections button,
 .orgConsole summary {
   display: flex;
@@ -33,28 +32,45 @@
   gap: 10px;
   min-width: 0;
 }
-.orgSelector,
 .clubInline,
-.auditScopes,
-.brandForm fieldset {
+.auditScopes {
   flex-wrap: wrap;
   align-items: flex-end;
 }
-.orgSelector {
-  padding: 14px;
-  background: var(--theme-surface);
-  border: 1px solid var(--theme-border);
-  border-radius: var(--ui-radius-panel);
-  margin-bottom: 8px;
+.orgConsole .adminHeading {
+  gap: 8px 14px;
+  margin-bottom: 10px;
 }
-.orgSelector .clubMark {
-  width: 44px;
-  height: 44px;
-  font-size: 16px;
+.orgConsole .singleClub {
+  min-width: 0;
+  flex: 1;
+  font-size: 19px;
 }
-.orgSelector label,
+.singleClub > span {
+  min-width: 0;
+  color: var(--theme-text);
+}
+.singleClub small {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--theme-muted);
+  margin-bottom: 2px;
+}
+.orgConsole .orgSelector {
+  flex: 1;
+  max-width: 460px;
+}
+.orgSelector label {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  color: var(--theme-muted);
+}
 .clubInline label,
-.brandForm label,
 .auditScopes label {
   display: grid;
   gap: 5px;
@@ -62,9 +78,8 @@
   min-width: 0;
 }
 .orgConsole .orgSelector select {
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 650;
-  opacity: 1;
   color: var(--theme-text);
 }
 .clubTools,
@@ -109,7 +124,7 @@
   border: 1px solid var(--theme-border);
   border-radius: var(--ui-radius-panel);
   background: var(--theme-surface);
-  margin: 12px 0;
+  margin: 0 0 10px;
 }
 .orgConsole .orgSections button {
   background: transparent;
@@ -128,26 +143,23 @@
 .orgConsole .orgSections button[aria-pressed="true"] {
   border-color: color-mix(in srgb, var(--theme-accent) 28%, transparent);
 }
-.orgConsole .clubPanel,
-.brandForm {
+.orgConsole .clubPanel {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
+  gap: 9px;
 }
-.adminConsole .clubRow,
-.adminConsole .brandForm {
-  padding: 12px 14px;
+.adminConsole .clubRow {
+  padding: 9px 12px;
   border: 1px solid var(--theme-border);
   border-radius: var(--ui-radius-panel);
   background: var(--theme-surface);
   min-width: 0;
 }
-.adminConsole .clubRow .brandForm,
 .clubMove,
 .clubRow > .clubInline,
 .clubRow > .clubItem:not(:first-child) {
-  margin-top: 12px;
-  padding: 12px 0 0;
+  margin-top: 8px;
+  padding: 8px 0 0;
   border: 0;
   border-top: 1px solid var(--theme-border);
   border-radius: 0;
@@ -170,8 +182,8 @@
 .clubRow small {
   display: block;
   color: var(--theme-muted);
-  margin-top: 4px;
-  font-size: 13px;
+  margin-top: 2px;
+  font-size: 12px;
 }
 .clubRow .adminStatus {
   margin-left: 8px;
@@ -181,27 +193,95 @@
   width: auto;
   max-width: 155px;
 }
-.adminConsole .brandForm fieldset {
-  border: 0;
-  padding: 0;
-  min-width: 0;
-}
-.brandForm .clubInline label {
-  flex: none;
-}
-.brandForm input[type="color"] {
-  padding: 3px;
-  max-width: 54px;
-}
-.adminConsole .brandForm input[type="file"] {
-  display: none;
-}
 .adminConsole .clubInline button,
 .orgConsole .adminHeaderTools button {
   gap: 6px;
 }
 .orgConsole .clubAdd {
-  margin-bottom: 4px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+.clubDirectory:empty {
+  display: none;
+}
+.clubDirectory {
+  min-width: 0;
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-border);
+  border-radius: var(--ui-radius-panel);
+}
+.orgConsole .clubDirectory > .clubRow {
+  border: 0;
+  border-radius: 0;
+  padding: 8px 12px;
+  background: transparent;
+}
+.clubDirectory > .clubRow + .clubRow {
+  box-shadow: inset 0 1px var(--theme-border);
+}
+.orgConsole .clubDirectory > details.clubRow {
+  padding-block: 4px;
+}
+.orgConsole .clubDirectory > details[open] {
+  padding-bottom: 12px;
+}
+.clubDirectory .clubMark {
+  width: 34px;
+  height: 34px;
+  font-size: 12px;
+}
+.adminConsole :is(.clubDirectory, .platformClub) h3 {
+  font-size: 14px;
+}
+.adminConsole .platformClubs p,
+.orgConsole .clubPanel:not(:has(.clubSettings)) p {
+  font-size: 13px;
+}
+.orgConsole :is(.clubDirectory, .addClubAccount) summary {
+  font-size: 13px;
+  gap: 8px;
+}
+.orgConsole summary .actionIcon {
+  flex: none;
+}
+.orgConsole .addClubAccount {
+  padding-block: 3px;
+}
+.orgConsole .addClubAccount[open] {
+  padding-bottom: 10px;
+}
+.orgConsole .addClubAccount summary {
+  justify-content: flex-start;
+  font-weight: 600;
+  color: var(--theme-accent);
+}
+.addClubAccount summary .actionIcon:last-child {
+  margin-left: auto;
+}
+.teamActions {
+  display: flex;
+  gap: 6px;
+  flex: none;
+}
+.adminConsole .teamActions button,
+.adminConsole .clubDirectory .uiIconButton {
+  min-height: 34px;
+  padding: 6px 9px;
+}
+.adminConsole .clubDirectory .uiIconButton {
+  width: 34px;
+  padding: 0;
+}
+.orgConsole .teamActions button[aria-expanded="true"] {
+  color: var(--theme-accent);
+  background: var(--theme-selected);
+  border-color: var(--theme-focus);
+}
+.orgConsole .clubFilters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
 }
 .orgConsole .adminHeaderTools,
 .adminConsole:has(.orgLink) .adminHeaderTools {
@@ -227,15 +307,6 @@
 .teamDropdown .clubMark {
   width: 34px;
   height: 34px;
-}
-.adminConsole .teamSettingsBox {
-  margin-bottom: 14px;
-}
-.teamSettingsBox summary {
-  color: var(--theme-accent);
-  font-weight: 600;
-  cursor: pointer;
-  padding: 8px 0;
 }
 /* Equal spacing between the visible faces, not just between hit boxes. */
 .filmApp .appTopbar .accountActions {
@@ -294,19 +365,42 @@
   }
 }
 @media (max-width: 680px) {
-  .orgConsole .orgSections button {
-    flex-direction: column;
+  .orgConsole .orgSelector {
+    order: 1;
+    flex-basis: 100%;
+    max-width: none;
+    align-items: flex-end;
+  }
+  .orgConsole .orgSelector label {
+    grid-template-columns: minmax(0, 1fr);
     gap: 4px;
-    padding-block: 8px;
+  }
+  .orgConsole .orgSelector select {
+    font-size: 16px;
+  }
+  .orgConsole .orgSections button {
+    gap: 4px;
+    padding: 4px 2px;
+  }
+  .orgConsole .clubDirectory > .clubRow {
+    padding-inline: 8px;
+  }
+  .orgConsole .teamActions button span {
+    display: none;
+  }
+  .orgConsole .teamActions button,
+  .orgConsole .clubDirectory .uiIconButton {
+    min-height: 38px;
+    width: 38px;
+    padding: 0;
+  }
+  .orgConsole .clubDirectory .clubItem:has(.teamActions) {
+    flex-wrap: nowrap;
   }
   .clubInline,
   .orgSelector,
-  .brandForm fieldset,
   .clubItem {
     gap: 8px;
-  }
-  .orgSelector .secondary {
-    flex: 1 0 auto;
   }
   .orgConsole .clubRow {
     padding: 10px;
@@ -322,21 +416,7 @@
     max-width: none;
     min-width: 0;
   }
-  .orgConsole .clubItem .clubMark + div {
-    flex: 1 1 calc(100% - 55px);
-  }
-  .adminConsole .brandForm {
-    padding: 10px;
-  }
-  .adminConsole .brandForm fieldset > .clubInline {
-    flex: 1 1 100%;
-  }
-  .adminConsole .brandForm button.primary {
-    flex: 1 0 auto;
-    white-space: nowrap;
-  }
-  .orgConsole :is(input, select),
-  .brandForm input {
+  .orgConsole :is(input, select) {
     font-size: 16px;
   }
   .adminConsole:has(.orgLink) .adminHeaderTools {
@@ -358,8 +438,11 @@
   .orgConsole .orgSections button {
     font-size: clamp(11px, 3.2vw, 12px);
   }
-  .orgSelector label {
-    flex-basis: 65%;
+  .orgConsole .orgSections button .actionIcon {
+    display: none;
+  }
+  .orgConsole .clubAdd button {
+    padding-inline: 8px;
   }
 }
 @media (max-width: 600px) {
@@ -422,21 +505,6 @@
   flex: 1 1 200px;
   color: var(--theme-muted);
 }
-.adminConsole .clubRow .orgDelete button {
-  width: auto;
-}
-.orgConsole .ownTeam {
-  max-width: 680px;
-  margin-inline: auto;
-  display: grid;
-  gap: 12px;
-}
-.adminConsole .ownTeam h2 {
-  flex-wrap: wrap;
-}
-.orgConsole .ownTeam .clubInline {
-  justify-content: space-between;
-}
 .teamsSurface .memberOnly {
   display: flex;
   align-items: center;
@@ -482,17 +550,35 @@
 }
 .platformClubs {
   display: grid;
-  gap: 12px;
+  gap: 9px;
   max-width: 980px;
   margin-inline: auto;
   grid-template-columns: minmax(0, 1fr);
 }
+@media (min-width: 920px) {
+  .platformClubs:has(.platformClub + .platformClub) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+  .platformClubs > :not(.platformClub) {
+    grid-column: 1/-1;
+  }
+}
+.adminConsole .platformClubs .newClubForm {
+  padding: 10px 12px;
+}
+.adminConsole .platformClub {
+  padding-bottom: 4px;
+}
 .platformClub .clubItem {
-  margin-bottom: 6px;
+  margin-bottom: 8px;
   flex-wrap: wrap;
 }
+.platformClub .clubItem small {
+  text-wrap: balance;
+}
 .platformClub .clubItem > div {
-  flex: 1 1 190px;
+  flex: 1 1 180px;
 }
 .platformClub details {
   border-top: 1px solid var(--theme-border);
@@ -554,14 +640,11 @@
   border: none;
 }
 .adminConsole .clubMemberTitle {
-  justify-content: space-between;
   align-items: center;
+  gap: 6px;
 }
-.orgConsole .clubItem .clubInline:has([aria-expanded]) {
-  flex-wrap: wrap;
-}
-.adminConsole .orgSelector:empty {
-  display: none;
+.orgConsole .clubMemberTitle h2 {
+  margin-right: auto;
 }
 @media (max-width: 520px) {
   .platformClub .adminTeamTransfer {
@@ -597,21 +680,6 @@
 }
 
 @media (max-width: 480px) {
-  .orgConsole .clubItem .clubInline:has([aria-expanded]) {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 40px;
-  }
-  .orgConsole .clubItem .clubInline:has([aria-expanded]) button {
-    padding-inline: 4px;
-    font-size: 12px;
-    min-width: 0;
-  }
-  .orgConsole .clubItem .clubInline:has([aria-expanded]) button:not(.uiIconButton) .actionIcon {
-    display: none;
-  }
-  .orgConsole .clubItem .clubInline:has([aria-expanded]) button.uiIconButton {
-    width: 40px;
-  }
   .orgConsole .addTeamMember button {
     width: 100%;
   }

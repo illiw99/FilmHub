@@ -1,12 +1,13 @@
 "use client";
 import TeamRoster, { JoinCode } from "./team-roster";
-import { BrandEditor } from "./branding";
-import type { TeamRole, TeamMembership } from "../../lib/types";
+import IdentitySettings, { SettingsDrafts } from "./club-settings";
+import { useConfirm } from "../../components/confirmation";
+import type { Organization, TeamRole, TeamMembership } from "../../lib/types";
 import ActionIcon from "../../components/action-icon";
 import SegmentedChoice from "../../components/segmented-choice";
 import { Button, IconButton } from "../../components/ui";
 
-import { useState, type FormEvent } from "react";
+import { useContext, useState, type FormEvent } from "react";
 import { apiJson } from "../../lib/api-client";
 import { useLocale, type TranslationKey } from "../../lib/locale";
 
@@ -16,6 +17,7 @@ export default function TeamMembers({
   api,
   teamId,
   membership,
+  club,
   onChanged,
   role,
   teamName,
@@ -24,6 +26,7 @@ export default function TeamMembers({
   api: string;
   teamId: string;
   membership?: TeamMembership;
+  club?: Organization;
   onChanged: () => Promise<void>;
   role: TeamRole;
   teamName: string;
@@ -31,6 +34,14 @@ export default function TeamMembers({
 }) {
   const { t, locale } = useLocale();
   const manager = role === "manager";
+  const drafts = useContext(SettingsDrafts);
+  const [editing, setEditing] = useState(
+    () => drafts?.saved.get("roster:" + membership?.organization_id)?.id === teamId,
+  );
+  const [updating, setUpdating] = useState(false);
+  const confirm = useConfirm(teamId);
+  const organizationId = manager ? membership?.organization_id : undefined;
+  const showSettings = editing && !!organizationId;
   const [revision, setRevision] = useState(0);
   const [mode, setMode] = useState<"invite" | "create" | "code">("code");
   const [busy, setBusy] = useState(false);
@@ -86,28 +97,58 @@ export default function TeamMembers({
     <section className="adminConsole teamConsole" aria-labelledby="team-members-title">
       <header className="adminHeading">
         <div>
-          <h1 id="team-members-title">{t("Team members")}</h1>
-          <p>{teamName}</p>
+          <h1 id="team-members-title">{showSettings ? teamName : t("Team members")}</h1>
+          {!showSettings && <p>{teamName}</p>}
         </div>
-        <Button variant="secondary" className="labelledTool" onClick={onClose}>
-          <ActionIcon name="back" />
-          {t("Back to Film Hub")}
-        </Button>
+        <div className="adminHeaderTools">
+          {organizationId && (
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={busy || updating}
+              onClick={async () => {
+                if (
+                  showSettings &&
+                  document.querySelector(".teamConsole [data-color-dirty=true]") &&
+                  !(await confirm("Discard", t("Discard unsaved team changes?")))
+                )
+                  return;
+                setEditing(!showSettings);
+              }}
+            >
+              <ActionIcon name={showSettings ? "back" : "tune"} />
+              {t(showSettings ? "Back to members" : "Team settings")}
+            </Button>
+          )}
+          {!showSettings && (
+            <Button
+              type="button"
+              variant="secondary"
+              className="adminBack"
+              aria-label={t("Back to Film Hub")}
+              title={t("Back to Film Hub")}
+              onClick={onClose}
+            >
+              <ActionIcon name="back" />
+              <span>{t("Back to Film Hub")}</span>
+            </Button>
+          )}
+        </div>
       </header>
-      {manager && membership?.organization_id && (
-        <details className="teamSettingsBox">
-          <summary>{t("Team settings")}</summary>
-          <BrandEditor
-            key={teamName}
-            base={api + "/api/organizations/" + membership.organization_id + "/teams/" + teamId}
-            team
-            record={{ ...membership, name: teamName }}
-            settingsUrl={api + "/api/team/settings"}
-            onSaved={onChanged}
-          />
-        </details>
+      {showSettings && (
+        <IdentitySettings
+          roster
+          key={teamId}
+          club={club ?? { id: organizationId, name: membership?.organization_name || t("Club") }}
+          base={api + "/api/organizations/" + organizationId}
+          team={{ ...membership, id: teamId, name: teamName }}
+          settingsUrl={api + "/api/team/settings"}
+          onSaved={onChanged}
+          onPendingChange={setUpdating}
+          disabled={updating}
+        />
       )}
-      <div className={manager ? "teamManagement" : undefined}>
+      <div className={manager ? "teamManagement" : undefined} hidden={showSettings}>
         {manager && (
           <div className="adminPanel teamRegistration adminSurface">
             <SegmentedChoice

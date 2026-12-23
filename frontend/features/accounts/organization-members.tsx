@@ -53,8 +53,12 @@ export function AddAccount({
   return (
     <>
       {users && (
-        <section className="clubRow">
-          <h2>{t("Add an existing account")}</h2>
+        <details className="clubRow addClubAccount">
+          <summary>
+            <ActionIcon name="personAdd" />
+            {t("Add an existing account")}
+            <ActionIcon name="chevron" />
+          </summary>
           <p>
             {t("Club membership does not grant film access. Choose a team and role separately.")}
           </p>
@@ -96,7 +100,7 @@ export function AddAccount({
               {t("Add to club")}
             </button>
           </form>
-        </section>
+        </details>
       )}
       {failed && <p role="alert">{t("Could not load administration.")}</p>}
     </>

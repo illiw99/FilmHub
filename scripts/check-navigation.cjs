@@ -7519,6 +7519,8 @@ test('teamless maintainer can provision an organization and filter the platform 
   const card=page.locator('.platformClub').filter({hasText:'Wildcats'});
   await card.getByRole('button',{name:'Open club'}).click();
   await page.waitForURL(base+'/clubs?club=two');
+  await page.locator('.clubAdd').waitFor();
+  assert.equal(await page.getByRole('combobox',{name:'Switch club'}).inputValue(),'two');
   await page.reload();
   await page.locator('.clubAdd').waitFor();
   assert.equal(await page.locator('.orgSelector select').inputValue(),'two');
@@ -7601,7 +7603,8 @@ test('a coach can view team members and upload video but cannot onboard accounts
   assert.match(await page.locator('.teamTrigger').textContent(),/Saints · Herren/);
   await page.goto(base+'/profile/team');
   await page.getByText('Test player').waitFor();
-  assert.equal(await page.locator('.teamRegistration,.teamSettingsBox,.teamRoster select,.teamRoster .adminDanger').count(),0);
+  assert.equal(await page.getByRole('button',{name:'Team settings',exact:true}).count(),0);
+  assert.equal(await page.locator('.teamRegistration,.teamIdentity,.teamRoster select,.teamRoster .adminDanger').count(),0);
   await page.goto(base+'/clubs');
   await page.locator('.profilePage').waitFor();
   assert.equal(page.url(),base+'/profile');
@@ -7628,10 +7631,13 @@ test('an unavailable club link never opens a different workspace; switching prot
   await picker.selectOption('a');
   await page.locator('.clubAdd').waitFor();
   assert.equal(page.url(),base+'/clubs?club=a');
+  assert.equal(await picker.count(),0);
+  assert.match(await page.locator('.singleClub').innerText(),/Saints/);
   identity.organizations=[a,b];
   await page.reload();
   const section=name=>page.locator('.orgSections').getByRole('button',{name,exact:true});
   await section('Invitations').click();
+  assert.ok(await page.getByRole('combobox',{name:'Switch club'}).isVisible());
   const email=page.locator('.orgConsole input[name=email]');
   await email.fill('keep-me@example.test');
   await section('Teams').click();
@@ -7649,6 +7655,7 @@ test('an unavailable club link never opens a different workspace; switching prot
   assert.deepEqual(requests.at(-1),['GET','b']);
   await page.setViewportSize({width:320,height:780});
   await page.locator('.localeSwitch select').selectOption('de');
+  assert.ok(await page.getByRole('combobox',{name:'Verein wechseln'}).isVisible());
   await page.locator('.orgSections button').last().click();
   const save = page.locator('.clubSettings button.primary');
   assert.ok(await save.evaluate(el => el.scrollWidth <= el.clientWidth+1 &&
@@ -7656,7 +7663,7 @@ test('an unavailable club link never opens a different workspace; switching prot
   assert.equal(await email.count(),0);
 });
 
-test('the club pennant and platform shield are independent header destinations', async t => {
+test('the club huddle and platform shield are independent header destinations', async t => {
   for (const [role,admin,maintainer] of [
     ['manager',false,false], ['player',true,false], ['coach',false,false],
     ['player',false,false], ['player',false,true],
@@ -7683,10 +7690,13 @@ test('the club pennant and platform shield are independent header destinations',
     if(!canOpenClub)continue;
     const icon=await building.locator('svg path').getAttribute('d');
     assert.ok(icon);
+    assert.notEqual(icon,await header.locator('.teamTrigger svg path').first().getAttribute('d'));
     if(maintainer)assert.notEqual(icon,await shield.locator('svg path').getAttribute('d'));
     await building.click();
     await page.waitForURL(url=>url.pathname==='/clubs');
     assert.equal(await building.getAttribute('aria-current'),'page');
+    await page.locator('.orgConsole .adminHeading').waitFor();
+    assert.equal(await page.locator('.orgConsole').getByRole('button',{name:'Admin console',exact:true}).count(),0);
     if(maintainer){
       await shield.click();
       await page.waitForURL(url=>url.pathname==='/profile/admin');
@@ -7825,6 +7835,7 @@ test('club-only invitation, explicit member enrollment, team removal and empty o
   assert.ok(await button('Delete club').isDisabled());
   await button('Open club').click();
   await page.locator('.orgSections button').nth(1).click();
+  await page.locator('.addClubAccount summary').click();
   await page.locator('select[name=account]').selectOption('p');await button('Add to club').click();
   await answerConfirmation(page,'Add to club');
   const member=page.locator('details.clubRow').filter({has:page.locator('summary').filter({hasText:'New Member'})});
@@ -8033,4 +8044,246 @@ test('club settings show a live preview and save only intentional branding chang
     assert.ok(await form.evaluate(el=>document.documentElement.scrollWidth<=innerWidth &&
       [...el.querySelectorAll('button,label,input')].filter(n=>n.offsetWidth).every(n=>n.getBoundingClientRect().right<=innerWidth+1&&n.scrollWidth<=n.clientWidth+1)), 'settings fit at '+width);
   }
+});
+
+test('team settings replace the list, protect drafts, preview inherited branding and target the selected team',async t=>{
+  const {page,identity}=await fixture(t);
+  const club={id:'a',name:'DeLaSalle Saints',is_admin:true,color:'#123456',logo_version:'crest'};
+  const team={id:'women',name:'Damen',organization_id:club.id};
+  Object.assign(identity,{role:null,team_id:null,team_name:null,memberships:[],organizations:[club]});
+  const writes=[];
+  const image=require('node:fs').readFileSync(require.resolve('../frontend/app/apple-icon.png'));
+  await page.route('**/mock-api/api/organizations/a**',route=>{
+    const req=route.request(),path=new URL(req.url()).pathname.split('/organizations/a')[1];
+    if(!path)return route.fulfill({json:{...club,teams:[{id:'men',name:'Herren'},team],members:[],invitations:[]}});
+    if(req.method()==='GET')return route.fulfill({contentType:'image/png',body:image});
+    writes.push([req.method(),path]);
+    if(path==='/teams/women/logo'){
+      team.logo_version=req.method()==='PUT'?'new':null;
+      return route.fulfill({json:{logo_version:team.logo_version}});
+    }
+    const change=req.postDataJSON();
+    if(change.name==='Herren')return route.fulfill({status:409,json:{detail:'Name in use.'}});
+    Object.assign(team,change);
+    return route.fulfill({json:team});
+  });
+  const button=name=>page.getByRole('button',{name,exact:true});
+  await page.goto(base+'/clubs');
+  await page.locator('.clubAdd input').fill('Juniors');
+  await button('Team settings: Damen').click();
+  await answerConfirmation(page,'Discard',false);
+  assert.equal(await page.locator('.clubAdd input').inputValue(),'Juniors');
+  await button('Team settings: Damen').click();
+  await answerConfirmation(page,'Discard');
+  const editor=page.locator('.teamIdentity');
+  await editor.waitFor();
+  assert.equal(await page.locator('.clubRow,.clubAdd').count(),0);
+  assert.ok(await button('Back to teams').evaluate(el=>el===document.activeElement));
+  assert.equal(await editor.getByRole('button',{name:'Move to Trash'}).count(),0);
+  assert.equal(await button('Remove logo').count(),0);
+  const logo=editor.locator('.clubMark img');
+  assert.match(await logo.getAttribute('src'),/organizations\/a\/logo\?v=crest$/);
+  const title=editor.getByLabel('Team name');
+  await title.fill('Saints Women');
+  await button('#2075ce').click();
+  assert.equal(await editor.locator('.previewTitle').innerText(),'Saints Women');
+  assert.equal(await editor.locator('input[type=color]').inputValue(),'#2075ce');
+  await button('Back to teams').click();
+  assert.match(await answerConfirmation(page,'Discard',false),/team changes/);
+  await button('Cancel').click();
+  assert.equal(await title.inputValue(),'Damen');
+  assert.equal(await editor.locator('input[type=color]').inputValue(),'#123456');
+  assert.ok(await button('Save settings').isDisabled());
+  assert.deepEqual(writes,[]);
+  await title.fill('Herren');
+  await button('Save settings').click();
+  await editor.getByRole('alert').waitFor();
+  assert.equal(await title.inputValue(),'Herren');
+  await title.fill('Saints Women');
+  await button('#2075ce').click();
+  await button('Save settings').click();
+  await editor.getByText('Changes saved.').waitFor();
+  assert.equal(team.color,'#2075ce');
+  await button('Use club color').click();
+  await button('Save settings').click();
+  await editor.getByText('Changes saved.').waitFor();
+  assert.equal(team.color,null);
+  await title.fill('Another draft');
+  await editor.locator('input[type=file]').setInputFiles({name:'logo.png',mimeType:'image/png',buffer:image});
+  await editor.getByText('Changed logo').waitFor();
+  assert.match(await logo.getAttribute('src'),/teams\/women\/logo\?v=new$/);
+  await button('Remove logo').click();await answerConfirmation(page,'Remove logo',false);
+  assert.equal(team.logo_version,'new');
+  await button('Remove logo').click();await answerConfirmation(page,'Remove logo');
+  await editor.getByText('Logo removed').waitFor();
+  assert.equal(await title.inputValue(),'Another draft');
+  assert.match(await logo.getAttribute('src'),/organizations\/a\/logo\?v=crest$/);
+  assert.deepEqual(writes,[['PATCH','/teams/women'],['PATCH','/teams/women'],['PATCH','/teams/women'],['PUT','/teams/women/logo'],['DELETE','/teams/women/logo']]);
+  await button('Back to teams').click();await answerConfirmation(page,'Discard');
+  const opener=button('Team settings: Saints Women');
+  await opener.waitFor();
+  assert.ok(await opener.evaluate(el=>document.activeElement===el));
+});
+
+test('team settings for managers use the same editor without club administration or Trash and preserve the roster form',async t=>{
+  const {page,identity}=await fixture(t,true,'manager');
+  const club={id:'a',name:'DeLaSalle Saints',is_admin:false,color:'#123456'};
+  const team={team_id:identity.team_id,team_name:'Herren',role:'manager',organization_id:club.id,organization_name:club.name};
+  Object.assign(identity,team,{memberships:[team],organizations:[club]});
+  const writes=[];
+  await page.route('**/mock-api/api/team/members',route=>route.fulfill({json:[]}));
+  await page.route('**/mock-api/api/team/settings',route=>{
+    const change=route.request().postDataJSON();writes.push(change);
+    team.team_name=identity.team_name=change.name;team.color=change.color;
+    return route.fulfill({json:{...change,id:team.team_id}});
+  });
+  const button=name=>page.getByRole('button',{name,exact:true});
+  const editor=page.locator('.teamIdentity');
+  await page.goto(base+'/clubs');
+  await editor.waitFor();
+  assert.equal(await page.locator('.orgSections,.clubAdd,.teamTrash,.orgSelector select').count(),0);
+  assert.match(await page.locator('.singleClub').innerText(),/DeLaSalle Saints/);
+  await editor.getByLabel('Team name').fill('Saints Men');
+  assert.equal(await editor.locator('.clubMark').innerText(),'SM');
+  await button('Save settings').click();
+  await editor.getByText('Changes saved.').waitFor();
+  assert.deepEqual(writes,[{name:'Saints Men',color:null}]);
+  await button('Team members').click();
+  await page.waitForURL(base+'/profile/team');
+  await page.locator('.teamMemberModes button').nth(1).click();
+  const email=page.locator('#team-member-email');
+  await email.fill('draft@example.test');
+  await button('Team settings').click();
+  await editor.waitFor();
+  assert.equal(await email.isVisible(),false);
+  assert.equal(await editor.getByLabel('Team name').inputValue(),'Saints Men');
+  assert.equal(await button('Move to Trash').count(),0);
+  await button('#2075ce').click();
+  await button('Back to members').click();
+  await answerConfirmation(page,'Discard',false);
+  await button('Switch to dark mode').click();
+  await page.locator('.localeSwitch select').selectOption('de');
+  for(const width of [320,390,768,1440]){
+    await page.setViewportSize({width,height:820});
+    assert.ok(await editor.evaluate(el=>document.documentElement.scrollWidth<=innerWidth &&
+      [...el.querySelectorAll('button,label,input')].filter(n=>n.offsetWidth).every(n=>n.getBoundingClientRect().right<=innerWidth+1&&n.scrollWidth<=n.clientWidth+1)), 'manager settings fit at '+width);
+  }
+  await page.locator('.localeSwitch select').selectOption('en');
+  await button('Back to members').click();await answerConfirmation(page,'Discard');
+  await email.waitFor();
+  assert.equal(await email.inputValue(),'draft@example.test');
+  assert.equal(writes.length,1);
+});
+
+test('one club has a static identity and compact, responsive team, member and invitation lists',async t=>{
+  const {page,identity}=await fixture(t);
+  const club={id:'a',name:'DeLaSalle Saints',is_admin:true};
+  Object.assign(identity,{role:null,team_id:null,team_name:null,memberships:[],organizations:[club]});
+  const teams=['Herren','Damen','Junior team with a very long name'].map((name,i)=>({name,id:'team'+i,organization_id:club.id}));
+  const members=teams.map((team,i)=>({id:'m'+i,name:'Team manager '+i,is_admin:i===0,
+    memberships:[{team_id:team.id,role:'manager',membership_id:'ms'+i}]}));
+  const invitations=teams.map((team,i)=>({id:'invite'+i,email:'name'+i+'@example.test',team_id:team.id,role:'coach',expires_at:'2099-01-01'}));
+  await page.route('**/mock-api/api/organizations/a',r=>r.fulfill({json:{...club,teams,members,invitations}}));
+  await page.goto(base+'/clubs');
+  await page.locator('.clubAdd').waitFor();
+  assert.equal(await page.locator('.orgSelector select').count(),0);
+  assert.equal(await page.locator('.singleClub .clubMark').innerText(),'DS');
+  for(const [width,locale] of [[1280,'en'],[390,'de'],[320,'de']]){
+    await page.setViewportSize({width,height:820});
+    await page.locator('.localeSwitch select').selectOption(locale);
+    assert.ok(await page.locator('.singleClub').evaluate(h=>getComputedStyle(h).color===getComputedStyle(h.lastElementChild).color));
+    for(let i=0;i<3;i++){
+      await page.locator('.orgSections button').nth(i).click();
+      const rows=page.locator('.clubDirectory > .clubRow');
+      await rows.first().waitFor();
+      assert.equal(await rows.count(),3);
+      assert.ok(await rows.first().evaluate(row=>row.offsetHeight<=62 && document.documentElement.scrollWidth<=innerWidth &&
+        [...row.querySelectorAll('button,summary')].filter(el=>el.offsetWidth).every(el=>el.offsetHeight>=34 && el.getBoundingClientRect().right<=innerWidth+1)),
+        'compact rows and usable controls at '+width+' section '+i);
+    }
+  }
+  await page.locator('.orgSections button').first().click();
+  await page.locator('.teamActions').first().getByRole('button',{name:'Teameinstellungen: Herren'}).click();
+  await page.locator('.teamIdentity').waitFor();
+  assert.equal(await page.locator('.clubDirectory').count(),0);
+});
+
+test('team settings survive browser history, warn on reload, and discard only after explicit confirmation',async t=>{
+  const {page,identity}=await fixture(t,true,'manager');
+  const club={id:'a',name:'Saints',is_admin:true,color:'#123456'};
+  const team={team_id:identity.team_id,team_name:'Herren',role:'manager',organization_id:club.id,organization_name:club.name};
+  Object.assign(identity,team,{memberships:[team],organizations:[club]});
+  const writes=[];
+  await page.route('**/mock-api/api/organizations/**',route=>{
+    if(route.request().method()!=='GET')writes.push(route.request().method());
+    return route.fulfill({json:{...club,teams:[{id:'women',name:'Damen'},{id:team.team_id,name:team.team_name}],members:[],invitations:[]}});
+  });
+  const button=name=>page.getByRole('button',{name,exact:true});
+  const guard=expected=>page.waitForFunction(value=>
+    !window.dispatchEvent(new Event('beforeunload',{cancelable:true}))===value,expected);
+  const title=page.locator('.teamIdentity input[name=name]');
+  await page.goto(base);
+  await page.locator('.organizationButton').click();
+  await button('Team settings: Herren').click();
+  await guard(false);
+  await title.fill('Saints Men');
+  await guard(true);
+  await page.locator('.profileButton').click();
+  await page.locator('.profileIdentity').waitFor();
+  await guard(true);
+  await page.locator('.profileButton').click();
+  await title.waitFor();
+  assert.equal(await title.inputValue(),'Saints Men');
+  await button('#2075ce').click();
+  await page.goBack();
+  await page.waitForURL(base+'/');
+  await title.waitFor({state:'detached'});
+  await guard(true);
+  await page.goForward();
+  await title.waitFor();
+  assert.equal(await title.inputValue(),'Saints Men');
+  assert.equal(await page.locator('.teamIdentity input[type=color]').inputValue(),'#2075ce');
+  await guard(true);
+  await button('Back to teams').click();
+  await answerConfirmation(page,'Discard',false);
+  assert.equal(await title.inputValue(),'Saints Men');
+  await button('Back to teams').click();
+  await answerConfirmation(page,'Discard');
+  await button('Team settings: Herren').waitFor();
+  await guard(false);
+  await page.goBack();await page.waitForURL(base+'/');
+  await page.goForward();
+  await button('Team settings: Herren').click();
+  assert.equal(await title.inputValue(),'Herren');
+  await guard(false);
+  assert.deepEqual(writes,[]);
+});
+
+test('team settings survive browser history in the manager roster without leaking to Clubs',async t=>{
+  const {page,identity}=await fixture(t,true,'manager');
+  const club={id:'a',name:'Saints',is_admin:false};
+  const team={team_id:identity.team_id,team_name:'Herren',role:'manager',organization_id:club.id,organization_name:club.name};
+  Object.assign(identity,team,{memberships:[team],organizations:[club]});
+  const writes=[];
+  page.on('request',req=>{if(req.url().includes('/mock-api/') && req.method()!=='GET')writes.push(req.method())});
+  const button=name=>page.getByRole('button',{name,exact:true});
+  const guard=expected=>page.waitForFunction(value=>
+    !window.dispatchEvent(new Event('beforeunload',{cancelable:true}))===value,expected);
+  const title=page.locator('.teamIdentity input[name=name]');
+  await page.route('**/mock-api/api/team/members',r=>r.fulfill({json:[]}));
+  await page.goto(base+'/clubs');
+  await button('Team members').click();
+  await button('Team settings').click();
+  await title.fill('Roster draft');
+  await page.goBack();
+  await page.locator('.ownTeam').waitFor();
+  assert.equal(await title.inputValue(),'Herren');
+  await page.goForward();
+  await page.locator('.teamConsole .teamIdentity').waitFor();
+  assert.equal(await title.inputValue(),'Roster draft');
+  await button('Cancel').click();
+  await guard(false);
+  await button('Back to members').click();
+  await page.locator('.teamRegistration').waitFor();
+  assert.deepEqual(writes,[]);
 });

@@ -1,14 +1,30 @@
 "use client";
-import { useId, useState, type CSSProperties } from "react";
+import {
+  createContext,
+  useContext,
+  useId,
+  useLayoutEffect,
+  useState,
+  type CSSProperties,
+} from "react";
 import ActionIcon from "../../components/action-icon";
 import { useConfirm } from "../../components/confirmation";
 import { IconButton } from "../../components/ui";
 import { apiJson } from "../../lib/api-client";
 import { useLocale, type TranslationKey } from "../../lib/locale";
-import type { Organization } from "../../lib/types";
+import type { ClubTeam, Organization } from "../../lib/types";
 import { BrandMark } from "./branding";
 import { invalidImage, photoTypes } from "./profile-avatar";
 import "./club-settings.css";
+
+// Scoped to a single signed-in account and active team by FilmRoom. Never put
+// unsaved names, colors or file data in session storage or browser history.
+export type SettingsDraft = { id: string; title: string; color: string };
+export type SettingsStore = {
+  saved: Map<string, SettingsDraft>;
+  current?: { scope: string; workspace: "/clubs" | "/profile/team"; value: SettingsDraft };
+};
+export const SettingsDrafts = createContext<SettingsStore | null>(null);
 
 const colors = [
   "#4149a4",
@@ -21,30 +37,69 @@ const colors = [
   "#445060",
 ];
 
-export default function ClubSettings({
+type SettingsProps = {
+  club: Organization;
+  /** Club URL. Team logo endpoints are nested here even for team managers. */
+  base: string;
+  roster?: boolean;
+  onSaved: () => Promise<void>;
+  disabled: boolean;
+  onPendingChange?: (pending: boolean) => void;
+} & (
+  | { team?: never; teams: number; members: number; settingsUrl?: never }
+  | {
+      team: Omit<ClubTeam, "organization_id">;
+      teams?: never;
+      members?: number;
+      settingsUrl?: string;
+    }
+);
+
+export default function IdentitySettings({
   club,
+  team,
   base,
+  settingsUrl,
+  roster,
   onSaved,
   teams,
   members,
   disabled,
-}: {
-  club: Organization;
-  base: string;
-  onSaved: () => Promise<void>;
-  teams: number;
-  members: number;
-  disabled: boolean;
-}) {
+  onPendingChange,
+}: SettingsProps) {
   const { t } = useLocale();
-  const confirm = useConfirm(club.id);
+  const record = team ?? club;
+  const endpoint = team ? base + "/teams/" + team.id : base;
+  const confirm = useConfirm(record.id);
   const id = useId();
-  const [title, setTitle] = useState(club.name);
-  const [color, setColor] = useState(club.color || "");
+  const drafts = useContext(SettingsDrafts);
+  const scope = (roster ? "roster:" : team ? "team:" : "club:") + club.id;
+  const previous = drafts?.saved.get(scope);
+  const restored = previous?.id === record.id ? previous : undefined;
+  const [title, setTitle] = useState(restored?.title ?? record.name);
+  const [color, setColor] = useState(restored?.color ?? record.color ?? "");
+  const previewColor = color || (team && club.color);
+  const inheritLogo = !!team && !team.logo_version;
+  const previewName = title.trim() || record.name;
   const [status, setStatus] = useState<TranslationKey>();
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
-  const dirty = title !== club.name || color !== (club.color || "");
+  const dirty = title !== record.name || color !== (record.color || "");
+  // Keep the latest editable fields available to the history handler without
+  // re-rendering the entire film room on each keystroke.
+  useLayoutEffect(() => {
+    if (!drafts) return;
+    drafts.saved.delete(scope);
+    if (!dirty) return;
+    drafts.current = {
+      scope,
+      workspace: roster ? "/profile/team" : "/clubs",
+      value: { id: record.id, title, color },
+    };
+    return () => {
+      drafts.current = undefined;
+    };
+  }, [drafts, scope, dirty, roster, record.id, title, color]);
   const locked = disabled || pending;
   function update(name: string, accent: string) {
     setTitle(name);
@@ -60,11 +115,16 @@ export default function ClubSettings({
       setError(t(invalidImage));
       return;
     }
-    if (kind === "remove" && !(await confirm("Remove logo", t("Remove the club logo?")))) return;
+    if (
+      kind === "remove" &&
+      !(await confirm("Remove logo", t(team ? "Remove the team logo?" : "Remove the club logo?")))
+    )
+      return;
     setPending(true);
+    onPendingChange?.(true);
     try {
       if (kind === "settings") {
-        const result = await apiJson<Organization>(base, {
+        const result = await apiJson<Organization>(settingsUrl ?? endpoint, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ name: title.trim(), color: color || null }),
@@ -72,7 +132,7 @@ export default function ClubSettings({
         setTitle(result.name);
         setColor(result.color || "");
       } else
-        await apiJson(base + "/logo", {
+        await apiJson(endpoint + "/logo", {
           method: file ? "PUT" : "DELETE",
           headers: file ? { "Content-Type": file.type } : undefined,
           body: file,
@@ -85,25 +145,45 @@ export default function ClubSettings({
       setError(e instanceof Error ? e.message : t("Could not save changes."));
     } finally {
       setPending(false);
+      onPendingChange?.(false);
     }
   }
   return (
     <section
-      className="clubSettings"
+      className={team ? "clubSettings teamIdentity" : "clubSettings"}
       aria-labelledby={id + "title"}
-      style={{ "--preview-color": color || "var(--theme-accent)" } as CSSProperties}
+      style={{ "--preview-color": previewColor || "var(--theme-accent)" } as CSSProperties}
     >
       <div className="identityPreview">
         <strong className="previewLabel">
           <ActionIcon name="eye" />
           {t("Preview")}
         </strong>
-        <BrandMark base={base} name={title.trim() || club.name} brand={{ ...club, color }} />
-        <strong className="previewTitle">{title.trim() || club.name}</strong>
+        <BrandMark
+          base={inheritLogo ? base : endpoint}
+          name={previewName}
+          brand={{
+            logo_version: inheritLogo ? club.logo_version : record.logo_version,
+            color: previewColor,
+          }}
+        />
+        <strong className="previewTitle">{previewName}</strong>
         <span>
-          {t("Teams")}: {teams} · {t("Members")}: {members}
+          {team ? club.name : t("Teams") + ": " + teams}
+          {members !== undefined && (
+            <>
+              {" "}
+              · {t("Members")}: {members}
+            </>
+          )}
         </span>
-        <p>{t("Your teams inherit this look unless they have their own logo or color.")}</p>
+        <p>
+          {t(
+            team
+              ? "Unless you choose your own, the team uses the club’s logo and color."
+              : "Your teams inherit this look unless they have their own logo or color.",
+          )}
+        </p>
       </div>
       <form
         className="identityFields"
@@ -113,10 +193,10 @@ export default function ClubSettings({
           if (title.trim() && dirty) void save("settings");
         }}
       >
-        <h2 id={id + "title"}>{t("Club settings")}</h2>
+        <h2 id={id + "title"}>{t(team ? "Team settings" : "Club settings")}</h2>
         <fieldset disabled={locked}>
           <label>
-            {t("Club name")}
+            {t(team ? "Team name" : "Club name")}
             <input
               name="name"
               required
@@ -126,7 +206,12 @@ export default function ClubSettings({
             />
           </label>
           <div className="identityLogo">
-            <strong>{t("Club logo")}</strong>
+            <strong>
+              {t(team ? "Team logo" : "Club logo")}
+              {inheritLogo && club.logo_version && (
+                <span className="inheritLabel">{t("Using club logo")}</span>
+              )}
+            </strong>
             <div className="clubInline">
               <input
                 hidden
@@ -147,7 +232,7 @@ export default function ClubSettings({
                 <ActionIcon name="upload" />
                 {t("Upload logo")}
               </button>
-              {club.logo_version && (
+              {record.logo_version && (
                 <IconButton
                   label={t("Remove logo")}
                   className="secondary adminDanger"
@@ -162,8 +247,19 @@ export default function ClubSettings({
               {t("Logo changes are saved immediately.")}
             </small>
           </div>
-          <div className="paletteChoices" role="group" aria-label={t("Club color")}>
-            <strong>{t("Club color")}</strong>
+          <div
+            className="paletteChoices"
+            role="group"
+            aria-label={t(team ? "Team color" : "Club color")}
+          >
+            <strong>
+              {t(team ? "Team color" : "Club color")}
+              {team && !color && (
+                <span className="inheritLabel">
+                  {t(club.color ? "Club color" : "Default color")}
+                </span>
+              )}
+            </strong>
             <div className="clubSwatches">
               {colors.map((hex) => (
                 <button
@@ -184,10 +280,10 @@ export default function ClubSettings({
                 <input
                   aria-label={t("Custom color")}
                   type="color"
-                  value={color || colors[0]}
+                  value={previewColor || colors[0]}
                   onChange={(event) => update(title, event.target.value)}
                 />
-                {color ? color.toUpperCase() : t("Custom color")}
+                {previewColor ? previewColor.toUpperCase() : t("Custom color")}
               </label>
               <button
                 type="button"
@@ -196,7 +292,7 @@ export default function ClubSettings({
                 onClick={() => update(title, "")}
               >
                 <ActionIcon name="reset" />
-                {t("Default color")}
+                {t(team ? "Use club color" : "Default color")}
               </button>
             </div>
           </div>
@@ -213,7 +309,7 @@ export default function ClubSettings({
               type="button"
               className="secondary"
               disabled={locked}
-              onClick={() => update(club.name, club.color || "")}
+              onClick={() => update(record.name, record.color || "")}
             >
               {t("Cancel")}
             </button>

@@ -642,3 +642,55 @@ def test_deletion_before_a_pending_film_write_returns_a_stale_team_conflict(app_
         )
     with sessions() as db:
         assert db.get(Team, "other") is None
+
+
+def test_team_trash_is_exclusive_with_restore_and_worker_cleanup(app_clients, monkeypatch):
+    from datetime import timedelta
+    from app import config, worker, team_trash
+    from app.account_models import now, Audit
+    from app.models import Film, Game
+
+    _, sessions, admin, _, manager, _ = app_clients
+    root = f"/api/organizations/{INITIAL_ORGANIZATION}/teams/other"
+    game = manager.post("/api/games", headers=ORIGIN, json={"title": "To retain"}).json()
+    with sessions.begin() as db:
+        db.add(
+            Film(
+                id="owned",
+                team_id="other",
+                game_id=game["id"],
+                title="One",
+                filename="owned.mp4",
+                size_bytes=1,
+                content_type="video/mp4",
+                status="original",
+            )
+        )
+    (config.MEDIA_ROOT / "owned.mp4").write_bytes(b"video")
+    with ThreadPoolExecutor(2) as pool:
+        results = [pool.submit(admin.post, root + "/trash", headers=ORIGIN) for _ in range(2)]
+        assert sorted(f.result(10).status_code for f in results) == [200, 409]
+    assert manager.get("/api/films").status_code == 403
+    assert not worker.process_next(sessions)
+    with ThreadPoolExecutor(2) as pool:
+        results = [pool.submit(admin.post, root + "/restore", headers=ORIGIN) for _ in range(2)]
+        assert sorted(f.result(10).status_code for f in results) == [200, 409]
+    assert manager.get("/api/films/owned/video").content == b"video"
+    assert admin.post(root + "/trash", headers=ORIGIN).status_code == 200
+    monkeypatch.setattr(team_trash, "now", lambda: now() + timedelta(days=31))
+    with ThreadPoolExecutor(2) as pool:
+        restore = pool.submit(admin.post, root + "/restore", headers=ORIGIN)
+        purge = pool.submit(worker.process_next, sessions)
+        assert restore.result(10).status_code in (404, 410)
+        if not purge.result(10):
+            # SKIP LOCKED intentionally leaves the competing team for the next poll.
+            assert worker.process_next(sessions)
+    with sessions() as db:
+        assert db.get(Team, "other") is None
+        assert db.get(Film, "owned") is None
+        assert db.get(Game, game["id"]) is None
+        assert (
+            len(db.scalars(select(Audit).filter_by(action="team.purge", team_id="other")).all())
+            == 1
+        )
+    assert not (config.MEDIA_ROOT / "owned.mp4").exists()

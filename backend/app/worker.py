@@ -14,6 +14,8 @@ from . import config
 from .db import SessionLocal
 from .models import Clip, Comment, DrawingScene, Film
 from .accounts import Identity, audit
+from .account_models import Team, now as utc_now
+from .team_trash import expired_team, finish_purge
 from . import team_access  # noqa: F401 - register transactional audit hooks in worker processes.
 
 SYSTEM = Identity(username="worker", role="coach", mode="system", team_id=None)
@@ -177,6 +179,107 @@ def recover_interrupted(sessions=SessionLocal):
         db.commit()
 
 
+def cleanup_film(db, film):
+    """Remove only this film's regular, owned files and relational children."""
+    root = config.MEDIA_ROOT.resolve()
+    paths = [
+        root / film.filename,
+        root / f"{film.id}.playback.mp4",
+        root / f"{film.id}.pending.mp4",
+        root / f"{film.id}.pending.progress",
+    ]
+    if (
+        Path(film.filename).name != film.filename
+        or Path(film.id).name != film.id
+        or any(
+            path.parent != root or path.resolve().parent != root or path.is_symlink()
+            for path in paths
+        )
+    ):
+        raise ValueError("Refusing to delete media outside its storage directory")
+    # Legacy filenames may not be generated UUIDs. No derived file can be
+    # another film's original, nor can this original be its generated file.
+    owners = [
+        film.filename.removesuffix(suffix)
+        for suffix in (".playback.mp4", ".pending.mp4", ".pending.progress")
+        if film.filename.endswith(suffix)
+    ]
+    if film.filename == ".worker.lock" or db.scalar(
+        select(Film.id)
+        .where(
+            Film.id != film.id,
+            (Film.filename.in_([path.name for path in paths]) | Film.id.in_(owners)),
+        )
+        .limit(1)
+    ):
+        raise ValueError("Refusing to delete shared or reserved media")
+    # Durable 'deleting' status or the team purge claim survives a failure.
+    # Missing files are harmless on a retry after partial cleanup.
+    for path in paths:
+        path.unlink(missing_ok=True)
+    audit(
+        db,
+        "system:worker",
+        "film.cleanup",
+        film.id,
+        film.team_id,
+        actor_name="worker",
+        details={
+            "film_id": film.id,
+            "deleted_children": {
+                "drawings": db.scalar(
+                    select(func.count())
+                    .select_from(DrawingScene)
+                    .where(DrawingScene.film_id == film.id)
+                ),
+                "comments": db.scalar(
+                    select(func.count()).select_from(Comment).where(Comment.film_id == film.id)
+                ),
+                "clips": db.scalar(
+                    select(func.count()).select_from(Clip).where(Clip.film_id == film.id)
+                ),
+            },
+        },
+    )
+    db.execute(delete(DrawingScene).where(DrawingScene.film_id == film.id))
+    db.execute(delete(Comment).where(Comment.film_id == film.id))
+    db.execute(delete(Clip).where(Clip.film_id == film.id))
+    db.delete(film)
+
+
+def purge_next(db, cooldowns):
+    """Bound each transaction to one film. Failed cleanups leave durable work."""
+    blocked = [key.removeprefix("team:") for key in cooldowns if key.startswith("team:")]
+    team = expired_team(db, blocked)
+    if team is None:
+        return None
+    team_id = team.id
+    try:
+        if team.purge_started_at is None:
+            # Commit the irrevocable claim before the first unlink. A crash or
+            # clock correction must never make a partially cleaned team restorable.
+            team.purge_started_at = utc_now()
+            db.commit()
+            team = db.get(Team, team_id, with_for_update=True, populate_existing=True)
+            if team is None:
+                return True
+        film = db.scalar(
+            select(Film).where(Film.team_id == team_id).order_by(Film.id).limit(1).with_for_update()
+        )
+        if film:
+            cleanup_film(db, film)
+            db.flush()
+        if not db.scalar(select(Film.id).where(Film.team_id == team_id).limit(1)):
+            finish_purge(db, team)
+        db.commit()
+        return True
+    except Exception:
+        db.rollback()
+        cooldowns["team:" + team_id] = time.monotonic() + 30
+        logger.exception("Team purge failed; will retry for team %s", team_id)
+        return False
+
+
 def process_next(sessions=SessionLocal, deletion_cooldowns=None):
     cooldowns = deletion_cooldowns if deletion_cooldowns is not None else {}
     now = time.monotonic()
@@ -185,9 +288,19 @@ def process_next(sessions=SessionLocal, deletion_cooldowns=None):
             del cooldowns[film_id]
     with sessions() as db:
         worker_session(db)
+        purged = purge_next(db, cooldowns)
+        if purged is not None:
+            return purged
+        # Lock the owning team and film together before starting work. A trash
+        # request waits for the short claim, not the subsequent transcode.
         film = db.scalar(
             select(Film)
-            .where(Film.status.in_(["queued", "deleting"]), Film.id.not_in(list(cooldowns)))
+            .join(Team)
+            .where(
+                Team.deleted_at.is_(None),
+                Film.status.in_(["queued", "deleting"]),
+                Film.id.not_in(list(cooldowns)),
+            )
             .order_by(case((Film.status == "deleting", 0), else_=1), Film.created_at, Film.id)
             .limit(1)
             .with_for_update(skip_locked=True)
@@ -197,51 +310,7 @@ def process_next(sessions=SessionLocal, deletion_cooldowns=None):
         if film.status == "deleting":
             deleting_id = film.id
             try:
-                root = config.MEDIA_ROOT.resolve()
-                paths = [
-                    root / film.filename,
-                    root / f"{film.id}.playback.mp4",
-                    root / f"{film.id}.pending.mp4",
-                    root / f"{film.id}.pending.progress",
-                ]
-                if any(path.resolve().parent != root for path in paths):
-                    raise ValueError("Refusing to delete media outside its storage directory")
-                # Durable 'deleting' status remains if files or transaction fail.
-                # Missing files are harmless on a retry after partial cleanup.
-                for path in paths:
-                    path.unlink(missing_ok=True)
-                audit(
-                    db,
-                    "system:worker",
-                    "film.cleanup",
-                    film.id,
-                    film.team_id,
-                    actor_name="worker",
-                    details={
-                        "film_id": film.id,
-                        "deleted_children": {
-                            "drawings": db.scalar(
-                                select(func.count())
-                                .select_from(DrawingScene)
-                                .where(DrawingScene.film_id == film.id)
-                            ),
-                            "comments": db.scalar(
-                                select(func.count())
-                                .select_from(Comment)
-                                .where(Comment.film_id == film.id)
-                            ),
-                            "clips": db.scalar(
-                                select(func.count())
-                                .select_from(Clip)
-                                .where(Clip.film_id == film.id)
-                            ),
-                        },
-                    },
-                )
-                db.execute(delete(DrawingScene).where(DrawingScene.film_id == film.id))
-                db.execute(delete(Comment).where(Comment.film_id == film.id))
-                db.execute(delete(Clip).where(Clip.film_id == film.id))
-                db.delete(film)
+                cleanup_film(db, film)
                 db.commit()
                 return True
             except Exception:

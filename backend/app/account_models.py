@@ -56,6 +56,8 @@ class OrganizationAdmin(Base):
 
 class Team(Branding, Base):
     __tablename__ = "teams"
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
+    purge_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     organization_id: Mapped[str] = mapped_column(
         ForeignKey("organizations.id"), default=INITIAL_ORGANIZATION, index=True
     )

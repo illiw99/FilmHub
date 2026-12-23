@@ -31,13 +31,13 @@ and role on each request, including video playback.
   on the home screen to get started.
 - Use **My teams → Join team** for a private, single-use code issued by a manager.
   Joining opens that team without replacing an existing default. Creating a
-  team requires an organization admin or platform maintainer.
+  team requires a club admin or platform maintainer.
 
-## Organizations
+## Clubs
 
-A club such as **DeLaSalle Saints** is one organization. Create separate
+Set up **DeLaSalle Saints** as one club. Create separate
 **Herren** and **Damen** teams. A coach working with both needs two memberships,
-not two logins. The switcher groups teams by organization. Every film room,
+not two logins. The switcher groups teams by club. Every film room,
 filter, report and video remains scoped to **one** active team.
 
 ### Access levels
@@ -47,10 +47,10 @@ filter, report and video remains scoped to **one** active team.
 | Team | Player | Watch, filter, review stats and join discussions. |
 | Team | Coach | Player capabilities plus session and video management, scouting, drawings, moderation and a read-only roster. |
 | Team | Manager | Coach capabilities plus team branding, invitations, account creation and single-use codes for players/coaches; edit and remove those memberships. |
-| Organization | Organization admin | Create, configure and delete empty teams, invite new accounts to the organization, assign club members to teams (including managers), view the club directory and organization audit. Can explicitly join as a player or coach, but cannot grant or alter their own manager role. |
-| Platform | Maintainer | Manage global accounts, organizations, administrators, invitations, team transfers, membership and platform history. |
+| Club | Club admin | Create, configure, trash and restore teams, invite new accounts to the club, assign club members to teams (including managers), view the club directory and club audit. Can explicitly join as a player or coach, but cannot grant or alter their own manager role. |
+| Platform | Maintainer | Manage global accounts, clubs, administrators, invitations, team transfers, membership and platform history. |
 
-Platform and organization privileges are independent of team roles. A maintainer
+Platform and club privileges are independent of team roles. A maintainer
 may also be a manager of one team and a player on another. Neither admin role
 automatically grants film access. Platform administrators can explicitly assign
 memberships, including to themselves; assignments are audited. A team manager
@@ -63,60 +63,64 @@ Development and proxy modes keep their single-library behavior.
 
 1. Back up the database and media before upgrading. Migration `0023` creates
    **Default organization** and places existing teams there, without changing
-   membership roles, files, sessions or selected teams. No organization admins
+   membership roles, files, sessions or selected teams. No club admins
    are inferred. If the server hosts unrelated clubs, split their teams **before**
-   granting organization admins access to the default directory and history.
-   Migration `0024` creates one organization membership for each existing
-   team member or organization admin per club. It preserves current team roles,
+   granting club admins access to the default directory and history.
+   Migration `0024` creates one club membership for each existing
+   team member or club admin per club. It preserves current team roles,
    active sessions and defaults. Review directory membership after splitting
    unrelated clubs: moving teams never removes existing club affiliations.
+   Migration `0025` adds team retention and renames the untouched
+   **Default organization** seed to **Default club**. The API still uses
+   `/api/organizations`; the UI uses `/clubs` (`/organizations` links also work).
 2. Sign in as a maintainer. A freshly bootstrapped maintainer has no team
    membership. A teamless maintainer lands in **Admin console**, a teamless
-   organization admin in **Organizations**. With both, the platform takes
+   club admin in **Clubs**. With both, the platform takes
    precedence. Accounts with teams still land in their chosen team's film room.
-3. Use the **building** to open the club workspace (`/organizations`). Rename
-   the default organization in **Organization settings**. To create another
-   club, use the **shield → Organizations → Create organization**.
+3. Use the **pennant** to open the club workspace (`/clubs`). Rename
+   the default club in **Settings**. Preview the club name and color before
+   saving. Uploading or removing a logo takes effect immediately. To create another
+   club, use the **shield → Clubs → Create club**.
    Add a color and optionally upload a still JPEG, PNG or WebP logo (5 MB,
    16 megapixels maximum). Teams can override the club logo and color under
    **Team settings**. The account theme remains personal.
 4. Under **Teams**, create or rename teams. To move an existing team, a
-   maintainer opens **Shield → Organizations → Team transfers**, selects the
+   maintainer opens **Shield → Clubs → Team transfers**, selects the
    team and destination club and confirms **Move team**. Members, roles and
    film move together. Old invitation records and outstanding join codes are
-   removed. Earlier audit events stay with the original organization. Moving a
+   removed. Earlier audit events stay with the original club. Moving a
    team is not the same as merging it with another team.
 5. Under **Members**, use **Add an existing account** to enroll someone in
-   this organization (maintainers only). Alternatively, use **Invitations** to
+   this club (maintainers only). Alternatively, use **Invitations** to
    invite a new account. **Assign team later** grants no film access. From
-   **Admin console → Create member**, choose an organization first and optionally
-   a team. **No organization** is for a platform-only account.
-6. Use **Building → Teams → Herren → Add member**. Pick a member and role,
+   **Admin console → Create member**, choose a club first and optionally
+   a team. **No club** is for a platform-only account.
+6. Use **Pennant → Teams → Herren → Add member**. Pick a member and role,
    then **Assign member**. Repeat for **Damen**. To join as a coach yourself,
    select your name marked **(You)** and **Coach**. Existing players can be
-   changed to coaches under **Members**. An organization admin cannot give
+   changed to coaches under **Members**. A club admin cannot give
    themselves manager privileges or change their own manager role.
-7. **Building → Members** shows everyone in the organization, including people
+7. **Pennant → Members** shows everyone in the club, including people
    with no team. Expand a person to add a team or edit a role. If you entered
    through a specific team, **All members** clears the team filter.
    A maintainer can delegate administration to an existing club member under
-   **Shield → Organizations → Admin access**, without granting them film access.
-8. Appoint a manager for each team. A manager uses the building to edit their
+   **Shield → Clubs → Admin access**, without granting them film access.
+8. Appoint a manager for each team. A manager uses the pennant to edit their
    active team's name, logo and color, and open **Team members**. A manager
    cannot change the whole club or inspect other teams. The **shield** opens
    platform administration for maintainers only. If you hold both roles,
    you have both shortcuts. A regular coach or player has neither shortcut.
 
 The directory includes club-only members. Removing their final team does not
-remove their affiliation. To remove someone from the organization, first
-remove their team assignments and revoke organization admin access, then
-choose **Remove from organization**. Their account and other clubs are retained.
+remove their affiliation. To remove someone from the club, first
+remove their team assignments and revoke club admin access, then
+choose **Remove from club**. Their account and other clubs are retained.
 Accepting a team invitation or join code also enrolls that person in the club.
 Team transfers add the destination affiliation but retain the original one.
-Pending organization-only invitations are invalidated on downgrade to `0023`;
+Pending club-only invitations are invalidated on downgrade to `0023`;
 that version cannot represent membership without a team or admin grant.
 
-Downgrading to `0022` removes the organization structure, delegation, branding
+Downgrading to `0022` removes the club structure, delegation, branding
 and audit attribution. Restore a backup to recover those fields.
 
 ### Assign people without moving them
@@ -127,8 +131,8 @@ and audit attribution. Restore a backup to recover those fields.
   24 hours. Never share a coach code publicly. The recipient chooses
   **My teams → Join team** and pastes the code. Joining cannot overwrite an existing role.
 - **Existing account, maintainer:** in **Admin console → Users**, choose the
-  **Memberships** icon beside the team. If needed, use **Add to organization**
-  first. Select the organization, **Add team** and a role, then
+  **Memberships** icon beside the team. If needed, use **Add to club**
+  first. Select the club, **Add team** and a role, then
   choose **Assign team**. Leave **Replace current team instead** unchecked to
   keep the original team. A replacement is only offered for a single membership;
   it clears that membership’s tags and signs the account out.
@@ -148,8 +152,8 @@ roles to coach; restore a backup if the original choices need to be recovered.
 ### Profile
 
 Select your photo or initials in the top right to open **My profile** (`/profile`).
-The account header keeps **Edit profile**, **My teams**, management tools for your role and
-**Log out** together across the profile tabs. On phones, the exit icon signs
+The account header keeps **Edit profile**, **My teams** and **Log out** together
+across the profile tabs. Administration is in the top bar, not the profile. On phones, the exit icon signs
 you out. Use the camera on your avatar to upload or replace a JPEG, PNG or
 WebP photo (still image, up to 5 MB and 16 megapixels). When a photo is set,
 **Remove photo** restores your initials.
@@ -192,7 +196,7 @@ account or be reserved by an active invitation. A username-only login can be
 kept when editing the name, or replaced with a valid email address.
 Development and proxy identities are managed outside Film Hub.
 
-From the profile, maintainers can open **Admin console** to invite people, change team roles,
+From the shield, maintainers can open **Admin console** to invite people, change team roles,
 grant/revoke maintainer access, disable accounts, revoke sessions and issue reset
 links. The last active maintainer cannot be disabled or demoted. Only maintainers
 can manage accounts globally. Managers in account mode can invite or create players and coaches using **My profile → My teams → Team members**. A coach without other administrative roles can view the roster but cannot onboard or edit people.
@@ -206,10 +210,10 @@ A direct link does not grant access: you still need the corresponding role.
 
 ## Working in the console
 
-The **shield** is for platform accounts, security, organization lifecycle,
+The **shield** is for platform accounts, security, club lifecycle,
 admin grants, team transfers, invitation oversight, platform history and
-system operations. The **building** is for team creation, club branding,
-membership, assignments, sending invitations and organization history.
+system operations. The **pennant** is for team creation, club branding,
+membership, assignments, sending invitations and club history.
 Both workspaces check permissions separately on the server. Refreshing or
 bookmarking a section keeps it selected (for example, `/profile/admin?section=audit`).
 Changing tabs replaces the current entry, so Back does not step through every
@@ -227,8 +231,11 @@ delivery status and processing failures, separately from the account log.
 
 ## Creating and updating members
 
-**Create member** creates an account directly with an email,
-password and optionally a team and role. Passwords require at least 12 characters. The member
+**Create member** creates an account directly with an email and password.
+The default **No club** creates a standalone account with no team, role or
+film access. Pick a club to enable team selection. Leave **Assign team later**
+selected for club membership alone. A team role only appears after you choose
+a team. Passwords require at least 12 characters. The member
 can sign in immediately using the email and password. Share credentials privately.
 Alternatively, use **Invitations** to email an invitation so the recipient chooses
 their own password. SMTP must be configured for automatic delivery; otherwise copy
@@ -275,24 +282,38 @@ a transferred or removed membership is kept for reference but cannot be applied
 to another membership. Coaches and players cannot read the admin roster or edit tags.
 Migration `0018` initializes existing memberships with an empty tag list.
 
-## Deleting teams and organizations
+## Removing and restoring teams
 
-- **Without team data:** a maintainer or organization admin opens the building
-  → **Teams** → the team's settings icon → **Delete team**. Confirm the named
-  team. The server refuses if any session, video, playbook choice or preset
-  remains. Team assignments, invitations and join codes are removed. Affected
-  accounts keep their organization membership and fall back to another team
-  when available.
-- **Organization:** after moving or deleting all its teams, a maintainer opens
-  **Shield → Organizations → Delete organization**. The default club is not
-  protected: a remaining **Initial team** still counts, even if it is empty. This removes its membership
-  and admin links, logo and invitations, not user accounts or the platform audit.
-  Even after deleting the final organization, a maintainer can create a new one.
-- **With existing team data:** use the transfer workflow below instead. This is
-  a merge into an existing team, not a way to erase recordings.
+- Open the **pennant → Teams → team settings icon → Move to Trash**.
+  Only club admins and maintainers may do this. Check the team name and
+  deadline in the confirmation. The team immediately disappears from active
+  libraries, and its film, records and team permissions become inaccessible.
+  Sessions, videos, discussions, team branding and assignments are retained.
+  Pending team invitations and join codes are revoked and do **not** reactivate.
+- To undo the removal, choose **pennant → Trash → Restore team** before
+  the displayed deadline. The server enforces exactly 30 days from the
+  removal timestamp in UTC. A restored team can resume pending work. The
+  worker may finish an in-flight conversion while the team is hidden.
+- At expiry, the worker permanently cleans up team-owned files and records.
+  An offline worker delays physical cleanup but does not extend the restore
+  window. A failed cleanup is retried and a partially purged team cannot be
+  restored. Users, club memberships, other teams and audit events survive.
+  This is not a backup. Back up the database and media before deployment.
+  Downgrading below `0025` requires first restoring or purging every trashed team.
+- The retention window applies to the **team Trash** workflow, not individual
+  video deletion, club deletion, a merge, or the legacy empty-team deletion API.
 
-In **Shield → Organizations → Team transfers**, select the source, choose a
-different destination team **in the same organization** and confirm **Transfer
+### Deleting a club or merging teams
+
+**Shield → Clubs → Delete club** is a maintainer-only action. Active teams
+(including **Initial team**) and teams still in Trash block it. Move the teams
+to another club, or restore and move them, or wait for cleanup to finish. A
+club deletion removes its branding, directory links, admin grants and
+invitations, not the user accounts or platform audit. To keep the current club
+and its film, just rename it under **pennant → Settings** instead.
+
+In **Shield → Clubs → Team transfers**, select the source, choose a
+different destination team **in the same club** and confirm **Transfer
 and delete**. The source
 team’s members (including roles and tags), games, videos, and playbook entries move
 to the destination; stored video files stay in place. Existing source-team invitations
@@ -309,7 +330,7 @@ or attached by a coach; ask a manager for a join code or a maintainer for an ass
 
 ## Invitations and email delivery
 
-Under **Building → Invitations**, choose a team or **Assign team later**.
+Under **Pennant → Invitations**, choose a team or **Assign team later**.
 Maintainers can also open this workflow from **Shield → Invitations**. As a manager
 select **My profile → My teams → Team members**. Enter the recipient's email and role, and
 send an invitation. When SMTP is configured and delivery succeeds, the recipient
@@ -415,17 +436,17 @@ public password-reset requests send email when SMTP is configured.
 
 ## Logs and current limits
 
-**Admin console → Audit history** includes every organization and global
+**Admin console → Audit history** includes every club and global
 operations. Select **Platform only** to isolate platform events (such as
-sign-ins and account changes), or select a specific organization. Each scope
+sign-ins and account changes), or select a specific club. Each scope
 is filtered on the server before the 500-event limit. Search and team filters
 narrow the returned set.
 
-**Organizations → Audit history** is a separate, server-authorized view.
+**Clubs → Audit history** is a separate, server-authorized view.
 The selected club sees activity in its own teams, including assignments,
 invitations and team moves, not other clubs or platform security events.
 Private film and discussion content is omitted from this view. The actor,
-timestamp, action and target identify the event. Organization ownership is
+timestamp, action and target identify the event. Club ownership is
 recorded at write time. Old events for deleted or unidentified teams remain in
 platform history, as do account-only events. Moving a team does not grant its
 new administrators access to old history.

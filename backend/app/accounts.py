@@ -159,7 +159,7 @@ class TeamMembership(BaseModel):
 
 class Identity(PersonalDetails):
     username: str
-    role: str
+    role: TeamRole | None
     mode: str
     email: str = ""
     is_maintainer: bool = False
@@ -187,7 +187,11 @@ def profile_identity(user: Identity, db: Session):
     # Only profile responses need the revision; avoid loading images on ordinary API requests.
     version = db.scalar(select(ProfileAvatar.version).filter_by(**user.avatar_owner()))
     if user.mode != "accounts":
-        team = db.get(Team, user.team_id) if user.team_id else None
+        team = (
+            db.scalar(select(Team).where(Team.id == user.team_id, Team.deleted_at.is_(None)))
+            if user.team_id
+            else None
+        )
         return user.model_copy(
             update={"team_name": team.name if team else None, "avatar_version": version}
         )
@@ -205,7 +209,7 @@ def profile_identity(user: Identity, db: Session):
             select(Team, Organization.name, Membership.role)
             .join(Organization, Organization.id == Team.organization_id)
             .join(Membership, Membership.team_id == Team.id)
-            .where(Membership.user_id == user.user_id)
+            .where(Membership.user_id == user.user_id, Team.deleted_at.is_(None))
             .order_by(Organization.name, Organization.id, Team.name, Team.id)
         )
     ]
@@ -241,7 +245,7 @@ def profile_identity(user: Identity, db: Session):
             "default_team_id": default,
             "team_id": selected.team_id if selected else None,
             "team_name": selected.team_name if selected else None,
-            "role": selected.role if selected else "player",
+            "role": selected.role if selected else None,
             "avatar_version": version,
         }
     )
@@ -275,10 +279,14 @@ def account_identity(request, db):
     return result
 
 
+def visible_memberships():
+    return select(Membership).join(Team).where(Team.deleted_at.is_(None))
+
+
 def preferred_membership(db, user, active_team_id=None):
     # Preferences never confer access. Resolve the current role on every request.
     return db.scalar(
-        select(Membership)
+        visible_memberships()
         .where(Membership.user_id == user.id)
         .order_by(
             (Membership.team_id == active_team_id).desc(),
@@ -294,7 +302,7 @@ def signed_in_identity(db, user, active_team_id=None):
     return Identity(
         username=user.name,
         **personal_details(user),
-        role=membership.role if membership else "player",
+        role=membership.role if membership else None,
         mode="accounts",
         email=user.email,
         is_maintainer=user.is_maintainer,
@@ -494,7 +502,9 @@ def session_status(request: Request, db: Session = Depends(get_db)):
 def lock_team_for_reference(db, team_id):
     # Transfers lock Team rows before tokens/memberships; FK writers must do the same.
     return db.scalar(
-        select(Team).where(Team.id == team_id).with_for_update(read=True, key_share=True)
+        select(Team)
+        .where(Team.id == team_id, Team.deleted_at.is_(None))
+        .with_for_update(read=True, key_share=True)
     )
 
 
@@ -522,7 +532,7 @@ def token_link(
     if kind == "invite":
         organization_id = registration_scope(db, team_id, organization_id)
         if not organization_id or (team_id is None and role != "player"):
-            raise HTTPException(422, "Choose an organization and a team for team roles.")
+            raise HTTPException(422, "Choose a club and a team for team roles.")
     lock_registration_emails(db, email)
     conditions = [AccountToken.email == email, AccountToken.kind == kind]
     if scoped_invites and kind == "invite":
@@ -649,7 +659,7 @@ def accept(payload: Accept, response: Response, db: Session = Depends(get_db)):
     try:
         db.info["audit_identity"] = Identity(
             username=user.name,
-            role=token.role,
+            role=token.role if token.team_id else None,
             mode="accounts",
             team_id=token.team_id,
             user_id=user.id,
@@ -674,15 +684,7 @@ def accept(payload: Accept, response: Response, db: Session = Depends(get_db)):
     except IntegrityError:
         db.rollback()
         raise HTTPException(409, "This account already exists. Ask a maintainer for access.")
-    signed_in = Identity(
-        username=user.name,
-        email=user.email,
-        role=token.role,
-        mode="accounts",
-        team_id=token.team_id,
-        user_id=user.id,
-    )
-    return profile_identity(signed_in, db)
+    return profile_identity(signed_in_identity(db, user), db)
 
 
 def lock_credential_claims(db, previous, new_email, changing_password):
@@ -831,7 +833,7 @@ def delete_team(
         raise HTTPException(422, "Choose a different destination team.")
     teams = db.scalars(
         select(Team)
-        .where(Team.id.in_([team_id, payload.destination_team_id]))
+        .where(Team.id.in_([team_id, payload.destination_team_id]), Team.deleted_at.is_(None))
         .order_by(Team.id)
         .with_for_update()
     ).all()
@@ -839,7 +841,7 @@ def delete_team(
         raise HTTPException(404, "Team not found.")
 
     if teams[0].organization_id != teams[1].organization_id:
-        raise HTTPException(409, "Choose a destination in the same organization.")
+        raise HTTPException(409, "Choose a destination in the same club.")
 
     source_members = db.scalars(
         select(Membership).where(Membership.team_id == team_id).with_for_update()
@@ -939,7 +941,7 @@ def user_out(db, user, memberships=None, organization_ids=None):
         ).all()
     if memberships is None:
         memberships = db.scalars(
-            select(Membership).where(Membership.user_id == user.id).order_by(Membership.team_id)
+            visible_memberships().where(Membership.user_id == user.id).order_by(Membership.team_id)
         ).all()
     primary = next(
         (m for m in memberships if m.team_id == user.default_team_id),
@@ -1194,7 +1196,7 @@ def users(actor: Identity = Depends(maintainer), db: Session = Depends(get_db)):
         .order_by(User.email)
     )
     memberships = {}
-    for member in db.scalars(select(Membership).order_by(Membership.team_id)):
+    for member in db.scalars(visible_memberships().order_by(Membership.team_id)):
         memberships.setdefault(member.user_id, []).append(member)
     organizations = {}
     for member in db.scalars(
@@ -1319,6 +1321,8 @@ def update_membership_tags(
     actor: Identity = Depends(maintainer),
     db: Session = Depends(get_db),
 ):
+    if not lock_team_for_reference(db, team_id):
+        raise HTTPException(404, "Team not found.")
     membership = db.scalar(
         select(Membership)
         .where(Membership.team_id == team_id, Membership.user_id == user_id)
@@ -1370,6 +1374,11 @@ def protect_last_manager(db, member, user):
         .limit(1)
     )
     if not other:
+        if db.get(Team, member.team_id).deleted_at is not None:
+            raise HTTPException(
+                409,
+                "Restore the team from Trash and assign another active manager before disabling this account.",
+            )
         raise HTTPException(409, "Assign another active manager before removing the last manager.")
 
 
@@ -1386,9 +1395,11 @@ def change_user(
     if payload.team_id:
         affected.add(payload.team_id)
     if affected:
-        db.scalars(
+        locked = db.scalars(
             select(Team).where(Team.id.in_(affected)).order_by(Team.id).with_for_update()
         ).all()
+        if (payload.role or payload.team_id is not None) and any(t.deleted_at for t in locked):
+            raise HTTPException(409, "Restore the team before changing its memberships.")
     # Lock all maintainers in consistent order so concurrent removals cannot remove both.
     maintainers = db.scalars(
         select(User).where(User.is_maintainer.is_(True)).order_by(User.id).with_for_update()
@@ -1524,7 +1535,13 @@ def invitations(actor: Identity = Depends(maintainer), db: Session = Depends(get
         invite_out(t)
         for t in db.scalars(
             select(AccountToken)
-            .where(AccountToken.kind == "invite")
+            .where(
+                AccountToken.kind == "invite",
+                or_(
+                    AccountToken.team_id.is_(None),
+                    AccountToken.team_id.in_(select(Team.id).where(Team.deleted_at.is_(None))),
+                ),
+            )
             .order_by(AccountToken.expires_at.desc())
         )
     ]
@@ -1541,7 +1558,7 @@ def invite(
         team_id = actor.team_id
     org_id = registration_scope(db, team_id, payload.organization_id)
     if not org_id:
-        raise HTTPException(422, "Choose an organization.")
+        raise HTTPException(422, "Choose a club.")
     lock_registration_emails(db, payload.email)
     if db.scalar(select(User).where(User.email == payload.email)):
         raise HTTPException(409, "Account already exists; edit its membership instead.")
@@ -1560,7 +1577,7 @@ def invite(
         **invite_out(token),
         "link": link,
         "delivered": deliver(
-            payload.email, link, "Team invitation" if team_id else "Organization invitation"
+            payload.email, link, "Team invitation" if team_id else "Club invitation"
         ),
     }
 
@@ -1652,7 +1669,11 @@ router.include_router(private_router)
 @router.delete("/admin/invitations/{token_id}")
 def cancel(token_id: str, actor: Identity = Depends(maintainer), db: Session = Depends(get_db)):
     token = db.get(AccountToken, token_id)
-    if not token or token.kind != "invite":
+    if (
+        not token
+        or token.kind != "invite"
+        or (token.team_id and not lock_team_for_reference(db, token.team_id))
+    ):
         raise HTTPException(404, "Invitation not found.")
     token.used = True
     audit(
@@ -1675,7 +1696,7 @@ def events(
     db: Session = Depends(get_db),
 ):
     if organization_id is not None and platform_only:
-        raise HTTPException(422, "Choose either an organization or platform-only history.")
+        raise HTTPException(422, "Choose either a club or platform-only history.")
     return audit_history(db, organization_id, platform_only=platform_only)
 
 
@@ -1717,6 +1738,12 @@ def audit_history(db, organization_id=None, *, scoped=False, platform_only=False
 def safe_organization_details(event):
     # Never pass free-form media contents, account identifiers from earlier
     # teams, or out-of-organization role/transfer details through this view.
+    if event.action in {"team.trash", "team.restore", "team.purge"}:
+        return {
+            key: event.details[key]
+            for key in ("title", "deleted_at", "purge_at")
+            if key in event.details
+        }
     if event.action.startswith(("memberships.", "teams.", "organization.", "team.")):
         changes = event.details.get("changes", {})
         if event.action == "memberships.update" and "team_id" in changes:
@@ -1736,7 +1763,12 @@ def diagnostics(actor: Identity = Depends(maintainer), db: Session = Depends(get
         email_delivery_failed=_delivery_failed,
         processing_failures=[
             dict(id=f.id, team_id=f.team_id, error=f.processing_error)
-            for f in db.scalars(select(Film).where(Film.status == "failed").limit(100))
+            for f in db.scalars(
+                select(Film)
+                .join(Team)
+                .where(Film.status == "failed", Team.deleted_at.is_(None))
+                .limit(100)
+            )
         ],
     )
 
@@ -1801,7 +1833,7 @@ def bootstrap():
             disabled=False,
         )
         db.info["audit_identity"] = Identity(
-            username=user.name, role="player", mode="accounts", team_id=None, user_id=user.id
+            username=user.name, role=None, mode="accounts", team_id=None, user_id=user.id
         )
         db.add(user)
         db.flush()

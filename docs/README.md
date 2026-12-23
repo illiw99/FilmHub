@@ -2,7 +2,7 @@
 
 A coach coming off the field should be able to create Saturday’s game, drop in the clips and start watching. At the next team meeting, the coach should be able to answer “Which passes did we miss?” and replay those snaps directly from the game statistics.
 
-The organizing rule is **organization → team → game → clips** in accounts mode. Opening a game gives the coach three views, **Clips**, **Breakdown** and **Stats**. A clip in the game list represents one play.
+The organizing rule is **club → team → game → clips** in accounts mode. Opening a game gives the coach three views, **Clips**, **Breakdown** and **Stats**. A clip in the game list represents one play.
 
 Select the **Film Hub** mark or name to return to Sessions. Use the back arrow
 instead to return to your previous view. Opening a clip from **Clip library**

@@ -7,7 +7,9 @@ export function validIdentity(me: Identity) {
     !!me &&
     typeof me.username === "string" &&
     ["accounts", "proxy", "development"].includes(me.mode) &&
-    teamRoles.includes(me.role) &&
+    (me.role === null
+      ? me.mode === "accounts" && me.team_id === null
+      : teamRoles.includes(me.role)) &&
     (me.organizations === undefined ||
       (Array.isArray(me.organizations) &&
         me.organizations.every(

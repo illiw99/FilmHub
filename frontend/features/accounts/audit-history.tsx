@@ -29,13 +29,13 @@ export type Audit = {
   };
 };
 const auditActions: Record<string, TranslationKey> = {
-  "organization.member.add": "Added organization member",
-  "organization.member.remove": "Removed organization member",
-  "organization.delete": "Organization deleted",
-  "organization.create": "Created organization",
-  "organization.update": "Updated organization",
-  "organization.admin.grant": "Organization admin added",
-  "organization.admin.revoke": "Organization admin removed",
+  "organization.member.add": "Added club member",
+  "organization.member.remove": "Removed club member",
+  "organization.delete": "Club deleted",
+  "organization.create": "Created club",
+  "organization.update": "Updated club",
+  "organization.admin.grant": "Club admin added",
+  "organization.admin.revoke": "Club admin removed",
   "organization.team.depart": "Team moved out",
   "organization.team.arrive": "Team moved in",
   "organization.logo.update": "Changed logo",
@@ -74,6 +74,9 @@ const auditActions: Record<string, TranslationKey> = {
   "user.password.change": "Password changed.",
   "user.photo.update": "Photo updated.",
   "user.photo.remove": "Photo removed.",
+  "team.trash": "Team moved to Trash",
+  "team.restore": "Team restored",
+  "team.purge": "Team permanently deleted",
   "team.delete": "Deleted team",
   "film.upload": "Uploaded play",
   "film.delete": "Requested play deletion",
@@ -82,7 +85,7 @@ const auditActions: Record<string, TranslationKey> = {
 const auditFields: Record<string, string> = {
   role: "Team role",
   color: "Color",
-  organization_id: "Organization",
+  organization_id: "Club",
   name: "Display name",
   first_name: "First name",
   last_name: "Last name",
@@ -194,14 +197,14 @@ export default function AuditHistory({
       <div className="adminAuditBar">
         <div>
           <h2>
-            {t(organization ? "Organization audit" : "Platform audit")}{" "}
+            {t(organization ? "Club audit" : "Platform audit")}{" "}
             <span className="adminTotal">
               {visibleAudit.length}/{scoped.length}
             </span>
           </h2>
           <p>
             {organization
-              ? t("This history covers the selected organization and its teams only.")
+              ? t("This history covers the selected club and its teams only.")
               : t(
                   "Recent account activity, uploads, deletion requests, and play-information changes.",
                 )}{" "}

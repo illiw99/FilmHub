@@ -646,9 +646,28 @@ def verify_organization_migration(url):
                     "INSERT INTO account_tokens (id,digest,kind,email,team_id,role,expires_at,used) VALUES ('invite','i','invite','invite@example.test','one','coach','2099-01-01',false),('reset','r','reset','u','two','player','2099-01-01',false)"
                 )
             )
-        for stage in range(2):
-            migrate("upgrade", "0024")
+            db.execute(
+                text(
+                    "INSERT INTO organizations (id, name) VALUES ('custom','Default organization')"
+                )
+            )
+        for stage in range(3):
+            migrate("upgrade", "0025")
             with engine.begin() as db:
+                assert (
+                    db.execute(
+                        text(
+                            "SELECT count(*) FROM teams WHERE deleted_at IS NOT NULL OR purge_started_at IS NOT NULL"
+                        )
+                    ).scalar()
+                    == 0
+                )
+                names = dict(db.execute(text("SELECT id,name FROM organizations")).all())
+                assert names["custom"] == "Default organization"
+                assert (
+                    names[INITIAL_ORGANIZATION]
+                    == ["Default club", "DeLaSalle Saints", "Default organization"][stage]
+                )
                 assert db.execute(
                     text(
                         "SELECT organization_id,user_id FROM organization_memberships ORDER BY user_id"
@@ -677,9 +696,35 @@ def verify_organization_migration(url):
                         ),
                         {"id": INITIAL_ORGANIZATION},
                     )
-            if stage == 0:
+            if stage < 2:
                 migrate("downgrade", "0023")
-                with engine.connect() as db:
+                with engine.begin() as db:
+                    db.execute(
+                        text("UPDATE organizations SET name=:name WHERE id=:id"),
+                        {
+                            "id": INITIAL_ORGANIZATION,
+                            "name": "DeLaSalle Saints" if stage == 0 else "Default organization",
+                        },
+                    )
+                    if stage == 1:
+                        db.execute(
+                            text(
+                                "INSERT INTO audit_events (id,created_at,actor,action,target,organization_id,details) VALUES ('rename','2026-01-02','u','organization.update',:id,:id,:details)"
+                            ),
+                            {
+                                "id": INITIAL_ORGANIZATION,
+                                "details": json.dumps(
+                                    {
+                                        "changes": {
+                                            "name": {
+                                                "before": "DeLaSalle Saints",
+                                                "after": "Default organization",
+                                            }
+                                        }
+                                    }
+                                ),
+                            },
+                        )
                     assert "organization_memberships" not in inspect(db).get_table_names()
                     assert db.execute(
                         text("SELECT id FROM account_tokens ORDER BY id")

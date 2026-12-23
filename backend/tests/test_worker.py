@@ -8,6 +8,7 @@ from sqlalchemy.orm import sessionmaker
 from app import config, worker
 from app.db import Base
 from app.models import Film
+from app.account_models import Team, Organization, INITIAL_ORGANIZATION, INITIAL_TEAM
 
 
 @pytest.fixture
@@ -18,6 +19,8 @@ def jobs(tmp_path, monkeypatch):
     sessions = sessionmaker(engine)
     (tmp_path / "source.mp4").write_bytes(b"original footage")
     with sessions() as db:
+        db.add(Organization(id=INITIAL_ORGANIZATION, name="Club"))
+        db.add(Team(id=INITIAL_TEAM, name="Team"))
         db.add(
             Film(
                 id="film",

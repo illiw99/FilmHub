@@ -33,6 +33,10 @@ def scope_writes(db, context, instances):
 def get_db(request: Request, user: Identity = Depends(identity), db: Session = Depends(raw_db)):
     if not user.team_id:
         raise HTTPException(403, "Team membership required.")
+    if (user.mode != "accounts" or request.method in {"GET", "HEAD"}) and db.scalar(
+        select(Team.deleted_at).filter_by(id=user.team_id)
+    ) is not None:
+        raise HTTPException(403, "Team membership required.")
     # Serialize account writes with team removal. Concurrent film writers share
     # the lock; a waiting request rechecks its role before the mutation starts.
     if user.mode == "accounts" and request.method not in {"GET", "HEAD", "OPTIONS"}:

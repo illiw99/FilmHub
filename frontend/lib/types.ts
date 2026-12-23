@@ -78,7 +78,7 @@ export type Identity = PersonalDetails & {
   user_id?: string | null;
   avatar_version?: string | null;
   username: string;
-  role: TeamRole;
+  role: TeamRole | null;
   memberships?: TeamMembership[];
   organizations?: (Organization & { is_admin: boolean })[];
   default_team_id?: string | null;

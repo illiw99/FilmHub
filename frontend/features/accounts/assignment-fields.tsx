@@ -17,7 +17,7 @@ export function AssignmentFields({
   teams: TeamOption[];
 }) {
   const { t } = useLocale();
-  const [club, setClub] = useState("");
+  const [club, setClub] = useState(prefix === "member" && organizations ? "none" : "");
   const [team, setTeam] = useState("");
   const choices = organizations ? teams.filter((item) => item.organization_id === club) : teams;
   const locked = !!organizations && (!club || club === "none");
@@ -25,7 +25,7 @@ export function AssignmentFields({
     <>
       {organizations && (
         <>
-          <label htmlFor={prefix + "-organization"}>{t("Organization")}</label>
+          <label htmlFor={prefix + "-organization"}>{t("Club")}</label>
           <select
             id={prefix + "-organization"}
             name="organization"
@@ -37,56 +37,53 @@ export function AssignmentFields({
             }}
           >
             <option value="" disabled>
-              {t("Choose organization")}
+              {t("Choose club")}
             </option>
             {organizations.map((item) => (
               <option key={item.id} value={item.id}>
                 {item.name}
               </option>
             ))}
-            {prefix === "member" && <option value="none">{t("No organization")}</option>}
+            {prefix === "member" && <option value="none">{t("No club")}</option>}
           </select>
         </>
       )}
-      <label htmlFor={prefix + "-team"}>{t("Team")}</label>
-      <select
-        id={prefix + "-team"}
-        name="team"
-        value={team}
-        required={!organizations}
-        disabled={locked}
-        onChange={(event) => setTeam(event.target.value)}
-      >
-        <option value="" disabled={!organizations}>
-          {t(
-            !organizations
-              ? "Choose team"
-              : !club
-                ? "Choose an organization first"
-                : club === "none"
-                  ? "No team membership"
-                  : "Assign team later",
+      {(!organizations || club !== "none") && (
+        <>
+          <label htmlFor={prefix + "-team"}>{t("Team")}</label>
+          <select
+            id={prefix + "-team"}
+            name="team"
+            value={team}
+            required={!organizations}
+            disabled={locked}
+            onChange={(event) => setTeam(event.target.value)}
+          >
+            <option value="" disabled={!organizations}>
+              {t(
+                !organizations
+                  ? "Choose team"
+                  : !club
+                    ? "Choose a club first"
+                    : "Assign team later",
+              )}
+            </option>
+            {choices.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.rawName ?? item.name}
+              </option>
+            ))}
+          </select>
+          {(!organizations || !!team) && (
+            <>
+              <label htmlFor={prefix + "-role"}>{t("Team role")}</label>
+              <select id={prefix + "-role"} key={club + ":" + team} name="role">
+                <TeamRoleOptions />
+              </select>
+            </>
           )}
-        </option>
-        {choices.map((item) => (
-          <option key={item.id} value={item.id}>
-            {item.rawName ?? item.name}
-          </option>
-        ))}
-      </select>
-      <label htmlFor={prefix + "-role"}>{t("Team role")}</label>
-      <select
-        id={prefix + "-role"}
-        key={club + ":" + team}
-        name="role"
-        disabled={!!organizations && !team}
-      >
-        {organizations && !team ? (
-          <option value="">{t("No team membership")}</option>
-        ) : (
-          <TeamRoleOptions />
-        )}
-      </select>
+        </>
+      )}
     </>
   );
 }

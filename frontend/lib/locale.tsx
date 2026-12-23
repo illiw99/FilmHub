@@ -2,10 +2,49 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
 const german = {
+  "Restore the team from Trash and assign another active manager before disabling this account.":
+    "Stelle das Team aus dem Papierkorb wieder her und weise zuerst eine weitere aktive Teamleitung zu.",
+  "The 30-day restore period has expired.":
+    "Die Wiederherstellungsfrist von 30 Tagen ist abgelaufen.",
+  "This team is already in Trash.": "Dieses Team ist bereits im Papierkorb.",
+  "This team is already active.": "Dieses Team ist bereits aktiv.",
+  "Team not found in this club.": "Dieses Team ist in diesem Verein nicht verfügbar.",
+  "Move or delete all teams and clear Trash before deleting this club.":
+    "Verschiebe zuerst alle Teams oder warte, bis die Aufbewahrungsfrist im Papierkorb endet.",
+  "Restore and move them or wait for permanent deletion.":
+    "Stelle sie wieder her und verschiebe sie oder warte auf die endgültige Löschung.",
+  "Club identity": "Vereinsprofil",
+  "Club color": "Vereinsfarbe",
+  "Club logo": "Vereinslogo",
+  Preview: "Vorschau",
+  "Your teams inherit this look unless they have their own logo or color.":
+    "Deine Teams übernehmen dieses Design, sofern sie kein eigenes Logo oder keine eigene Farbe haben.",
+  "Upload a still PNG, JPEG or WebP up to 5 MB.": "PNG, JPEG oder WebP als Standbild, bis zu 5 MB.",
+  "Custom color": "Eigene Farbe",
+  "Default color": "Standardfarbe",
+  "Logo changes are saved immediately.": "Logoänderungen werden sofort gespeichert.",
+  "Remove the club logo?": "Vereinslogo entfernen?",
+  "Changes to the club name and color are not saved yet.":
+    "Vereinsname und Farbe sind noch nicht gespeichert.",
+  Trash: "Papierkorb",
+  "Team moved to Trash": "Team in den Papierkorb verschoben",
+  "Team restored": "Team wiederhergestellt",
+  "Team permanently deleted": "Team endgültig gelöscht",
+  "Move to Trash": "In den Papierkorb",
+  "Restore team": "Team wiederherstellen",
+  "Deleted on": "Gelöscht am",
+  "Permanently deleted on": "Endgültige Löschung am",
+  "No teams in Trash.": "Keine Teams im Papierkorb.",
+  "Teams in Trash are hidden for 30 days. You can restore their film and memberships until the date shown.":
+    "Teams im Papierkorb sind 30 Tage lang ausgeblendet. Bis zum angezeigten Datum kannst du ihre Videos und Mitgliedschaften wiederherstellen.",
+  "Restore the team and its memberships?": "Team und Mitgliedschaften wiederherstellen?",
+  "Retention expired": "Frist abgelaufen",
+  "Teams in Trash": "Teams im Papierkorb",
+  "Add a club or choose No club to create a standalone account.":
+    "Wähle einen Verein oder „Kein Verein“ für ein unabhängiges Konto.",
+  History: "Verlauf",
   "All members": "Alle Mitglieder",
-  "Choose the organization under the shield to create a club first.":
-    "Lege zuerst über das Schild eine Organisation an.",
-  Clubs: "Vereine",
+  "Create a club under Shield → Clubs first.": "Lege zuerst über das Schild einen Verein an.",
   "Account setup": "Kontoeinrichtung",
   "Add a club member to this team": "Vereinsmitglied diesem Team zuweisen",
   You: "Du",
@@ -20,60 +59,57 @@ const german = {
     "Du kannst dich selbst als Spieler oder Coach zuweisen. Nur ein anderer Admin kann deine Rolle als Teamleitung ändern.",
   "Open team settings": "Teameinstellungen öffnen",
   "Teams to move or delete": "Zu verschiebende oder zu löschende Teams",
-  "Open organization": "Organisation öffnen",
+  "Open club": "Verein öffnen",
   "Admin access": "Adminrechte",
   "Club workspace": "Vereinsbereich",
   "Team transfers": "Teamübertragungen",
-  "Select a club to manage its administrators and transfer teams. Use the building to manage its roster, branding and invitations.":
-    "Wähle einen Verein aus, um Adminrechte und Teamübertragungen zu verwalten. Über das Gebäude gelangst du zu Mitgliedern, Vereinsdesign und Einladungen.",
+  "Select a club to manage its administrators and transfer teams. Use the pennant to manage its roster, branding and invitations.":
+    "Verwalte Adminrechte und Teamübertragungen. Über die Flagge gelangst du zu Mitgliedern, Vereinsdesign und Einladungen.",
   "Choose a club and assign a team now or later.":
     "Wähle einen Verein und weise das Team jetzt oder später zu.",
   "Open invitations": "Einladungen öffnen",
-  "Manage invitations in the relevant organization. This overview includes all organizations.":
-    "Verwalte Einladungen in der jeweiligen Organisation. Diese Übersicht umfasst alle Organisationen.",
+  "Manage invitations in the relevant club. This overview includes all clubs.":
+    "Verwalte Einladungen im jeweiligen Verein. Diese Übersicht umfasst alle Vereine.",
   "Transfer and delete": "Übertragen und löschen",
-  "Organization access is separate from film access.":
-    "Organisationsrechte und Videozugriff sind getrennt.",
-  "Add the person to this organization under Members first.":
-    "Füge die Person zuerst unter Mitglieder der Organisation hinzu.",
+  "Club access is separate from film access.": "Vereinsrechte und Videozugriff sind getrennt.",
+  "Add the person to this club under Members first.":
+    "Füge die Person zuerst unter Mitglieder des Vereins hinzu.",
   "This team still has data. Transfer its contents before deleting it.":
     "Dieses Team enthält noch Daten. Übertrage sie vor dem Löschen auf ein anderes Team.",
-  "Remove team memberships and organization admin access first.":
-    "Entferne zuerst Teammitgliedschaften und Organisationsadminrechte.",
-  "Organization member": "Organisationsmitglied",
-  "No organization": "Keine Organisation",
-  "Add to organization": "Zur Organisation hinzufügen",
-  "Remove from organization": "Aus Organisation entfernen",
+  "Remove team memberships and club admin access first.":
+    "Entferne zuerst Teammitgliedschaften und Vereinsadminrechte.",
+  "Club member": "Vereinsmitglied",
+  "No club": "Kein Verein",
+  "Add to club": "Zum Verein hinzufügen",
+  "Remove from club": "Aus Verein entfernen",
   "Add an existing account": "Bestehendes Konto hinzufügen",
-  "Choose an organization first": "Zuerst Organisation auswählen",
+  "Choose a club first": "Zuerst Verein auswählen",
   "Choose a team later": "Team später auswählen",
   "No team assigned yet.": "Noch keinem Team zugewiesen.",
-  "Organization membership does not grant film access. Choose a team and role separately.":
-    "Die Mitgliedschaft in der Organisation gewährt keinen Videozugriff. Wähle Team und Rolle separat.",
-  "Your organization admin can assign a team, or you can join using a team code.":
-    "Dein Organisationsadmin kann dir ein Team zuweisen. Alternativ kannst du mit einem Teamcode beitreten.",
-  "Delete organization": "Organisation löschen",
+  "Club membership does not grant film access. Choose a team and role separately.":
+    "Die Mitgliedschaft im Verein gewährt keinen Videozugriff. Wähle Team und Rolle separat.",
+  "Your club admin can assign a team, or you can join using a team code.":
+    "Dein Vereinsadmin kann dir ein Team zuweisen. Alternativ kannst du mit einem Teamcode beitreten.",
+  "Delete club": "Verein löschen",
   "Delete empty team": "Leeres Team löschen",
-  "Move or delete all teams before deleting this organization.":
-    "Verschiebe oder lösche alle Teams, bevor du diese Organisation löschst.",
+  "Move or delete all teams before deleting this club.":
+    "Verschiebe oder lösche alle Teams, bevor du diesen Verein löschst.",
   "Teams with sessions, footage or playbook data must be transferred first.":
     "Teams mit Einheiten, Videos oder Playbook-Daten müssen zuerst übertragen werden.",
-  "Organization deleted": "Organisation gelöscht",
-  "Added organization member": "Organisationsmitglied hinzugefügt",
-  "Removed organization member": "Organisationsmitglied entfernt",
-  "Organization access": "Organisationszugriff",
+  "Club deleted": "Verein gelöscht",
+  "Added club member": "Vereinsmitglied hinzugefügt",
+  "Removed club member": "Vereinsmitglied entfernt",
+  "Club access": "Vereinszugriff",
   "Your team": "Dein Team",
-  "You manage this team. Club-wide settings are managed by an organization admin.":
-    "Du verwaltest dieses Team. Die Einstellungen der gesamten Organisation verwaltet ein Organisationsadmin.",
+  "You manage this team. Club-wide settings are managed by a club admin.":
+    "Du verwaltest dieses Team. Die Einstellungen des gesamten Vereins verwaltet ein Vereinsadmin.",
   "Assign team later": "Team später zuweisen",
   "No team": "Kein Team",
-  "Add a team after assigning an organization.":
-    "Weise zuerst eine Organisation und danach ein Team zu.",
+  "Add a team after assigning a club.": "Weise zuerst einen Verein und danach ein Team zu.",
   "Team assignments": "Teamzuweisungen",
-  "This organization is unavailable. Select another organization.":
-    "Diese Organisation ist nicht verfügbar. Wähle eine andere Organisation aus.",
-  "Discard unsaved organization changes?":
-    "Ungespeicherte Änderungen an der Organisation verwerfen?",
+  "This club is unavailable. Select another club.":
+    "Dieser Verein ist nicht verfügbar. Wähle einen anderen Verein aus.",
+  "Discard unsaved club changes?": "Ungespeicherte Änderungen am Verein verwerfen?",
   "Signed in": "Angemeldet",
   "Signed out": "Abgemeldet",
   "Team moved out": "Team abgegeben",
@@ -86,37 +122,36 @@ const german = {
   "Clip deleted": "Clip gelöscht",
   "Comment added": "Kommentar hinzugefügt",
   "Comment deleted": "Kommentar gelöscht",
-  Organization: "Organisation",
-  Organizations: "Organisationen",
-  "Organization admin": "Organisationsadmin",
-  "Organization admins": "Organisationsadmins",
-  "Organization settings": "Organisationseinstellungen",
-  "Organization name": "Organisationsname",
-  "Organization console": "Organisationsverwaltung",
-  "New organization": "Neue Organisation",
-  "Create organization": "Organisation erstellen",
-  "Manage organizations": "Organisationen verwalten",
-  "Manage organization": "Organisation verwalten",
-  "Choose organization": "Organisation auswählen",
-  "Choose an organization to manage its teams and members.":
-    "Wähle eine Organisation aus, um Teams und Mitglieder zu verwalten.",
-  "Create an organization before adding teams.":
-    "Erstelle zuerst eine Organisation und füge dann Teams hinzu.",
+  Club: "Verein",
+  Clubs: "Vereine",
+  "Club admin": "Vereinsadmin",
+  "Club admins": "Vereinsadmins",
+  "Club settings": "Vereinseinstellungen",
+  "Club name": "Vereinsname",
+  "Club management": "Vereinsverwaltung",
+  "New club": "Neuer Verein",
+  "Create club": "Verein erstellen",
+  "Manage clubs": "Vereine verwalten",
+  "Manage club": "Verein verwalten",
+  "Choose club": "Verein auswählen",
+  "Choose a club to manage its teams and members.":
+    "Wähle einen Verein aus, um Teams und Mitglieder zu verwalten.",
+  "Create a club before adding teams.": "Erstelle zuerst einen Verein und füge dann Teams hinzu.",
   "Platform administration": "Plattformverwaltung",
   "Platform audit": "Plattformverlauf",
-  "Organization audit": "Organisationsverlauf",
+  "Club audit": "Vereinsverlauf",
   "All activity": "Alle Aktivitäten",
   "Platform only": "Nur Plattform",
   Platform: "Plattform",
   "Audit scope": "Bereich des Audit-Verlaufs",
   "Team activity": "Teamaktivität",
-  "This history covers the selected organization and its teams only.":
-    "Dieser Verlauf umfasst nur die ausgewählte Organisation und ihre Teams.",
+  "This history covers the selected club and its teams only.":
+    "Dieser Verlauf umfasst nur den ausgewählten Verein und seine Teams.",
   "Only the latest 500 events are shown.": "Angezeigt werden die letzten 500 Ereignisse.",
-  "Created organization": "Organisation erstellt",
-  "Updated organization": "Organisation geändert",
-  "Organization admin added": "Organisationsadmin hinzugefügt",
-  "Organization admin removed": "Organisationsadmin entfernt",
+  "Created club": "Verein erstellt",
+  "Updated club": "Verein geändert",
+  "Club admin added": "Vereinsadmin hinzugefügt",
+  "Club admin removed": "Vereinsadmin entfernt",
   "Moved team": "Team verschoben",
   "Team created": "Team erstellt",
   "Team updated": "Team geändert",
@@ -140,9 +175,9 @@ const german = {
   "Choose account": "Konto auswählen",
   "Add administrator": "Admin hinzufügen",
   "Remove administrator": "Admin entfernen",
-  "Organization admins manage teams and members. Film access requires a separate team membership.":
-    "Organisationsadmins verwalten Teams und Mitglieder. Für Videozugriff ist eine eigene Teammitgliedschaft erforderlich.",
-  "No organization admins yet.": "Noch keine Organisationsadmins.",
+  "Club admins manage teams and members. Film access requires a separate team membership.":
+    "Vereinsadmins verwalten Teams und Mitglieder. Für Videozugriff ist eine eigene Teammitgliedschaft erforderlich.",
+  "No club admins yet.": "Noch keine Vereinsadmins.",
   Members: "Mitglieder",
   "Manage memberships": "Mitgliedschaften verwalten",
   "Search members": "Mitglieder suchen",
@@ -153,7 +188,7 @@ const german = {
   "New invitation": "Neue Einladung",
   "For a new account, send an invitation. Existing members can be assigned to more teams under Members.":
     "Lade neue Konten per E-Mail ein. Bestehende Mitglieder kannst du unter „Mitglieder“ weiteren Teams zuweisen.",
-  "Move to organization": "In Organisation verschieben",
+  "Move to club": "In anderen Verein verschieben",
   "Move team": "Team verschieben",
   "No active manager": "Keine aktive Teamleitung",
   "Assign a manager": "Teamleitung zuweisen",
@@ -166,7 +201,7 @@ const german = {
     "Das aktive Team hat sich geändert. Lade Film Hub neu.",
   "Assign another active manager before removing the last manager.":
     "Weise zuerst eine weitere aktive Teamleitung zu.",
-  "Unable to load this organization.": "Diese Organisation konnte nicht geladen werden.",
+  "Unable to load this club.": "Dieser Verein konnte nicht geladen werden.",
   Code: "Code",
   Create: "Erstellen",
   Manager: "Teamleitung",

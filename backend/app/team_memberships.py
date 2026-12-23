@@ -54,7 +54,9 @@ class Join(BaseModel, extra="forbid"):
 
 def lock_team(db, team_id):
     # Serialize roster mutations with each other and with transfers/deletions.
-    team = db.scalar(select(Team).where(Team.id == team_id).with_for_update())
+    team = db.scalar(
+        select(Team).where(Team.id == team_id, Team.deleted_at.is_(None)).with_for_update()
+    )
     if not team:
         raise HTTPException(404, "Team not found.")
     return team
@@ -99,9 +101,13 @@ def add_membership(db, user, team_id, role):
     existing = preferred_membership(db, user)
     if db.scalar(select(Membership.id).filter_by(user_id=user.id, team_id=team_id)):
         raise HTTPException(409, "This account already belongs to that team.")
-    if not existing or existing.team_id != user.default_team_id:
+    # A preference for a team in Trash remains valid on restoration. Avoid
+    # overwriting it as a side effect of assigning another active team.
+    if not user.default_team_id or not db.scalar(
+        select(Membership.id).filter_by(user_id=user.id, team_id=user.default_team_id)
+    ):
         user.default_team_id = existing.team_id if existing else team_id
-    pin_unset_sessions(db, user.id, user.default_team_id)
+    pin_unset_sessions(db, user.id, existing.team_id if existing else team_id)
     ensure_affiliation(db, db.get(Team, team_id).organization_id, [user.id])
     member = Membership(id=str(uuid4()), team_id=team_id, user_id=user.id, role=role)
     db.add(member)
@@ -274,6 +280,45 @@ def assign(
     return result
 
 
+def repair_team_selections(db, users, removed_team_id):
+    """Repair affected sessions without discarding a default waiting in Trash.
+
+    Call after flushing the membership removals, with the affected users locked.
+    An explicit preference survives as long as that membership still exists;
+    a session losing its team must instead receive a *visible* fallback.
+    """
+    accounts = {user.id: user for user in users}
+    if not accounts:
+        return
+    valid_defaults = set()
+    fallback = {}
+    for user_id, team_id, deleted_at in db.execute(
+        select(Membership.user_id, Membership.team_id, Team.deleted_at)
+        .join(Team)
+        .where(Membership.user_id.in_(accounts))
+        .order_by(Membership.team_id)
+    ):
+        preferred = team_id == accounts[user_id].default_team_id
+        if preferred:
+            valid_defaults.add(user_id)
+        if deleted_at is None and (preferred or user_id not in fallback):
+            fallback[user_id] = team_id
+    by_destination = {}
+    for user_id, user in accounts.items():
+        next_team = fallback.get(user_id)
+        if user_id not in valid_defaults:
+            user.default_team_id = next_team
+        by_destination.setdefault(next_team, []).append(user_id)
+    for next_team, user_ids in by_destination.items():
+        db.execute(
+            update(LoginSession)
+            .where(
+                LoginSession.user_id.in_(user_ids), LoginSession.active_team_id == removed_team_id
+            )
+            .values(active_team_id=next_team)
+        )
+
+
 def edit_membership(db, team_id, membership_id, role, *, is_manager=False, restricted_actor=None):
     user_id = db.scalar(select(Membership.user_id).filter_by(id=membership_id, team_id=team_id))
     if not user_id:
@@ -292,9 +337,7 @@ def edit_membership(db, team_id, membership_id, role, *, is_manager=False, restr
     if member.user_id == restricted_actor and (member.role == "manager" or role == "manager"):
         raise HTTPException(403, "Ask another administrator to change your manager role.")
     if is_manager and (member.role == "manager" or role == "manager"):
-        raise HTTPException(
-            403, "Team managers require an organization administrator or maintainer."
-        )
+        raise HTTPException(403, "Team managers require a club administrator or maintainer.")
     if member.role == "manager" and role != "manager":
         protect_last_manager(db, member, user)
         db.execute(delete(TeamJoinCode).where(TeamJoinCode.issuer_id == member.id))
@@ -303,13 +346,7 @@ def edit_membership(db, team_id, membership_id, role, *, is_manager=False, restr
     else:
         db.delete(member)
         db.flush()
-        fallback = preferred_membership(db, user)
-        user.default_team_id = fallback.team_id if fallback else None
-        db.execute(
-            update(LoginSession)
-            .where(LoginSession.user_id == user_id, LoginSession.active_team_id == team_id)
-            .values(active_team_id=user.default_team_id)
-        )
+        repair_team_selections(db, [user], team_id)
     db.commit()
     return {"ok": True}
 

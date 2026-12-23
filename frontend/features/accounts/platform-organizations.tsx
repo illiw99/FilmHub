@@ -9,7 +9,10 @@ import { BrandMark } from "./branding";
 import type { Team } from "./admin-console";
 import type { Mutation } from "./organization-members";
 
-export type PlatformOrganization = Organization & { admin_ids?: string[] };
+export type PlatformOrganization = Organization & {
+  admin_ids?: string[];
+  trashed_team_count?: number;
+};
 type Account = {
   id: string;
   name: string;
@@ -98,11 +101,11 @@ export default function PlatformOrganizations(props: Props) {
     <section className="platformClubs">
       <div>
         <h2>
-          {t("Organizations")} <span className="adminTotal">{clubs.length}</span>
+          {t("Clubs")} <span className="adminTotal">{clubs.length}</span>
         </h2>
         <p>
           {t(
-            "Select a club to manage its administrators and transfer teams. Use the building to manage its roster, branding and invitations.",
+            "Select a club to manage its administrators and transfer teams. Use the pennant to manage its roster, branding and invitations.",
           )}
         </p>
       </div>
@@ -116,12 +119,12 @@ export default function PlatformOrganizations(props: Props) {
         }}
       >
         <label>
-          {t("Organization name")}
+          {t("Club name")}
           <input name="name" required maxLength={120} pattern=".*\S.*" />
         </label>
         <button type="submit" className="primary" disabled={busy}>
           <ActionIcon name="add" />
-          {t("Create organization")}
+          {t("Create club")}
         </button>
       </form>
       {clubs.map((org) => (
@@ -159,12 +162,12 @@ function PlatformClub({
         <div>
           <h3>{org.name}</h3>
           <small>
-            {t("Teams")}: {local.length} · {t("Members")}: {roster.length} ·{" "}
-            {t("Organization admins")}: {admins.length}
+            {t("Teams")}: {local.length} · {t("Members")}: {roster.length} · {t("Club admins")}:{" "}
+            {admins.length}
           </small>
         </div>
         <button className="secondary" disabled={busy} onClick={() => onOpen(org.id)}>
-          {t("Open organization")}
+          {t("Open club")}
           <ActionIcon name="forward" />
         </button>
       </div>
@@ -176,7 +179,7 @@ function PlatformClub({
         </summary>
         <p>
           {t(
-            "Organization admins manage teams and members. Film access requires a separate team membership.",
+            "Club admins manage teams and members. Film access requires a separate team membership.",
           )}
         </p>
         {available.length ? (
@@ -193,7 +196,7 @@ function PlatformClub({
             }}
           >
             <label>
-              {t("Organization member")}
+              {t("Club member")}
               <select
                 value={user?.id || ""}
                 onChange={(event) => setSelected(event.target.value)}
@@ -215,7 +218,7 @@ function PlatformClub({
             </button>
           </form>
         ) : (
-          <p>{t("Add the person to this organization under Members first.")}</p>
+          <p>{t("Add the person to this club under Members first.")}</p>
         )}
         {admins.map((person) => (
           <div key={person.id} className="clubItem">
@@ -298,10 +301,10 @@ function PlatformClub({
                   }}
                 >
                   <label>
-                    {t("Move to organization")}
+                    {t("Move to club")}
                     <select name="organization" required defaultValue="">
                       <option disabled value="">
-                        {t("Choose organization")}
+                        {t("Choose club")}
                       </option>
                       {clubs
                         .filter((c) => c.id !== org.id)
@@ -338,13 +341,19 @@ function PlatformClub({
       <details className="clubRemove">
         <summary>
           <ActionIcon name="trash" />
-          {t("Delete organization")}
+          {t("Delete club")}
           <ActionIcon name="chevron" />
         </summary>
         <div className="orgDelete">
+          {!!org.trashed_team_count && (
+            <small>
+              {t("Teams in Trash")}: {org.trashed_team_count}.{" "}
+              {t("Restore and move them or wait for permanent deletion.")}
+            </small>
+          )}
           {local.length > 0 && (
             <small>
-              {t("Move or delete all teams before deleting this organization.")}{" "}
+              {t("Move or delete all teams before deleting this club.")}{" "}
               {t("Teams to move or delete")}:{" "}
               {local.map((team) => team.rawName || team.name).join(", ")}.
             </small>
@@ -352,21 +361,21 @@ function PlatformClub({
           <button
             type="button"
             className="secondary adminDanger"
-            disabled={busy || !!local.length}
+            disabled={busy || !!local.length || !!org.trashed_team_count}
             onClick={async () => {
               const text =
                 locale === "de"
-                  ? "Organisation „" +
+                  ? "Verein „" +
                     org.name +
-                    "“ löschen? Mitgliedschaften, Adminrechte und Einladungen der Organisation werden entfernt. Konten und Audit-Verlauf bleiben bestehen."
+                    "“ löschen? Mitgliedschaften, Adminrechte und Einladungen des Vereins werden entfernt. Konten und Audit-Verlauf bleiben bestehen."
                   : "Delete " +
                     org.name +
                     "? This removes its memberships, admin grants and invitations. User accounts and audit history are retained.";
-              if (await confirm("Delete organization", text)) await mutate(path, "DELETE");
+              if (await confirm("Delete club", text)) await mutate(path, "DELETE");
             }}
           >
             <ActionIcon name="trash" />
-            {t("Delete organization")}
+            {t("Delete club")}
           </button>
         </div>
       </details>

@@ -2829,7 +2829,7 @@ test('maintainer can create and rename a team, choose it for an invite and assig
   const button = name=>page.getByRole('button',{name,exact:true});
   await page.goto(base);
   await page.getByLabel('My profile',{exact:true}).click();
-  await button('Admin console').click();
+  await button('Platform administration').click();
   await page.getByRole('tab',{name:'Teams',exact:true}).click();
   await page.getByLabel('New team name').fill('Varsity');
   await button('Create team').click();
@@ -2945,7 +2945,7 @@ test('admin skeleton gives way to data, keeps results mounted on refresh and cle
   });
   await page.goto(base);
   await page.getByLabel('My profile').click();
-  await page.getByRole('button',{name:'Admin console'}).click();
+  await page.getByRole('button',{name:'Platform administration'}).click();
   const panel=page.locator('.adminConsole');
   await panel.getByRole('status').filter({hasText:'Loading administration…'}).waitFor();
   assert.ok(await panel.locator('.stateSkeleton').isVisible());
@@ -3299,7 +3299,7 @@ test('startup distinguishes an empty library from a maintainer without a team', 
   await page.reload();
   await page.getByRole('heading', {name:'Your account is ready'}).waitFor();
   await page.getByRole('button', {name:'My profile'}).click();
-  await page.getByRole('button', {name:'Admin console'}).waitFor();
+  await page.getByRole('button', {name:'Platform administration'}).waitFor();
   assert.equal(counts.films, 1);
   assert.equal(counts.games, 1);
 });
@@ -4985,7 +4985,7 @@ test('German maintainer console localizes teams, role access, invites and audit'
   await page.goto(base);
   await page.getByLabel(/^(Language|Sprache)$/).selectOption('de');
   await page.getByLabel('Mein Profil', {exact:true}).click();
-  await button('Admin-Konsole').click();
+  await button('Plattformverwaltung').click();
   await page.getByRole('heading', {name:'Admin-Konsole', exact:true}).waitFor();
   assert.equal(await page.locator('html').getAttribute('lang'), 'de');
   await page.getByRole('tab',{name:'Teams',exact:true}).click();
@@ -5848,7 +5848,8 @@ test('profile keeps explicit name boundaries and player details across tabs and 
   for(const name of ['Profile','Preferences','Security']){
     await tab(name).click();
     assert.ok(await button('Log out').isVisible());
-    assert.ok(await button('Admin console').isVisible());
+    assert.equal(await button('Admin console').count(),0);
+    assert.ok(await page.locator('.appTopbar .platformButton').isVisible());
   }
   await button('Edit profile').click();
   assert.equal(await first.inputValue(),'Sam');
@@ -5877,7 +5878,7 @@ test('profile keeps explicit name boundaries and player details across tabs and 
     const buttons=await profile.locator('.profileActions button').evaluateAll(elements=>elements.map(el=>{
       const {x,y,right,height}=el.getBoundingClientRect();return {x,y,right,height};
     }));
-    assert.equal(buttons.length,3);
+    assert.equal(buttons.length,2);
     for(const [index,box] of buttons.entries()) {
       assert.equal(box.y,buttons[0].y);
       assert.equal(box.height,buttons[0].height);
@@ -6015,7 +6016,7 @@ async function stubManagement(page) {
 
 for (const maintainer of [true, false]) {
   const path = maintainer ? '/profile/admin' : '/profile/team';
-  const action = maintainer ? 'Admin console' : 'Team members';
+  const action = maintainer ? 'Platform administration' : 'Team members';
   test(`${action} has a reloadable URL, browser history and a safe return to the clip`, async t => {
     const {page, identity, counts} = await fixture(t,true,maintainer?'coach':'manager');
     identity.is_maintainer = maintainer;
@@ -6094,7 +6095,7 @@ test('management detour preserves a mounted session filter and queued uploads', 
   assert.ok(await page.locator('.shortcutPanel').evaluate(node =>
     !CSS.supports('position-try-fallbacks', 'flip-block') || getComputedStyle(node).positionTryFallbacks === 'none'));
   await button('My profile').click();
-  await button('Admin console').click();
+  await button('Platform administration').click();
   await page.locator('#admin-panel').waitFor();
   await page.locator('a.teamBrand').click();
   await answerConfirmation(page, 'Discard', false);
@@ -6126,7 +6127,7 @@ test('management preserves paired clip navigation through console and film reloa
   await send(2);
   await page.evaluate(() => history.replaceState(null, '', location.href + '&unrelated=private#unrelated'));
   await button('My profile').click();
-  await button('Admin console').click();
+  await button('Platform administration').click();
   await page.locator('#admin-panel').waitFor();
   assert.equal(page.url(), base + '/profile/admin');
   assert.equal(await page.evaluate(() => history.state.filmhubProfile), target(2));
@@ -7355,13 +7356,13 @@ test('a maintainer can reach both workspaces via My teams without losing a roste
   const email = page.getByLabel('Email',{exact:true});
   await email.fill('draft@example.test');
   await button('My profile').click();
-  await button('Admin console').click();
+  await button('Platform administration').click();
   await answerConfirmation(page,'Discard',false);
   await button('Back to film').click();
   await email.waitFor();
   assert.equal(await email.inputValue(),'draft@example.test');
   await button('My profile').click();
-  await button('Admin console').click();
+  await button('Platform administration').click();
   await answerConfirmation(page,'Discard');
   await page.locator('#admin-panel').waitFor();
   await button('My profile').click();
@@ -7441,7 +7442,7 @@ test('teamless maintainer can provision an organization and filter the platform 
   await page.getByLabel('Audit scope').selectOption('platform');
   await page.locator('.adminAudit').getByText('Signed in').waitFor();
   assert.ok(filters.includes('?organization_id=one') && filters.includes('?platform_only=true'));
-  await page.getByRole('tab',{name:'Organizations',exact:true}).click();
+  await page.getByRole('tab',{name:'Clubs',exact:true}).click();
   assert.equal(await page.locator('.adminTeamNew').count(),0);
   for(const width of [320,768,1440]) {
     await page.setViewportSize({width,height:820});
@@ -7452,10 +7453,10 @@ test('teamless maintainer can provision an organization and filter the platform 
     }), 'Organization name and action stay aligned at '+width);
   }
   await page.locator('.newClubForm input').fill('Wildcats');
-  await page.getByRole('button',{name:'Create organization',exact:true}).click();
+  await page.getByRole('button',{name:'Create club',exact:true}).click();
   const card=page.locator('.platformClub').filter({hasText:'Wildcats'});
-  await card.getByRole('button',{name:'Open organization'}).click();
-  await page.waitForURL(base+'/organizations?club=two');
+  await card.getByRole('button',{name:'Open club'}).click();
+  await page.waitForURL(base+'/clubs?club=two');
   await page.reload();
   await page.locator('.clubAdd').waitFor();
   assert.equal(await page.locator('.orgSelector select').inputValue(),'two');
@@ -7491,8 +7492,8 @@ test('club admin manages only the chosen organization and its audit without a te
   });
   await page.goto(base);
   await page.locator('.clubAdd').waitFor();
-  assert.equal(page.url(),base+'/organizations');
-  assert.equal(await page.getByRole('button',{name:'New organization'}).count(),0);
+  assert.equal(page.url(),base+'/clubs');
+  assert.equal(await page.getByRole('button',{name:'New club'}).count(),0);
   assert.equal(await page.locator('.orgSelector option').count(),2);
   await page.locator('.clubAdd input').fill('Damen');
   await page.locator('.clubAdd button').click();
@@ -7539,7 +7540,7 @@ test('a coach can view team members and upload video but cannot onboard accounts
   await page.goto(base+'/profile/team');
   await page.getByText('Test player').waitFor();
   assert.equal(await page.locator('.teamRegistration,.teamSettingsBox,.teamRoster select,.teamRoster .adminDanger').count(),0);
-  await page.goto(base+'/organizations');
+  await page.goto(base+'/clubs');
   await page.locator('.profilePage').waitFor();
   assert.equal(page.url(),base+'/profile');
   assert.deepEqual(calls,[]);
@@ -7556,7 +7557,7 @@ test('an unavailable club link never opens a different workspace; switching prot
     return route.fulfill({json:{...id==='a'?a:b,teams:[],invitations:[],members:[]}});
   });
   const picker=page.locator('.orgSelector select');
-  await page.goto(base+'/organizations?club=revoked');
+  await page.goto(base+'/clubs?club=revoked');
   await page.getByRole('alert').filter({hasText:'unavailable'}).waitFor();
   assert.equal(await picker.inputValue(),'');
   assert.equal(await picker.isEnabled(),true);
@@ -7564,7 +7565,7 @@ test('an unavailable club link never opens a different workspace; switching prot
   assert.deepEqual(requests,[]);
   await picker.selectOption('a');
   await page.locator('.clubAdd').waitFor();
-  assert.equal(page.url(),base+'/organizations?club=a');
+  assert.equal(page.url(),base+'/clubs?club=a');
   identity.organizations=[a,b];
   await page.reload();
   const section=name=>page.locator('.orgSections').getByRole('button',{name,exact:true});
@@ -7581,19 +7582,19 @@ test('an unavailable club link never opens a different workspace; switching prot
   assert.ok(requests.every(([method,id])=>method==='GET' && id==='a'));
   await picker.selectOption('b');
   await answerConfirmation(page,'Discard');
-  await page.waitForURL(base+'/organizations?club=b');
+  await page.waitForURL(base+'/clubs?club=b');
   await page.locator('.clubAdd').waitFor();
   assert.deepEqual(requests.at(-1),['GET','b']);
   await page.setViewportSize({width:320,height:780});
   await page.locator('.localeSwitch select').selectOption('de');
-  await page.locator('.clubTools summary').click();
-  const save = page.locator('.clubTools .brandForm button.primary');
+  await page.locator('.orgSections button').last().click();
+  const save = page.locator('.clubSettings button.primary');
   assert.ok(await save.evaluate(el => el.scrollWidth <= el.clientWidth+1 &&
     el.getBoundingClientRect().right <= innerWidth && document.documentElement.scrollWidth <= innerWidth));
   assert.equal(await email.count(),0);
 });
 
-test('the organization building and platform shield are independent header destinations', async t => {
+test('the club pennant and platform shield are independent header destinations', async t => {
   for (const [role,admin,maintainer] of [
     ['manager',false,false], ['player',true,false], ['coach',false,false],
     ['player',false,false], ['player',false,true],
@@ -7610,7 +7611,7 @@ test('the organization building and platform shield are independent header desti
     await page.goto(base);
     await page.locator('.teamTrigger').waitFor();
     const header=page.locator('.appTopbar');
-    const building=header.getByRole('button',{name:'Organization console',exact:true});
+    const building=header.getByRole('button',{name:'Club management',exact:true});
     const shield=header.getByRole('button',{name:'Platform administration',exact:true});
     const canOpenClub=admin || maintainer || role==='manager';
     assert.equal(await header.locator('.organizationButton').count(),Number(canOpenClub));
@@ -7622,7 +7623,7 @@ test('the organization building and platform shield are independent header desti
     assert.ok(icon);
     if(maintainer)assert.notEqual(icon,await shield.locator('svg path').getAttribute('d'));
     await building.click();
-    await page.waitForURL(url=>url.pathname==='/organizations');
+    await page.waitForURL(url=>url.pathname==='/clubs');
     assert.equal(await building.getAttribute('aria-current'),'page');
     if(maintainer){
       await shield.click();
@@ -7663,6 +7664,16 @@ test('long club and team names leave both administration icons visible and separ
         };
       });
       assert.deepEqual(geometry,{fits:true,separate:true,icons:true},locale+' at '+width);
+      const gaps=await page.locator('.appTopbar .accountActions').evaluate(el=>{
+        const faces=[...el.children].map(node=>{
+          const box=node.getBoundingClientRect();
+          const width=node.classList.contains('localeSwitch')?box.width:node.classList.contains('profileButton')?node.firstElementChild.getBoundingClientRect().width:parseFloat(getComputedStyle(node,'::before').width);
+          return {left:box.x+(box.width-width)/2,right:box.right-(box.width-width)/2};
+        });
+        return faces.slice(1).map((face,i)=>face.left-faces[i].right);
+      });
+      assert.ok(Math.max(...gaps)-Math.min(...gaps)<=1&&Math.min(...gaps)>=3,locale+' at '+width+' gaps '+gaps);
+
     }
   }
 });
@@ -7683,11 +7694,11 @@ test('platform onboarding chooses the organization before a team and never carri
   });
   await page.goto(base+'/profile/admin?section=create');
   const org=page.locator('#member-organization'), team=page.locator('#member-team'), role=page.locator('#member-role');
-  await org.waitFor();assert.ok(await team.isDisabled());
+  await org.waitFor();assert.equal(await team.count(),0);assert.equal(await role.count(),0);
   await org.selectOption('one');
   assert.equal(await team.locator('option[value="team-two"]').count(),0);
   await team.selectOption('team-one');await role.selectOption('manager');
-  await org.selectOption('two');assert.equal(await team.inputValue(),'');assert.ok(await role.isDisabled());
+  await org.selectOption('two');assert.equal(await team.inputValue(),'');assert.equal(await role.count(),0);
   assert.equal(await team.locator('option[value="team-one"]').count(),0);
   await page.locator('#member-email').fill('pending@example.com');
   await page.locator('#member-password').fill('synthetic-password');
@@ -7703,7 +7714,7 @@ test('platform onboarding chooses the organization before a team and never carri
   assert.equal(await page.locator('#invite-email').count(),0);
   await page.locator('#invite-organization').selectOption('one');
   await page.locator('.inviteForm button').click();
-  await page.waitForURL(base+'/organizations?club=one&section=invitations');
+  await page.waitForURL(base+'/clubs?club=one&section=invitations');
   await page.locator('.clubPanel input[name=email]').fill('invitee@example.test');
   assert.ok(await page.locator('.clubPanel select[name=role]').isDisabled());
   await page.getByRole('button',{name:'Send invitation'}).click();
@@ -7731,50 +7742,69 @@ test('club-only invitation, explicit member enrollment, team removal and empty o
     if(req.method()==='GET')return route.fallback();
     if(!path.includes('organizations/')) return route.fallback();
     if(path==='/admin/organizations/a/members/p')data.members=[person];
-    if(path==='/api/organizations/a/teams/h')data.teams=[];
+    if(path==='/api/organizations/a/teams/h/trash'){
+      data.teams=[];org.trashed_team_count=1;
+      data.trash=[{...team,deleted_at:new Date().toISOString(),purge_at:new Date(Date.now()+30*86400000).toISOString()}];
+    }
+    if(path==='/api/organizations/a/teams/h/restore'){data.teams=[team];org.trashed_team_count=0;data.trash=[];}
     if(path==='/api/organizations/a/members/p')data.members=[];
     if(path==='/api/organizations/a/invitations')assert.deepEqual(req.postDataJSON(),{email:'invite@example.test',team_id:null});
     writes.push(req.method()+' '+path);
     return route.fulfill({json:{ok:true}});
   });
   const button=name=>page.getByRole('button',{name,exact:true});
-  await page.goto(base+'/organizations');
+  await page.goto(base+'/clubs');
   await page.locator('.clubAdd').waitFor();
-  assert.equal(await button('Delete organization').count(),0);
-  assert.equal(await button('Create organization').count(),0);
+  assert.equal(await button('Delete club').count(),0);
+  assert.equal(await button('Create club').count(),0);
   await page.locator('.platformButton').click();
-  await page.getByRole('tab',{name:'Organizations'}).click();
+  await page.getByRole('tab',{name:'Clubs'}).click();
   await page.locator('.clubRemove summary').click();
-  assert.ok(await button('Delete organization').isDisabled());
-  await button('Open organization').click();
+  assert.ok(await button('Delete club').isDisabled());
+  await button('Open club').click();
   await page.locator('.orgSections button').nth(1).click();
-  await page.locator('select[name=account]').selectOption('p');await button('Add to organization').click();
-  await answerConfirmation(page,'Add to organization');
+  await page.locator('select[name=account]').selectOption('p');await button('Add to club').click();
+  await answerConfirmation(page,'Add to club');
   const member=page.locator('details.clubRow').filter({has:page.locator('summary').filter({hasText:'New Member'})});
   await member.locator('summary').click();
   assert.match(await member.innerText(),/No team membership/);
   assert.ok(await member.getByRole('button',{name:'Assign team'}).isVisible());
-  await button('Remove from organization').click();await answerConfirmation(page,'Remove from organization');
+  await button('Remove from club').click();await answerConfirmation(page,'Remove from club');
   await member.waitFor({state:'detached'});
   await page.locator('.orgSections button').first().click();
   await button('Team settings: Herren').click();
-  await button('Delete team').click();await answerConfirmation(page,'Delete',false);
+  await button('Move to Trash').click();assert.match(await answerConfirmation(page,'Move to Trash',false),/Restore by/);
   assert.equal(writes.length,2);
-  await button('Delete team').click();await answerConfirmation(page,'Delete');
+  await button('Move to Trash').click();await answerConfirmation(page,'Move to Trash');
+  await page.getByText('No teams yet.').waitFor();
+  await button('Trash').click();
+  await page.getByText(/Permanently deleted on/).waitFor();
+  await button('Restore team').click();await answerConfirmation(page,'Restore team',false);
+  assert.equal(writes.length,3);
+  await button('Restore team').click();await answerConfirmation(page,'Restore team');
+  await page.getByText('No teams in Trash.').waitFor();
+  await page.locator('.orgSections button').first().click();
+  await button('Team settings: Herren').click();
+  await button('Move to Trash').click();await answerConfirmation(page,'Move to Trash');
   await page.getByText('No teams yet.').waitFor();
   await page.locator('.orgSections button').nth(2).click();
   await page.locator('.clubPanel input[name=email]').fill('invite@example.test');
   await button('Send invitation').click();
   await page.locator('.orgConsole > .notice[role=status]').waitFor();
   await page.locator('.platformButton').click();
-  await page.getByRole('tab',{name:'Organizations'}).click();
+  await page.getByRole('tab',{name:'Clubs'}).click();
   await page.locator('.clubRemove summary').click();
-  await button('Delete organization').click();await answerConfirmation(page,'Delete organization',false);
-  assert.equal(writes.length,4);
-  await button('Delete organization').click();await answerConfirmation(page,'Delete organization');
+  assert.ok(await button('Delete club').isDisabled());
+  await page.getByText(/Teams in Trash: 1/).waitFor();
+  // Simulate the worker finishing retention, then refresh platform state.
+  org.trashed_team_count=0;data.trash=[];
+  await page.locator('.adminHeaderTools .uiIconButton').click();
+  await button('Delete club').click();await answerConfirmation(page,'Delete club',false);
+  assert.equal(writes.length,6);
+  await button('Delete club').click();await answerConfirmation(page,'Delete club');
   await page.locator('.platformClub').waitFor({state:'detached'});
   assert.ok(deleted);
-  assert.deepEqual(writes,['PUT /admin/organizations/a/members/p','DELETE /api/organizations/a/members/p','DELETE /api/organizations/a/teams/h','POST /api/organizations/a/invitations','DELETE /admin/organizations/a']);
+  assert.deepEqual(writes,['PUT /admin/organizations/a/members/p','DELETE /api/organizations/a/members/p','POST /api/organizations/a/teams/h/trash','POST /api/organizations/a/teams/h/restore','POST /api/organizations/a/teams/h/trash','POST /api/organizations/a/invitations','DELETE /admin/organizations/a']);
 });
 
 test('native organization chevrons are inset in both themes and keep keyboard and forced-color controls', async t => {
@@ -7784,7 +7814,7 @@ test('native organization chevrons are inset in both themes and keep keyboard an
   await page.route('**/mock-api/api/organizations/*',route=>route.fulfill({json:{
     ...clubs.find(club=>route.request().url().endsWith('/'+club.id)),teams:[],members:[],invitations:[],
   }}));
-  await page.goto(base+'/organizations');
+  await page.goto(base+'/clubs');
   const picker=page.locator('.orgSelector select');
   await picker.waitFor();
   const metrics=()=>picker.evaluate(el=>{
@@ -7810,7 +7840,7 @@ test('native organization chevrons are inset in both themes and keep keyboard an
   }
   const initial=await metrics();
   await picker.press('ArrowDown');
-  await page.waitForURL(base+'/organizations?club=b');
+  await page.waitForURL(base+'/clubs?club=b');
   assert.equal(await picker.inputValue(),'b');
   assert.equal((await metrics()).width,initial.width);
   await page.emulateMedia({forcedColors:'active'});
@@ -7897,5 +7927,48 @@ test('selected team shows both club and team for a single organization, includin
         stacked:a.bottom<=b.top+1, fits:box.right<=document.querySelector('.accountActions').getBoundingClientRect().left+1&&document.documentElement.scrollWidth<=innerWidth};
     });
     assert.deepEqual(result,{club:club.name,team:team.team_name,visible:true,stacked:width<=760,fits:true},'team label at '+width);
+  }
+});
+
+test('standalone account has no automatic club or player role, and profile has no admin shortcut',async t=>{
+  const {page,identity,counts}=await fixture(t);
+  Object.assign(identity,{role:null,team_id:null,team_name:null,memberships:[],organizations:[],is_maintainer:true});
+  await page.goto(base+'/profile');
+  const profile=page.locator('.profilePage');
+  await profile.getByText('No club',{exact:true}).waitFor();
+  await profile.getByText('No team assigned',{exact:true}).waitFor();
+  assert.equal(await profile.getByText('Player',{exact:true}).count(),0);
+  assert.equal(await profile.getByRole('button',{name:'Admin console'}).count(),0);
+  await page.locator('.platformButton').waitFor();
+  assert.equal(counts.films+counts.games,0);
+});
+
+test('club settings show a live preview and save only intentional branding changes',async t=>{
+  const {page,identity}=await fixture(t);
+  const club={id:'a',name:'Saints',is_admin:true,color:'#123456'};
+  Object.assign(identity,{role:null,team_id:null,team_name:null,memberships:[],organizations:[club]});
+  const writes=[];
+  await page.route('**/mock-api/api/organizations/a',r=>{
+    if(r.request().method()==='PATCH'){
+      const change=r.request().postDataJSON();writes.push(change);Object.assign(club,change);
+    }
+    return r.fulfill({json:{...club,members:[],invitations:[],teams:[]}});
+  });
+  await page.goto(base+'/clubs?section=settings');
+  const form=page.locator('.clubSettings');
+  await form.waitFor();
+  await form.locator('input[name=name]').fill('DeLaSalle Saints');
+  await form.locator('.clubSwatches button').first().click();
+  assert.equal(await form.locator('.previewTitle').innerText(),'DeLaSalle Saints');
+  assert.equal(writes.length,0);
+  await page.locator('.orgSections button').first().click();await answerConfirmation(page,'Discard',false);
+  await form.locator('button.primary').click();await form.getByText('Changes saved.').waitFor();
+  assert.deepEqual(writes,[{name:'DeLaSalle Saints',color:'#4149a4'}]);
+  await page.reload();await form.getByText('DeLaSalle Saints',{exact:true}).waitFor();
+  await page.locator('.localeSwitch select').selectOption('de');
+  for(const width of [320,390,768,1440]){
+    await page.setViewportSize({width,height:820});
+    assert.ok(await form.evaluate(el=>document.documentElement.scrollWidth<=innerWidth &&
+      [...el.querySelectorAll('button,label,input')].filter(n=>n.offsetWidth).every(n=>n.getBoundingClientRect().right<=innerWidth+1&&n.scrollWidth<=n.clientWidth+1)), 'settings fit at '+width);
   }
 });

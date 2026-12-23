@@ -64,19 +64,30 @@ export default function ProfilePage({
       editButton.current?.focus({ preventScroll: true });
   }, [edit, section]);
   const account = identity.mode === "accounts";
-  const manage = t(identity.is_maintainer ? "Admin console" : "Team members");
+  const clubs = identity.organizations ?? [];
+  const activeRole = identity.team_id ? identity.role : null;
   const icons = { Profile: "person", Preferences: "tune", Security: "shield" } as const;
   const facts = [
-    { label: t("Team"), icon: "team", value: identity.team_name || t("No team assigned") },
-    ...(identity.team_id
+    {
+      label: t("Team"),
+      icon: "team",
+      value: activeRole ? identity.team_name : t("No team assigned"),
+    },
+    ...(activeRole
       ? [
           {
             label: t("Team role"),
             icon: "person",
-            value: t(roleNames[identity.role]),
+            value: t(roleNames[activeRole]),
           } as const,
         ]
-      : []),
+      : [
+          {
+            label: t(clubs.length > 1 ? "Clubs" : "Club"),
+            icon: "pennant",
+            value: clubs.map((club) => club.name).join(" · ") || t("No club"),
+          } as const,
+        ]),
     ...(account
       ? ([
           {
@@ -150,20 +161,18 @@ export default function ProfilePage({
                 <span className="shortAction">{t("Teams")}</span>
               </a>
             )}
-            {onManage && (
+            {!identity.is_maintainer && onManage && (
               <Button
                 variant="secondary"
                 type="button"
                 disabled={busy || photoBusy || saving || edit === "editing"}
-                aria-label={manage}
-                title={manage}
+                aria-label={t("Team members")}
+                title={t("Team members")}
                 onClick={onManage}
               >
-                <ActionIcon name={identity.is_maintainer ? "shield" : "team"} />
-                <span className="fullAction">{manage}</span>
-                <span className="shortAction">
-                  {t(identity.is_maintainer ? "Console" : "Team")}
-                </span>
+                <ActionIcon name="team" />
+                <span className="fullAction">{t("Team members")}</span>
+                <span className="shortAction">{t("Team")}</span>
               </Button>
             )}
             <Button

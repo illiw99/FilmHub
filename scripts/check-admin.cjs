@@ -165,7 +165,7 @@ for (const locale of ["en", "de"]) {
         .click();
       await page
         .getByRole("button", {
-          name: locale === "de" ? "Admin-Konsole" : "Admin console",
+          name: locale === "de" ? "Plattformverwaltung" : "Platform administration",
         })
         .click();
       const tabs = page.getByRole("tablist", {
@@ -688,7 +688,7 @@ test("maintainer section survives reload and browser Back from profile", async (
   }
   await page.goto(base);
   await profile.click();
-  await page.getByRole("button", {name:"Admin console"}).click();
+  await page.getByRole("button", {name:"Platform administration"}).click();
   await page.waitForURL(base + "/profile/admin");
   const historyLength = await page.evaluate(() => history.length);
   await audit.click();
@@ -698,7 +698,7 @@ test("maintainer section survives reload and browser Back from profile", async (
   await expectAudit();
   await profile.click();
   await page.waitForURL(base + "/profile");
-  await page.getByRole("button", {name:"Admin console"}).waitFor();
+  await page.getByRole("button", {name:"Platform administration"}).waitFor();
   await page.goBack();
   await expectAudit();
 });

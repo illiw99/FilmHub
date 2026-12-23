@@ -495,13 +495,6 @@ html[data-theme] .filmApp .localeSwitch select {
     display: inline;
   }
 }
-@media (max-width: 440px) {
-  .profileActions:has(.profileTeamLink)
-    :is(button:not(.profileLogout), .profileTeamLink)
-    .actionIcon {
-    display: none;
-  }
-}
 @media (max-width: 580px) {
   .profileTabs button {
     flex-direction: column;

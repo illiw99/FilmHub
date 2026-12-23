@@ -138,6 +138,15 @@ def test_org_only_invitation_has_no_implicit_team_and_reissue_is_isolated(accoun
         assert created.status_code == 200
         me = created.json()
         assert me["team_id"] is None and me["default_team_id"] is None and me["memberships"] == []
+        assert me["role"] is None and invitee.get("/api/me").json()["role"] is None
+        assert (
+            invitee.post(
+                "/auth/login",
+                headers=ORIGIN,
+                json={"email": payload["email"], "password": "correct password"},
+            ).json()["role"]
+            is None
+        )
         assert not me["is_maintainer"] and [
             (c["id"], c["is_admin"]) for c in me["organizations"]
         ] == [(org, False)]
@@ -438,7 +447,7 @@ def test_club_admin_can_explicitly_join_as_player_or_coach_without_self_granting
     ).json()["id"]
     with TestClient(app) as club:
         me = login(club, "club").json()
-        assert me["team_id"] is None and not me["is_maintainer"]
+        assert me["team_id"] is None and me["role"] is None and not me["is_maintainer"]
         assert club.get("/api/films").status_code == 403
         assert (
             club.post(
@@ -474,6 +483,7 @@ def test_club_admin_can_explicitly_join_as_player_or_coach_without_self_granting
                 == expected
             )
         assert club.delete(change, headers=ORIGIN).status_code == 200
+        assert club.get("/api/me").json()["role"] is None
         assert club.get("/api/films").status_code == 403
         assert club.get("/api/me").json()["organizations"][0]["is_admin"]
         history = club.get(ROOT + "/audit").json()
@@ -513,3 +523,49 @@ def test_self_manager_protection_is_distinct_from_the_last_manager_guard(account
         assert club.get("/api/me").json()["role"] == "manager"
     assert admin.patch(member + "admin", headers=ORIGIN, json={"role": "coach"}).status_code == 200
     assert admin.delete(member + "player", headers=ORIGIN).status_code == 409
+
+
+def test_standalone_accounts_have_no_implicit_player_role_or_film_rights(accounts):
+    admin, _ = accounts
+    maintainer = login(admin, "ops").json()
+    assert maintainer["is_maintainer"] and maintainer["role"] is None
+    assert admin.get("/api/me").json()["role"] is None
+    assert admin.get("/api/films").status_code == 403
+    created = admin.post(
+        "/admin/users",
+        headers=ORIGIN,
+        json={"email": "standalone@example.com", "password": "correct password", "team_id": None},
+    )
+    assert created.status_code == 201
+    assert created.json()["role"] is None and created.json()["organization_ids"] == []
+    with TestClient(app) as standalone:
+        profile = login(standalone, "standalone").json()
+        assert profile == standalone.get("/api/me").json()
+        assert profile["role"] is None and profile["team_id"] is None
+        assert profile["memberships"] == profile["organizations"] == []
+        assert not profile["is_maintainer"]
+        assert standalone.get("/auth/session").json() == {"mode": "accounts", "authenticated": True}
+        assert (
+            standalone.patch("/api/me", headers=ORIGIN, json={"name": "Test User"}).json()["role"]
+            is None
+        )
+        for path in ["/api/films", "/api/games", "/api/team/members", "/admin/teams", ROOT]:
+            assert standalone.get(path).status_code == 403
+        assert (
+            admin.put(
+                f"/admin/organizations/{INITIAL_ORGANIZATION}/members/" + profile["user_id"],
+                headers=ORIGIN,
+            ).status_code
+            == 200
+        )
+        assert standalone.get("/api/me").json()["role"] is None
+        assert (
+            admin.post(
+                ROOT + f"/teams/{INITIAL_TEAM}/members/" + profile["user_id"],
+                headers=ORIGIN,
+                json={"role": "player"},
+            ).status_code
+            == 201
+        )
+        assert standalone.get("/api/me").json()["role"] == "player"
+        assert standalone.get("/api/films").status_code == 200

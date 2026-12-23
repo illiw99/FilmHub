@@ -80,7 +80,7 @@ export function BrandEditor({
     >
       <fieldset disabled={disabled || busy}>
         <label>
-          {t(team ? "Team name" : "Organization name")}
+          {t(team ? "Team name" : "Club name")}
           <input name="name" required maxLength={120} pattern=".*\S.*" defaultValue={record.name} />
         </label>
         <div className="clubInline">

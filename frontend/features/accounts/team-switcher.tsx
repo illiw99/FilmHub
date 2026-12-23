@@ -446,8 +446,7 @@ export function TeamsPage({
               <div>
                 <strong>{org.name}</strong>
                 <small>
-                  {t(org.is_admin ? "Organization admin" : "Organization member")} ·{" "}
-                  {t("No team assigned yet.")}
+                  {t(org.is_admin ? "Club admin" : "Club member")} · {t("No team assigned yet.")}
                 </small>
               </div>
             </div>
@@ -485,8 +484,8 @@ export function TeamsPage({
                 disabled={locked}
                 onClick={onOrganizations}
               >
-                <ActionIcon name="organization" />
-                {t("Organizations")}
+                <ActionIcon name="pennant" />
+                {t("Clubs")}
               </button>
             )}
           </div>

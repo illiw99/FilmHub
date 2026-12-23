@@ -16,7 +16,7 @@ import AuditHistory, { type Audit } from "./audit-history";
 
 import { useEffect, useState, type FormEvent } from "react";
 import { apiFetch, apiJson } from "../../lib/api-client";
-import { useLocale } from "../../lib/locale";
+import { useLocale, type TranslationKey } from "../../lib/locale";
 
 type User = MemberProfile & {
   disabled: boolean;
@@ -70,7 +70,7 @@ type AdminTab = (typeof legacyTabs)[number][0];
 function currentSection(): AdminTab {
   if (typeof window === "undefined" || location.pathname !== "/profile/admin") return "users";
   const section = new URLSearchParams(location.search).get("section");
-  if (section === "organizations") return "teams";
+  if (section === "clubs" || section === "organizations") return "teams";
   return legacyTabs.find(([name]) => name === section)?.[0] ?? "users";
 }
 
@@ -98,9 +98,7 @@ export default function AdminConsole({
 }) {
   const { t, locale } = useLocale();
   const adminTabs = legacyTabs.map((tab) =>
-    onOrganizations && tab[0] === "teams"
-      ? (["teams", "Organizations", "organization"] as const)
-      : tab,
+    onOrganizations && tab[0] === "teams" ? (["teams", "Clubs", "pennant"] as const) : tab,
   );
   const confirm = useConfirm();
   const roleLabel = (role: string) =>
@@ -130,8 +128,7 @@ export default function AdminConsole({
     if (location.pathname !== "/profile/admin") return;
     const url = new URL(location.href);
     if (next === "users") url.searchParams.delete("section");
-    else
-      url.searchParams.set("section", next === "teams" && onOrganizations ? "organizations" : next);
+    else url.searchParams.set("section", next === "teams" && onOrganizations ? "clubs" : next);
     const markers = Object.fromEntries(
       Object.entries(history.state ?? {}).filter(([key]) => key.startsWith("filmhub")),
     );
@@ -346,7 +343,11 @@ export default function AdminConsole({
       onChanged();
       return true;
     } catch (e) {
-      setError(e instanceof Error ? e.message : t("Could not save changes."));
+      setError(
+        e instanceof Error
+          ? t(e.message as TranslationKey) || e.message
+          : t("Could not save changes."),
+      );
       return false;
     } finally {
       setSaving(false);
@@ -490,7 +491,7 @@ export default function AdminConsole({
           <button
             type="button"
             role="tab"
-            data-clubs={label === "Organizations" ? "true" : undefined}
+            data-clubs={label === "Clubs" ? "true" : undefined}
             key={item}
             id={`admin-tab-${item}`}
             aria-controls="admin-panel"
@@ -521,7 +522,7 @@ export default function AdminConsole({
                   {t(item === "create" ? "New member" : "Audit")}
                 </span>
               </>
-            ) : label === "Organizations" ? (
+            ) : label === "Clubs" ? (
               <>
                 <span className="adminFullLabel">{t(label)}</span>
                 <span className="adminShortLabel">{t("Clubs")}</span>
@@ -603,7 +604,7 @@ export default function AdminConsole({
               <p>
                 {t(
                   organizations
-                    ? "Choose a club and assign a team now or later."
+                    ? "Add a club or choose No club to create a standalone account."
                     : "Create an account with an email and password for a team member.",
                 )}
               </p>
@@ -1251,7 +1252,7 @@ export default function AdminConsole({
                   <>
                     <p>
                       {t(
-                        "Manage invitations in the relevant organization. This overview includes all organizations.",
+                        "Manage invitations in the relevant club. This overview includes all clubs.",
                       )}
                     </p>
                     <form
@@ -1262,7 +1263,7 @@ export default function AdminConsole({
                       }}
                     >
                       <fieldset disabled={busy}>
-                        <label htmlFor="invite-organization">{t("Organization")}</label>
+                        <label htmlFor="invite-organization">{t("Club")}</label>
                         <select
                           id="invite-organization"
                           name="club"
@@ -1270,7 +1271,7 @@ export default function AdminConsole({
                           defaultValue={organizations.length === 1 ? organizations[0].id : ""}
                         >
                           <option disabled value="">
-                            {t("Choose organization")}
+                            {t("Choose club")}
                           </option>
                           {organizations.map((org) => (
                             <option key={org.id} value={org.id}>
@@ -1344,7 +1345,7 @@ export default function AdminConsole({
                                 : [
                                     organizations?.find((org) => org.id === item.organization_id)
                                       ?.name,
-                                    t("Organization member"),
+                                    t("Club member"),
                                   ].join(" · ")}{" "}
                               · {t("Expires")}{" "}
                               {new Date(item.expires_at).toLocaleString(

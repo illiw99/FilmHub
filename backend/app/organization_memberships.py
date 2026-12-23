@@ -13,18 +13,18 @@ def registration_scope(db, team_id, organization_id=None):
     if team_id:
         org_id = db.scalar(
             select(Team.organization_id)
-            .where(Team.id == team_id)
+            .where(Team.id == team_id, Team.deleted_at.is_(None))
             .with_for_update(read=True, key_share=True)
         )
         if not org_id or (organization_id and org_id != organization_id):
-            raise HTTPException(404, "Team not found in this organization.")
+            raise HTTPException(404, "Team not found in this club.")
         return org_id
     if organization_id and not db.scalar(
         select(Organization.id)
         .where(Organization.id == organization_id)
         .with_for_update(read=True, key_share=True)
     ):
-        raise HTTPException(404, "Organization not found.")
+        raise HTTPException(404, "Club not found.")
     return organization_id
 
 

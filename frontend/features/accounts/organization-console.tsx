@@ -16,6 +16,7 @@ import {
 } from "./organization-members";
 import { TeamRoleOptions } from "./admin-memberships";
 import AuditHistory, { type Audit } from "./audit-history";
+import ClubSettings from "./club-settings";
 import { BrandEditor, BrandMark } from "./branding";
 import { roleNames } from "./team-switcher";
 import "./admin-console.css";
@@ -29,12 +30,19 @@ type Invite = {
   expires_at: string;
   used: boolean;
 };
-type Directory = Organization & { teams: ClubTeam[]; members: Member[]; invitations: Invite[] };
+type Directory = Organization & {
+  trash?: (ClubTeam & { deleted_at: string; purge_at: string })[];
+  teams: ClubTeam[];
+  members: Member[];
+  invitations: Invite[];
+};
 const sections = [
   ["teams", "Teams", "team"],
   ["members", "Members", "person"],
   ["invitations", "Invitations", "mail"],
   ["audit", "Audit history", "history"],
+  ["trash", "Trash", "trash"],
+  ["settings", "Settings", "tune"],
 ] as const;
 type Section = (typeof sections)[number][0];
 const request = (method: string, data?: object) => ({
@@ -52,7 +60,7 @@ function useDiscardChanges() {
         document.querySelectorAll<HTMLInputElement>(scope + " input:is([name=email],[name=name])"),
       ).some((input) => input.value !== input.defaultValue) ||
       document.querySelector(scope + " [data-color-dirty=true]");
-    return !changed || confirm("Discard", t("Discard unsaved organization changes?"));
+    return !changed || confirm("Discard", t("Discard unsaved club changes?"));
   };
 }
 
@@ -127,8 +135,8 @@ export default function OrganizationConsole({
     <section className="adminConsole orgConsole" aria-labelledby="org-title">
       <header className="adminHeading">
         <h1 id="org-title">
-          <ActionIcon name="organization" />
-          {t("Organizations")}
+          <ActionIcon name="pennant" />
+          {t("Clubs")}
         </h1>
         <div className="adminHeaderTools">
           {onPlatform && (
@@ -173,7 +181,7 @@ export default function OrganizationConsole({
                   />
                 )}
                 <label>
-                  {t("Organization")}
+                  {t("Club")}
                   <select
                     disabled={!!active && clubs.length === 1}
                     value={active?.id ?? ""}
@@ -184,7 +192,7 @@ export default function OrganizationConsole({
                   >
                     {!active && (
                       <option value="" disabled>
-                        {t("Choose organization")}
+                        {t("Choose club")}
                       </option>
                     )}
                     {clubs.map((item) => (
@@ -213,11 +221,7 @@ export default function OrganizationConsole({
                   {t("Team members")}
                 </button>
               </div>
-              <p>
-                {t(
-                  "You manage this team. Club-wide settings are managed by an organization admin.",
-                )}
-              </p>
+              <p>{t("You manage this team. Club-wide settings are managed by a club admin.")}</p>
               <h3>{t("Team settings")}</h3>
               <BrandEditor
                 key={current.team_id + current.team_name}
@@ -242,10 +246,10 @@ export default function OrganizationConsole({
             />
           ) : clubs.length ? (
             <p role="alert" className="notice error">
-              {t("This organization is unavailable. Select another organization.")}
+              {t("This club is unavailable. Select another club.")}
             </p>
           ) : (
-            <p>{t("Choose the organization under the shield to create a club first.")}</p>
+            <p>{t("Create a club under Shield → Clubs first.")}</p>
           )}
         </>
       )}
@@ -300,7 +304,7 @@ function OrganizationWorkspace({
       })
       .catch(() => {
         if (!ctrl.signal.aborted) {
-          setProblem(t("Unable to load this organization."));
+          setProblem(t("Unable to load this club."));
           setData(undefined);
         }
       })
@@ -321,7 +325,7 @@ function OrganizationWorkspace({
       })
       .catch(() => {
         if (!controller.signal.aborted) {
-          setProblem(t("Unable to load this organization."));
+          setProblem(t("Unable to load this club."));
           setData(undefined);
         }
       });
@@ -339,10 +343,12 @@ function OrganizationWorkspace({
     setLink("");
     setSaving(true);
     try {
-      const result = await apiJson<{ link?: string; delivered?: boolean }>(
-        url(path),
-        request(method, payload),
-      );
+      const result = await apiJson<{
+        link?: string;
+        delivered?: boolean;
+        active_team_id?: string | null;
+        purge_at?: string;
+      }>(url(path), request(method, payload));
       // The first team assignment also selects the team in this login session.
       // Refresh using that expected ID only after the server accepted the grant.
       if (method === "POST" && !identity.team_id && identity.user_id) {
@@ -351,33 +357,43 @@ function OrganizationWorkspace({
         );
         if (assigned) bindTeam(assigned.id);
       }
+      if ("active_team_id" in result && result.active_team_id !== identity.team_id) {
+        onActiveRemoved();
+        return true;
+      }
       const activeMembership = data?.members
         .find((m) => m.id === identity.user_id)
         ?.memberships.find((ms) => ms.team_id === identity.team_id);
       if (
         method === "DELETE" &&
-        (path === "/teams/" + identity.team_id ||
-          (activeMembership &&
-            path ===
-              "/teams/" + identity.team_id + "/memberships/" + activeMembership.membership_id))
+        activeMembership &&
+        path === "/teams/" + identity.team_id + "/memberships/" + activeMembership.membership_id
       ) {
         onActiveRemoved();
         return true;
       }
       if (result.link) setLink(result.link);
       setNotice(
-        t(
-          result.link
-            ? result.delivered
-              ? "Invitation email sent."
-              : "Email was not sent. Share the link privately."
-            : "Changes saved.",
-        ),
+        result.purge_at
+          ? t("Team moved to Trash") +
+              " · " +
+              t("Permanently deleted on") +
+              ": " +
+              new Date(result.purge_at).toLocaleString(locale)
+          : path.endsWith("/restore")
+            ? t("Team restored")
+            : t(
+                result.link
+                  ? result.delivered
+                    ? "Invitation email sent."
+                    : "Email was not sent. Share the link privately."
+                  : "Changes saved.",
+              ),
       );
       try {
         await reload();
       } catch {
-        setProblem(t("Unable to load this organization."));
+        setProblem(t("Unable to load this club."));
         setData(undefined);
       }
       return true;
@@ -425,32 +441,7 @@ function OrganizationWorkspace({
   }
   return (
     <>
-      {data && (
-        <div className="clubTools">
-          <details>
-            <summary>
-              <ActionIcon name="tune" />
-              {t("Organization settings")}
-            </summary>
-            <BrandEditor
-              key={data.name}
-              base={root}
-              record={data}
-              onSaved={reload}
-              disabled={saving || refreshing}
-            />
-          </details>
-          <IconButton
-            className="secondary"
-            label={t("Refresh")}
-            disabled={saving}
-            onClick={() => setRetry((n) => n + 1)}
-          >
-            <ActionIcon name="refresh" />
-          </IconButton>
-        </div>
-      )}
-      <nav aria-label={t("Organization console")} className="orgSections">
+      <nav aria-label={t("Club management")} className="orgSections">
         {sections.map(([key, label, icon]) => (
           <button
             type="button"
@@ -460,7 +451,7 @@ function OrganizationWorkspace({
             onClick={() => show(key)}
           >
             <ActionIcon name={icon} />
-            {t(label)}
+            <span>{t(label)}</span>
           </button>
         ))}
       </nav>
@@ -497,6 +488,75 @@ function OrganizationWorkspace({
       {!data && !problem && <LoadingState label={t("Loading administration…")} />}
       {data && (
         <div className="adminPanel clubPanel" inert={refreshing} aria-busy={saving || refreshing}>
+          {section === "settings" && (
+            <ClubSettings
+              base={root}
+              club={data}
+              onSaved={reload}
+              teams={data.teams.length}
+              members={data.members.length}
+              disabled={saving || refreshing}
+            />
+          )}
+          {section === "trash" && (
+            <>
+              <div className="adminSectionBar">
+                <h2>
+                  {t("Trash")}
+                  <span className="adminTotal">{data.trash?.length || 0}</span>
+                </h2>
+                <IconButton
+                  className="secondary"
+                  label={t("Refresh")}
+                  disabled={saving}
+                  onClick={() => setRetry((n) => n + 1)}
+                >
+                  <ActionIcon name="refresh" />
+                </IconButton>
+              </div>
+              <p>
+                {t(
+                  "Teams in Trash are hidden for 30 days. You can restore their film and memberships until the date shown.",
+                )}
+              </p>
+              {!data.trash?.length && <p className="adminSurface">{t("No teams in Trash.")}</p>}
+              {data.trash?.map((team) => {
+                const expired = Date.parse(team.purge_at) <= Date.now();
+                return (
+                  <div key={team.id} className="clubItem clubRow">
+                    <div>
+                      <h3>{team.name}</h3>
+                      <small>
+                        {t("Deleted on")}: {new Date(team.deleted_at).toLocaleString(locale)}
+                      </small>
+                      <small>
+                        {t("Permanently deleted on")}:{" "}
+                        {new Date(team.purge_at).toLocaleString(locale)}
+                      </small>
+                    </div>
+                    <button
+                      type="button"
+                      className="secondary"
+                      disabled={saving || expired}
+                      onClick={async () => {
+                        if (
+                          await confirm(
+                            "Restore team",
+                            team.name + " · " + t("Restore the team and its memberships?"),
+                            false,
+                          )
+                        )
+                          await mutate("/teams/" + team.id + "/restore", "POST");
+                      }}
+                    >
+                      <ActionIcon name="reset" />
+                      {t(expired ? "Retention expired" : "Restore team")}
+                    </button>
+                  </div>
+                );
+              })}
+            </>
+          )}
           {section === "teams" && (
             <>
               <form
@@ -596,7 +656,7 @@ function OrganizationWorkspace({
                         <div className="orgDelete">
                           <small>
                             {t(
-                              "Teams with sessions, footage or playbook data must be transferred first.",
+                              "Teams in Trash are hidden for 30 days. You can restore their film and memberships until the date shown.",
                             )}
                           </small>
                           <button
@@ -604,29 +664,37 @@ function OrganizationWorkspace({
                             type="button"
                             disabled={saving}
                             onClick={async () => {
+                              const until = new Date(Date.now() + 30 * 86400000).toLocaleDateString(
+                                locale,
+                              );
                               const text =
                                 locale === "de"
-                                  ? "Team „" +
+                                  ? "„" +
                                     team.name +
                                     "“ aus „" +
                                     org.name +
-                                    "“ löschen? Teamrollen, Einladungen und Codes werden entfernt. Konten und Organisationsmitgliedschaften bleiben bestehen."
-                                  : "Delete " +
+                                    "“ in den Papierkorb verschieben? Der Zugriff endet sofort. Einladungen und Codes verfallen. Wiederherstellung bis " +
+                                    until +
+                                    ", danach werden Team und Daten endgültig gelöscht."
+                                  : "Move " +
                                     team.name +
                                     " from " +
                                     org.name +
-                                    "? Team roles, invitations and join codes will be removed. Accounts and organization memberships will remain.";
+                                    " to Trash? Access stops immediately and invitations and codes expire. Restore by " +
+                                    until +
+                                    " or the team and its data will be permanently deleted.";
                               if (
-                                (await confirm("Delete team", text)) &&
-                                (await mutate("/teams/" + team.id, "DELETE"))
+                                (await confirm("Move to Trash", text)) &&
+                                (await mutate("/teams/" + team.id + "/trash", "POST"))
                               ) {
                                 setEditing("");
+                                setAdding("");
                                 setFilter("");
                               }
                             }}
                           >
                             <ActionIcon name="trash" />
-                            {t("Delete team")}
+                            {t("Move to Trash")}
                           </button>
                         </div>
                       </>
@@ -639,6 +707,14 @@ function OrganizationWorkspace({
           {section === "members" && (
             <>
               <div className="clubInline clubMemberTitle">
+                <IconButton
+                  className="secondary"
+                  label={t("Refresh")}
+                  disabled={saving}
+                  onClick={() => setRetry((n) => n + 1)}
+                >
+                  <ActionIcon name="refresh" />
+                </IconButton>
                 <h2>
                   {t("Members")}{" "}
                   <span className="adminTotal">
@@ -793,7 +869,7 @@ function OrganizationWorkspace({
                     <p>
                       {item.team_id && item.role
                         ? teamName(item.team_id) + " · " + t(roleNames[item.role])
-                        : t("Organization member")}{" "}
+                        : t("Club member")}{" "}
                       · {t("Expires")}: {new Date(item.expires_at).toLocaleDateString(locale)}
                     </p>
                   </div>

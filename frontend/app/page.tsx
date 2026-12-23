@@ -165,9 +165,7 @@ function FilmRoom({ leaveTeam }: { leaveTeam: () => void }) {
   const teamsFromProfile = teamsOpen && !!window.history.state?.filmhubFromProfile;
   const managementPage = underneath ?? accountPage;
   const adminOpen =
-    accountPage === "/profile/admin" ||
-    accountPage === "/profile/team" ||
-    accountPage === "/organizations";
+    accountPage === "/profile/admin" || accountPage === "/profile/team" || accountPage === "/clubs";
   const [hasTagDrafts, setHasTagDrafts] = useState(false);
   const [profileSaving, setProfileSaving] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
@@ -571,7 +569,7 @@ function FilmRoom({ leaveTeam }: { leaveTeam: () => void }) {
     if (!identity || (!adminOpen && !teamsOpen)) return;
     const allowed = teamsOpen
       ? identity.mode === "accounts" && !!identity.memberships
-      : accountPage === "/organizations"
+      : accountPage === "/clubs"
         ? canManageClubs
         : accountPage === "/profile/admin"
           ? identity.is_maintainer
@@ -851,7 +849,7 @@ function FilmRoom({ leaveTeam }: { leaveTeam: () => void }) {
         me.organizations &&
         (me.is_maintainer || me.organizations.some((org) => org.is_admin))
       ) {
-        const path = me.is_maintainer ? "/profile/admin" : "/organizations";
+        const path = me.is_maintainer ? "/profile/admin" : "/clubs";
         history.replaceState(null, "", path);
         setAccountPage(path);
       }
@@ -1361,7 +1359,7 @@ function FilmRoom({ leaveTeam }: { leaveTeam: () => void }) {
     },
   };
   async function openManagement(
-    path: "/profile/team" | "/profile/admin" | "/organizations",
+    path: "/profile/team" | "/profile/admin" | "/clubs",
     clubId?: string,
     invitations = false,
   ) {
@@ -1411,15 +1409,15 @@ function FilmRoom({ leaveTeam }: { leaveTeam: () => void }) {
             type="button"
             className="adminShortcut organizationButton"
             disabled={teamPending || profileSaving || photoBusy}
-            title={t("Organization console")}
-            aria-label={t("Organization console")}
-            aria-current={accountPage === "/organizations" ? "page" : undefined}
-            onClick={() => void openManagement("/organizations")}
+            title={t("Club management")}
+            aria-label={t("Club management")}
+            aria-current={accountPage === "/clubs" ? "page" : undefined}
+            onClick={() => void openManagement("/clubs")}
           >
-            <ActionIcon name="organization" />
+            <ActionIcon name="pennant" />
           </button>
         )}
-        {identity?.mode === "accounts" && identity.is_maintainer && identity.organizations && (
+        {identity?.mode === "accounts" && identity.is_maintainer && (
           <button
             type="button"
             className="adminShortcut platformButton"
@@ -1521,7 +1519,7 @@ function FilmRoom({ leaveTeam }: { leaveTeam: () => void }) {
           identity={identity}
           {...teamActions}
           fromProfile={teamsFromProfile}
-          onOrganizations={canManageClubs ? () => void openManagement("/organizations") : undefined}
+          onOrganizations={canManageClubs ? () => void openManagement("/clubs") : undefined}
           onClose={closeAccountPage}
           onRoster={
             coach && identity.team_id ? () => void openManagement("/profile/team") : undefined
@@ -1572,17 +1570,19 @@ function FilmRoom({ leaveTeam }: { leaveTeam: () => void }) {
             onClose={closeAccountPage}
             onSignOut={signOut}
             onManage={
-              identity.is_maintainer ||
-              (!supportsTeams && identity.mode === "accounts" && coach && identity.team_id)
-                ? () =>
-                    void openManagement(identity.is_maintainer ? "/profile/admin" : "/profile/team")
+              !supportsTeams &&
+              !identity.is_maintainer &&
+              identity.mode === "accounts" &&
+              coach &&
+              identity.team_id
+                ? () => void openManagement("/profile/team")
                 : undefined
             }
           />
         </div>
       )}
       <div hidden={!adminOpen}>
-        {managementPage === "/organizations" && canManageClubs && (
+        {managementPage === "/clubs" && canManageClubs && (
           <OrganizationConsole
             key={ownerKey}
             api={api}
@@ -1602,7 +1602,7 @@ function FilmRoom({ leaveTeam }: { leaveTeam: () => void }) {
             actorId={identity.user_id ?? ""}
             onOrganizations={
               canManageClubs
-                ? (id, invitations) => void openManagement("/organizations", id, invitations)
+                ? (id, invitations) => void openManagement("/clubs", id, invitations)
                 : undefined
             }
             onTagDraftsChange={setHasTagDrafts}
@@ -1616,6 +1616,7 @@ function FilmRoom({ leaveTeam }: { leaveTeam: () => void }) {
         {managementPage === "/profile/team" &&
           identity.mode === "accounts" &&
           coach &&
+          identity.role &&
           identity.team_id && (
             <TeamMembers
               key={ownerKey}
@@ -1645,7 +1646,7 @@ function FilmRoom({ leaveTeam }: { leaveTeam: () => void }) {
               {t(
                 supportsTeams
                   ? identity.organizations?.length
-                    ? "Your organization admin can assign a team, or you can join using a team code."
+                    ? "Your club admin can assign a team, or you can join using a team code."
                     : "Join with a private code from your team manager."
                   : "You don’t have a team membership yet. Contact your maintainer for access to the library.",
               )}

@@ -128,7 +128,7 @@ export default function AdminMemberships({
             const name = others.find((o) => o.id === id)?.name;
             if (
               name &&
-              (await confirm("Add to organization", user.email + " · " + name, false)) &&
+              (await confirm("Add to club", user.email + " · " + name, false)) &&
               (await onEnroll(id))
             ) {
               setClub(id);
@@ -139,7 +139,7 @@ export default function AdminMemberships({
           }}
         >
           <fieldset disabled={busy}>
-            <label htmlFor="membership-add-organization">{t("Add to organization")}</label>
+            <label htmlFor="membership-add-organization">{t("Add to club")}</label>
             <select
               key={user.organization_ids?.join(",")}
               id="membership-add-organization"
@@ -148,7 +148,7 @@ export default function AdminMemberships({
               defaultValue=""
             >
               <option value="" disabled>
-                {t("Choose organization")}
+                {t("Choose club")}
               </option>
               {others.map((org) => (
                 <option key={org.id} value={org.id}>
@@ -157,18 +157,18 @@ export default function AdminMemberships({
               ))}
             </select>
             <button type="submit" className="secondary">
-              <ActionIcon name="organization" />
-              {t("Add to organization")}
+              <ActionIcon name="pennant" />
+              {t("Add to club")}
             </button>
           </fieldset>
         </form>
       )}
       {!!clubs?.length && (
         <label className="membershipClub">
-          {t("Organization")}
+          {t("Club")}
           <select value={club} onChange={(event) => setClub(event.target.value)}>
             <option value="" disabled>
-              {t("Choose organization")}
+              {t("Choose club")}
             </option>
             {clubs.map((o) => (
               <option key={o.id} value={o.id}>
@@ -256,8 +256,8 @@ export default function AdminMemberships({
           {t(
             organizations && !club
               ? clubs?.length
-                ? "Choose an organization first"
-                : "Add a team after assigning an organization."
+                ? "Choose a club first"
+                : "Add a team after assigning a club."
               : "No other teams available.",
           )}
         </p>

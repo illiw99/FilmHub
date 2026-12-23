@@ -55,16 +55,12 @@ export function writeFilmLocation(
   );
 }
 
-export type AccountPath =
-  | "/organizations"
-  | "/teams"
-  | "/profile"
-  | "/profile/admin"
-  | "/profile/team";
+export type AccountPath = "/clubs" | "/teams" | "/profile" | "/profile/admin" | "/profile/team";
 
 export function accountPath(): AccountPath | null {
   const path = window.location.pathname;
-  return path === "/organizations" ||
+  if (path === "/organizations") return "/clubs"; // Existing shared links.
+  return path === "/clubs" ||
     path === "/teams" ||
     path === "/profile" ||
     path === "/profile/admin" ||

@@ -103,7 +103,7 @@
 }
 .orgConsole .orgSections {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 4px;
   padding: 4px;
   border: 1px solid var(--theme-border);
@@ -237,27 +237,67 @@
   cursor: pointer;
   padding: 8px 0;
 }
+/* Equal spacing between the visible faces, not just between hit boxes. */
+.filmApp .appTopbar .accountActions {
+  --slot: 44px;
+  --half-gap: calc((var(--slot) - var(--control-face)) / 2);
+  gap: 0;
+}
+.filmApp .appTopbar .accountActions .localeSwitch {
+  margin-inline-end: var(--half-gap);
+}
+.filmApp .appTopbar .accountActions :is(.adminShortcut, .modeToggle, .profileButton) {
+  width: var(--slot);
+  margin: 0;
+}
 .filmApp .accountActions .adminShortcut {
-  flex: none;
+  position: relative;
+  isolation: isolate;
   display: grid;
   place-items: center;
+  flex: none;
+  height: 44px;
+  min-height: 44px;
   padding: 0;
-  width: 32px;
-  min-height: 32px;
-  height: 32px;
+  border: 0;
+  background: transparent;
+  color: var(--theme-text);
   border-radius: 50%;
+}
+.filmApp .accountActions .adminShortcut::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  margin: auto;
+  box-sizing: border-box;
+  width: var(--control-face);
+  height: var(--control-face);
   border: 1px solid var(--theme-border);
   background: var(--theme-surface);
-  color: var(--theme-text);
-  margin: 0 6px;
+  border-radius: 50%;
 }
 .filmApp .accountActions .adminShortcut:is(:hover, [aria-current="page"]) {
   color: var(--theme-accent);
+}
+.filmApp .accountActions .adminShortcut:is(:hover, [aria-current="page"])::before {
   background: var(--theme-selected);
 }
-@media (max-width: 680px) {
+@media (max-width: 440px) {
+  .filmApp .appTopbar .accountActions:has(.adminShortcut) {
+    --slot: 36px;
+  }
+}
+@media (max-width: 920px) {
   .orgConsole .orgSections {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 680px) {
+  .orgConsole .orgSections button {
+    flex-direction: column;
+    gap: 4px;
+    padding-block: 8px;
   }
   .clubInline,
   .orgSelector,
@@ -316,7 +356,7 @@
     clip-path: inset(50%);
   }
   .orgConsole .orgSections button {
-    font-size: 12px;
+    font-size: clamp(11px, 3.2vw, 12px);
   }
   .orgSelector label {
     flex-basis: 65%;
@@ -333,9 +373,6 @@
     width: 44px;
     padding: 0 0 0 12px;
     text-align: left;
-  }
-  .appTopbar:has(.adminShortcut) .accountActions .adminShortcut {
-    margin-inline: 2px;
   }
 }
 @media (min-width: 760px) {
@@ -370,11 +407,7 @@
     clip-path: inset(50%);
   }
 }
-@media (min-width: 601px) {
-  .accountActions .adminShortcut + .adminShortcut {
-    margin-left: 0;
-  }
-}
+
 .adminConsole .orgDelete {
   display: flex;
   flex-wrap: wrap;

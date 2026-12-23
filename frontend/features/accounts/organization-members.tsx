@@ -55,9 +55,7 @@ export function AddAccount({
         <section className="clubRow">
           <h2>{t("Add an existing account")}</h2>
           <p>
-            {t(
-              "Organization membership does not grant film access. Choose a team and role separately.",
-            )}
+            {t("Club membership does not grant film access. Choose a team and role separately.")}
           </p>
           <form
             className="clubInline"
@@ -66,7 +64,7 @@ export function AddAccount({
               const user = users.find((u) => u.id === account);
               if (!user) return;
               if (
-                (await confirm("Add to organization", user.email + " · " + org.name, false)) &&
+                (await confirm("Add to club", user.email + " · " + org.name, false)) &&
                 (await mutate("/admin/organizations/" + org.id + "/members/" + account, "PUT"))
               )
                 setAccount("");
@@ -94,7 +92,7 @@ export function AddAccount({
             </label>
             <button className="primary" disabled={busy || !account}>
               <ActionIcon name="personAdd" />
-              {t("Add to organization")}
+              {t("Add to club")}
             </button>
           </form>
         </section>
@@ -134,7 +132,7 @@ export function MemberRow({
             {member.name}
             {self && " (" + t("You") + ")"}
           </strong>
-          {member.is_admin && <span className="adminStatus">{t("Organization admin")}</span>}
+          {member.is_admin && <span className="adminStatus">{t("Club admin")}</span>}
           <small>
             {member.memberships
               .map((ms) => teamName(ms.team_id) + " · " + t(roleNames[ms.role]))
@@ -159,16 +157,14 @@ export function MemberRow({
             onClick={async () => {
               const message =
                 locale === "de"
-                  ? member.name + " aus dieser Organisation entfernen? Das Konto bleibt erhalten."
-                  : "Remove " +
-                    member.name +
-                    " from this organization? Their account will not be deleted.";
-              if (await confirm("Remove from organization", message))
+                  ? member.name + " aus diesem Verein entfernen? Das Konto bleibt erhalten."
+                  : "Remove " + member.name + " from this club? Their account will not be deleted.";
+              if (await confirm("Remove from club", message))
                 await mutate("/members/" + member.id, "DELETE");
             }}
           >
             <ActionIcon name="trash" />
-            {t("Remove from organization")}
+            {t("Remove from club")}
           </button>
         </div>
       )}
@@ -331,7 +327,7 @@ export function AssignMember({
       }}
     >
       <label>
-        {t("Organization member")}
+        {t("Club member")}
         <select
           name="person"
           value={member?.id || ""}

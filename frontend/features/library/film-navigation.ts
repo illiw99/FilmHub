@@ -55,11 +55,16 @@ export function writeFilmLocation(
   );
 }
 
-export type AccountPath = "/profile" | "/profile/admin" | "/profile/team";
+export type AccountPath = "/teams" | "/profile" | "/profile/admin" | "/profile/team";
 
 export function accountPath(): AccountPath | null {
   const path = window.location.pathname;
-  return path === "/profile" || path === "/profile/admin" || path === "/profile/team" ? path : null;
+  return path === "/teams" ||
+    path === "/profile" ||
+    path === "/profile/admin" ||
+    path === "/profile/team"
+    ? path
+    : null;
 }
 
 // Persist only a canonical room path, never a hash, token or arbitrary redirect.

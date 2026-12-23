@@ -25,10 +25,14 @@ and role on each request, including video playback.
   in on a second device does not change it. Other tabs sharing the cookie need
   to reload after a switch. Film Hub rejects requests carrying a stale team
   header instead of silently writing to another library.
-- **Create team** in the dropdown creates an empty library and makes you its
-  manager. It does not copy other teams’ members or footage. **Join team**
-  accepts a private, single-use code for an existing account. Creating or joining
-  opens that team without replacing an existing default.
+- Open **My profile → My teams** to see your memberships and roles on a
+  separate page (`/teams`). The current team is shown first. Select **Switch**
+  on another team to open its library. If you have no team, choose **My teams**
+  on the home screen to get started.
+- Under **My teams**, **Create team** opens an empty library and
+  makes you its manager. It does not copy other teams’ members or footage.
+  **Join team** accepts a private, single-use code for an existing account.
+  Creating or joining opens that team without replacing an existing default.
 
 ### Access levels
 
@@ -46,11 +50,11 @@ and proxy modes retain their single-library behavior.
 
 ### Assign people without moving them
 
-- **Existing account, manager:** open the team dropdown → **Team members**,
+- **Existing account, manager:** open **My teams → Team members**,
   select the role under **Join code**, then **Create code**. Send it privately.
   Anyone with a signed-in account and this code can claim that role once within
-  24 hours. Never share a coach code publicly. The recipient chooses **Join team**
-  and pastes the code. Joining cannot overwrite an existing role.
+  24 hours. Never share a coach code publicly. The recipient chooses
+  **My teams → Join team** and pastes the code. Joining cannot overwrite an existing role.
 - **Existing account, maintainer:** in **Admin console → Users**, choose the
   **Memberships** icon beside the team, select **Add team** and a role, and
   choose **Assign team**. Leave **Replace current team instead** unchecked to
@@ -72,8 +76,8 @@ roles to coach; restore a backup if the original choices need to be recovered.
 ### Profile
 
 Select your photo or initials in the top right to open **My profile** (`/profile`).
-The account header keeps **Edit profile**, management tools for your role and
-**Log out** together across the three tabs. On phones, the exit icon signs
+The account header keeps **Edit profile**, **My teams**, management tools for your role and
+**Log out** together across the profile tabs. On phones, the exit icon signs
 you out. Use the camera on your avatar to upload or replace a JPEG, PNG or
 WebP photo (still image, up to 5 MB and 16 megapixels). When a photo is set,
 **Remove photo** restores your initials.
@@ -119,12 +123,12 @@ Development and proxy identities are managed outside Film Hub.
 From the profile, maintainers can open **Admin console** to invite people, change team roles,
 grant/revoke maintainer access, disable accounts, revoke sessions and issue reset
 links. The last active maintainer cannot be disabled or demoted. Only maintainers
-can manage accounts globally. A coach in account mode can invite or directly create members for their own team using **My profile → Team members**. Players cannot create or invite accounts. A coach cannot access the maintainer console or change existing members through this screen.
+can manage accounts globally. A coach in account mode can invite or directly create members for their own team using **My profile → My teams → Team members**. Players cannot create or invite accounts. A coach cannot access the maintainer console or change existing members through this screen.
 
 The maintainer console has its own address, `/profile/admin`. The team’s
 **Team members** page is at `/profile/team`. Reloading the page stays in
-the selected workspace. Browser Back steps through **My profile** to the
-original clip. **Back to Film Hub** returns to the film room directly, or
+the selected workspace. From the roster, browser Back returns to **My teams**,
+then **My profile** and the original clip if that is how you arrived. **Back to Film Hub** returns to the film room directly, or
 to Sessions when you opened the management page from a bookmark.
 A direct link does not grant access: you still need the corresponding role.
 
@@ -215,7 +219,7 @@ or attached by a coach; ask a manager for a join code or a maintainer for an ass
 ## Invitations and email delivery
 
 In the maintainer console, select Invitations and choose a team, or as a coach
-select **My profile → Team members**. Enter the recipient's email and role, and
+select **My profile → My teams → Team members**. Enter the recipient's email and role, and
 send an invitation. When SMTP is configured and delivery succeeds, the recipient
 receives it by email. If delivery is unavailable or fails, copy the link and send
 it privately yourself. The recipient

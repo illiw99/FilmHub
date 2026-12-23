@@ -170,7 +170,7 @@ html[data-theme] .filmApp .localeSwitch select {
 .profileBadge,
 .profileFacts dt,
 .profilePage .passwordSettings h2,
-.profileActions button,
+.profileActions :is(button, .profileTeamLink),
 .profilePage .profileRemove {
   display: flex;
   align-items: center;
@@ -186,7 +186,7 @@ html[data-theme] .filmApp .localeSwitch select {
   letter-spacing: -0.03em;
 }
 .profileHeading button,
-.profilePage .profileActions button,
+.profilePage .profileActions :is(button, .profileTeamLink),
 .profileEditor .uiActions button {
   margin: 0;
   width: auto;
@@ -313,6 +313,23 @@ html[data-theme] .filmApp .localeSwitch select {
 }
 .profileActions {
   flex-wrap: wrap;
+}
+.profileTeamLink {
+  min-height: 40px;
+  border: 1px solid var(--theme-border);
+  border-radius: var(--ui-radius-control);
+  background: var(--theme-raised);
+  color: var(--theme-text);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.profileTeamLink:hover {
+  background: var(--theme-selected);
+  color: var(--theme-accent);
+}
+.profileTeamLink[aria-disabled="true"] {
+  cursor: not-allowed;
+  opacity: 0.6;
 }
 .profileActions .shortAction {
   display: none;
@@ -458,16 +475,11 @@ html[data-theme] .filmApp .localeSwitch select {
 .profilePage .passwordSettings [role="alert"] {
   color: var(--theme-danger);
 }
-@media (max-width: 580px) {
-  .profileTabs button {
-    flex-direction: column;
-    gap: 4px;
-    min-height: 54px;
-    font-size: 13px;
-  }
-  .profilePage .profileActions button {
+@media (max-width: 700px) {
+  .profilePage .profileActions :is(button, .profileTeamLink) {
     min-width: 0;
-    flex: 1;
+    flex: 1 0 auto;
+    white-space: nowrap;
     padding-inline: 6px;
     gap: 5px;
   }
@@ -481,6 +493,21 @@ html[data-theme] .filmApp .localeSwitch select {
   }
   .profileActions .shortAction {
     display: inline;
+  }
+}
+@media (max-width: 440px) {
+  .profileActions:has(.profileTeamLink)
+    :is(button:not(.profileLogout), .profileTeamLink)
+    .actionIcon {
+    display: none;
+  }
+}
+@media (max-width: 580px) {
+  .profileTabs button {
+    flex-direction: column;
+    gap: 4px;
+    min-height: 54px;
+    font-size: 13px;
   }
   .profileEditor input,
   .profilePage .passwordSettings input {
@@ -505,10 +532,11 @@ html[data-theme] .filmApp .localeSwitch select {
   .profileActions {
     gap: 6px;
   }
-  .profilePage .profileActions button {
+  .profilePage .profileActions :is(button, .profileTeamLink) {
+    padding-inline: 4px;
     font-size: 12px;
   }
-  .profilePage .profileActions button:not(.profileLogout) .actionIcon {
+  .profilePage .profileActions :is(button:not(.profileLogout), .profileTeamLink) .actionIcon {
     display: none;
   }
   .profileHeading button {

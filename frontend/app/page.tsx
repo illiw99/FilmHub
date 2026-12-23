@@ -23,7 +23,7 @@ import {
   filterGroups,
 } from "../features/library/play-filters";
 import AdminConsole from "../features/accounts/admin-console";
-import TeamSwitcher from "../features/accounts/team-switcher";
+import TeamSwitcher, { TeamsPage } from "../features/accounts/team-switcher";
 import TeamMembers from "../features/accounts/team-members";
 import { apiFetch, apiJson, bindTeam } from "../lib/api-client";
 import { validIdentity, validLibrary } from "../lib/library-response";
@@ -160,6 +160,8 @@ function FilmRoom({ leaveTeam }: { leaveTeam: () => void }) {
     setAccount({ page });
   }
   const profileOpen = accountPage === "/profile";
+  const teamsOpen = accountPage === "/teams";
+  const teamsFromProfile = teamsOpen && !!window.history.state?.filmhubFromProfile;
   const managementPage = underneath ?? accountPage;
   const adminOpen = accountPage === "/profile/admin" || accountPage === "/profile/team";
   const [hasTagDrafts, setHasTagDrafts] = useState(false);
@@ -170,6 +172,7 @@ function FilmRoom({ leaveTeam }: { leaveTeam: () => void }) {
   const profileButton = useRef<HTMLButtonElement>(null);
   const [identity, setIdentity] = useState<Identity | null>(null);
   const [teamChanged, setTeamChanged] = useState(false);
+  const [teamPending, setTeamPending] = useState(false);
   const updateTeams = useCallback((updated: Identity) => {
     setIdentity((current) =>
       current && current.user_id === updated.user_id && current.team_id === updated.team_id
@@ -410,8 +413,7 @@ function FilmRoom({ leaveTeam }: { leaveTeam: () => void }) {
       identity?.role,
       identity?.is_maintainer,
       screen,
-      profileOpen,
-      adminOpen,
+      accountPage,
       libraryTab,
       gameId,
       currentFilm?.id,
@@ -494,16 +496,30 @@ function FilmRoom({ leaveTeam }: { leaveTeam: () => void }) {
   }
 
   function openProfile() {
+    if (teamsFromProfile) return window.history.back();
     // Keep the live room mounted so uploads, playback position and drafts survive Back.
     const current = new URL(window.location.href);
-    const origin = adminOpen ? accountOrigin() : filmUrl(readFilmLocation(current), current);
-    if (!adminOpen) profileOrigin.current = origin;
+    const origin = accountPage ? accountOrigin() : filmUrl(readFilmLocation(current), current);
+    if (!accountPage) profileOrigin.current = origin;
     window.history.pushState(
-      { filmhubProfile: origin, filmhubManagement: adminOpen },
+      { filmhubProfile: origin, filmhubManagement: accountPage },
       "",
       "/profile",
     );
     setAccount({ page: "/profile", underneath: accountPage });
+  }
+
+  function openTeams() {
+    if (underneath === "/teams") return window.history.back();
+    const current = new URL(window.location.href);
+    const origin = profileOpen ? accountOrigin() : filmUrl(readFilmLocation(current), current);
+    if (!profileOpen) profileOrigin.current = origin;
+    window.history.pushState(
+      { filmhubProfile: origin, filmhubFromProfile: profileOpen, filmhubManagement: underneath },
+      "",
+      "/teams",
+    );
+    setAccount({ page: "/teams", underneath });
   }
 
   function showRoom() {
@@ -522,8 +538,9 @@ function FilmRoom({ leaveTeam }: { leaveTeam: () => void }) {
 
   function closeAccountPage() {
     if (
-      profileOpen &&
-      (underneath || (profileOrigin.current && window.history.state?.filmhubProfile))
+      teamsFromProfile ||
+      (profileOpen &&
+        (underneath || (profileOrigin.current && window.history.state?.filmhubProfile)))
     ) {
       window.history.back();
       return;
@@ -541,25 +558,33 @@ function FilmRoom({ leaveTeam }: { leaveTeam: () => void }) {
   }, [accountPage]);
 
   useEffect(() => {
-    if (!identity || !adminOpen) return;
-    const allowed =
-      accountPage === "/profile/admin"
+    if (!identity || (!adminOpen && !teamsOpen)) return;
+    const allowed = teamsOpen
+      ? identity.mode === "accounts" && !!identity.memberships
+      : accountPage === "/profile/admin"
         ? identity.is_maintainer
         : identity.mode === "accounts" && coach && identity.team_id;
     if (!allowed) {
       window.history.replaceState(null, "", "/profile");
       setAccountPage("/profile");
     }
-  }, [accountPage, adminOpen, identity, coach]);
+  }, [accountPage, adminOpen, teamsOpen, identity, coach]);
 
   useEffect(() => {
     function restoreLocation() {
       const account = accountPath();
-      if (account === "/profile" && window.history.state?.filmhubManagement) {
-        // Forward into a profile detour should not remount the open management form.
-        setAccount((previous) => ({ page: account, underneath: previous.page }));
-      } else if (account) setAccountPage(account);
-      else showRoom();
+      if (!account) return showRoom();
+      const source = window.history.state?.filmhubManagement;
+      // Preserve a management form only while the matching page is still mounted.
+      setAccount((previous) => ({
+        page: account,
+        underneath:
+          (account === "/profile" || account === "/teams") &&
+          source &&
+          source === (previous.underneath ?? previous.page)
+            ? source
+            : null,
+      }));
     }
     restoreLocation();
     setNavigationReady(true);
@@ -989,12 +1014,21 @@ function FilmRoom({ leaveTeam }: { leaveTeam: () => void }) {
     }
   }
 
+  function hasMemberDraft() {
+    return Array.from(
+      document.querySelectorAll<HTMLInputElement>(
+        ".adminConsole form input:is([name=email], [name=password], [name=name])",
+      ),
+    ).some((input) => input.value !== input.defaultValue);
+  }
+
   async function canLeaveTeam() {
     if (busy || photoBusy || profileSaving || playbookBusy || scoutDraftStore.pending.size)
       return false;
     if (
       playbookDirty ||
       hasTagDrafts ||
+      hasMemberDraft() ||
       pendingUploads ||
       commentDrafts.size ||
       Object.keys(drafts).length ||
@@ -1277,49 +1311,57 @@ function FilmRoom({ leaveTeam }: { leaveTeam: () => void }) {
         }}
       />
     ) : null;
-  const hasTeamMenu = identity?.mode === "accounts" && !!identity.memberships;
+  const supportsTeams = identity?.mode === "accounts" && !!identity.memberships;
+  const hasTeamMenu = supportsTeams && !!identity.memberships?.length;
+  const teamActions = {
+    disabled:
+      busy ||
+      playbookBusy ||
+      photoBusy ||
+      profileSaving ||
+      !!scoutDraftStore.pending.size ||
+      teamChanged ||
+      teamPending,
+    onUpdate: updateTeams,
+    onPendingChange: setTeamPending,
+    canLeave: canLeaveTeam,
+    onSwitch: () => {
+      try {
+        localStorage.setItem("filmhub-team-changed", String(Date.now()));
+      } catch {
+        /* The API also rejects stale tabs. */
+      }
+      leaveTeam();
+    },
+  };
+  async function openManagement(path: "/profile/team" | "/profile/admin") {
+    if (profileOpen && underneath === path) return closeAccountPage();
+    // A maintainer can reach either workspace from the same profile. Returning
+    // to the one already underneath keeps its form; opening the other replaces it.
+    if (
+      ((underneath !== path && (hasTagDrafts || hasMemberDraft())) ||
+        document.querySelector(".profileEditor")) &&
+      !(await confirm(
+        "Discard",
+        locale === "de" ? "Ungespeicherte Eingaben verwerfen?" : "Discard unsaved changes?",
+      ))
+    )
+      return;
+    if (playbookMounted && !(await leavePlaybook())) return;
+    if (accountPath() !== accountPage) return;
+    window.history.pushState({ filmhubProfile: accountOrigin() }, "", path);
+    setAccountPage(path);
+  }
   const topbar = (
     <div className="appTopbar">
       <div className={hasTeamMenu ? "teamNavigation" : "brandOnly"}>
         <BrandHome
-          team={identity && !hasTeamMenu ? identity.team_name || t("Team library") : undefined}
+          team={identity && !supportsTeams ? identity.team_name || t("Team library") : undefined}
           onHome={identity ? goHome : undefined}
-          disabled={busy || playbookBusy}
+          disabled={busy || playbookBusy || teamPending}
         />
         {hasTeamMenu && (
-          <TeamSwitcher
-            key={ownerKey}
-            api={api}
-            identity={identity}
-            disabled={
-              busy ||
-              playbookBusy ||
-              photoBusy ||
-              profileSaving ||
-              !!scoutDraftStore.pending.size ||
-              teamChanged
-            }
-            onUpdate={updateTeams}
-            canLeave={canLeaveTeam}
-            onSwitch={() => {
-              try {
-                localStorage.setItem("filmhub-team-changed", String(Date.now()));
-              } catch {
-                /* The API also rejects stale tabs. */
-              }
-              leaveTeam();
-            }}
-            onRoster={
-              coach && identity.team_id && !accountPage
-                ? () => {
-                    const url = new URL(window.location.href);
-                    const origin = profileOrigin.current ?? filmUrl(readFilmLocation(url), url);
-                    window.history.pushState({ filmhubProfile: origin }, "", "/profile/team");
-                    setAccountPage("/profile/team");
-                  }
-                : undefined
-            }
-          />
+          <TeamSwitcher key={ownerKey} api={api} identity={identity} {...teamActions} />
         )}
       </div>
       <div className="accountActions">
@@ -1333,6 +1375,7 @@ function FilmRoom({ leaveTeam }: { leaveTeam: () => void }) {
             aria-label={t("My profile")}
             title={t("My profile")}
             aria-current={profileOpen ? "page" : undefined}
+            disabled={teamPending}
             onClick={profileOpen ? closeAccountPage : openProfile}
           >
             <Avatar api={api} identity={identity} />
@@ -1407,17 +1450,30 @@ function FilmRoom({ leaveTeam }: { leaveTeam: () => void }) {
           </button>
         </div>
       )}
-      {(profileOpen || photoBusy || profileSaving) && identity && (
+      {teamsOpen && supportsTeams && (
+        <TeamsPage
+          api={api}
+          identity={identity}
+          {...teamActions}
+          fromProfile={teamsFromProfile}
+          onClose={closeAccountPage}
+          onRoster={
+            coach && identity.team_id ? () => void openManagement("/profile/team") : undefined
+          }
+        />
+      )}
+      {(profileOpen || teamsFromProfile || photoBusy || profileSaving) && identity && (
         <div hidden={!profileOpen}>
           <ProfilePage
             key={identity.user_id ?? identity.username}
             api={api}
             identity={identity}
-            busy={busy || playbookBusy}
+            busy={busy || playbookBusy || teamPending}
             error={profileError}
             saving={profileSaving}
             onSavingChange={setProfileSaving}
-            onTeamsChange={updateTeams}
+            teamActions={teamActions}
+            onTeams={openTeams}
             onProfileChange={(updated) => {
               setIdentity((current) => {
                 if (current?.mode !== "accounts" || current.user_id !== updated.user_id)
@@ -1450,15 +1506,10 @@ function FilmRoom({ leaveTeam }: { leaveTeam: () => void }) {
             onClose={closeAccountPage}
             onSignOut={signOut}
             onManage={
-              identity.is_maintainer || (identity.mode === "accounts" && coach && identity.team_id)
-                ? async () => {
-                    if (underneath) return closeAccountPage();
-                    if (playbookMounted && !(await leavePlaybook())) return;
-                    if (accountPath() !== "/profile") return;
-                    const path = identity.is_maintainer ? "/profile/admin" : "/profile/team";
-                    window.history.pushState({ filmhubProfile: accountOrigin() }, "", path);
-                    setAccountPage(path);
-                  }
+              identity.is_maintainer ||
+              (!supportsTeams && identity.mode === "accounts" && coach && identity.team_id)
+                ? () =>
+                    void openManagement(identity.is_maintainer ? "/profile/admin" : "/profile/team")
                 : undefined
             }
           />
@@ -1502,11 +1553,16 @@ function FilmRoom({ leaveTeam }: { leaveTeam: () => void }) {
             <h1>{t("Your account is ready")}</h1>
             <p>
               {t(
-                hasTeamMenu
+                supportsTeams
                   ? "Create a team or join one with a code from your team manager."
                   : "You don’t have a team membership yet. Contact your maintainer for access to the library.",
               )}
             </p>
+            {supportsTeams && (
+              <button type="button" className="primary labelledTool" onClick={openTeams}>
+                <ActionIcon name="team" /> {t("My teams")}
+              </button>
+            )}
           </section>
         ) : screen === "library" ? (
           <>
@@ -2489,10 +2545,9 @@ function FilmRoom({ leaveTeam }: { leaveTeam: () => void }) {
       {playbookMounted && (
         <div
           hidden={
-            profileOpen ||
+            !!accountPage ||
             screen !== "library" ||
             libraryTab !== "playbook" ||
-            adminOpen ||
             (identity?.mode === "accounts" && !identity.team_id)
           }
         >
@@ -2510,10 +2565,9 @@ function FilmRoom({ leaveTeam }: { leaveTeam: () => void }) {
           id="library-panel-videos"
           aria-labelledby="library-tab-videos"
           hidden={
-            profileOpen ||
+            !!accountPage ||
             screen !== "library" ||
             libraryTab !== "videos" ||
-            adminOpen ||
             (identity?.mode === "accounts" && !identity.team_id)
           }
         >

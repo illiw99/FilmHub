@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useRef, useState } from "react";
 import ActionIcon from "../../components/action-icon";
-import { DefaultTeam, roleNames } from "./team-switcher";
+import { DefaultTeam, roleNames, type TeamProps } from "./team-switcher";
 import PalettePicker from "./palette-picker";
 import { Button, Feedback } from "../../components/ui";
 import { useLocale } from "../../lib/locale";
@@ -19,7 +19,8 @@ type Props = {
   busy: boolean;
   saving: boolean;
   onSavingChange: (saving: boolean) => void;
-  onTeamsChange: (updated: Identity) => void;
+  teamActions: Omit<TeamProps, "api" | "identity">;
+  onTeams: () => void;
   onProfileChange: (updated: Identity) => void;
   photoBusy: boolean;
   onPhotoBusyChange: (busy: boolean) => void;
@@ -36,7 +37,8 @@ export default function ProfilePage({
   busy,
   saving,
   onSavingChange,
-  onTeamsChange,
+  teamActions,
+  onTeams,
   onProfileChange,
   photoBusy,
   onPhotoBusyChange,
@@ -131,6 +133,23 @@ export default function ProfilePage({
               <span className="fullAction">{t("Edit profile")}</span>
               <span className="shortAction">{t("Edit")}</span>
             </button>
+            {identity.memberships && (
+              <a
+                href="/teams"
+                className="profileTeamLink"
+                aria-label={t("My teams")}
+                aria-disabled={busy || photoBusy || saving}
+                onClick={(event) => {
+                  if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+                  event.preventDefault();
+                  if (!busy && !photoBusy && !saving) onTeams();
+                }}
+              >
+                <ActionIcon name="team" />
+                <span className="fullAction">{t("My teams")}</span>
+                <span className="shortAction">{t("Teams")}</span>
+              </a>
+            )}
             {onManage && (
               <Button
                 variant="secondary"
@@ -247,8 +266,9 @@ export default function ProfilePage({
             <DefaultTeam
               api={api}
               identity={identity}
-              disabled={busy || saving || photoBusy}
-              onUpdate={onTeamsChange}
+              disabled={teamActions.disabled}
+              onUpdate={teamActions.onUpdate}
+              onPendingChange={teamActions.onPendingChange}
             />
           )}
           <PalettePicker />

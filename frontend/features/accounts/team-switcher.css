@@ -4,7 +4,11 @@
 .teamNavigation,
 .teamControl button,
 .teamMenuHeading,
-.teamMenuActions,
+.teamsHeading,
+.teamsCurrent,
+.teamsSwitch,
+.teamsPage button,
+.teamsActions,
 .defaultTeam {
   display: flex;
   align-items: center;
@@ -86,7 +90,11 @@
   width: 40px;
   color: var(--theme-muted);
 }
-.teamDropdown .teamChoice {
+.teamDropdown .teamChoice,
+.teamsList .teamChoice {
+  align-items: center;
+  font-size: 13px;
+  overflow-wrap: anywhere;
   width: 100%;
   display: grid;
   grid-template-columns: 34px minmax(0, 1fr) 20px;
@@ -103,7 +111,8 @@
   border: 1px solid var(--theme-border);
   border-radius: 10px;
 }
-.teamChoice[aria-current] {
+.teamDropdown .teamChoice[aria-current],
+.teamsList .teamChoice[aria-current] {
   background: var(--theme-selected);
   color: var(--theme-accent);
 }
@@ -116,47 +125,114 @@
   font-size: 12px;
   font-weight: 400;
 }
-.teamDropdown .teamManage {
-  justify-content: flex-start;
-  width: 100%;
-  gap: 10px;
-  padding-left: 16px;
-  margin-top: 4px;
+.teamsPage {
+  display: grid;
+  gap: var(--ui-space-3);
+  max-width: 700px;
+  margin: clamp(12px, 2.5vh, 26px) auto;
+  overflow-wrap: anywhere;
+}
+.teamsHeading {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.teamsHeading h1 {
+  margin: 0;
+  font-size: clamp(20px, 4vw, 25px);
+  letter-spacing: -0.03em;
+}
+.teamsPage .teamsHeading button,
+.teamsList .teamChoice .teamsRoster,
+.teamsPage .teamsActions button {
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 600;
+  min-height: 40px;
+  width: auto;
+  margin: 0;
+  padding: 8px 12px;
+  gap: 6px;
+}
+.teamsSurface {
+  display: grid;
+  gap: 16px;
+  padding: clamp(12px, 3vw, 20px);
+  border: 1px solid var(--theme-border);
+  border-radius: var(--ui-radius-panel);
+  background: var(--theme-surface);
+}
+.teamsList {
+  display: grid;
+  gap: 8px;
+}
+.teamsList .teamChoice {
+  grid-template-columns: 38px minmax(0, 1fr) auto;
+  border-radius: 10px;
+  border: 1px solid var(--theme-border);
+  padding: 12px 14px;
+  font-size: 14px;
+  gap: 12px;
+  background: var(--theme-surface);
+  color: var(--theme-text);
+}
+.teamsList .teamMonogram {
+  font-size: 13px;
+  font-weight: 600;
+  height: 38px;
+}
+.teamsList .teamChoice[aria-current] {
+  border-color: color-mix(in srgb, var(--theme-accent) 32%, var(--theme-border));
+}
+.teamsList button.teamChoice:hover:not(:disabled) {
+  background: var(--theme-raised);
   color: var(--theme-accent);
 }
-.teamMenuActions {
+.teamsCurrent,
+.teamsSwitch {
+  color: var(--theme-accent);
+  font-weight: 600;
+  font-size: 12px;
+  gap: 5px;
+}
+.teamsCurrent {
+  margin-bottom: 4px;
+}
+.teamsCurrent .actionIcon {
+  width: 14px;
+  height: 14px;
+}
+.teamsActions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.teamsPage form {
+  display: grid;
+  gap: 8px;
   border-top: 1px solid var(--theme-border);
-  padding-top: 6px;
-  margin-top: 6px;
-  gap: 4px;
+  padding-top: 14px;
 }
-.teamMenuActions button {
-  flex: 1;
-  gap: 6px;
-  padding-inline: 4px;
+.teamsPage form label {
+  margin: 0;
+  font-weight: 600;
 }
-.teamDropdown form {
-  padding: 0 8px 8px;
-}
-.teamDropdown p {
-  margin: 6px 0 12px;
+.teamsPage p {
+  margin: 0;
   color: var(--theme-muted);
   font-size: 13px;
   line-height: 1.45;
 }
-.teamDropdown form input {
-  margin: 4px 0;
+.teamsPage form input {
+  min-width: 0;
   font-size: 16px;
-  padding: 9px;
+  margin: 0;
 }
-.teamDropdown form .teamMenuActions {
-  border: 0;
-}
+.teamsPage p[role="alert"],
 .teamDropdown p[role="alert"],
 .defaultTeam span[role="alert"] {
   color: var(--theme-danger);
 }
 .teamDropdown p[role="alert"] {
+  font-size: 13px;
   margin: 6px 8px 10px;
 }
 .defaultTeam {
@@ -253,8 +329,37 @@
     overflow: hidden;
     clip-path: inset(50%);
   }
-  .teamMenuActions button {
+  .teamsHeading h1 {
+    font-size: 18px;
+  }
+  .teamsActions .actionIcon,
+  .teamsSwitch .actionIcon {
+    display: none;
+  }
+}
+@media (max-width: 480px) {
+  .teamsList .teamChoice {
+    gap: 8px;
+    padding: 10px;
+    font-size: 13px;
+  }
+  .teamsList .teamChoice .teamsRoster {
+    grid-column: 1 / -1;
     font-size: 12px;
+    min-height: 36px;
+  }
+  .teamsList .teamChoice[aria-current] {
+    grid-template-columns: 38px minmax(0, 1fr);
+  }
+  .teamsPage .teamsHeading button {
+    font-size: 12px;
+    padding-inline: 8px;
+  }
+}
+@media (max-width: 390px) {
+  .teamsPage .teamsActions button {
+    font-size: 12px;
+    padding-inline: 5px;
     gap: 4px;
   }
 }

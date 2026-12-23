@@ -14,14 +14,21 @@ export const roleNames = {
   player: "Player",
 } as const satisfies Record<TeamRole, TranslationKey>;
 
-type TeamProps = {
+export type TeamProps = {
   identity: Identity;
   api: string;
   disabled: boolean;
   onUpdate: (updated: Identity) => void;
+  onPendingChange: (pending: boolean) => void;
 };
 
-type Panel = "teams" | "create" | "join";
+export type TeamSwitchProps = TeamProps & {
+  canLeave: () => Promise<boolean>;
+  onSwitch: () => void;
+};
+
+type TeamAction = "active-team" | "teams" | "join-team";
+
 function teamInitials(name: string) {
   const parts = name.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
   return (
@@ -36,7 +43,7 @@ const unavailable = "Could not update your teams. Please try again.";
 
 async function teamRequest(
   api: string,
-  action: "active-team" | "teams" | "join-team" | "default-team",
+  action: TeamAction | "default-team",
   body: Record<string, string>,
 ) {
   const updated = await apiJson<Identity>(api + "/api/me/" + action, {
@@ -48,13 +55,14 @@ async function teamRequest(
   return updated;
 }
 
-export function DefaultTeam({ api, identity, disabled, onUpdate }: TeamProps) {
+export function DefaultTeam({ api, identity, disabled, onUpdate, onPendingChange }: TeamProps) {
   const { t } = useLocale();
   const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const id = useId();
   if (!identity.memberships?.length) return null;
   async function save(team_id: string) {
     setStatus("saving");
+    onPendingChange(true);
     try {
       const updated = await teamRequest(api, "default-team", { team_id });
       if (updated.default_team_id !== team_id) throw new Error(unavailable);
@@ -62,6 +70,8 @@ export function DefaultTeam({ api, identity, disabled, onUpdate }: TeamProps) {
       setStatus("saved");
     } catch {
       setStatus("error");
+    } finally {
+      onPendingChange(false);
     }
   }
   return (
@@ -99,104 +109,51 @@ export function DefaultTeam({ api, identity, disabled, onUpdate }: TeamProps) {
   );
 }
 
-export default function TeamSwitcher({
-  api,
-  identity,
-  disabled,
-  onUpdate,
-  canLeave,
-  onSwitch,
-  onRoster,
-}: TeamProps & {
-  canLeave: () => Promise<boolean>;
-  onSwitch: () => void;
-  onRoster?: () => void;
-}) {
-  const { t } = useLocale();
-  const [panel, setPanel] = useState<Panel | null>(null);
-  const [value, setValue] = useState("");
-  const [error, setError] = useState<TranslationKey | null>(null);
+function useTeamSwitch(
+  { api, identity, disabled, onUpdate, onPendingChange, canLeave, onSwitch }: TeamSwitchProps,
+  active: boolean,
+) {
   const [saving, setSaving] = useState(false);
-  const root = useRef<HTMLDivElement>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const id = useId();
-  const creating = panel === "create";
+  const [error, setError] = useState<TranslationKey | null>(null);
   useEffect(() => {
-    if (disabled) setPanel(null);
-    if (disabled || panel !== "teams") return;
-    // Include assignments made since sign-in. Ignore late responses after the
-    // menu closes so they cannot overwrite a subsequent preference change.
+    if (!active || disabled) return;
+    // Include assignments made since sign-in. Ignore responses after the
+    // surface closes or a change starts, so they cannot overwrite new choices.
     const controller = new AbortController();
     void apiJson<Identity>(api + "/api/me", { signal: controller.signal })
       .then((me) => {
-        if (
-          !controller.signal.aborted &&
-          validIdentity(me) &&
-          me.memberships &&
-          me.team_id === identity.team_id
-        )
-          onUpdate(me);
+        if (controller.signal.aborted) return;
+        if (!validIdentity(me) || !me.memberships || me.team_id !== identity.team_id) {
+          setError("Could not refresh the team list.");
+          return;
+        }
+        setError((message) => (message === "Could not refresh the team list." ? null : message));
+        onUpdate(me);
       })
       .catch(() => {
         if (!controller.signal.aborted) setError("Could not refresh the team list.");
       });
     return () => controller.abort();
-  }, [api, panel, disabled, identity.team_id, onUpdate]);
+  }, [api, active, disabled, identity.team_id, onUpdate]);
 
-  function show(next: Panel | null) {
-    setPanel(next);
-    setValue("");
-    setError(null);
-    if (!next) trigger.current?.focus({ preventScroll: true });
-  }
-
-  useLayoutEffect(() => {
-    if (!panel) return;
-    const target = root.current?.querySelector<HTMLElement>(
-      panel === "teams" ? '[aria-current="true"], .teamMenuActions button' : "input",
-    );
-    target?.focus({ preventScroll: true });
-    target?.scrollIntoView({ block: "nearest" });
-  }, [panel]);
-
-  useEffect(() => {
-    if (!panel || saving) return;
-    function dismiss(event: Event) {
-      if (event.target instanceof Node && !root.current?.contains(event.target)) setPanel(null);
-    }
-    function close() {
-      setPanel(null);
-    }
-    document.addEventListener("pointerdown", dismiss);
-    document.addEventListener("focusin", dismiss);
-    window.addEventListener("popstate", close);
-    return () => {
-      document.removeEventListener("pointerdown", dismiss);
-      document.removeEventListener("focusin", dismiss);
-      window.removeEventListener("popstate", close);
-    };
-  }, [panel, saving]);
-
-  async function change(teamId?: string) {
+  async function change(action: TeamAction, value: string, onCancel?: () => void) {
     if (disabled || saving) return;
-    if (teamId && teamId === identity.team_id) return show(null);
     setSaving(true);
+    onPendingChange(true);
     setError(null);
     try {
       if (!(await canLeave())) {
-        show(null);
+        onCancel?.();
         return;
       }
-      const updated = teamId
-        ? await teamRequest(api, "active-team", { team_id: teamId })
-        : creating
-          ? await teamRequest(api, "teams", { name: value.trim() })
-          : await teamRequest(api, "join-team", { token: value.trim() });
-      if (!updated.team_id || (teamId && updated.team_id !== teamId)) throw new Error(unavailable);
+      const field = action === "active-team" ? "team_id" : action === "teams" ? "name" : "token";
+      const updated = await teamRequest(api, action, { [field]: value });
+      if (!updated.team_id || (action === "active-team" && updated.team_id !== value))
+        throw new Error(unavailable);
       onSwitch();
     } catch (e) {
       if (
-        panel === "join" &&
+        action === "join-team" &&
         e instanceof ApiResponseError &&
         [400, 404, 409, 422].includes(e.status)
       )
@@ -208,22 +165,148 @@ export default function TeamSwitcher({
       else setError(unavailable);
     } finally {
       setSaving(false);
+      onPendingChange(false);
     }
   }
+
+  return { saving, error, clearError: () => setError(null), change };
+}
+
+function TeamChoices({
+  identity,
+  disabled,
+  onChoose,
+  fullPage = false,
+  onRoster,
+}: {
+  identity: Identity;
+  disabled: boolean;
+  onChoose: (teamId: string) => void;
+  fullPage?: boolean;
+  onRoster?: () => void;
+}) {
+  const { t } = useLocale();
+  const teams = identity.memberships || [];
+  const memberships = fullPage
+    ? [...teams].sort(
+        (a, b) => Number(b.team_id === identity.team_id) - Number(a.team_id === identity.team_id),
+      )
+    : teams;
+  return memberships.map(({ team_id, team_name, role }) => {
+    const current = team_id === identity.team_id;
+    const label = (
+      <>
+        <span className="teamMonogram" aria-hidden="true">
+          {teamInitials(team_name)}
+        </span>
+        <span>
+          {current && fullPage && (
+            <span className="teamsCurrent">
+              <ActionIcon name="check" />
+              {t("Current team")}
+            </span>
+          )}
+          <strong>{team_name}</strong>
+          <small>
+            {t(roleNames[role])}
+            {team_id === identity.default_team_id && <> · {t("Default team")}</>}
+          </small>
+        </span>
+        {current && !fullPage && <ActionIcon name="check" />}
+        {!current && fullPage && (
+          <span className="teamsSwitch">
+            {t("Switch")} <ActionIcon name="forward" />
+          </span>
+        )}
+      </>
+    );
+    return current && fullPage ? (
+      <div key={team_id} className="teamChoice" aria-current="true">
+        {label}
+        {onRoster && (
+          <button
+            type="button"
+            className="secondary teamsRoster"
+            disabled={disabled}
+            onClick={onRoster}
+          >
+            <ActionIcon name="team" />
+            {t("Team members")}
+          </button>
+        )}
+      </div>
+    ) : (
+      <button
+        type="button"
+        key={team_id}
+        className="teamChoice"
+        aria-current={current || undefined}
+        disabled={disabled}
+        title={current ? t("Current team") : t("Switch team")}
+        onClick={() => onChoose(team_id)}
+      >
+        {label}
+      </button>
+    );
+  });
+}
+
+export default function TeamSwitcher(props: TeamSwitchProps) {
+  const { t } = useLocale();
+  const { identity, disabled } = props;
+  const [open, setOpen] = useState(false);
+  const { saving, error, clearError, change } = useTeamSwitch(props, open);
+  const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const id = useId();
+
+  function closeMenu() {
+    setOpen(false);
+    if (trigger.current?.disabled)
+      requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }));
+    else trigger.current?.focus({ preventScroll: true });
+  }
+  useLayoutEffect(() => {
+    if (!open) return;
+    const target = root.current?.querySelector<HTMLElement>('[aria-current="true"]');
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: "nearest" });
+  }, [open]);
+
+  useEffect(() => {
+    if (!open || saving) return;
+    if (disabled) {
+      setOpen(false);
+      return;
+    }
+    function dismiss(event: Event) {
+      if (event.target instanceof Node && !root.current?.contains(event.target)) setOpen(false);
+    }
+    function close() {
+      setOpen(false);
+    }
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("focusin", dismiss);
+    window.addEventListener("popstate", close);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("focusin", dismiss);
+      window.removeEventListener("popstate", close);
+    };
+  }, [open, saving, disabled]);
 
   return (
     <div
       className="teamControl"
       ref={root}
       onKeyDown={(event) => {
-        if (!panel) return;
+        if (!open) return;
         event.stopPropagation();
         if (event.key === "Escape" && !saving) {
           event.preventDefault();
-          show(null);
+          closeMenu();
         }
-        if (panel !== "teams" || !["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key))
-          return;
+        if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
         event.preventDefault();
         const items = Array.from(
           event.currentTarget.querySelectorAll<HTMLButtonElement>(".teamDropdown button:enabled"),
@@ -244,125 +327,169 @@ export default function TeamSwitcher({
         ref={trigger}
         title={identity.team_name || t("My teams")}
         aria-label={t("Switch team") + ": " + (identity.team_name || t("My teams"))}
-        aria-expanded={!!panel}
-        aria-controls={panel ? id : undefined}
+        aria-expanded={open}
+        aria-controls={open ? id : undefined}
         disabled={disabled || saving}
         onClick={() => {
-          if (panel) return show(null);
-          show("teams");
+          if (open) return closeMenu();
+          clearError();
+          setOpen(true);
         }}
       >
         <ActionIcon name="team" />
         <span>{identity.team_name || t("My teams")}</span>
         <ActionIcon name="chevron" />
       </button>
-      {panel && (
+      {open && (
         <section id={id} className="teamDropdown" aria-label={t("My teams")} aria-busy={saving}>
           <div className="teamMenuHeading">
-            <strong>
-              {t(panel === "teams" ? "My teams" : creating ? "Create team" : "Join team")}
-            </strong>
-            <button
-              type="button"
-              aria-label={t("Close")}
-              onClick={() => show(null)}
-              disabled={saving}
-            >
+            <strong>{t("My teams")}</strong>
+            <button type="button" aria-label={t("Close")} onClick={closeMenu} disabled={saving}>
               <ActionIcon name="close" />
             </button>
           </div>
-          {panel === "teams" ? (
-            <>
-              {identity.memberships?.map(({ team_id, team_name, role }) => (
-                <button
-                  type="button"
-                  key={team_id}
-                  className="teamChoice"
-                  aria-current={team_id === identity.team_id || undefined}
-                  disabled={saving || disabled}
-                  onClick={() => void change(team_id)}
-                >
-                  <span className="teamMonogram" aria-hidden="true">
-                    {teamInitials(team_name)}
-                  </span>
-                  <span>
-                    <strong>{team_name}</strong>
-                    <small>
-                      {t(roleNames[role])}
-                      {team_id === identity.default_team_id && <> · {t("Default team")}</>}
-                    </small>
-                  </span>
-                  {team_id === identity.team_id && <ActionIcon name="check" />}
-                </button>
-              ))}
-              {onRoster && (
-                <button
-                  className="teamManage"
-                  type="button"
-                  disabled={saving || disabled}
-                  onClick={() => {
-                    show(null);
-                    onRoster();
-                  }}
-                >
-                  <ActionIcon name="team" />
-                  {t("Team members")}
-                </button>
-              )}
-              <div className="teamMenuActions">
-                <button type="button" disabled={saving} onClick={() => show("join")}>
-                  <ActionIcon name="key" />
-                  {t("Join team")}
-                </button>
-                <button type="button" disabled={saving} onClick={() => show("create")}>
-                  <ActionIcon name="add" />
-                  {t("Create team")}
-                </button>
-              </div>
-            </>
-          ) : (
-            <form
-              onSubmit={(event) => {
-                event.preventDefault();
-                if (value.trim()) void change();
-              }}
-            >
-              <p>
-                {t(
-                  creating
-                    ? "You’ll manage the new team. Your other memberships won’t change."
-                    : "Enter the one-time code from your team manager.",
-                )}
-              </p>
-              <label htmlFor={id + "-input"}>{t(creating ? "Team name" : "Join code")}</label>
-              <input
-                id={id + "-input"}
-                autoComplete="off"
-                autoCapitalize={creating ? "words" : "none"}
-                spellCheck={false}
-                maxLength={creating ? 120 : 128}
-                required
-                value={value}
-                onChange={(event) => setValue(event.target.value)}
-                disabled={saving}
-              />
-              <div className="teamMenuActions">
-                <button type="button" disabled={saving} onClick={() => show("teams")}>
-                  {t("Cancel")}
-                </button>
-                <button
-                  type="submit"
-                  className="primary"
-                  disabled={!value.trim() || saving || disabled}
-                >
-                  {t(creating ? "Create team" : "Join team")}
-                </button>
-              </div>
-            </form>
-          )}
+          <TeamChoices
+            identity={identity}
+            disabled={saving || disabled}
+            onChoose={(teamId) => {
+              if (teamId === identity.team_id) closeMenu();
+              else void change("active-team", teamId, closeMenu);
+            }}
+          />
           {error && <p role="alert">{t(error)}</p>}
         </section>
       )}
     </div>
+  );
+}
+
+export function TeamsPage({
+  onClose,
+  fromProfile,
+  onRoster,
+  ...props
+}: TeamSwitchProps & { onClose: () => void; fromProfile: boolean; onRoster?: () => void }) {
+  const { t } = useLocale();
+  const { identity, disabled } = props;
+  const { saving, error, clearError, change } = useTeamSwitch(props, true);
+  const [form, setForm] = useState<"teams" | "join-team" | null>(null);
+  const [value, setValue] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+  const id = useId();
+  const creating = form === "teams";
+  const locked = disabled || saving;
+  function show(next: typeof form) {
+    clearError();
+    setValue("");
+    setForm(next);
+    if (!next) requestAnimationFrame(() => document.getElementById(id + form)?.focus());
+  }
+  useLayoutEffect(() => {
+    if (form) input.current?.focus();
+  }, [form]);
+  useEffect(() => {
+    if (!locked && error && document.activeElement === document.body) input.current?.focus();
+  }, [locked, error]);
+  return (
+    <section className="teamsPage" aria-labelledby="teams-title" aria-busy={saving}>
+      <div className="teamsHeading">
+        <h1 id="teams-title">{t("My teams")}</h1>
+        <button type="button" className="secondary" disabled={saving} onClick={onClose}>
+          <ActionIcon name="back" />
+          {t(fromProfile ? "Back to profile" : "Back to Film Hub")}
+        </button>
+      </div>
+      <div className="teamsSurface">
+        {identity.memberships?.length ? (
+          <div className="teamsList">
+            <TeamChoices
+              fullPage
+              onRoster={onRoster}
+              identity={identity}
+              disabled={locked}
+              onChoose={(teamId) => void change("active-team", teamId)}
+            />
+          </div>
+        ) : (
+          !form && <p>{t("Create a team or join one with a code from your team manager.")}</p>
+        )}
+        {!form ? (
+          <div className="teamsActions">
+            <button
+              type="button"
+              className="secondary"
+              disabled={locked}
+              id={id + "join-team"}
+              onClick={() => show("join-team")}
+            >
+              <ActionIcon name="key" />
+              {t("Join team")}
+            </button>
+            <button
+              type="button"
+              className="secondary"
+              disabled={locked}
+              id={id + "teams"}
+              onClick={() => show("teams")}
+            >
+              <ActionIcon name="add" />
+              {t("Create team")}
+            </button>
+          </div>
+        ) : (
+          <form
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && !locked) {
+                event.preventDefault();
+                show(null);
+              }
+            }}
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (value.trim()) void change(form, value.trim());
+            }}
+          >
+            <label htmlFor={id}>{t(creating ? "Team name" : "Join code")}</label>
+            <p id={id + "-hint"}>
+              {t(
+                creating
+                  ? "You’ll manage the new team. Your other memberships won’t change."
+                  : "Enter the one-time code from your team manager.",
+              )}
+            </p>
+            <input
+              ref={input}
+              id={id}
+              aria-describedby={id + "-hint"}
+              autoComplete="off"
+              autoCapitalize={creating ? "words" : "none"}
+              spellCheck={false}
+              maxLength={creating ? 120 : 128}
+              required
+              value={value}
+              onChange={(event) => {
+                clearError();
+                setValue(event.target.value);
+              }}
+              disabled={locked}
+            />
+            <div className="teamsActions">
+              <button
+                type="button"
+                className="secondary"
+                disabled={locked}
+                onClick={() => show(null)}
+              >
+                {t("Cancel")}
+              </button>
+              <button type="submit" className="primary" disabled={!value.trim() || locked}>
+                {t(saving ? "Please wait…" : creating ? "Create team" : "Join team")}
+              </button>
+            </div>
+          </form>
+        )}
+        {error && <p role="alert">{t(error)}</p>}
+      </div>
+    </section>
   );
 }

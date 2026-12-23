@@ -341,6 +341,8 @@ const german = {
   "Retry playback": "Wiedergabe erneut versuchen",
   "Replay controls": "Wiedergabesteuerung",
   "Playback position": "Wiedergabeposition",
+  "Back 1 second": "1 Sekunde zurück",
+  "Forward 1 second": "1 Sekunde vor",
   "Back 5 seconds": "5 Sekunden zurück",
   Pause: "Pause",
   "Forward 5 seconds": "5 Sekunden vor",

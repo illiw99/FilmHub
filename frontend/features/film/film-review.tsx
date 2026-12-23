@@ -144,10 +144,13 @@ export function ControlIcon({
 export function ShortcutHelp({ canEdit = false }: { canEdit?: boolean }) {
   const { t } = useLocale();
   const id = useId();
+  const trigger = useRef<HTMLButtonElement>(null);
   const shortcuts = [
     [t("Space"), t("Play / pause")],
-    ["←", t("Previous play")],
-    ["→", t("Next play")],
+    ["↑", t("Previous play")],
+    ["↓", t("Next play")],
+    ["←", t("Back 1 second")],
+    ["→", t("Forward 1 second")],
     ["R", t("Replay")],
     ["L", t("Repeat")],
     ["M", t("Mute / unmute")],
@@ -159,6 +162,7 @@ export function ShortcutHelp({ canEdit = false }: { canEdit?: boolean }) {
       <button
         type="button"
         className="secondary shortcutHelp"
+        ref={trigger}
         popoverTarget={id}
         title={t("Keyboard shortcuts")}
         aria-label={t("Keyboard shortcuts")}
@@ -169,6 +173,15 @@ export function ShortcutHelp({ canEdit = false }: { canEdit?: boolean }) {
         id={id}
         popover="auto"
         className="shortcutPanel"
+        tabIndex={0}
+        onToggle={(event) => {
+          if (event.newState === "open") event.currentTarget.focus({ preventScroll: true });
+        }}
+        onKeyDown={(event) => {
+          // Keep the keyboard in the scrollable help, not the player behind it.
+          event.stopPropagation();
+          if (event.key === "Escape") trigger.current?.focus({ preventScroll: true });
+        }}
         aria-label={t("Keyboard shortcuts")}
       >
         <strong>{t("Keyboard shortcuts")}</strong>
@@ -560,26 +573,43 @@ export default function FilmReview({
 
   useEffect(() => {
     function keyboard(event: KeyboardEvent) {
-      const target = event.target as HTMLElement | null;
+      const target = event.target instanceof Element ? event.target : null;
       if (
         typeof event.key !== "string" ||
+        event.defaultPrevented ||
+        event.isComposing ||
         event.altKey ||
         event.ctrlKey ||
         event.metaKey ||
-        target?.closest("input,textarea,select,button,[contenteditable=true]")
+        target?.closest("input,textarea,select,button,summary,dialog,[contenteditable]")
       )
         return;
       const video = player.current;
-      if (!video || video.closest("[hidden]") || event.repeat) return;
+      if (!video || video.closest("[hidden]")) return;
+      if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key)) {
+        if (event.shiftKey) return;
+        event.preventDefault();
+        if (event.repeat) return;
+        if (event.key === "ArrowUp") {
+          if (canPrevious) onPrevious?.();
+        } else if (event.key === "ArrowDown") {
+          if (canNext) onNext?.();
+        } else if (duration) {
+          const position = pendingSeek.current ?? video.currentTime;
+          const target = position + (event.key === "ArrowLeft" ? -1 : 1);
+          // Seeking exactly to duration can advance the playlist or stall the
+          // next seek in WebKit. Pause just inside the clip's last frame.
+          if (target >= duration) {
+            video.pause();
+            if (position < duration - 0.01) seek(duration - 0.01);
+          } else seek(target);
+        }
+        return;
+      }
+      if (event.repeat) return;
       if (event.code === "Space" || (event.key === "Enter" && drawingEditing)) {
         event.preventDefault();
         togglePlayback();
-      } else if (event.key === "ArrowRight") {
-        event.preventDefault();
-        onNext?.();
-      } else if (event.key === "ArrowLeft") {
-        event.preventDefault();
-        onPrevious?.();
       } else if (event.key.toLowerCase() === "r") {
         event.preventDefault();
         replay();
@@ -594,7 +624,7 @@ export default function FilmReview({
     }
     window.addEventListener("keydown", keyboard);
     return () => window.removeEventListener("keydown", keyboard);
-  }, [onNext, onPrevious, onMutedChange, soundOff, duration, drawingEditing]);
+  }, [canNext, canPrevious, onNext, onPrevious, onMutedChange, soundOff, duration, drawingEditing]);
 
   return (
     <div

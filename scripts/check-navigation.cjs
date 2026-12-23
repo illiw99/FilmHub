@@ -1181,8 +1181,69 @@ test('speed, repeat and shortcuts work without intercepting typed details', asyn
   await page.locator('video').evaluate(video => video.dispatchEvent(new Event('ended')));
   await selected(page, 1);
   await page.keyboard.press('l');
-  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowDown');
   await selected(page, 2);
+});
+
+test('player arrows step one second, preserve playback and stop at the current clip boundary', async t => {
+  const { page } = await fixture(t);
+  await page.goto(base + '/sessions/fixture-session?play=fixture-play-1');
+  await selected(page, 1);
+  await mockDrawingVideo(page, 0.25);
+  const video = page.locator('video');
+  const state = () => video.evaluate(v => [v.currentTime, v.paused]);
+  const search = page.locator('#clip-search');
+  await search.press('ArrowRight');
+  await search.press('ArrowDown');
+  await search.blur();
+  for (const key of ['Shift+ArrowRight', 'Control+ArrowLeft', 'Shift+ArrowDown'])
+    await page.keyboard.press(key);
+  assert.deepEqual(await state(), [0.25, true]);
+  await selected(page, 1);
+  await page.keyboard.press('ArrowLeft');
+  assert.deepEqual(await state(), [0, true]);
+  await page.keyboard.press('ArrowRight');
+  assert.deepEqual(await state(), [1, true]);
+  await page.keyboard.press('Space');
+  await page.keyboard.press('ArrowRight');
+  assert.deepEqual(await state(), [2, false]);
+  await page.keyboard.press('ArrowLeft');
+  assert.deepEqual(await state(), [1, false]);
+  await video.evaluate(v => { v.currentTime = 29.5; });
+  await page.keyboard.press('ArrowRight');
+  assert.deepEqual(await state(), [29.99, true]);
+  await page.keyboard.press('ArrowRight');
+  assert.deepEqual(await state(), [29.99, true]);
+  await selected(page, 1);
+  await page.keyboard.press('ArrowLeft');
+  assert.deepEqual(await state(), [28.99, true]);
+  await page.keyboard.press('Space');
+  await video.evaluate(v => v.dispatchEvent(new Event('ended')));
+  await selected(page, 2);
+});
+
+test('up and down move only within the filtered session, without wrapping or auto-repeating', async t => {
+  const { page } = await fixture(t, true, 'player');
+  await page.goto(base + '/sessions/fixture-session?play=fixture-play-1');
+  await selected(page, 1);
+  const search = page.locator('#clip-search');
+  await search.fill('Trips');
+  await search.press('Enter');
+  await search.blur();
+  await page.waitForFunction(() => document.querySelectorAll('.playListSelect').length === 2);
+  await page.keyboard.press('ArrowUp');
+  await selected(page, 1);
+  await page.keyboard.press('ArrowDown');
+  await selected(page, 3);
+  await page.keyboard.press('ArrowDown');
+  await selected(page, 3);
+  await page.keyboard.press('ArrowUp');
+  await selected(page, 1);
+  const prevented = await page.evaluate(() => !document.body.dispatchEvent(
+    new KeyboardEvent('keydown', { key: 'ArrowDown', repeat: true, cancelable: true, bubbles: true })
+  ));
+  assert.equal(prevented, true);
+  await selected(page, 1);
 });
 
 test('desktop shortcut help opens on demand, stays inside the viewport and dismisses', async t => {
@@ -1196,8 +1257,10 @@ test('desktop shortcut help opens on demand, stays inside the viewport and dismi
   const bar = page.locator('.replayBar');
   const before = await bar.boundingBox();
   await help.press('Enter');
-  await panel.waitFor();
-  assert.deepEqual(await panel.locator('kbd').allTextContents(), ['Space', '←', '→', 'R', 'L', 'M', 'D']);
+  await page.locator('.shortcutPanel:focus').waitFor();
+  assert.deepEqual(await panel.locator('kbd').allTextContents(), ['Space', '↑', '↓', '←', '→', 'R', 'L', 'M', 'D']);
+  const labels = await panel.locator('dt').allTextContents();
+  assert.deepEqual(labels.slice(1, 5), ['Previous play', 'Next play', 'Back 1 second', 'Forward 1 second']);
   assert.deepEqual(await bar.boundingBox(), before);
   await page.keyboard.press('Escape');
   await panel.waitFor({state:'hidden'});
@@ -1212,10 +1275,21 @@ test('desktop shortcut help opens on demand, stays inside the viewport and dismi
   const german = page.getByRole('region', {name:'Tastenkombinationen'});
   await german.getByText('Zeichnung löschen').waitFor();
   await german.getByText('Leertaste').waitFor();
+  await german.getByText('1 Sekunde zurück').waitFor();
+  await german.getByText('1 Sekunde vor').waitFor();
   assert.ok(await german.evaluate(el => {
     const box = el.getBoundingClientRect();
     return box.top >= 0 && box.bottom <= innerHeight && el.scrollWidth <= el.clientWidth;
   }));
+  await page.locator('.shortcutPanel:focus').waitFor();
+  await page.keyboard.press('ArrowDown');
+  await page.waitForFunction(() => document.querySelector('.shortcutPanel')?.scrollTop > 0);
+  assert.equal(new URL(page.url()).searchParams.get('play'), 'fixture-play-1');
+  await page.keyboard.press('Escape');
+  await german.waitFor({state:'hidden'});
+  assert.ok(await page.locator('.shortcutHelp').evaluate(el => el === document.activeElement));
+  await page.locator('.shortcutHelp').click();
+  await german.waitFor();
   await page.setViewportSize({width:375, height:800});
   await german.waitFor({state:'hidden'});
 });
@@ -1230,7 +1304,7 @@ test('shortcut help omits coach-only keys for players and stays off touch phones
     assert.equal(await help.isVisible(), !touch);
     if (!touch) {
       await help.click();
-      assert.deepEqual(await page.locator('.shortcutPanel kbd').allTextContents(), ['Space', '←', '→', 'R', 'L', 'M']);
+      assert.deepEqual(await page.locator('.shortcutPanel kbd').allTextContents(), ['Space', '↑', '↓', '←', '→', 'R', 'L', 'M']);
       await help.click();
       await page.locator('.shortcutPanel').waitFor({state:'hidden'});
     }
@@ -1582,7 +1656,7 @@ test('confirmation dialog protects video shortcuts, returns focus and cancels st
   assert.equal(await focused(),'Reset');
   await page.keyboard.press('Tab');
   assert.equal(await focused(),'Cancel');
-  for(const key of ['ArrowRight','r','l','d']) await page.keyboard.press(key);
+  for(const key of ['ArrowRight','ArrowDown','r','l','d']) await page.keyboard.press(key);
   assert.equal(await page.locator('video').evaluate(video=>video.currentTime),4);
   assert.equal(await page.locator('video').evaluate(video=>video.paused),true);
   assert.equal(page.url(),base+'/sessions/fixture-session?play=fixture-play-1');
@@ -4246,7 +4320,7 @@ test('all plays reports unavailable and HTTP media errors and recovers with actu
   await library.getByRole('button', {name:'Tastenkombinationen'}).click();
   const panel = library.getByRole('region', {name:'Tastenkombinationen'});
   await panel.getByText('Wiedergabe / Pause').waitFor();
-  assert.equal(await panel.locator('kbd').count(), 6);
+  assert.equal(await panel.locator('kbd').count(), 8);
   await page.keyboard.press('Escape');
 });
 
@@ -4297,6 +4371,12 @@ test('all plays viewer advances across filtered sessions and respects boundaries
   assert.ok(requested.some(url => url.includes('/fixture-play-1/video')));
   assert.ok(requested.some(url => url.includes('/compare-1/video')));
   assert.equal(await library.locator('video').count(), 1);
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await second.getAttribute('aria-current'), 'true');
+  await page.keyboard.press('ArrowUp');
+  assert.equal(await first.getAttribute('aria-current'), 'true');
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await second.getAttribute('aria-current'), 'true');
   await viewer.getByRole('button', {name:'Previous play'}).click();
   assert.equal(await first.getAttribute('aria-current'), 'true');
   await library.getByLabel('Search plays').fill('Second');

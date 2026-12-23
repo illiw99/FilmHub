@@ -55,11 +55,17 @@ export function writeFilmLocation(
   );
 }
 
-export type AccountPath = "/teams" | "/profile" | "/profile/admin" | "/profile/team";
+export type AccountPath =
+  | "/organizations"
+  | "/teams"
+  | "/profile"
+  | "/profile/admin"
+  | "/profile/team";
 
 export function accountPath(): AccountPath | null {
   const path = window.location.pathname;
-  return path === "/teams" ||
+  return path === "/organizations" ||
+    path === "/teams" ||
     path === "/profile" ||
     path === "/profile/admin" ||
     path === "/profile/team"

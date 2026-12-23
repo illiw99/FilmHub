@@ -6017,7 +6017,7 @@ for (const maintainer of [true, false]) {
   const path = maintainer ? '/profile/admin' : '/profile/team';
   const action = maintainer ? 'Admin console' : 'Team members';
   test(`${action} has a reloadable URL, browser history and a safe return to the clip`, async t => {
-    const {page, identity, counts} = await fixture(t);
+    const {page, identity, counts} = await fixture(t,true,maintainer?'coach':'manager');
     identity.is_maintainer = maintainer;
     const calls = await stubManagement(page);
     const button = name => page.getByRole('button', {name, exact:true});
@@ -6046,6 +6046,7 @@ for (const maintainer of [true, false]) {
     await page.goForward();
     await panel.waitFor();
     assert.equal(page.url(), base + path);
+    if(!maintainer) await button('Invite').click();
     const field = maintainer ? page.locator('#admin-account-search') : page.getByLabel('Email', {exact:true});
     const draft = 'member@example.test';
     const requests = calls.length;
@@ -6193,10 +6194,11 @@ test('profile tabs preserve the film selection and filters without playing the h
   assert.equal(await page.locator('.clipMetadataTable tbody tr').count(),1);
 });
 
-test('account coach can invite and directly create team members by email', async t => {
-  const {page} = await fixture(t);
+test('account manager can invite and directly create team members by email', async t => {
+  const {page} = await fixture(t,true,'manager');
   let created, invited, delivered = false;
   await page.route('**/mock-api/api/team/members', route => {
+    if(route.request().method()==='GET') return route.fulfill({json:[]});
     created = route.request().postDataJSON();
     return route.fulfill({status:201, json:{id:'new-member'}});
   });
@@ -6208,6 +6210,7 @@ test('account coach can invite and directly create team members by email', async
   await page.getByLabel('My profile', {exact:true}).click();
   await page.getByRole('button', {name:'Team members', exact:true}).click();
   await page.getByRole('heading', {name:'Team members'}).waitFor();
+  await page.getByRole('button',{name:'Invite',exact:true}).click();
   await page.getByLabel('Email', {exact:true}).fill('invite@example.com');
   await page.getByLabel('Team role', {exact:true}).selectOption('player');
   await page.getByRole('button', {name:'Send invitation'}).click();
@@ -6217,7 +6220,7 @@ test('account coach can invite and directly create team members by email', async
   await page.getByLabel('Email', {exact:true}).fill('sent@example.com');
   await page.getByRole('button', {name:'Send invitation'}).click();
   await page.getByRole('status').filter({hasText:'Invitation email sent'}).waitFor();
-  await page.getByRole('group', {name:'Member registration'}).getByRole('button', {name:'Create member', exact:true}).click();
+  await page.getByRole('group', {name:'Member registration'}).getByRole('button', {name:'Create', exact:true}).click();
   await page.getByLabel('Email', {exact:true}).fill('direct@example.com');
   await page.getByLabel('Password', {exact:true}).fill('a secure password');
   await page.getByLabel('Team role', {exact:true}).selectOption('coach');
@@ -6228,8 +6231,8 @@ test('account coach can invite and directly create team members by email', async
   await page.setViewportSize({width:320,height:900});
   await page.getByLabel('Language').selectOption('de');
   await page.getByRole('status').filter({hasText:'Mitglied erstellt'}).waitFor();
-  await page.getByRole('button', {name:'Teammitglied einladen', exact:true}).waitFor();
-  await page.getByRole('group', {name:'Mitgliederregistrierung'}).getByRole('button', {name:'Mitglied erstellen', exact:true}).waitFor();
+  await page.getByRole('button', {name:'Einladen', exact:true}).waitFor();
+  await page.getByRole('group', {name:'Mitgliederregistrierung'}).getByRole('button', {name:'Erstellen', exact:true}).waitFor();
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await page.getByLabel('Sprache').selectOption('en');
   await page.getByRole('button', {name:'Back to Film Hub'}).click();
@@ -7183,22 +7186,22 @@ test('team switching protects a queued upload and stale tabs cannot silently cha
   assert.equal(await page.locator('.queueFile strong').innerText(),'queued.webm');
 });
 
-test('an account with no team can create one, then join another using a code', async t => {
+test('an account with no team can join by code but cannot provision a team', async t => {
   const { page, identity, games, films } = await fixture(t, true, 'player');
   Object.assign(identity, {team_id:null, team_name:null, default_team_id:null, memberships:[]});
   games.length = films.length = 0;
   await page.route('**/mock-api/api/me/*', async route => {
     const req = route.request();
     assert.equal(req.method(), 'POST');
-    const create = req.url().endsWith('/teams');
-    if (!create && req.postDataJSON().token === 'expired') {
+    assert.ok(req.url().endsWith('/join-team'));
+    if (req.postDataJSON().token === 'expired') {
       return route.fulfill({ status:400,json:{detail:'This team code is invalid or expired.'} });
     }
-    assert.deepEqual(req.postDataJSON(), create ? {name:'New team'} : {token:'valid-code'});
-    const team = create ? {team_id:'new',team_name:'New team',role:'manager'} :
+    assert.deepEqual(req.postDataJSON(), {token:'valid-code'});
+    const team =
       {team_id:'other',team_name:'Existing team',role:'player'};
     identity.memberships.push(team);
-    Object.assign(identity, team, {default_team_id:'new'});
+    Object.assign(identity, team, {default_team_id:'other'});
     await route.fulfill({json:identity});
   });
   const button = name => page.getByRole('button',{name,exact:true});
@@ -7209,23 +7212,12 @@ test('an account with no team can create one, then join another using a code', a
   assert.equal(await menu.count(),0);
   await page.getByRole('heading',{name:'My teams',level:1}).waitFor();
   assert.equal(await page.locator('.profilePage:visible').count(),0);
-  await button('Create team').click();
+  assert.equal(await button('Create team').count(),0);
   const field = page.locator('.teamsPage input');
+  await button('Join team').click();
   assert.ok(await field.evaluate(el => el === document.activeElement));
   await field.fill('   ');
-  assert.ok(await button('Create team').isDisabled());
-  await field.fill(' New team ');
-  await field.press('Enter');
-  await menu.filter({hasText:'New team'}).waitFor();
-  await button('New session').waitFor();
-  await menu.click();
-  assert.equal(await page.locator('.teamDropdown').getByRole('button',{name:/Join team|Create team|Team members/}).count(),0);
-  await page.keyboard.press('Escape');
-  await page.locator('.profileButton').click();
-  await page.getByRole('link',{name:'My teams',exact:true}).click();
-  await page.waitForURL(base+'/teams');
-  assert.ok(await button('Team members').isVisible());
-  await button('Join team').click();
+  assert.ok(await button('Join team').isDisabled());
   await field.fill('expired');
   await field.press('Enter');
   await page.locator('.teamsPage [role=alert]').filter({hasText:/invalid or expired/}).waitFor();
@@ -7236,7 +7228,7 @@ test('an account with no team can create one, then join another using a code', a
   assert.equal(await button('New session').count(),0);
   await menu.click();
   assert.equal(await button('Team members').count(),0);
-  assert.match(await page.locator('.teamChoice').first().innerText(),/Manager · Default team/);
+  assert.match(await page.locator('.teamChoice').first().innerText(),/Player · Default team/);
 });
 
 test('cancelling a team switch preserves unsaved membership tags', async t => {
@@ -7327,7 +7319,7 @@ test('My teams page keeps the default separate, opens the roster and switches in
   assert.deepEqual(changes,[{team_id:other.team_id}]);
 });
 
-test('team creation from the profile respects unsaved drafts and a cancelled confirmation', async t => {
+test('team joining from the profile respects unsaved drafts and a cancelled confirmation', async t => {
   const {page, identity} = await fixture(t);
   Object.assign(identity,{user_id:'coach', email:'coach@example.test', memberships:[
     {team_id:identity.team_id,team_name:identity.team_name,role:identity.role}
@@ -7339,13 +7331,13 @@ test('team creation from the profile respects unsaved drafts and a cancelled con
   await page.locator('#profile-first-name').fill('Draft');
   await page.getByRole('link',{name:'My teams',exact:true}).click();
   await page.waitForURL(base+'/teams');
-  const create = page.getByRole('button',{name:'Create team',exact:true});
+  const create = page.getByRole('button',{name:'Join team',exact:true});
   await create.click();
-  const field = page.getByLabel('Team name',{exact:true});
-  await field.fill('New team');
+  const field = page.getByLabel('Join code',{exact:true});
+  await field.fill('example-code');
   await create.click();
   await answerConfirmation(page,'Switch team',false);
-  assert.equal(await field.inputValue(),'New team');
+  assert.equal(await field.inputValue(),'example-code');
   assert.deepEqual(writes,[]);
   await page.getByRole('button',{name:'Back to profile',exact:true}).click();
   await page.waitForURL(base+'/profile');
@@ -7353,12 +7345,13 @@ test('team creation from the profile respects unsaved drafts and a cancelled con
 });
 
 test('a maintainer can reach both workspaces via My teams without losing a roster draft on cancel', async t => {
-  const {page,identity} = await fixture(t);
+  const {page,identity} = await fixture(t,true,'manager');
   identity.is_maintainer = true;
   identity.memberships = [{team_id:identity.team_id, team_name:identity.team_name, role:identity.role}];
   await stubManagement(page);
   const button = name => page.getByRole('button',{name,exact:true});
   await page.goto(base+'/profile/team');
+  await button('Invite').click();
   const email = page.getByLabel('Email',{exact:true});
   await email.fill('draft@example.test');
   await button('My profile').click();
@@ -7375,9 +7368,11 @@ test('a maintainer can reach both workspaces via My teams without losing a roste
   await page.getByRole('link',{name:'My teams',exact:true}).click();
   await page.waitForURL(base+'/teams');
   await button('Team members').click();
+  await button('Invite').click();
   await email.waitFor();
   assert.equal(page.url(),base+'/profile/team');
   await page.reload();
+  await button('Invite').click();
   await email.waitFor();
   assert.equal(page.url(),base+'/profile/team');
   await page.goBack();
@@ -7406,4 +7401,194 @@ test('an invitation draft survives a cancelled switch from the maintainer consol
   await answerConfirmation(page,'Switch team',false);
   assert.equal(changes,0);
   assert.equal(await email.inputValue(),'draft@example.test');
+});
+
+test('teamless maintainer can provision an organization and filter the platform audit before the event limit', async t => {
+  const {page,identity,counts}=await fixture(t);
+  Object.assign(identity,{is_maintainer:true,team_id:null,team_name:null,memberships:[],organizations:[]});
+  const orgs=[{id:'one',name:'Saints'}], filters=[];
+  const baseEvent={actor:'admin',actor_name:'Alex',created_at:'2026-03-01T10:00:00Z',details:{}};
+  const all=[{...baseEvent,id:'1',action:'login',organization_id:null}];
+  await page.route('**/mock-api/admin/**',async route=>{
+    const url=new URL(route.request().url()),resource=url.pathname.split('/').pop();
+    if(resource==='organizations'){
+      if(route.request().method()==='POST'){
+        assert.deepEqual(route.request().postDataJSON(),{name:'Wildcats'});
+        orgs.push({id:'two',name:'Wildcats'});
+        return route.fulfill({status:201,json:orgs[1]});
+      }
+      return route.fulfill({json:orgs});
+    }
+    if(resource==='audit'){
+      filters.push(url.search);
+      const event={...baseEvent,id:'2',action:'team.create',organization_id:'one',team_id:'men'};
+      return route.fulfill({json:url.searchParams.has('organization_id')?[event]:all});
+    }
+    return route.fulfill({json:resource==='diagnostics'?{processing_failures:[]}:[]});
+  });
+  await page.route('**/mock-api/api/organizations/*',route=>route.fulfill({json:{
+    ...orgs.find(o=>route.request().url().endsWith('/'+o.id)),teams:[],members:[],invitations:[],
+  }}));
+  await page.goto(base);
+  await page.locator('#admin-panel').waitFor();
+  assert.equal(page.url(),base+'/profile/admin');
+  assert.equal(counts.films+counts.games,0);
+  await page.locator('#admin-tab-audit').click();
+  await page.locator('.adminAudit').getByText('Signed in').waitFor();
+  await page.getByLabel('Audit scope').selectOption('one');
+  await page.locator('.adminAudit').getByText('Team created').waitFor();
+  assert.equal(await page.locator('.adminAudit').getByText('Signed in').count(),0);
+  await page.getByLabel('Audit scope').selectOption('platform');
+  await page.locator('.adminAudit').getByText('Signed in').waitFor();
+  assert.ok(filters.includes('?organization_id=one') && filters.includes('?platform_only=true'));
+  await page.locator('#admin-tab-teams').click();
+  for(const width of [320,768,1440]) {
+    await page.setViewportSize({width,height:820});
+    assert.ok(await page.locator('.adminTeamNew').evaluate(form => {
+      const [club,field,button] = ['select','input','button'].map(q=>form.querySelector(q).getBoundingClientRect());
+      return document.documentElement.scrollWidth <= innerWidth && field.right <= button.left && Math.abs(field.y-button.y)<2 &&
+        (innerWidth < 760 || (club.right <= field.left && Math.abs(club.y-field.y)<2));
+    }), 'Organization, team name and action stay aligned at '+width);
+  }
+  await page.getByRole('button',{name:'Organizations',exact:true}).click();
+  const button=name=>page.getByRole('button',{name,exact:true});
+  await button('New organization').click();
+  await page.locator('.orgConsole > form input').fill('Wildcats');
+  await button('Create organization').click();
+  await page.waitForURL(base+'/organizations?club=two');
+  await page.reload();
+  await page.locator('.clubAdd').waitFor();
+  assert.equal(await page.locator('.orgSelector select').inputValue(),'two');
+  assert.equal(counts.films+counts.games,0);
+});
+
+test('club admin manages only the chosen organization and its audit without a team or global calls', async t => {
+  const {page,identity,counts}=await fixture(t);
+  const orgs=[{id:'a',name:'Saints',is_admin:true},{id:'b',name:'Wildcats',is_admin:true},{id:'c',name:'Not managed',is_admin:false}];
+  Object.assign(identity,{user_id:'club',team_id:null,team_name:null,memberships:[],organizations:orgs});
+  const adminCalls=await stubManagement(page),created=[];
+  const teams=[{id:'old',name:'Herren',organization_id:'a'}];
+  const member={id:'coach',name:'Dana Coach',memberships:[{team_id:'old',membership_id:'old-link',role:'coach'}]};
+  await page.route('**/mock-api/api/organizations/**',async route=>{
+    const req=route.request(), [id,...parts]=new URL(req.url()).pathname.split('/organizations/')[1].split('/');
+    const path=parts.join('/');
+    assert.ok(['a','b'].includes(id));
+    if(path==='audit')return route.fulfill({json:[{id:'event',actor_name:id==='a'?'Saints manager':'Wildcats manager',actor:'manager',action:'team.create',organization_id:id,created_at:'2026-01-01T00:00:00Z'}]});
+    if(path==='teams' && req.method()==='POST'){
+      assert.equal(id,'a');
+      created.push(req.postDataJSON());
+      teams.push({id:'new',name:'Damen',organization_id:id});
+      return route.fulfill({status:201,json:teams[1]});
+    }
+    if(path==='teams/new/members/coach'){
+      assert.equal(req.method(),'POST');
+      assert.deepEqual(req.postDataJSON(),{role:'manager'});
+      member.memberships.push({team_id:'new',membership_id:'new-link',role:'manager'});
+      return route.fulfill({status:201,json:{membership_id:'new-link'}});
+    }
+    assert.equal(path,'');
+    return route.fulfill({json:{...orgs.find(org=>org.id===id), teams:id==='a'?teams:[],members:id==='a'?[member]:[],invitations:[]}});
+  });
+  await page.goto(base);
+  await page.locator('.clubAdd').waitFor();
+  assert.equal(page.url(),base+'/organizations');
+  assert.equal(await page.getByRole('button',{name:'New organization'}).count(),0);
+  assert.equal(await page.locator('.orgSelector option').count(),2);
+  await page.locator('.clubAdd input').fill('Damen');
+  await page.locator('.clubAdd button').click();
+  await page.locator('.clubRow h3').filter({hasText:'Damen'}).waitFor();
+  assert.deepEqual(created,[{name:'Damen'}]);
+  const section=index=>page.locator('.orgSections button').nth(index).click();
+  await section(1);
+  const person=page.locator('details.clubRow').filter({hasText:'Dana Coach'});
+  await person.locator('summary').click();
+  await person.locator('form select').first().selectOption('new');
+  await person.locator('form select').last().selectOption('manager');
+  await person.locator('form button').click();
+  await answerConfirmation(page,'Assign team');
+  await person.locator('summary').filter({hasText:'Damen · Manager'}).waitFor();
+  assert.match(await person.locator('summary').innerText(),/Herren · Coach/);
+  await section(3);
+  await page.locator('.adminAudit').getByText('Saints manager').waitFor();
+  await page.locator('.orgSelector select').selectOption('b');
+  await page.getByText('No teams yet.').waitFor();
+  await section(3);
+  await page.locator('.adminAudit').getByText('Wildcats manager').waitFor();
+  assert.equal(await page.getByText('Saints manager').count(),0);
+  await page.locator('.localeSwitch select').selectOption('de');
+  for(const width of [320,390,768,1440]){
+    await page.setViewportSize({width,height:800});
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth &&
+      document.querySelector('.teamBrand').getBoundingClientRect().right<=document.querySelector('.accountActions').getBoundingClientRect().left),'Header and club audit at '+width);
+  }
+  assert.equal(counts.films+counts.games,0);
+  assert.deepEqual(adminCalls,[]);
+});
+
+test('a coach can view team members and upload video but cannot onboard accounts or administer their club', async t => {
+  const {page,identity}=await fixture(t);
+  const team={team_id:identity.team_id,team_name:'Herren',role:'coach',organization_id:'a',organization_name:'Saints'};
+  Object.assign(identity,team,{memberships:[team,{...team,team_id:'b',role:'player',organization_id:'b',organization_name:'Wildcats'}],organizations:[{id:'a',name:'Saints',is_admin:false},{id:'b',name:'Wildcats',is_admin:false}]});
+  const calls=await stubManagement(page);
+  await page.route('**/mock-api/api/team/members',route=>route.fulfill({json:[{name:'Test player',role:'player',membership_id:'m'}]}));
+  await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');
+  await page.getByRole('button',{name:'Add clips',exact:true}).waitFor();
+  await page.locator('.teamTrigger').click();
+  assert.deepEqual(await page.locator('.teamOrgName').allTextContents(),['Saints','Wildcats']);
+  assert.match(await page.locator('.teamTrigger').innerText(),/Saints · Herren/);
+  await page.goto(base+'/profile/team');
+  await page.getByText('Test player').waitFor();
+  assert.equal(await page.locator('.teamRegistration,.teamSettingsBox,.teamRoster select,.teamRoster .adminDanger').count(),0);
+  await page.goto(base+'/organizations');
+  await page.locator('.profilePage').waitFor();
+  assert.equal(page.url(),base+'/profile');
+  assert.deepEqual(calls,[]);
+});
+
+test('an unavailable club link never opens a different workspace; switching protects invitation drafts', async t => {
+  const {page,identity}=await fixture(t);
+  const a={id:'a',name:'Saints',is_admin:true},b={id:'b',name:'Wildcats',is_admin:true};
+  Object.assign(identity,{team_id:null,team_name:null,memberships:[],organizations:[a]});
+  const requests=[];
+  await page.route('**/mock-api/api/organizations/**',route=>{
+    const id=route.request().url().split('/').pop();
+    requests.push([route.request().method(),id]);
+    return route.fulfill({json:{...id==='a'?a:b,teams:[],invitations:[],members:[]}});
+  });
+  const picker=page.locator('.orgSelector select');
+  await page.goto(base+'/organizations?club=revoked');
+  await page.getByRole('alert').filter({hasText:'unavailable'}).waitFor();
+  assert.equal(await picker.inputValue(),'');
+  assert.equal(await picker.isEnabled(),true);
+  assert.equal(await page.locator('.clubPanel').count(),0);
+  assert.deepEqual(requests,[]);
+  await picker.selectOption('a');
+  await page.locator('.clubAdd').waitFor();
+  assert.equal(page.url(),base+'/organizations?club=a');
+  identity.organizations=[a,b];
+  await page.reload();
+  const section=name=>page.locator('.orgSections').getByRole('button',{name,exact:true});
+  await section('Invitations').click();
+  const email=page.locator('.orgConsole input[name=email]');
+  await email.fill('keep-me@example.test');
+  await section('Teams').click();
+  await answerConfirmation(page,'Discard',false);
+  assert.equal(await email.inputValue(),'keep-me@example.test');
+  await picker.selectOption('b');
+  await answerConfirmation(page,'Discard',false);
+  assert.equal(await picker.inputValue(),'a');
+  assert.equal(await email.inputValue(),'keep-me@example.test');
+  assert.ok(requests.every(([method,id])=>method==='GET' && id==='a'));
+  await picker.selectOption('b');
+  await answerConfirmation(page,'Discard');
+  await page.waitForURL(base+'/organizations?club=b');
+  await page.locator('.clubAdd').waitFor();
+  assert.deepEqual(requests.at(-1),['GET','b']);
+  await page.setViewportSize({width:320,height:780});
+  await page.locator('.localeSwitch select').selectOption('de');
+  await page.locator('.clubTools summary').click();
+  const save = page.locator('.clubTools .brandForm button.primary');
+  assert.ok(await save.evaluate(el => el.scrollWidth <= el.clientWidth+1 &&
+    el.getBoundingClientRect().right <= innerWidth && document.documentElement.scrollWidth <= innerWidth));
+  assert.equal(await email.count(),0);
 });

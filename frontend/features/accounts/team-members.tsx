@@ -1,6 +1,7 @@
 "use client";
 import TeamRoster, { JoinCode } from "./team-roster";
-import type { TeamRole } from "../../lib/types";
+import { BrandEditor } from "./branding";
+import type { TeamRole, TeamMembership } from "../../lib/types";
 import ActionIcon from "../../components/action-icon";
 import SegmentedChoice from "../../components/segmented-choice";
 import { Button, IconButton } from "../../components/ui";
@@ -14,12 +15,16 @@ type InvitationResult = { link: string; expires_at: string; delivered: boolean }
 export default function TeamMembers({
   api,
   teamId,
+  membership,
+  onChanged,
   role,
   teamName,
   onClose,
 }: {
   api: string;
   teamId: string;
+  membership?: TeamMembership;
+  onChanged: () => Promise<void>;
   role: TeamRole;
   teamName: string;
   onClose: () => void;
@@ -27,7 +32,7 @@ export default function TeamMembers({
   const { t, locale } = useLocale();
   const manager = role === "manager";
   const [revision, setRevision] = useState(0);
-  const [mode, setMode] = useState<"invite" | "create" | "code">(manager ? "code" : "invite");
+  const [mode, setMode] = useState<"invite" | "create" | "code">("code");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState<TranslationKey | "">("");
@@ -89,124 +94,139 @@ export default function TeamMembers({
           {t("Back to Film Hub")}
         </Button>
       </header>
-      <div className={manager ? "teamManagement" : undefined}>
-        <div className="adminPanel teamRegistration adminSurface">
-          <SegmentedChoice
-            className="teamMemberModes"
-            label={t("Member registration")}
-            showLabel={false}
-            required
-            disabled={busy}
-            value={mode}
-            options={[
-              ...(manager ? [{ value: "code", label: "Code" as const }] : []),
-              { value: "invite", label: manager ? "Invite" : "Invite a teammate" },
-              { value: "create", label: manager ? "Create" : "Create member" },
-            ]}
-            onChange={(next) => {
-              setMode(next === "code" ? "code" : next === "create" ? "create" : "invite");
-              setError("");
-              setMessage("");
-              setLink(null);
-            }}
+      {manager && membership?.organization_id && (
+        <details className="teamSettingsBox">
+          <summary>{t("Team settings")}</summary>
+          <BrandEditor
+            key={teamName}
+            base={api + "/api/organizations/" + membership.organization_id + "/teams/" + teamId}
+            team
+            record={{ ...membership, name: teamName }}
+            settingsUrl={api + "/api/team/settings"}
+            onSaved={onChanged}
           />
-          {manager && mode === "code" ? (
-            <JoinCode api={api} />
-          ) : (
-            <>
-              {error && (
-                <p className="notice error" role="alert">
-                  {error}
-                </p>
-              )}
-              {message && (
-                <p className="notice" role="status">
-                  {t(message)}
-                </p>
-              )}
-              {link && (
-                <section className="issuedLink" aria-label={t("Private access link")}>
-                  <h2>{t("Share this link privately")}</h2>
-                  <p>
-                    {locale === "de"
-                      ? `Dieser Link funktioniert einmalig und läuft am ${new Date(link.expires_at).toLocaleString("de-DE")} ab.`
-                      : `This link works once and expires ${new Date(link.expires_at).toLocaleString()}.`}{" "}
-                    {t("It is only shown now.")}
+        </details>
+      )}
+      <div className={manager ? "teamManagement" : undefined}>
+        {manager && (
+          <div className="adminPanel teamRegistration adminSurface">
+            <SegmentedChoice
+              className="teamMemberModes"
+              label={t("Member registration")}
+              showLabel={false}
+              required
+              disabled={busy}
+              value={mode}
+              options={[
+                { value: "code", label: "Code" },
+                { value: "invite", label: "Invite" },
+                { value: "create", label: "Create" },
+              ]}
+              onChange={(next) => {
+                setMode(next === "code" ? "code" : next === "create" ? "create" : "invite");
+                setError("");
+                setMessage("");
+                setLink(null);
+              }}
+            />
+            {mode === "code" ? (
+              <JoinCode api={api} />
+            ) : (
+              <>
+                {error && (
+                  <p className="notice error" role="alert">
+                    {error}
                   </p>
-                  <div className="linkCopyRow">
-                    <input
-                      aria-label={t("Single-use access link")}
-                      value={link.link}
-                      readOnly
-                      onFocus={(event) => event.currentTarget.select()}
-                    />
-                    <IconButton
-                      label={t("Copy link")}
-                      onClick={async () => {
-                        try {
-                          await navigator.clipboard.writeText(link.link);
-                          setMessage("Link copied.");
-                        } catch {
-                          setMessage("Select the link above and copy it manually.");
-                        }
-                      }}
-                    >
-                      <ActionIcon name="copy" />
-                    </IconButton>
-                  </div>
-                  <Button variant="secondary" onClick={() => setLink(null)}>
-                    {t("Dismiss")}
-                  </Button>
-                </section>
-              )}
-              <h2>{t(mode === "invite" ? "Invite a teammate" : "Create member")}</h2>
-              <p>
-                {t(
-                  mode === "invite"
-                    ? "Send an email invitation. Your teammate chooses their own password."
-                    : "Create an account with an email and password for a team member.",
                 )}
-              </p>
-              <form className="adminForm" onSubmit={submit}>
-                <fieldset disabled={busy}>
-                  <label htmlFor="team-member-email">{t("Email")}</label>
-                  <input
-                    id="team-member-email"
-                    name="email"
-                    type="email"
-                    required
-                    maxLength={254}
-                    autoComplete="off"
-                  />
-                  {mode === "create" && (
-                    <>
-                      <label htmlFor="team-member-password">{t("Password")}</label>
+                {message && (
+                  <p className="notice" role="status">
+                    {t(message)}
+                  </p>
+                )}
+                {link && (
+                  <section className="issuedLink" aria-label={t("Private access link")}>
+                    <h2>{t("Share this link privately")}</h2>
+                    <p>
+                      {locale === "de"
+                        ? `Dieser Link funktioniert einmalig und läuft am ${new Date(link.expires_at).toLocaleString("de-DE")} ab.`
+                        : `This link works once and expires ${new Date(link.expires_at).toLocaleString()}.`}{" "}
+                      {t("It is only shown now.")}
+                    </p>
+                    <div className="linkCopyRow">
                       <input
-                        id="team-member-password"
-                        name="password"
-                        type="password"
-                        required
-                        minLength={12}
-                        maxLength={1024}
-                        autoComplete="new-password"
+                        aria-label={t("Single-use access link")}
+                        value={link.link}
+                        readOnly
+                        onFocus={(event) => event.currentTarget.select()}
                       />
-                      <small>{t("Use a unique password with at least 12 characters.")}</small>
-                    </>
+                      <IconButton
+                        label={t("Copy link")}
+                        onClick={async () => {
+                          try {
+                            await navigator.clipboard.writeText(link.link);
+                            setMessage("Link copied.");
+                          } catch {
+                            setMessage("Select the link above and copy it manually.");
+                          }
+                        }}
+                      >
+                        <ActionIcon name="copy" />
+                      </IconButton>
+                    </div>
+                    <Button variant="secondary" onClick={() => setLink(null)}>
+                      {t("Dismiss")}
+                    </Button>
+                  </section>
+                )}
+                <h2>{t(mode === "invite" ? "Invite a teammate" : "Create member")}</h2>
+                <p>
+                  {t(
+                    mode === "invite"
+                      ? "Send an email invitation. Your teammate chooses their own password."
+                      : "Create an account with an email and password for a team member.",
                   )}
-                  <label htmlFor="team-member-role">{t("Team role")}</label>
-                  <select id="team-member-role" name="role">
-                    <option value="player">{t("Player")}</option>
-                    <option value="coach">{t("Coach")}</option>
-                  </select>
-                  <Button variant="primary">
-                    {t(mode === "invite" ? "Send invitation" : "Create member")}
-                  </Button>
-                </fieldset>
-              </form>
-            </>
-          )}
-        </div>
-        {manager && <TeamRoster api={api} teamName={teamName} revision={revision} />}
+                </p>
+                <form className="adminForm" onSubmit={submit}>
+                  <fieldset disabled={busy}>
+                    <label htmlFor="team-member-email">{t("Email")}</label>
+                    <input
+                      id="team-member-email"
+                      name="email"
+                      type="email"
+                      required
+                      maxLength={254}
+                      autoComplete="off"
+                    />
+                    {mode === "create" && (
+                      <>
+                        <label htmlFor="team-member-password">{t("Password")}</label>
+                        <input
+                          id="team-member-password"
+                          name="password"
+                          type="password"
+                          required
+                          minLength={12}
+                          maxLength={1024}
+                          autoComplete="new-password"
+                        />
+                        <small>{t("Use a unique password with at least 12 characters.")}</small>
+                      </>
+                    )}
+                    <label htmlFor="team-member-role">{t("Team role")}</label>
+                    <select id="team-member-role" name="role">
+                      <option value="player">{t("Player")}</option>
+                      <option value="coach">{t("Coach")}</option>
+                    </select>
+                    <Button variant="primary">
+                      {t(mode === "invite" ? "Send invitation" : "Create member")}
+                    </Button>
+                  </fieldset>
+                </form>
+              </>
+            )}
+          </div>
+        )}
+        <TeamRoster api={api} teamName={teamName} revision={revision} readOnly={!manager} />
       </div>
     </section>
   );

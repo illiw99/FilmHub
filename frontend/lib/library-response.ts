@@ -8,6 +8,16 @@ export function validIdentity(me: Identity) {
     typeof me.username === "string" &&
     ["accounts", "proxy", "development"].includes(me.mode) &&
     teamRoles.includes(me.role) &&
+    (me.organizations === undefined ||
+      (Array.isArray(me.organizations) &&
+        me.organizations.every(
+          (org) =>
+            org &&
+            typeof org.id === "string" &&
+            !!org.id &&
+            typeof org.name === "string" &&
+            typeof org.is_admin === "boolean",
+        ))) &&
     (me.memberships === undefined ||
       (Array.isArray(me.memberships) &&
         me.memberships.every(
@@ -16,6 +26,8 @@ export function validIdentity(me: Identity) {
             typeof entry.team_id === "string" &&
             entry.team_id.length > 0 &&
             typeof entry.team_name === "string" &&
+            (entry.organization_id == null || typeof entry.organization_id === "string") &&
+            (entry.organization_name == null || typeof entry.organization_name === "string") &&
             teamRoles.includes(entry.role),
         ))) &&
     (me.default_team_id == null || typeof me.default_team_id === "string") &&

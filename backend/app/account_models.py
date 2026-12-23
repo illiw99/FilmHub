@@ -14,6 +14,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 from .db import Base
 
+INITIAL_ORGANIZATION = "00000000-0000-0000-0000-000000000002"
 INITIAL_TEAM = "00000000-0000-0000-0000-000000000001"
 
 
@@ -21,10 +22,29 @@ def now():
     return datetime.now(timezone.utc)
 
 
-class Team(Base):
-    __tablename__ = "teams"
+class Branding:
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     name: Mapped[str] = mapped_column(String(120))
+    color: Mapped[str | None] = mapped_column(String(7))
+    logo_version: Mapped[str | None] = mapped_column(String(36))
+    logo: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
+
+
+class Organization(Branding, Base):
+    __tablename__ = "organizations"
+
+
+class OrganizationAdmin(Base):
+    __tablename__ = "organization_admins"
+    organization_id: Mapped[str] = mapped_column(ForeignKey("organizations.id"), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), primary_key=True, index=True)
+
+
+class Team(Branding, Base):
+    __tablename__ = "teams"
+    organization_id: Mapped[str] = mapped_column(
+        ForeignKey("organizations.id"), default=INITIAL_ORGANIZATION, index=True
+    )
 
 
 class User(Base):
@@ -99,6 +119,25 @@ class AccountToken(Base):
     used: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
+ORGANIZATION_AUDIT_PREFIXES = (
+    "organization.",
+    "teams.",
+    "team.",
+    "membership.",
+    "memberships.",
+    "role.",
+    "invitation.",
+    "films.",
+    "film.",
+    "games.",
+    "comments.",
+    "clips.",
+    "drawing.",
+    "play_presets.",
+    "playbook_options.",
+)
+
+
 class Audit(Base):
     __tablename__ = "audit_events"
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
@@ -107,5 +146,7 @@ class Audit(Base):
     action: Mapped[str] = mapped_column(String(80))
     target: Mapped[str] = mapped_column(String(120))
     team_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    # Snapshot, not a join: deleted or reassigned teams retain their original history.
+    organization_id: Mapped[str | None] = mapped_column(String(36), index=True)
     actor_name: Mapped[str] = mapped_column(String(120), default="", server_default="")
     details: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")

@@ -15,7 +15,7 @@ from .account_models import LoginSession, Membership, Team, TeamJoinCode, User, 
 from .accounts import (
     Identity,
     PrivateValidationRoute,
-    TeamName,
+    protect_last_manager,
     TeamRole,
     account_mode,
     audit,
@@ -109,23 +109,6 @@ def add_membership(db, user, team_id, role):
         db.rollback()
         raise HTTPException(409, "Membership changed. Refresh and try again.")
     return member
-
-
-@router.post("/api/me/teams", status_code=201)
-def create_my_team(
-    payload: TeamName,
-    request: Request,
-    actor: Identity = Depends(identity),
-    db: Session = Depends(get_db),
-):
-    rate_limit(("team-create", actor.user_id), 20)
-    user, session = lock_selection(db, request, actor)
-    team = Team(id=str(uuid4()), name=payload.name)
-    db.add(team)
-    db.flush()
-    add_membership(db, user, team.id, "manager")
-    session.active_team_id = team.id
-    return commit_selection(db, user, session, "team.create", team.id)
 
 
 def select_team(db, request, actor, team_id, *, default):
@@ -258,7 +241,9 @@ def join_team(
 
 
 @router.get("/api/team/members")
-def roster(issuer: Membership = Depends(manager), db: Session = Depends(get_db)):
+def roster(issuer: Identity = Depends(identity), db: Session = Depends(get_db)):
+    if not issuer.team_id or not issuer.can_coach:
+        raise HTTPException(403, "Coach access required.")
     # Never expose credentials, global powers, or other team affiliations.
     return [
         dict(membership_id=member.id, name=name, role=member.role)
@@ -287,10 +272,12 @@ def assign(
     return result
 
 
-def edit_membership(db, team_id, membership_id, role, *, is_manager=False):
+def edit_membership(db, team_id, membership_id, role, *, is_manager=False, restricted_actor=None):
     user_id = db.scalar(select(Membership.user_id).filter_by(id=membership_id, team_id=team_id))
     if not user_id:
         raise HTTPException(404, "Membership not found.")
+    if user_id == restricted_actor:
+        raise HTTPException(403, "Ask another administrator to change your own role.")
     user = lock_user(db, user_id)
     member = db.scalar(
         select(Membership)
@@ -301,8 +288,11 @@ def edit_membership(db, team_id, membership_id, role, *, is_manager=False):
     if not member:
         raise HTTPException(404, "Membership not found.")
     if is_manager and (member.role == "manager" or role == "manager"):
-        raise HTTPException(403, "Only maintainers can manage team managers.")
+        raise HTTPException(
+            403, "Team managers require an organization administrator or maintainer."
+        )
     if member.role == "manager" and role != "manager":
+        protect_last_manager(db, member, user)
         db.execute(delete(TeamJoinCode).where(TeamJoinCode.issuer_id == member.id))
     if role:
         member.role = role

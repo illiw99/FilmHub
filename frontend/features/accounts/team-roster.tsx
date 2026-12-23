@@ -98,10 +98,12 @@ export default function TeamRoster({
   api,
   teamName,
   revision,
+  readOnly = false,
 }: {
   api: string;
   teamName: string;
   revision: number;
+  readOnly?: boolean;
 }) {
   const { t, locale } = useLocale();
   const confirm = useConfirm();
@@ -176,9 +178,15 @@ export default function TeamRoster({
       {members.map((member) => (
         <div className="adminMembershipRow" key={member.membership_id}>
           <strong>{member.name}</strong>
-          {member.role === "manager" ? (
+          {readOnly || member.role === "manager" ? (
             <span className="adminStatus" data-state="active">
-              {t("Manager")}
+              {t(
+                member.role === "manager"
+                  ? "Manager"
+                  : member.role === "coach"
+                    ? "Coach"
+                    : "Player",
+              )}
             </span>
           ) : (
             <>

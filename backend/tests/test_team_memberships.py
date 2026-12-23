@@ -28,9 +28,20 @@ def choose(client, team_id, *, default=False, headers=ORIGIN):
 
 
 def create(client, name="Women"):
-    result = client.post("/api/me/teams", json={"name": name}, headers=ORIGIN)
-    assert result.status_code == 201
-    return result.json()
+    # Provision through the platform, then explicitly assign the test account.
+    uid = client.get("/api/me").json()["user_id"]
+    with TestClient(app) as admin:
+        login(admin)
+        result = admin.post("/admin/teams", json={"name": name}, headers=ORIGIN)
+        assert result.status_code == 201
+        team_id = result.json()["id"]
+        assert (
+            admin.post(
+                f"/admin/teams/{team_id}/members/{uid}", headers=ORIGIN, json={"role": "manager"}
+            ).status_code
+            == 201
+        )
+    return choose(client, team_id).json()
 
 
 def issue(client, role="coach"):
@@ -49,7 +60,10 @@ def test_account_team_switching_and_defaults_are_distinct(accounts):
     assert choose(client, "other").status_code == 403
     assert choose(client, "other", default=True).status_code == 403
     assert choose(client, INITIAL_TEAM, headers={}).status_code == 403
-    assert client.post("/api/me/teams", json={"name": "  "}, headers=ORIGIN).status_code == 422
+    assert (
+        client.post("/api/me/teams", json={"name": "Not allowed"}, headers=ORIGIN).status_code
+        == 404
+    )
     with TestClient(app) as second:
         login(second, "player")
         team = create(client, "  Women  ")
@@ -110,7 +124,7 @@ def test_assignment_is_additive_and_role_removal_is_scoped(accounts):
         assert player.get("/api/me").json()["role"] == "player"
         assert choose(player, "other").json()["role"] == "coach"
         assert player.get("/api/films").json()[0]["id"] == "other-film"
-        assert player.get("/api/team/members").status_code == 403
+        assert player.get("/api/team/members").status_code == 200
         assert choose(player, "other", default=True).status_code == 200
         assert admin.patch(endpoint, headers=ORIGIN, json={"role": "player"}).status_code == 200
         assert player.post("/api/games", json={"title": "No"}, headers=ORIGIN).status_code == 403
@@ -210,6 +224,12 @@ def test_unused_codes_never_follow_or_outlive_manager_authority(accounts, event)
     login(admin)
     path = "/admin/teams/other/memberships/other"
     assert admin.patch(path, headers=ORIGIN, json={"role": "manager"}).status_code == 200
+    assert (
+        admin.post(
+            "/admin/teams/other/members/admin", json={"role": "manager"}, headers=ORIGIN
+        ).status_code
+        == 201
+    )
     with TestClient(app) as other:
         login(other, "other")
         code = issue(other)

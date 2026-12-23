@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import ActionIcon from "../../components/action-icon";
 import { apiJson, ApiResponseError } from "../../lib/api-client";
 import { validIdentity } from "../../lib/library-response";
 import { useLocale, type TranslationKey } from "../../lib/locale";
 import type { Identity, TeamRole } from "../../lib/types";
+import { BrandMark } from "./branding";
 import "./team-switcher.css";
 
 export const roleNames = {
@@ -27,17 +28,7 @@ export type TeamSwitchProps = TeamProps & {
   onSwitch: () => void;
 };
 
-type TeamAction = "active-team" | "teams" | "join-team";
-
-function teamInitials(name: string) {
-  const parts = name.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-  return (
-    [parts[0], parts.length > 1 ? parts.at(-1) : null]
-      .map((word) => Array.from(word || "")[0])
-      .join("")
-      .toUpperCase() || "•"
-  );
-}
+type TeamAction = "active-team" | "join-team";
 
 const unavailable = "Could not update your teams. Please try again.";
 
@@ -47,7 +38,7 @@ async function teamRequest(
   body: Record<string, string>,
 ) {
   const updated = await apiJson<Identity>(api + "/api/me/" + action, {
-    method: action === "teams" || action === "join-team" ? "POST" : "PUT",
+    method: action === "join-team" ? "POST" : "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
@@ -101,6 +92,7 @@ export function DefaultTeam({ api, identity, disabled, onUpdate, onPendingChange
       >
         {identity.memberships.map((team) => (
           <option key={team.team_id} value={team.team_id}>
+            {team.organization_name && team.organization_name + " · "}
             {team.team_name} · {t(roleNames[team.role])}
           </option>
         ))}
@@ -146,7 +138,7 @@ function useTeamSwitch(
         onCancel?.();
         return;
       }
-      const field = action === "active-team" ? "team_id" : action === "teams" ? "name" : "token";
+      const field = action === "active-team" ? "team_id" : "token";
       const updated = await teamRequest(api, action, { [field]: value });
       if (!updated.team_id || (action === "active-team" && updated.team_id !== value))
         throw new Error(unavailable);
@@ -173,6 +165,7 @@ function useTeamSwitch(
 }
 
 function TeamChoices({
+  api,
   identity,
   disabled,
   onChoose,
@@ -181,6 +174,7 @@ function TeamChoices({
 }: {
   identity: Identity;
   disabled: boolean;
+  api: string;
   onChoose: (teamId: string) => void;
   fullPage?: boolean;
   onRoster?: () => void;
@@ -192,13 +186,22 @@ function TeamChoices({
         (a, b) => Number(b.team_id === identity.team_id) - Number(a.team_id === identity.team_id),
       )
     : teams;
-  return memberships.map(({ team_id, team_name, role }) => {
+  return memberships.map((membership, index) => {
+    const { team_id, team_name, role, organization_id, organization_name } = membership;
+    const org = identity.organizations?.find((o) => o.id === organization_id);
+    const orgUrl = api + "/api/organizations/" + organization_id;
     const current = team_id === identity.team_id;
     const label = (
       <>
-        <span className="teamMonogram" aria-hidden="true">
-          {teamInitials(team_name)}
-        </span>
+        <BrandMark
+          name={team_name}
+          brand={{
+            ...membership,
+            color: membership.color || org?.color,
+            logo_version: membership.logo_version || org?.logo_version,
+          }}
+          base={membership.logo_version ? orgUrl + "/teams/" + team_id : orgUrl}
+        />
         <span>
           {current && fullPage && (
             <span className="teamsCurrent">
@@ -206,6 +209,7 @@ function TeamChoices({
               {t("Current team")}
             </span>
           )}
+          {fullPage && organization_name && <small>{organization_name}</small>}
           <strong>{team_name}</strong>
           <small>
             {t(roleNames[role])}
@@ -220,33 +224,42 @@ function TeamChoices({
         )}
       </>
     );
-    return current && fullPage ? (
-      <div key={team_id} className="teamChoice" aria-current="true">
-        {label}
-        {onRoster && (
+    return (
+      <Fragment key={team_id}>
+        {!fullPage &&
+          organization_name &&
+          organization_id !== memberships[index - 1]?.organization_id && (
+            <div className="teamOrgName">{organization_name}</div>
+          )}
+        {current && fullPage ? (
+          <div key={team_id} className="teamChoice" aria-current="true">
+            {label}
+            {onRoster && (
+              <button
+                type="button"
+                className="secondary teamsRoster"
+                disabled={disabled}
+                onClick={onRoster}
+              >
+                <ActionIcon name="team" />
+                {t("Team members")}
+              </button>
+            )}
+          </div>
+        ) : (
           <button
             type="button"
-            className="secondary teamsRoster"
+            key={team_id}
+            className="teamChoice"
+            aria-current={current || undefined}
             disabled={disabled}
-            onClick={onRoster}
+            title={current ? t("Current team") : t("Switch team")}
+            onClick={() => onChoose(team_id)}
           >
-            <ActionIcon name="team" />
-            {t("Team members")}
+            {label}
           </button>
         )}
-      </div>
-    ) : (
-      <button
-        type="button"
-        key={team_id}
-        className="teamChoice"
-        aria-current={current || undefined}
-        disabled={disabled}
-        title={current ? t("Current team") : t("Switch team")}
-        onClick={() => onChoose(team_id)}
-      >
-        {label}
-      </button>
+      </Fragment>
     );
   });
 }
@@ -254,6 +267,14 @@ function TeamChoices({
 export default function TeamSwitcher(props: TeamSwitchProps) {
   const { t } = useLocale();
   const { identity, disabled } = props;
+  const current = identity.memberships?.find((team) => team.team_id === identity.team_id);
+  const multiClub = identity.memberships?.some(
+    (team) => team.organization_id !== current?.organization_id,
+  );
+  const label =
+    multiClub && current?.organization_name
+      ? current.organization_name + " · " + current.team_name
+      : identity.team_name || t("My teams");
   const [open, setOpen] = useState(false);
   const { saving, error, clearError, change } = useTeamSwitch(props, open);
   const root = useRef<HTMLDivElement>(null);
@@ -325,8 +346,8 @@ export default function TeamSwitcher(props: TeamSwitchProps) {
         type="button"
         className="teamTrigger"
         ref={trigger}
-        title={identity.team_name || t("My teams")}
-        aria-label={t("Switch team") + ": " + (identity.team_name || t("My teams"))}
+        title={label}
+        aria-label={t("Switch team") + ": " + label}
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         disabled={disabled || saving}
@@ -337,7 +358,7 @@ export default function TeamSwitcher(props: TeamSwitchProps) {
         }}
       >
         <ActionIcon name="team" />
-        <span>{identity.team_name || t("My teams")}</span>
+        <span>{label}</span>
         <ActionIcon name="chevron" />
       </button>
       {open && (
@@ -349,6 +370,7 @@ export default function TeamSwitcher(props: TeamSwitchProps) {
             </button>
           </div>
           <TeamChoices
+            api={props.api}
             identity={identity}
             disabled={saving || disabled}
             onChoose={(teamId) => {
@@ -364,19 +386,25 @@ export default function TeamSwitcher(props: TeamSwitchProps) {
 }
 
 export function TeamsPage({
+  onOrganizations,
   onClose,
   fromProfile,
   onRoster,
   ...props
-}: TeamSwitchProps & { onClose: () => void; fromProfile: boolean; onRoster?: () => void }) {
+}: TeamSwitchProps & {
+  onOrganizations?: () => void;
+  onClose: () => void;
+  fromProfile: boolean;
+  onRoster?: () => void;
+}) {
   const { t } = useLocale();
   const { identity, disabled } = props;
   const { saving, error, clearError, change } = useTeamSwitch(props, true);
-  const [form, setForm] = useState<"teams" | "join-team" | null>(null);
+  const [form, setForm] = useState<"join-team" | null>(null);
   const [value, setValue] = useState("");
   const input = useRef<HTMLInputElement>(null);
   const id = useId();
-  const creating = form === "teams";
+
   const locked = disabled || saving;
   function show(next: typeof form) {
     clearError();
@@ -403,6 +431,7 @@ export function TeamsPage({
         {identity.memberships?.length ? (
           <div className="teamsList">
             <TeamChoices
+              api={props.api}
               fullPage
               onRoster={onRoster}
               identity={identity}
@@ -411,7 +440,7 @@ export function TeamsPage({
             />
           </div>
         ) : (
-          !form && <p>{t("Create a team or join one with a code from your team manager.")}</p>
+          !form && <p>{t("Join with a private code from your team manager.")}</p>
         )}
         {!form ? (
           <div className="teamsActions">
@@ -425,16 +454,17 @@ export function TeamsPage({
               <ActionIcon name="key" />
               {t("Join team")}
             </button>
-            <button
-              type="button"
-              className="secondary"
-              disabled={locked}
-              id={id + "teams"}
-              onClick={() => show("teams")}
-            >
-              <ActionIcon name="add" />
-              {t("Create team")}
-            </button>
+            {onOrganizations && (
+              <button
+                type="button"
+                className="secondary"
+                disabled={locked}
+                onClick={onOrganizations}
+              >
+                <ActionIcon name="shield" />
+                {t("Organizations")}
+              </button>
+            )}
           </div>
         ) : (
           <form
@@ -449,22 +479,16 @@ export function TeamsPage({
               if (value.trim()) void change(form, value.trim());
             }}
           >
-            <label htmlFor={id}>{t(creating ? "Team name" : "Join code")}</label>
-            <p id={id + "-hint"}>
-              {t(
-                creating
-                  ? "You’ll manage the new team. Your other memberships won’t change."
-                  : "Enter the one-time code from your team manager.",
-              )}
-            </p>
+            <label htmlFor={id}>{t("Join code")}</label>
+            <p id={id + "-hint"}>{t("Enter the one-time code from your team manager.")}</p>
             <input
               ref={input}
               id={id}
               aria-describedby={id + "-hint"}
               autoComplete="off"
-              autoCapitalize={creating ? "words" : "none"}
+              autoCapitalize="none"
               spellCheck={false}
-              maxLength={creating ? 120 : 128}
+              maxLength={128}
               required
               value={value}
               onChange={(event) => {
@@ -483,7 +507,7 @@ export function TeamsPage({
                 {t("Cancel")}
               </button>
               <button type="submit" className="primary" disabled={!value.trim() || locked}>
-                {t(saving ? "Please wait…" : creating ? "Create team" : "Join team")}
+                {t(saving ? "Please wait…" : "Join team")}
               </button>
             </div>
           </form>

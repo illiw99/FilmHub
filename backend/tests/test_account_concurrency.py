@@ -13,7 +13,14 @@ from sqlalchemy.orm import sessionmaker
 
 from test_accounts import ORIGIN, token
 from app import accounts, config
-from app.account_models import AccountToken, Membership, Team, User
+from app.account_models import (
+    AccountToken,
+    Membership,
+    Team,
+    User,
+    Organization,
+    INITIAL_ORGANIZATION,
+)
 from app.accounts import password_hash
 from app.db import Base, get_db
 from app.main import app
@@ -53,6 +60,8 @@ def app_clients(monkeypatch, tmp_path):
 
     app.dependency_overrides[get_db] = db_override
     with sessions.begin() as db:
+        db.add(Organization(id=INITIAL_ORGANIZATION, name="Fixture organization"))
+        db.flush()
         db.add_all(
             [Team(id=INITIAL_TEAM, name="Fixture team A"), Team(id="other", name="Fixture team B")]
         )
@@ -73,7 +82,7 @@ def app_clients(monkeypatch, tmp_path):
                 )
             )
             db.flush()
-            db.add(Membership(id=uid, user_id=uid, team_id=team, role="coach"))
+            db.add(Membership(id=uid, user_id=uid, team_id=team, role="manager"))
     try:
         with (
             TestClient(app, raise_server_exceptions=False) as admin,
@@ -457,7 +466,17 @@ def test_maintainer_photo_create_and_stale_writes_use_returned_version(app_clien
 
 def test_one_team_code_can_only_be_redeemed_by_one_account(app_clients):
     _, sessions, admin, coach1, coach2, _ = app_clients
-    team_id = admin.post("/api/me/teams", json={"name": "New"}, headers=ORIGIN).json()["team_id"]
+    team_id = admin.post("/admin/teams", json={"name": "New"}, headers=ORIGIN).json()["id"]
+    assert (
+        admin.post(
+            f"/admin/teams/{team_id}/members/owner", json={"role": "manager"}, headers=ORIGIN
+        ).status_code
+        == 201
+    )
+    assert (
+        admin.put("/api/me/active-team", json={"team_id": team_id}, headers=ORIGIN).status_code
+        == 200
+    )
     code = admin.post("/api/team/codes", json={"role": "player"}, headers=ORIGIN).json()["token"]
     with ThreadPoolExecutor(max_workers=2) as pool:
         results = [
@@ -469,3 +488,57 @@ def test_one_team_code_can_only_be_redeemed_by_one_account(app_clients):
         assert (
             len(db.scalars(select(Membership).filter_by(team_id=team_id, role="player")).all()) == 1
         )
+
+
+def test_organization_migration_postgresql():
+    from test_migrations import verify_organization_migration
+    from sqlalchemy.engine import make_url
+
+    url = os.environ["FILMHUB_CONCURRENCY_TEST_DATABASE_URL"]
+    parsed = urlparse(url)
+    assert parsed.hostname == LOOPBACK and parsed.path.rsplit("/", 1)[-1].startswith("email_review")
+    schema = "filmhub_migration_" + uuid4().hex
+    sandbox = create_engine(url)
+    with sandbox.begin() as db:
+        db.execute(text(f'CREATE SCHEMA "{schema}"'))
+    try:
+        scoped = make_url(url).update_query_dict({"options": f"-csearch_path={schema}"})
+        verify_organization_migration(scoped.render_as_string(hide_password=False))
+    finally:
+        with sandbox.begin() as db:
+            db.execute(text(f'DROP SCHEMA "{schema}" CASCADE'))
+        sandbox.dispose()
+
+
+def test_concurrent_manager_disable_and_removal_keep_one_active_manager(app_clients):
+    _, sessions, admin, _, _, _ = app_clients
+    # Owner and coach1 are both active managers of the initial team. Concurrent
+    # administrative operations must agree about who is still available.
+    barrier = threading.Barrier(2)
+
+    def disable():
+        barrier.wait(5)
+        return admin.patch("/admin/users/coach1", headers=ORIGIN, json={"disabled": True})
+
+    def demote():
+        barrier.wait(5)
+        return admin.patch(
+            f"/admin/teams/{INITIAL_TEAM}/memberships/owner",
+            headers=ORIGIN,
+            json={"role": "player"},
+        )
+
+    with ThreadPoolExecutor(2) as pool:
+        results = [pool.submit(disable), pool.submit(demote)]
+        assert sorted(f.result(10).status_code for f in results) == [200, 409]
+    with sessions() as db:
+        active = db.scalars(
+            select(Membership)
+            .join(User)
+            .where(
+                Membership.team_id == INITIAL_TEAM,
+                Membership.role == "manager",
+                User.disabled.is_(False),
+            )
+        ).all()
+        assert len(active) == 1

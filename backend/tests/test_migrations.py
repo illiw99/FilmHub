@@ -560,3 +560,77 @@ def test_multi_team_upgrade_pins_previous_selection_and_preserves_memberships(tm
         ]
         assert "team_join_codes" not in inspect(db).get_table_names()
     engine.dispose()
+
+
+def verify_organization_migration(url):
+    from app.account_models import INITIAL_ORGANIZATION
+
+    env = {**os.environ, "DATABASE_URL": url}
+    backend = Path(__file__).resolve().parents[1]
+
+    def migrate(*args):
+        subprocess.run([sys.executable, "-m", "alembic", *args], cwd=backend, env=env, check=True)
+
+    migrate("upgrade", "0022")
+    engine = create_engine(url)
+    try:
+        with engine.begin() as db:
+            db.execute(text("INSERT INTO teams (id,name) VALUES ('one','Herren'), ('two','Damen')"))
+            db.execute(
+                text(
+                    "INSERT INTO users (id,email,name,password_hash,disabled,is_maintainer,default_team_id) VALUES ('u','u','U','hash',false,true,'two')"
+                )
+            )
+            db.execute(
+                text(
+                    "INSERT INTO memberships (id,user_id,team_id,role) VALUES ('m1','u','one','manager'),('m2','u','two','coach')"
+                )
+            )
+            db.execute(
+                text(
+                    "INSERT INTO login_sessions (digest,user_id,expires_at,idle_expires_at,active_team_id) VALUES ('d','u','2099-01-01','2099-01-01','one')"
+                )
+            )
+            db.execute(
+                text(
+                    "INSERT INTO films (id,title,team_id,opponent,notes,filename,content_type,size_bytes,created_at) VALUES ('f','F','two','','','f.mp4','video/mp4',1,'2026-01-01')"
+                )
+            )
+            db.execute(
+                text(
+                    "INSERT INTO audit_events (id,created_at,actor,action,target,team_id) VALUES ('a','2026-01-01','u','film.upload','f','two'),('b','2026-01-01','u','login','u',NULL),('c','2026-01-01','u','teams.delete','previous','previous'),('d','2026-01-01','u','user.password.change','u','two')"
+                )
+            )
+        for stage in range(2):
+            migrate("upgrade", "0023")
+            with engine.begin() as db:
+                assert db.execute(text("SELECT count(*) FROM organizations")).scalar() == 1
+                assert db.execute(text("SELECT count(*) FROM organization_admins")).scalar() == 0
+                assert db.execute(
+                    text("SELECT distinct organization_id FROM teams")
+                ).scalars().all() == [INITIAL_ORGANIZATION]
+                assert db.execute(
+                    text("SELECT organization_id FROM audit_events ORDER BY id")
+                ).scalars().all() == [INITIAL_ORGANIZATION, None, None, None]
+                assert db.execute(
+                    text("SELECT team_id,role FROM memberships ORDER BY id")
+                ).all() == [("one", "manager"), ("two", "coach")]
+                assert db.execute(text("SELECT team_id,filename FROM films")).one() == (
+                    "two",
+                    "f.mp4",
+                )
+                assert db.execute(text("SELECT default_team_id FROM users")).scalar() == "two"
+                assert (
+                    db.execute(text("SELECT active_team_id FROM login_sessions")).scalar() == "one"
+                )
+            if stage == 0:
+                migrate("downgrade", "0022")
+                with engine.connect() as db:
+                    assert "organizations" not in inspect(db).get_table_names()
+                    assert db.execute(text("SELECT count(*) FROM audit_events")).scalar() == 4
+    finally:
+        engine.dispose()
+
+
+def test_organization_migration_preserves_teams_audit_and_footage(tmp_path):
+    verify_organization_migration(f"sqlite:///{tmp_path / 'organizations.db'}")

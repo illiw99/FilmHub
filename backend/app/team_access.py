@@ -1,7 +1,7 @@
 """Request-scoped ORM isolation; workers operate on explicit global jobs."""
 
 from fastapi import Depends, HTTPException
-from sqlalchemy import event
+from sqlalchemy import event, select
 from sqlalchemy.orm import Session, configure_mappers, with_loader_criteria
 from .accounts import Identity, identity
 from .db import get_db as raw_db
@@ -44,7 +44,7 @@ from datetime import date, datetime
 from sqlalchemy import inspect
 from .accounts import audit
 from .models import Clip, Comment
-from .account_models import Team, User, Membership
+from .account_models import Team, User, Membership, Audit, ORGANIZATION_AUDIT_PREFIXES
 
 _FIELDS = {
     Film: {
@@ -84,7 +84,8 @@ _FIELDS = {
     PlaybookOption: {"field", "value"},
     Clip: {"film_id", "title", "start_seconds", "end_seconds", "tag", "notes"},
     Comment: {"film_id", "author", "body"},
-    Team: {"name"},
+    # Team and organization provisioning record explicit, semantic events,
+    # including branding, transfers and deletion, in their own transactions.
     User: {
         "email",
         "name",
@@ -152,11 +153,33 @@ def audit_team_writes(db, context, instances):
                 obj.id,
                 None
                 if isinstance(obj, User)
-                else (
-                    obj.id
-                    if isinstance(obj, Team)
-                    else getattr(obj, "team_id", None) or db.info.get("team_id") or actor.team_id
-                ),
+                else getattr(obj, "team_id", None) or db.info.get("team_id") or actor.team_id,
                 actor_name=actor.username,
                 details={"changes": changes},
             )
+
+
+@event.listens_for(Session, "before_flush")
+def attribute_organization(db, context, instances):
+    """Stamp the team's organization once, including worker and manual audit entries.
+
+    Resolve all teams in this flush together. New and moved Team instances can
+    already have a different owner from the value still in the database.
+    """
+    events = [
+        item
+        for item in db.new
+        if isinstance(item, Audit)
+        and item.team_id
+        and not item.organization_id
+        and item.action.startswith(ORGANIZATION_AUDIT_PREFIXES)
+    ]
+    if not events:
+        return
+    ids = {item.team_id for item in events}
+    owners = dict(db.execute(select(Team.id, Team.organization_id).where(Team.id.in_(ids))).all())
+    for item in (*db.new, *db.dirty):
+        if isinstance(item, Team):
+            owners[item.id] = item.organization_id
+    for item in events:
+        item.organization_id = owners.get(item.team_id)

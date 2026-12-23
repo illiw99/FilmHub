@@ -7,10 +7,11 @@ import { useConfirm } from "../../components/confirmation";
 import { EmptyState, LoadingState } from "../../components/content-state";
 import ActionIcon from "../../components/action-icon";
 import { Button, IconButton } from "../../components/ui";
-import { scoutLabels } from "../library/game-stats";
+import AuditHistory, { type Audit } from "./audit-history";
+import type { Organization } from "../../lib/types";
 import { useEffect, useState, type FormEvent } from "react";
 import { apiFetch, apiJson } from "../../lib/api-client";
-import { useLocale, type TranslationKey } from "../../lib/locale";
+import { useLocale } from "../../lib/locale";
 
 type User = MemberProfile & {
   disabled: boolean;
@@ -38,7 +39,7 @@ type TagReview = {
   version: number;
   tags: string[];
 };
-type Team = { id: string; name: string };
+type Team = { id: string; name: string; organization_id?: string; rawName?: string };
 type Invitation = {
   team_id: string;
   id: string;
@@ -48,56 +49,6 @@ type Invitation = {
   used?: boolean;
   used_at?: string | null;
   cancelled_at?: string | null;
-};
-type AuditValue = string | number | string[] | null;
-type Audit = {
-  id: string;
-  actor?: string;
-  actor_id?: string;
-  actor_name?: string;
-  action: string;
-  target?: string;
-  target_id?: string;
-  team_id?: string;
-  created_at: string;
-  details?: {
-    title?: string;
-    destination_team_id?: string;
-    original_filename?: string;
-    filename?: string;
-    size_bytes?: number;
-    changes?: Record<string, { before: AuditValue; after: AuditValue }>;
-  };
-};
-const auditActions: Record<string, string> = {
-  "user.create": "Created member",
-  "users.update": "Account updated",
-  "user.password.change": "Password changed.",
-  "user.photo.update": "Photo updated.",
-  "user.photo.remove": "Photo removed.",
-  "team.delete": "Deleted team",
-  "film.upload": "Uploaded play",
-  "film.delete": "Requested play deletion",
-  "film.metadata.update": "Updated play information",
-};
-const auditFields: Record<string, string> = {
-  name: "Display name",
-  first_name: "First name",
-  last_name: "Last name",
-  jersey_number: "Jersey number",
-  position: "Position",
-  email: "Login email",
-  title: "Clip name",
-  pass_outcome: "Offensive pass",
-  ...Object.fromEntries(Object.entries(scoutLabels).map(([key, label]) => ["scout." + key, label])),
-  down: "Down",
-  distance: "Distance",
-  formation: "Formation",
-  offense_call: "O# Call",
-  defense_call: "D# Call",
-  result: "Result",
-  tags: "Tags",
-  comment: "Comment",
 };
 const adminTabs = [
   ["users", "Users", "person"],
@@ -115,10 +66,6 @@ function currentSection(): AdminTab {
   return adminTabs.find(([name]) => name === section)?.[0] ?? "users";
 }
 
-function auditValue(field: string, value: AuditValue) {
-  if (field === "down" && value === 0) return "PAT";
-  return (Array.isArray(value) ? value.join(", ") : value === null ? "" : String(value)) || "—";
-}
 type Diagnostics = {
   email_configured: boolean;
   email_delivery_failed: boolean;
@@ -132,11 +79,13 @@ export default function AdminConsole({
   onClose,
   onChanged,
   onTagDraftsChange,
+  onOrganizations,
 }: {
   actorId: string;
   api: string;
   onClose: () => void;
   onChanged: () => void;
+  onOrganizations?: () => void;
   onTagDraftsChange: (dirty: boolean) => void;
 }) {
   const { t, locale } = useLocale();
@@ -160,6 +109,11 @@ export default function AdminConsole({
     return () => window.removeEventListener("popstate", sync);
   }, []);
   function chooseTab(next: AdminTab) {
+    if (tab !== next) {
+      setNoTeam(false);
+      setMessage("");
+      setLink(null);
+    }
     setTab(next);
     if (location.pathname !== "/profile/admin") return;
     const url = new URL(location.href);
@@ -180,7 +134,8 @@ export default function AdminConsole({
   const busy = saving || loading;
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
-  const [auditQuery, setAuditQuery] = useState("");
+  const [organizations, setOrganizations] = useState<Organization[]>();
+  const [noTeam, setNoTeam] = useState(false);
   const [userQuery, setUserQuery] = useState("");
   const [teamFilter, setTeamFilter] = useState("");
   const [roleFilter, setRoleFilter] = useState("");
@@ -248,23 +203,28 @@ export default function AdminConsole({
           (item) => item.team_id === draft.teamId && item.membership_id === draft.membershipId,
         ),
   );
-  const visibleAudit =
-    tab === "audit" && auditQuery
-      ? audit.filter((item) =>
-          `${item.actor_name || ""} ${item.actor || item.actor_id} ${item.action} ${auditActions[item.action] || ""} ${t(auditActions[item.action] as TranslationKey) || ""} ${item.target || item.target_id} ${JSON.stringify(item.details || {})}`
-            .toLowerCase()
-            .includes(auditQuery.toLowerCase()),
-        )
-      : audit;
   async function refresh() {
-    const [nextUsers, nextInvites, nextAudit, nextDiagnostics, nextTeams] = await Promise.all([
-      apiJson<User[]>(`${api}/admin/users`),
-      apiJson<Invitation[]>(`${api}/admin/invitations`),
-      apiJson<Audit[]>(`${api}/admin/audit`),
-      apiJson<Diagnostics>(`${api}/admin/diagnostics`),
-      apiJson<Team[]>(`${api}/admin/teams`),
-    ]);
-    setTeams(nextTeams);
+    const [nextUsers, nextInvites, nextAudit, nextDiagnostics, nextTeams, nextOrganizations] =
+      await Promise.all([
+        apiJson<User[]>(`${api}/admin/users`),
+        apiJson<Invitation[]>(`${api}/admin/invitations`),
+        apiJson<Audit[]>(`${api}/admin/audit`),
+        apiJson<Diagnostics>(`${api}/admin/diagnostics`),
+        apiJson<Team[]>(`${api}/admin/teams`),
+        onOrganizations ? apiJson<Organization[]>(`${api}/admin/organizations`) : undefined,
+      ]);
+    setOrganizations(nextOrganizations);
+    const names = new Map(nextOrganizations?.map((org) => [org.id, org.name]));
+    setTeams(
+      nextTeams.map((team) => ({
+        ...team,
+        rawName: team.name,
+        name:
+          team.organization_id && names.has(team.organization_id)
+            ? names.get(team.organization_id) + " · " + team.name
+            : team.name,
+      })),
+    );
     const normalizedUsers = nextUsers.map((user) => ({
       ...user,
       // Accept the previous API response during a rolling upgrade.
@@ -371,8 +331,10 @@ export default function AdminConsole({
       );
       await refresh();
       onChanged();
+      return true;
     } catch (e) {
       setError(e instanceof Error ? e.message : t("Could not save changes."));
+      return false;
     } finally {
       setSaving(false);
     }
@@ -392,12 +354,13 @@ export default function AdminConsole({
         body: JSON.stringify({
           email: data.get("email"),
           password: data.get("password"),
-          team_id: data.get("team"),
-          role: data.get("role"),
+          team_id: data.get("team") === "none" ? null : data.get("team"),
+          role: data.get("role") || "player",
         }),
       });
       form.reset();
       await refresh();
+      setNoTeam(false);
       setMessage(t("Member created. They can sign in now."));
       onChanged();
     } catch (e) {
@@ -476,6 +439,17 @@ export default function AdminConsole({
           </h1>
         </div>
         <div className="adminHeaderTools">
+          {onOrganizations && (
+            <button
+              className="secondary orgLink"
+              type="button"
+              disabled={busy}
+              onClick={onOrganizations}
+            >
+              <ActionIcon name="team" />
+              {t("Organizations")}
+            </button>
+          )}
           <IconButton
             label={t("Refresh")}
             disabled={busy}
@@ -634,7 +608,14 @@ export default function AdminConsole({
                   />
                   <small>{t("Use a unique password with at least 12 characters.")}</small>
                   <label htmlFor="member-team">{t("Team")}</label>
-                  <select id="member-team" name="team" required defaultValue="">
+                  <select
+                    id="member-team"
+                    name="team"
+                    required
+                    defaultValue=""
+                    onChange={(event) => setNoTeam(event.target.value === "none")}
+                  >
+                    {onOrganizations && <option value="none">{t("No team membership")}</option>}
                     <option value="" disabled>
                       {t("Choose team")}
                     </option>
@@ -645,7 +626,7 @@ export default function AdminConsole({
                     ))}
                   </select>
                   <label htmlFor="member-role">{t("Team role")}</label>
-                  <select id="member-role" name="role">
+                  <select id="member-role" name="role" disabled={noTeam}>
                     <TeamRoleOptions />
                   </select>
                   <Button variant="primary">
@@ -666,10 +647,35 @@ export default function AdminConsole({
                 className="adminTeamNew adminSurface"
                 onSubmit={(event) => {
                   event.preventDefault();
-                  const data = new FormData(event.currentTarget);
-                  void mutate("teams", "POST", { name: data.get("name") });
+                  const form = event.currentTarget;
+                  const data = new FormData(form);
+                  void mutate("teams", "POST", {
+                    name: data.get("name"),
+                    organization_id: data.get("organization") || undefined,
+                  }).then((ok) => {
+                    if (ok) form.reset();
+                  });
                 }}
               >
+                {organizations && (
+                  <label>
+                    {t("Organization")}
+                    <select
+                      name="organization"
+                      required
+                      defaultValue={organizations.length === 1 ? organizations[0].id : ""}
+                    >
+                      <option value="" disabled>
+                        {t("Choose organization")}
+                      </option>
+                      {organizations.map((org) => (
+                        <option key={org.id} value={org.id}>
+                          {org.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
                 <label htmlFor="admin-new-team">{t("New team name")}</label>
                 <input id="admin-new-team" name="name" required maxLength={120} />
                 <Button variant="primary" disabled={busy}>
@@ -691,7 +697,12 @@ export default function AdminConsole({
                   <div className="adminTeamName">
                     <label>
                       {t("Team name")}
-                      <input name="name" required maxLength={120} defaultValue={team.name} />
+                      {team.organization_id && (
+                        <small>
+                          {organizations?.find((org) => org.id === team.organization_id)?.name}
+                        </small>
+                      )}
+                      <input name="name" required maxLength={120} defaultValue={team.rawName} />
                     </label>
                     <Button
                       variant="secondary"
@@ -1343,122 +1354,13 @@ export default function AdminConsole({
             </>
           )}
           {tab === "audit" && (
-            <>
-              <div className="adminAuditBar">
-                <div>
-                  <h2>
-                    {t("Audit history")}{" "}
-                    <span className="adminTotal">
-                      {visibleAudit.length}/{audit.length}
-                    </span>
-                  </h2>
-                  <p>
-                    {t(
-                      "Recent account activity, uploads, deletion requests, and play-information changes.",
-                    )}
-                  </p>
-                </div>
-                <div className="adminSearch">
-                  <ActionIcon name="search" />
-                  <label htmlFor="audit-search" className="srOnly">
-                    {t("Filter audit history")}
-                  </label>
-                  <input
-                    id="audit-search"
-                    type="search"
-                    value={auditQuery}
-                    onChange={(event) => setAuditQuery(event.target.value)}
-                    placeholder={t("Person, action, play or change")}
-                  />
-                </div>
-              </div>
-              {audit.length === 0 ? (
-                <EmptyState icon="search" title={t("No events recorded yet.")} />
-              ) : !visibleAudit.length ? (
-                <EmptyState icon="search" title={t("No matching events.")}>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={() => {
-                      setAuditQuery("");
-                      document.getElementById("audit-search")?.focus({ preventScroll: true });
-                    }}
-                  >
-                    <ActionIcon name="reset" /> {t("Clear filters")}
-                  </Button>
-                </EmptyState>
-              ) : (
-                <div className="adminTableWrap">
-                  <table
-                    className="adminTable adminAudit"
-                    role="table"
-                    aria-label={t("Audit history")}
-                  >
-                    <thead>
-                      <tr>
-                        <th>{t("When")}</th>
-                        <th>{t("Person")}</th>
-                        <th>{t("Action")}</th>
-                        <th>{t("Record")}</th>
-                        <th>{t("Details")}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {visibleAudit.map((item) => (
-                        <tr role="row" key={item.id}>
-                          <td>
-                            {new Date(item.created_at).toLocaleString(
-                              locale === "de" ? "de-DE" : undefined,
-                            )}
-                          </td>
-                          <td>
-                            {item.actor_name || item.actor || item.actor_id || t("System")}
-                            {item.actor_name && <small>{item.actor || item.actor_id}</small>}
-                          </td>
-                          <td>
-                            <strong>
-                              {t(auditActions[item.action] as TranslationKey) || item.action}
-                            </strong>
-                          </td>
-                          <td data-label={t("Record")}>
-                            {item.details?.title && <strong>{item.details.title}</strong>}
-                            <small>{item.target || item.target_id || "—"}</small>
-                          </td>
-                          <td className="auditDetails" data-label={t("Details")}>
-                            {item.action === "team.delete" && item.details?.destination_team_id ? (
-                              <span>
-                                {t("Transferred to")}:{" "}
-                                {teams.find((team) => team.id === item.details?.destination_team_id)
-                                  ?.name || item.details.destination_team_id}
-                              </span>
-                            ) : item.details?.changes ? (
-                              <ul>
-                                {Object.entries(item.details.changes).map(([field, change]) => (
-                                  <li key={field}>
-                                    <strong>
-                                      {t(auditFields[field] as TranslationKey) || field}:
-                                    </strong>{" "}
-                                    {auditValue(field, change.before)} →{" "}
-                                    {auditValue(field, change.after)}
-                                  </li>
-                                ))}
-                              </ul>
-                            ) : (
-                              <>
-                                {item.details?.original_filename || item.details?.filename || "—"}
-                                {item.details?.size_bytes !== undefined && (
-                                  <small>{(item.details.size_bytes / 1048576).toFixed(1)} MB</small>
-                                )}
-                              </>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </>
+            <AuditHistory
+              members={users}
+              api={api}
+              audit={audit}
+              teams={teams}
+              organizations={organizations}
+            />
           )}
           {tab === "diagnostics" && (
             <>
@@ -1552,7 +1454,9 @@ function TeamTransfer({
 }) {
   const { t, locale } = useLocale();
   const [destinationId, setDestinationId] = useState("");
-  const options = teams.filter((item) => item.id !== team.id);
+  const options = teams.filter(
+    (item) => item.id !== team.id && item.organization_id === team.organization_id,
+  );
   const destination = options.find((item) => item.id === destinationId);
   const confirm = useConfirm(destination?.id);
   useEffect(() => {

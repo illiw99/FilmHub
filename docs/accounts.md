@@ -29,24 +29,69 @@ and role on each request, including video playback.
   separate page (`/teams`). The current team is shown first. Select **Switch**
   on another team to open its library. If you have no team, choose **My teams**
   on the home screen to get started.
-- Under **My teams**, **Create team** opens an empty library and
-  makes you its manager. It does not copy other teams’ members or footage.
-  **Join team** accepts a private, single-use code for an existing account.
-  Creating or joining opens that team without replacing an existing default.
+- Use **My teams → Join team** for a private, single-use code issued by a manager.
+  Joining opens that team without replacing an existing default. Creating a
+  team requires an organization admin or platform maintainer.
+
+## Organizations
+
+A club such as **DeLaSalle Saints** is one organization. Create separate
+**Herren** and **Damen** teams. A coach working with both needs two memberships,
+not two logins. The switcher groups teams by organization. Every film room,
+filter, report and video remains scoped to **one** active team.
 
 ### Access levels
 
 | Scope | Role | Permissions |
 | --- | --- | --- |
 | Team | Player | Watch, filter, review stats and join discussions. |
-| Team | Coach | Player capabilities plus session and video management, scouting, drawings, and onboarding new players or coaches. |
-| Team | Manager | Coach capabilities plus the team roster, one-use join codes, changing player/coach roles and removing those memberships. |
-| Site | Maintainer | Manage accounts, memberships (including managers), invitations, teams and operations in the admin console. Film access still requires a team membership. |
+| Team | Coach | Player capabilities plus session and video management, scouting, drawings, moderation and a read-only roster. |
+| Team | Manager | Coach capabilities plus team branding, invitations, account creation and single-use codes for players/coaches; edit and remove those memberships. |
+| Organization | Organization admin | Create and configure teams, invite new accounts to a team, assign club members to teams (including managers), view the club directory and organization audit. Cannot assign themselves a team role. |
+| Platform | Maintainer | Manage global accounts, organizations, administrators, invitations, team transfers, membership and platform history. |
 
-Any signed-in account can create a **new** team. Manager rights apply only to
-that team. A manager cannot promote anyone to manager or edit another manager.
-The first maintainer gets a coach membership in the initial team. Development
-and proxy modes retain their single-library behavior.
+Platform and organization privileges are independent of team roles. A maintainer
+may also be a manager of one team and a player on another. Neither admin role
+automatically grants film access. Platform administrators can explicitly assign
+memberships, including to themselves; assignments are audited. A team manager
+cannot promote another manager. Before disabling, demoting, transferring or
+removing a team's last active manager, appoint another active manager first.
+Legacy teams without managers remain accessible to their members.
+Development and proxy modes keep their single-library behavior.
+
+### Setup and upgrade
+
+1. Back up the database and media before upgrading. Migration `0023` creates
+   **Default organization** and places existing teams there, without changing
+   membership roles, files, sessions or selected teams. No organization admins
+   are inferred. If the server hosts unrelated clubs, split their teams **before**
+   granting organization admins access to the default directory and history.
+2. Sign in as a maintainer. A freshly bootstrapped maintainer has no team
+   membership. A teamless maintainer lands in **Admin console**, a teamless
+   organization admin in **Organizations**. With both, the platform takes
+   precedence. Accounts with teams still land in their chosen team's film room.
+3. Choose the shield → **Organizations** (`/organizations`). Rename the default
+   organization in **Organization settings**, or use **New organization**.
+   Add a color and optionally upload a still JPEG, PNG or WebP logo (5 MB,
+   16 megapixels maximum). Teams can override the club logo and color under
+   **Team settings**. The account theme remains personal.
+4. Under **Teams**, create or rename teams. To move an existing team, a
+   maintainer opens its settings and confirms **Move team**. Members, roles and
+   film move together. Old invitation records and outstanding join codes are
+   removed. Earlier audit events stay with the original organization. Moving a
+   team is not the same as merging it with another team.
+5. Under **Members**, a maintainer can grant or revoke organization admin access
+   for an existing account. For a new admin without film privileges, first use
+   **Admin console → Create member → No team membership**. Organization admins
+   can expand an existing club member to add a team or edit that team's role.
+   A member of multiple clubs appears only with their local memberships.
+6. Use **Invitations** for a new account. Assign a manager to each team; creating
+   a team does not automatically make its creator a manager. A manager can open
+   **My teams → Team members** for invitations, join codes and team settings.
+   The shield and **My teams → Organizations** return to club administration.
+
+Downgrading to `0022` removes the organization structure, delegation, branding
+and audit attribution. Restore a backup to recover those fields.
 
 ### Assign people without moving them
 
@@ -123,7 +168,7 @@ Development and proxy identities are managed outside Film Hub.
 From the profile, maintainers can open **Admin console** to invite people, change team roles,
 grant/revoke maintainer access, disable accounts, revoke sessions and issue reset
 links. The last active maintainer cannot be disabled or demoted. Only maintainers
-can manage accounts globally. A coach in account mode can invite or directly create members for their own team using **My profile → My teams → Team members**. Players cannot create or invite accounts. A coach cannot access the maintainer console or change existing members through this screen.
+can manage accounts globally. Managers in account mode can invite or create players and coaches using **My profile → My teams → Team members**. A coach without other administrative roles can view the roster but cannot onboard or edit people.
 
 The maintainer console has its own address, `/profile/admin`. The team’s
 **Team members** page is at `/profile/team`. Reloading the page stays in
@@ -153,7 +198,7 @@ delivery status and processing failures, separately from the account log.
 ## Creating and updating members
 
 **Create member** creates an account directly with an email,
-password, team and role. Passwords require at least 12 characters. The member
+password and optionally a team and role. Passwords require at least 12 characters. The member
 can sign in immediately using the email and password. Share credentials privately.
 Alternatively, use **Invitations** to email an invitation so the recipient chooses
 their own password. SMTP must be configured for automatic delivery; otherwise copy
@@ -202,7 +247,7 @@ Migration `0018` initializes existing memberships with an empty tag list.
 
 ## Deleting a team
 
-In **Teams**, choose a different destination team and confirm deletion. The source
+In **Teams**, choose a different destination team **in the same organization** and confirm deletion. The source
 team’s members (including roles and tags), games, videos, and playbook entries move
 to the destination; stored video files stay in place. Existing source-team invitations
 and unused source join codes are invalidated. If a member already belongs to both
@@ -212,20 +257,20 @@ Matching playbook choices are combined. The transfer and deletion are recorded i
 
 The first maintainer is bootstrapped with a configured email and prompted password.
 An invited member chooses their own name and password using their single-use link;
-a directly created member receives the chosen password privately. Coaches may create
-players or other coaches for their own team only. Existing accounts cannot be moved
+a directly created member receives the chosen password privately. Team managers may create
+players or coaches for their own team only. Existing accounts cannot be moved
 or attached by a coach; ask a manager for a join code or a maintainer for an assignment.
 
 ## Invitations and email delivery
 
-In the maintainer console, select Invitations and choose a team, or as a coach
+In the maintainer console, select Invitations and choose a team, or as a manager
 select **My profile → My teams → Team members**. Enter the recipient's email and role, and
 send an invitation. When SMTP is configured and delivery succeeds, the recipient
 receives it by email. If delivery is unavailable or fails, copy the link and send
 it privately yourself. The recipient
 enters their own name and password; there is no public account registration or
 need to distribute passwords. Links are single-use and expire after 48 hours.
-A coach's replacement invitation invalidates earlier invitations for that email
+A manager's replacement invitation invalidates earlier invitations for that email
 in the same team; invitations belonging to other teams remain valid. Maintainers
 can cancel invitations in the maintainer console. A link is displayed only when issued and is
 not recoverable from the invitation list.
@@ -323,6 +368,21 @@ public password-reset requests send email when SMTP is configured.
 
 ## Logs and current limits
 
+**Admin console → Audit history** includes every organization and global
+operations. Select **Platform only** to isolate platform events (such as
+sign-ins and account changes), or select a specific organization. Each scope
+is filtered on the server before the 500-event limit. Search and team filters
+narrow the returned set.
+
+**Organizations → Audit history** is a separate, server-authorized view.
+The selected club sees activity in its own teams, including assignments,
+invitations and team moves, not other clubs or platform security events.
+Private film and discussion content is omitted from this view. The actor,
+timestamp, action and target identify the event. Organization ownership is
+recorded at write time. Old events for deleted or unidentified teams remain in
+platform history, as do account-only events. Moving a team does not grant its
+new administrators access to old history.
+
 The console separates append-only application audit events from processing and
 email delivery diagnostics. Audit events contain actor, action, affected record,
 team and timestamp. Upload, deletion-request and play-information events also
@@ -374,11 +434,11 @@ are expired by the migration and require a new sign-in.
 
 ### Comment deletion
 
-Coaches, managers and account maintainers can remove comments in their own team. In
+Coaches and managers can remove comments in their own team. In
 accounts mode, a player can also remove their own new comments: ownership is
 bound to their immutable account ID, not their displayed name. Comments created
 before migration 0019 have no verified account owner and can be removed only by
-a coach or maintainer. In proxy mode player identities do not provide an
+a coach or manager. In proxy mode player identities do not provide an
 immutable account ID, so only coaches can delete comments; development mode
 uses its local coach identity. Deleting a user leaves existing comment text
 and display attribution intact but clears its owner ID.

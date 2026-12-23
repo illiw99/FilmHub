@@ -865,14 +865,10 @@ class CommentOut(CommentInput):
 
 
 def can_delete_comment(comment: Comment, user: Identity) -> bool:
-    return (
-        user.can_coach
-        or (user.mode == "accounts" and user.is_maintainer)
-        or (
-            user.mode == "accounts"
-            and user.user_id is not None
-            and comment.author_user_id == user.user_id
-        )
+    return user.can_coach or (
+        user.mode == "accounts"
+        and user.user_id is not None
+        and comment.author_user_id == user.user_id
     )
 
 
@@ -975,6 +971,9 @@ app.include_router(account_router)
 from .team_memberships import router as membership_router
 
 app.include_router(membership_router)
+from .organizations import router as organization_router
+
+app.include_router(organization_router)
 app.include_router(avatar_router)
 from .drawings import router as drawing_router
 

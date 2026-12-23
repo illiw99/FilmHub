@@ -64,13 +64,23 @@ export type PersonalDetails = {
 };
 export const teamRoles = ["player", "coach", "manager"] as const;
 export type TeamRole = (typeof teamRoles)[number];
-export type TeamMembership = { team_id: string; team_name: string; role: TeamRole };
+export type Branding = { color?: string | null; logo_version?: string | null };
+export type Organization = Branding & { id: string; name: string };
+export type ClubTeam = Organization & { organization_id: string };
+export type TeamMembership = Branding & {
+  team_id: string;
+  team_name: string;
+  role: TeamRole;
+  organization_id?: string;
+  organization_name?: string;
+};
 export type Identity = PersonalDetails & {
   user_id?: string | null;
   avatar_version?: string | null;
   username: string;
   role: TeamRole;
   memberships?: TeamMembership[];
+  organizations?: (Organization & { is_admin: boolean })[];
   default_team_id?: string | null;
   mode: "development" | "proxy" | "accounts";
   email?: string;

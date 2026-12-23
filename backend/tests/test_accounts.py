@@ -9,6 +9,8 @@ from app import config
 from app.accounts import password_hash, digest
 from app.account_models import (
     INITIAL_TEAM,
+    INITIAL_ORGANIZATION,
+    Organization,
     AccountToken,
     Audit,
     LoginSession,
@@ -46,6 +48,8 @@ def accounts(tmp_path, monkeypatch):
 
     app.dependency_overrides[get_db] = override
     with sessions() as db:
+        db.add(Organization(id=INITIAL_ORGANIZATION, name="Fixture club"))
+        db.flush()
         db.add_all([Team(id=INITIAL_TEAM, name="Initial"), Team(id="other", name="Other")])
         for uid, team, maintainer, role in [
             ("admin", INITIAL_TEAM, True, "coach"),
@@ -881,7 +885,9 @@ def test_maintainer_manages_teams_memberships_and_invitations(accounts):
         client.patch(teams + "/" + team["id"], json={"name": "Youth"}, headers=ORIGIN).status_code
         == 200
     )
-    assert {"id": team["id"], "name": "Youth"} in client.get(teams).json()
+    assert {**team, "organization_id": INITIAL_ORGANIZATION, "name": "Youth"} in client.get(
+        teams
+    ).json()
     invite = client.post(
         "/admin/invitations",
         json={"email": "new@example.com", "team_id": team["id"]},
@@ -1220,8 +1226,10 @@ def test_initial_team_can_transfer_and_default_account_operations_continue(accou
         assert db.get(Membership, "admin").team_id == "other"
 
 
-def test_coach_team_account_creation_and_invitation_are_team_scoped(accounts, monkeypatch):
+def test_manager_team_account_creation_and_invitation_are_team_scoped(accounts, monkeypatch):
     client, sessions = accounts
+    with sessions.begin() as db:
+        db.get(Membership, "other").role = "manager"
     monkeypatch.setattr("app.accounts.deliver", lambda *args: False)
     login(client, "other")
     payload = {
@@ -1310,8 +1318,10 @@ def test_coach_team_account_creation_and_invitation_are_team_scoped(accounts, mo
     )
 
 
-def test_coach_invites_never_cancel_other_teams_invites(accounts, monkeypatch):
+def test_manager_invites_never_cancel_other_teams_invites(accounts, monkeypatch):
     client, sessions = accounts
+    with sessions.begin() as db:
+        db.get(Membership, "other").role = "manager"
     monkeypatch.setattr("app.accounts.deliver", lambda *args: False)
     login(client)
     first = client.post(
@@ -1463,6 +1473,7 @@ def test_bootstrap_cli_audits_creation_without_credentials(tmp_path):
     engine = create_engine(url)
     Base.metadata.create_all(engine)
     with sessionmaker(bind=engine)() as db:
+        db.add(Organization(id=INITIAL_ORGANIZATION, name="Fixture club"))
         db.add(Team(id=INITIAL_TEAM, name="Initial"))
         db.commit()
     result = subprocess.run(
@@ -1485,9 +1496,10 @@ def test_bootstrap_cli_audits_creation_without_credentials(tmp_path):
     with sessionmaker(bind=engine)() as db:
         user = db.scalar(select(User).where(User.email == "boot@example.com"))
         events = db.scalars(select(Audit).where(Audit.actor == user.id)).all()
-        assert {"users.create", "memberships.create", "maintainer.bootstrap"} <= {
-            e.action for e in events
-        }
+        assert {"users.create", "maintainer.bootstrap"} == {e.action for e in events}
+        assert user.is_maintainer and user.default_team_id is None
+        assert db.scalar(select(Membership).filter_by(user_id=user.id)) is None
+        assert all(e.team_id is None and e.organization_id is None for e in events)
         assert all(e.actor_name == "Bootstrap" for e in events)
         assert "password" not in str([e.details for e in events]).lower()
         assert user.password_hash not in str([e.details for e in events])
@@ -1863,7 +1875,7 @@ def test_comment_delete_uses_account_identity_and_team_scope(accounts):
         json={"email": "maint@example.com", "password": "correct password"},
         headers=ORIGIN,
     )
-    assert c.delete(url + "/legacy", headers=ORIGIN).status_code == 204
+    assert c.delete(url + "/legacy", headers=ORIGIN).status_code == 403
 
     c.post("/auth/logout", headers=ORIGIN)
     login(c, "player")

@@ -1,0 +1,210 @@
+"""Explicit, same-club transfers of a single film session and its plays."""
+
+from contextlib import ExitStack
+import os
+from pathlib import Path
+from typing import Literal
+from uuid import uuid4
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel, Field
+from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from . import config
+from .account_models import Membership, OrganizationAdmin, Team
+from .accounts import Identity, account_mode, audit, identity
+from .db import get_db
+from .models import Clip, Comment, DrawingScene, Film, Game
+from .organizations import organization
+from .team_memberships import lock_selection
+
+router = APIRouter(prefix="/api/games/{game_id}", dependencies=[Depends(account_mode)])
+
+
+class Transfer(BaseModel, extra="forbid"):
+    destination_team_id: str = Field(min_length=1, max_length=36)
+    action: Literal["move", "copy"]
+
+
+def source_club(db, actor):
+    if not actor.team_id or not actor.can_coach:
+        raise HTTPException(403, "Session transfer access required.")
+    club = db.scalar(select(Team.organization_id).filter_by(id=actor.team_id, deleted_at=None))
+    if not club:
+        raise HTTPException(404, "Session not found.")
+    return club
+
+
+def destinations(db, actor, club, maintainer):
+    # A club/platform administrator still needs film access in the source.
+    role = db.scalar(
+        select(Membership.role).filter_by(user_id=actor.user_id, team_id=actor.team_id)
+    )
+    admin = maintainer or db.get(OrganizationAdmin, (club, actor.user_id)) is not None
+    if role != "manager" and not (admin and role == "coach"):
+        raise HTTPException(403, "Session transfer access required.")
+    query = select(Team.id, Team.name).where(
+        Team.organization_id == club, Team.id != actor.team_id, Team.deleted_at.is_(None)
+    )
+    if not admin:
+        query = query.join(Membership).where(
+            Membership.user_id == actor.user_id, Membership.role == "manager"
+        )
+    return query
+
+
+def source_game(db, game_id, team_id):
+    game = (
+        db.execute(select(Game.__table__).filter_by(id=game_id, team_id=team_id))
+        .mappings()
+        .one_or_none()
+    )
+    if not game:
+        raise HTTPException(404, "Session not found.")
+    return game
+
+
+@router.get("/transfer-targets")
+def transfer_targets(
+    game_id: str, actor: Identity = Depends(identity), db: Session = Depends(get_db)
+):
+    club = source_club(db, actor)
+    targets = destinations(db, actor, club, actor.is_maintainer)
+    source_game(db, game_id, actor.team_id)
+    return [dict(row) for row in db.execute(targets.order_by(Team.name, Team.id)).mappings()]
+
+
+def link_media(undo, source, destination):
+    # Uploads are immutable and the worker installs playback with os.replace.
+    # Different paths allow either film to be deleted without removing the other.
+    root = config.MEDIA_ROOT
+    if Path(source).name != source or source in {".", ".."} or "\x00" in source:
+        raise HTTPException(409, "Session media is unavailable for copying.")
+    original = root / source
+    copy = root / destination
+    try:
+        if original.is_symlink() or not original.is_file() or not original.stat().st_size:
+            raise HTTPException(409, "Session media is unavailable for copying.")
+        os.link(original, copy, follow_symlinks=False)
+        undo.callback(copy.unlink, missing_ok=True)
+        if copy.is_symlink() or not copy.is_file():
+            raise HTTPException(409, "Session media is unavailable for copying.")
+    except FileNotFoundError:
+        raise HTTPException(409, "Session media is unavailable for copying.") from None
+    except OSError:
+        raise HTTPException(503, "Storage cannot copy this session.") from None
+
+
+def copy_session(db, game, scope, destination, undo):
+    new_id = str(uuid4())
+    # Core inserts preserve metadata and historical attribution without emitting
+    # a synthetic user edit/audit event for every comment and play in the copy.
+    db.execute(Game.__table__.insert(), dict(game, id=new_id, team_id=destination))
+    films = db.execute(select(Film.__table__).where(*scope).order_by(Film.id)).mappings().all()
+    # Legacy filenames can overlap a different film's generated playback path.
+    playbacks = select(Film.id + ".playback.mp4").where(*scope, Film.status == "ready")
+    if db.scalar(select(Film.id).where(Film.filename.in_(playbacks)).limit(1)):
+        raise HTTPException(409, "Session media is unavailable for copying.")
+    # ID is the last tie-breaker after position and creation time.
+    film_ids = {}
+    copies = []
+    for film, new_film in zip(films, sorted(str(uuid4()) for _ in films), strict=True):
+        suffix = Path(film.filename).suffix.lower()
+        if suffix not in {".mp4", ".webm"} or film.filename.endswith(
+            (".playback.mp4", ".pending.mp4")
+        ):
+            raise HTTPException(409, "Session media is unavailable for copying.")
+        filename = new_film + suffix
+        link_media(undo, film.filename, filename)
+        if film.status == "ready":
+            link_media(undo, film.id + ".playback.mp4", new_film + ".playback.mp4")
+        film_ids[film.id] = new_film
+        copies.append(
+            dict(film, id=new_film, team_id=destination, game_id=new_id, filename=filename)
+        )
+    if copies:
+        db.execute(Film.__table__.insert(), copies)
+        for model in (Clip, Comment, DrawingScene):
+            table = model.__table__
+            query = select(table).where(model.film_id.in_(select(Film.id).where(*scope)))
+            rows = db.execute(query.execution_options(yield_per=100)).mappings()
+            for batch in rows.partitions(100):
+                db.execute(
+                    table.insert(),
+                    [dict(row, id=str(uuid4()), film_id=film_ids[row.film_id]) for row in batch],
+                )
+    return new_id, len(films)
+
+
+@router.post("/transfer")
+def transfer_session(
+    game_id: str,
+    payload: Transfer,
+    request: Request,
+    actor: Identity = Depends(identity),
+    db: Session = Depends(get_db),
+):
+    # Use the account DB dependency, not the single-team writer. All game and
+    # film reads/writes below explicitly bind to this login's source team.
+    club = source_club(db, actor)
+    destination = payload.destination_team_id
+    if destination == actor.team_id:
+        raise HTTPException(422, "Choose a different team.")
+    # Match the club -> teams -> account lock order. FOR UPDATE excludes the
+    # key-share locks taken by film uploads, roster edits and other writers.
+    organization(db, club)
+    teams = db.scalars(
+        select(Team.id)
+        .where(
+            Team.id.in_([actor.team_id, destination]),
+            Team.organization_id == club,
+            Team.deleted_at.is_(None),
+        )
+        .order_by(Team.id)
+        .with_for_update()
+    ).all()
+    user, _ = lock_selection(db, request, actor)
+    eligible = destinations(db, actor, club, user.is_maintainer)
+    if len(teams) != 2 or not db.scalar(eligible.where(Team.id == destination)):
+        raise HTTPException(404, "Destination team not found.")
+    game = source_game(db, game_id, actor.team_id)
+    scope = (Film.game_id == game_id, Film.team_id == actor.team_id)
+    if db.scalar(
+        select(Film.id).where(*scope, Film.status.not_in(["ready", "original", "failed"])).limit(1)
+    ):
+        raise HTTPException(409, "Wait until video processing and deletion are complete.")
+    with ExitStack() as undo:
+        try:
+            if payload.action == "copy":
+                result, count = copy_session(db, game, scope, destination, undo)
+            else:
+                result = game_id
+                db.execute(
+                    update(Game)
+                    .where(Game.id == game_id, Game.team_id == actor.team_id)
+                    .values(team_id=destination)
+                )
+                count = db.execute(update(Film).where(*scope).values(team_id=destination)).rowcount
+            audit(
+                db,
+                actor.user_id,
+                "games." + payload.action,
+                result,
+                actor.team_id,
+                organization_id=club,
+                details={
+                    "source_game_id": game_id,
+                    "source_team_id": actor.team_id,
+                    "destination_team_id": destination,
+                    "title": game.title,
+                    "film_count": count,
+                },
+            )
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            raise HTTPException(409, "Session changed. Refresh and try again.") from None
+        undo.pop_all()
+    return {"id": result, "team_id": destination, "action": payload.action}

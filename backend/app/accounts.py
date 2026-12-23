@@ -1748,6 +1748,12 @@ def audit_history(db, organization_id=None, *, scoped=False, platform_only=False
 def safe_organization_details(event):
     # Never pass free-form media contents, account identifiers from earlier
     # teams, or out-of-organization role/transfer details through this view.
+    if event.action in {"games.move", "games.copy"}:
+        return {
+            key: event.details[key]
+            for key in ("source_team_id", "destination_team_id", "film_count")
+            if key in event.details
+        }
     if event.action in {"team.trash", "team.restore", "team.purge"}:
         return {
             key: event.details[key]

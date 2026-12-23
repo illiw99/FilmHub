@@ -51,6 +51,8 @@ const auditActions: Record<string, TranslationKey> = {
   login: "Signed in",
   logout: "Signed out",
   "games.create": "Session created",
+  "games.move": "Session moved",
+  "games.copy": "Session copied",
   "games.update": "Session updated",
   "games.delete": "Session deleted",
   "films.update": "Updated play information",
@@ -335,9 +337,10 @@ export default function AuditHistory({
                     <small>{item.target || item.target_id || "—"}</small>
                   </td>
                   <td className="auditDetails" data-label={t("Details")}>
-                    {item.action === "team.delete" && item.details?.destination_team_id ? (
+                    {["team.delete", "games.move", "games.copy"].includes(item.action) &&
+                    item.details?.destination_team_id ? (
                       <span>
-                        {t("Transferred to")}:{" "}
+                        {t(item.action === "games.copy" ? "Copied to" : "Transferred to")}:{" "}
                         {teams.find((team) => team.id === item.details?.destination_team_id)
                           ?.name || item.details.destination_team_id}
                       </span>

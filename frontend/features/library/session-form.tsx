@@ -1,8 +1,9 @@
 "use client";
+import SessionTransfer, { type TransferOptions } from "./session-transfer";
 import ActionIcon from "../../components/action-icon";
 import { Button } from "../../components/ui";
 import type { Choice } from "../../components/segmented-choice";
-import { useId, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { apiJson } from "../../lib/api-client";
 import type { Game, SessionType } from "../../lib/types";
 import { useLocale, type TranslationKey } from "../../lib/locale";
@@ -30,7 +31,9 @@ export default function SessionForm({
   onSaved,
   onBusyChange,
   onCancel,
+  transfer,
 }: {
+  transfer?: TransferOptions;
   api: string;
   session?: Game;
   suggestions: string[];
@@ -40,6 +43,8 @@ export default function SessionForm({
   onCancel?: () => void;
 }) {
   const { t, locale } = useLocale();
+  const transferTrigger = useRef<HTMLButtonElement>(null);
+  const [transferring, setTransferring] = useState(false);
   const [tags, setTags] = useState<string[]>(session?.tags || []);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState("");
@@ -130,6 +135,39 @@ export default function SessionForm({
       setSaving(false);
       onBusyChange(false);
     }
+  }
+  if (transferring && session && transfer)
+    return (
+      <SessionTransfer
+        api={api}
+        session={session}
+        {...transfer}
+        onBusyChange={onBusyChange}
+        onBack={() => {
+          setTransferring(false);
+          requestAnimationFrame(() => transferTrigger.current?.focus());
+        }}
+      />
+    );
+  function openTransfer(form: HTMLFormElement) {
+    if (!session) return;
+    const fields = new FormData(form);
+    if (
+      fields.get("title") !== session.title ||
+      fields.get("season") !== (session.season || "") ||
+      fields.get("notes") !== (session.notes || "").replace(/\r\n?/g, "\n") ||
+      type !== (session.session_type || "match") ||
+      event !== (session.event || "") ||
+      participants !== (session.participants || session.opponent || "") ||
+      date !== (session.played_on || "") ||
+      draft.trim() ||
+      JSON.stringify(tags) !== JSON.stringify(session.tags || [])
+    ) {
+      setError(t("Save your session changes before moving or copying."));
+      return;
+    }
+    setError("");
+    setTransferring(true);
   }
   return (
     <form className="sessionForm" onSubmit={submit}>
@@ -254,6 +292,17 @@ export default function SessionForm({
           </p>
         )}
         <footer className="sessionFormActions">
+          {session && transfer && (
+            <button
+              type="button"
+              ref={transferTrigger}
+              className="secondary transferOpen"
+              onClick={(event) => openTransfer(event.currentTarget.form!)}
+            >
+              <ActionIcon name="move" />
+              {t("Move or copy")}
+            </button>
+          )}
           {onCancel && (
             <Button type="button" variant="secondary" onClick={onCancel}>
               {t("Cancel")}

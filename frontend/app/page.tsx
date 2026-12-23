@@ -2158,6 +2158,50 @@ function FilmRoom({
                   api={api}
                   onCancel={() => setEditingGame(false)}
                   session={game}
+                  transfer={
+                    identity.mode === "accounts" &&
+                    identity.team_id &&
+                    (identity.role === "manager" || identity.is_maintainer || activeClub?.is_admin)
+                      ? {
+                          source: {
+                            id: identity.team_id,
+                            name: identity.team_name || t("Team library"),
+                          },
+                          blocked: !!(
+                            pendingUploads ||
+                            scoutDraftStore.drafts[game.id] ||
+                            plays.some(
+                              (film) =>
+                                scoutDraftStore.pending.has(film.id) ||
+                                drafts[film.id] ||
+                                drawingDrafts[film.id] ||
+                                commentDrafts.has(film.id),
+                            )
+                          ),
+                          onComplete: (action, destination) => {
+                            if (action === "move") {
+                              revision.current += 1;
+                              setFilms((items) => items.filter((film) => film.game_id !== game.id));
+                              setGames((items) => items.filter((item) => item.id !== game.id));
+                              const home: FilmLocation = {
+                                screen: "library",
+                                gameId: "",
+                                selectedId: null,
+                              };
+                              writeFilmLocation(home, "replace");
+                              applyLocation(home);
+                              setLibraryTab("games");
+                              window.scrollTo({ top: 0 });
+                            } else setEditingGame(false);
+                            setMessage(
+                              t(action === "move" ? "Session moved" : "Session copied") +
+                                " · " +
+                                destination.name,
+                            );
+                          },
+                        }
+                      : undefined
+                  }
                   suggestions={tagSuggestions}
                   disabled={busy}
                   onBusyChange={setBusy}

@@ -4214,6 +4214,94 @@ test('session create and edit preserve full payload and draft on save error', as
   assert.equal(await edit.count(), 0);
 });
 
+test('session transfer protects unsaved work, confirms the correct team and keeps copies independent', async t=>{
+  const {page,identity,films,games}=await fixture(t,true,'manager');
+  const dialog=page.locator('.sessionDialog');
+  const button=name=>dialog.getByRole('button',{name,exact:true});
+  const edit=page.getByRole('button',{name:'Edit session details'});
+  const writes=[];
+  const path='**/mock-api/api/games/fixture-session/';
+  await page.route(path+'transfer-targets',route=>route.fulfill({json:[{id:'women',name:'Damen'}]}));
+  await page.route(path+'transfer',route=>{
+    const req=route.request(),body=req.postDataJSON();
+    assert.equal(req.method(),'POST');
+    assert.equal(req.headers()['x-filmhub-team'],identity.team_id);
+    assert.deepEqual(body,{destination_team_id:'women',action:writes.length?'move':'copy'});
+    writes.push(body.action);
+    if(body.action==='move'){
+      games.splice(0,1);
+      films.splice(0,3);
+    }
+    return route.fulfill({json:{action:body.action,id:body.action==='move'?'fixture-session':'new-id',team_id:'women'}});
+  });
+  const team={team_id:identity.team_id,team_name:identity.team_name,role:'manager',organization_id:'club',organization_name:'Saints'};
+  Object.assign(identity,{memberships:[team]});
+  await page.goto(base+'/sessions/fixture-session');
+  await edit.click();
+  const title=dialog.locator('input[name=title]');
+  await title.fill('Unsaved edit');
+  await button('Move or copy').click();
+  await dialog.getByRole('alert').waitFor();
+  assert.equal(await title.inputValue(),'Unsaved edit');
+  await title.fill('Practice Fixture');
+  await button('Move or copy').click();
+  const target=dialog.getByLabel('Destination team');
+  await target.waitFor();
+  assert.ok(await button('Move session').isDisabled());
+  await target.selectOption('women');
+  await button('Move session').click();
+  assert.match(await answerConfirmation(page,'Move session',false),/Harriers → Damen[\s\S]*Practice Fixture[\s\S]*lose access/);
+  assert.deepEqual(writes,[]);
+  await button('Copy').click();
+  await button('Copy session').click();
+  await answerConfirmation(page,'Copy session');
+  await page.getByRole('status').filter({hasText:'Session copied · Damen'}).waitFor();
+  assert.ok(page.url().includes('/sessions/fixture-session'));
+  await edit.click();
+  await button('Move or copy').click();
+  await target.selectOption('women');
+  await button('Move session').click();
+  await answerConfirmation(page,'Move session');
+  await page.waitForURL(base+'/');
+  await page.getByRole('status').filter({hasText:'Session moved · Damen'}).waitFor();
+  assert.deepEqual(writes,['copy','move']);
+  assert.equal(await page.locator('.gameRow').filter({hasText:'Practice Fixture'}).count(),0);
+  assert.ok(await page.locator('.gameRow').filter({hasText:'Comparison Game'}).isVisible());
+});
+
+test('session transfer recovers from missing destinations and respects team authority on narrow screens', async t=>{
+  const {page,identity}=await fixture(t);
+  const edit=page.getByRole('button',{name:'Edit session details'});
+  const dialog=page.locator('.sessionDialog');
+  await page.goto(base+'/sessions/fixture-session');
+  await edit.click();
+  assert.equal(await dialog.locator('.transferOpen').count(),0);
+  await page.keyboard.press('Escape');
+  Object.assign(identity,{is_maintainer:true});
+  let attempts=0;
+  await page.route('**/mock-api/api/games/fixture-session/transfer-targets',route=>{
+    attempts++;
+    return route.fulfill({json:attempts===1?[{id:'women',name:'Very long team name '.repeat(6)}]:[]});
+  });
+  await page.route('**/mock-api/api/games/fixture-session/transfer',r=>r.fulfill({status:404,json:{detail:'Destination team not found.'}}));
+  await page.reload();
+  await edit.waitFor();
+  await page.setViewportSize({width:320,height:680});
+  await page.locator('.localeSwitch select').selectOption('de');
+  await page.getByRole('button',{name:'Einheit bearbeiten',exact:true}).first().click();
+  await dialog.locator('.transferOpen').click();
+  await dialog.getByLabel('Zielteam').selectOption('women');
+  assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.getBoundingClientRect().right<=innerWidth));
+  await dialog.getByRole('button',{name:'Einheit verschieben'}).click();
+  await answerConfirmation(page,'Einheit verschieben');
+  await dialog.getByRole('alert').waitFor();
+  assert.equal(await dialog.locator('.transferSubmit').count(),0);
+  await dialog.getByRole('button',{name:'Erneut versuchen'}).click();
+  await dialog.getByText('In diesem Verein stehen dir keine weiteren Teams zur Verfügung.').waitFor();
+  await dialog.locator('.transferBack').click();
+  assert.equal(await dialog.locator('input[name=title]').inputValue(),'Practice Fixture');
+});
+
 test('session dialog fields share desktop rows and stack without overflow in both locales', async t => {
   const { page } = await fixture(t);
   await page.goto(base);

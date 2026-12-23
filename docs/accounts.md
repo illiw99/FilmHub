@@ -296,6 +296,27 @@ a transferred or removed membership is kept for reference but cannot be applied
 to another membership. Coaches and players cannot read the admin roster or edit tags.
 Migration `0018` initializes existing memberships with an empty tag list.
 
+## Moving or copying a session
+
+Open the session on the source team and choose **Edit session details →
+Move or copy**. Choose an active destination in the same club and confirm.
+Save edits and finish uploads first. Wait for videos to finish processing or
+deleting. This does not change memberships, sign-in defaults or team playbooks.
+
+- **Move** transfers the complete session. Its original team loses access;
+  the session and play IDs stay the same.
+- **Copy** keeps the original and creates an independently editable session
+  with new IDs. Both include the video order, play data, clips, comments,
+  drawings and author credits. Statistics are calculated from each team's
+  own play data. Immutable media uses hard links on the same volume; deleting
+  either copy does not remove the other. If storage cannot link the files,
+  copying fails instead of silently duplicating the footage.
+
+In account mode, managers can transfer between teams they manage. Club admins
+and maintainers with coach or manager access on the source can select any
+active destination in that club. Both actions are audited. To see the result,
+switch to the destination team if you are a member.
+
 ## Removing and restoring teams
 
 - Choose **Clubs → Teams → team settings icon → Move to Trash**.

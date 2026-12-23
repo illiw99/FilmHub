@@ -1,0 +1,76 @@
+.sessionDialog:has(.sessionTransfer) {
+  width: min(460px, calc(100% - 24px));
+}
+.sessionDialog .sessionFormActions .transferOpen {
+  width: auto;
+  margin-right: auto;
+  padding-inline: 12px;
+}
+.sessionTransfer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  overflow-wrap: anywhere;
+}
+.sessionTransfer :is(.transferBack, .transferSubmit),
+.sessionDialog .sessionFormActions .transferOpen {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  white-space: normal;
+}
+.sessionTransfer .transferSubmit {
+  margin: 0;
+}
+.sessionTransfer .transferBack {
+  justify-self: start;
+}
+.transferSource {
+  display: grid;
+  gap: 4px;
+  padding: 12px;
+  border-radius: var(--ui-radius-control);
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-border);
+}
+.sessionTransfer p,
+.transferSource span {
+  color: var(--theme-muted);
+  font-size: 13px;
+  line-height: 1.45;
+  margin: 0;
+}
+.sessionTransfer label {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.sessionTransfer select {
+  /* WebKit otherwise extends the dialog's scroll area to its longest option. */
+  overflow: hidden;
+  min-width: 0;
+  width: 100%;
+  min-height: 42px;
+  color: var(--theme-text);
+  background-color: var(--theme-input);
+  border: 1px solid var(--theme-border);
+  border-radius: var(--ui-radius-control);
+  padding-inline-start: 10px;
+  font-size: 16px;
+}
+@media (max-width: 620px) {
+  .sessionDialog .sessionFormActions:has(.transferOpen) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sessionDialog .sessionFormActions .transferOpen {
+    grid-column: 1 / -1;
+  }
+  .sessionDialog .sessionFormActions:has(.transferOpen) button {
+    width: 100%;
+    white-space: normal;
+  }
+}

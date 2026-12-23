@@ -694,3 +694,58 @@ def test_team_trash_is_exclusive_with_restore_and_worker_cleanup(app_clients, mo
             == 1
         )
     assert not (config.MEDIA_ROOT / "owned.mp4").exists()
+
+
+def test_session_move_serializes_with_source_writes_and_copies_children(app_clients):
+    from app.models import Comment, Film, Game
+
+    engine, sessions, admin, coach, destination, _ = app_clients
+    with sessions.begin() as db:
+        db.add(Game(id="film-room", team_id=INITIAL_TEAM, title="Team film"))
+        db.flush()
+        db.add(
+            Film(
+                id="play",
+                team_id=INITIAL_TEAM,
+                game_id="film-room",
+                filename="play.mp4",
+                title="Snap",
+                content_type="video/mp4",
+                size_bytes=5,
+                status="original",
+            )
+        )
+        db.flush()
+        db.add(Comment(id="old", film_id="play", author="Coach", body="Before"))
+    (config.MEDIA_ROOT / "play.mp4").write_bytes(b"video")
+    path = "/api/games/film-room/transfer"
+    request = {"destination_team_id": "other", "action": "copy"}
+    copied = admin.post(path, headers=ORIGIN, json=request)
+    assert copied.status_code == 200
+    with sessions() as db:
+        clone = db.scalar(select(Film).filter_by(game_id=copied.json()["id"]))
+        assert clone.team_id == "other" and clone.id != "play"
+        assert db.scalar(select(Comment.body).filter_by(film_id=clone.id)) == "Before"
+
+    moving = threading.Event()
+    writer_waiting = threading.Event()
+
+    @event.listens_for(engine, "before_cursor_execute")
+    def pause_move(conn, cursor, statement, params, context, many):
+        sql = " ".join(statement.lower().split())
+        if sql.startswith("update games set team_id"):
+            moving.set()
+            assert writer_waiting.wait(5)
+        elif sql.startswith("select teams.") and "for key share" in sql:
+            writer_waiting.set()
+
+    with ThreadPoolExecutor(2) as pool:
+        move = pool.submit(admin.post, path, headers=ORIGIN, json={**request, "action": "move"})
+        assert moving.wait(5)
+        write = pool.submit(
+            coach.post, "/api/films/play/comments", headers=ORIGIN, json={"body": "Too late"}
+        )
+        assert move.result(10).status_code == 200
+        assert write.result(10).status_code == 404
+    assert [row["body"] for row in destination.get("/api/films/play/comments").json()] == ["Before"]
+    assert admin.post(path, headers=ORIGIN, json=request).status_code == 404

@@ -13,6 +13,38 @@ const german = {
     "Verschiebe zuerst alle Teams oder warte, bis die Aufbewahrungsfrist im Papierkorb endet.",
   "Restore and move them or wait for permanent deletion.":
     "Stelle sie wieder her und verschiebe sie oder warte auf die endgültige Löschung.",
+  "Session details": "Details zur Einheit",
+  "Move or copy": "Verschieben oder kopieren",
+  "Move or copy session": "Einheit verschieben oder kopieren",
+  "Move session": "Einheit verschieben",
+  "Copy session": "Einheit kopieren",
+  Copy: "Kopieren",
+  "Destination team": "Zielteam",
+  "Session moved": "Einheit verschoben",
+  "Session copied": "Einheit kopiert",
+  "Copied to": "Kopiert nach",
+  "The original team will lose access to this session.":
+    "Das bisherige Team verliert den Zugriff auf diese Einheit.",
+  "Both teams will have independently editable sessions.":
+    "Beide Teams können ihre Einheit unabhängig voneinander bearbeiten.",
+  "Save your session changes before moving or copying.":
+    "Speichere zuerst deine Änderungen an der Einheit.",
+  "Finish uploads and save or discard pending edits before transferring this session.":
+    "Schließe zuerst alle Uploads ab und speichere oder verwirf offene Änderungen.",
+  "No other teams are available to you in this club.":
+    "In diesem Verein stehen dir keine weiteren Teams zur Verfügung.",
+  "Loading teams…": "Teams werden geladen…",
+  "Could not load eligible teams.": "Verfügbare Teams konnten nicht geladen werden.",
+  "Session or team unavailable. Refresh the team list.":
+    "Einheit oder Team nicht verfügbar. Aktualisiere die Teamliste.",
+  "Wait until video processing and deletion are complete.":
+    "Warte, bis die Verarbeitung und das Löschen von Videos abgeschlossen sind.",
+  "Unable to copy the video files. Check the media storage.":
+    "Die Videos konnten nicht kopiert werden. Überprüfe den Medienspeicher.",
+  "Session changed. Refresh and try again.":
+    "Die Einheit wurde geändert. Aktualisiere die Seite und versuche es erneut.",
+  "Could not confirm the transfer. Check the destination before trying again.":
+    "Übertragung nicht bestätigt. Prüfe vor einem erneuten Versuch das Zielteam.",
   "Team logo": "Teamlogo",
   "Team color": "Teamfarbe",
   "Use club color": "Vereinsfarbe übernehmen",

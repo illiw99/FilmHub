@@ -978,3 +978,6 @@ app.include_router(avatar_router)
 from .drawings import router as drawing_router
 
 app.include_router(drawing_router)
+from .session_transfers import router as transfer_router
+
+app.include_router(transfer_router)

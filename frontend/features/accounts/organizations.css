@@ -237,7 +237,7 @@
   cursor: pointer;
   padding: 8px 0;
 }
-.filmApp .accountActions .platformButton {
+.filmApp .accountActions .adminShortcut {
   flex: none;
   display: grid;
   place-items: center;
@@ -251,7 +251,7 @@
   color: var(--theme-text);
   margin: 0 6px;
 }
-.filmApp .accountActions .platformButton:is(:hover, [aria-current="page"]) {
+.filmApp .accountActions .adminShortcut:is(:hover, [aria-current="page"]) {
   color: var(--theme-accent);
   background: var(--theme-selected);
 }
@@ -308,7 +308,7 @@
   }
 }
 @media (max-width: 440px) {
-  .appTopbar:has(.platformButton) .teamNavigation .teamBrand strong {
+  .appTopbar:has(.adminShortcut) .teamNavigation .teamBrand strong {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -323,18 +323,18 @@
   }
 }
 @media (max-width: 600px) {
-  .appTopbar:has(.platformButton) .accountActions {
+  .appTopbar:has(.adminShortcut) .accountActions {
     gap: 0;
   }
-  .appTopbar:has(.platformButton) .localeSwitch .actionIcon {
+  .appTopbar:has(.adminShortcut) .localeSwitch .actionIcon {
     display: none;
   }
-  html[data-theme] .filmApp .appTopbar:has(.platformButton) .localeSwitch select {
+  html[data-theme] .filmApp .appTopbar:has(.adminShortcut) .localeSwitch select {
     width: 44px;
     padding: 0 0 0 12px;
     text-align: left;
   }
-  .appTopbar:has(.platformButton) .accountActions .platformButton {
+  .appTopbar:has(.adminShortcut) .accountActions .adminShortcut {
     margin-inline: 2px;
   }
 }
@@ -358,5 +358,228 @@
   .adminConsole .adminTeamNew:has(select) button {
     grid-column: 3;
     grid-row: 2;
+  }
+}
+
+@media (max-width: 350px) {
+  .appTopbar:has(.platformButton) .teamBrand strong {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+@media (min-width: 601px) {
+  .accountActions .adminShortcut + .adminShortcut {
+    margin-left: 0;
+  }
+}
+.adminConsole .orgDelete {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  justify-content: space-between;
+  border-top: 1px solid var(--theme-border);
+  padding-top: 12px;
+  margin-top: 12px;
+}
+.orgDelete small {
+  flex: 1 1 200px;
+  color: var(--theme-muted);
+}
+.adminConsole .clubRow .orgDelete button {
+  width: auto;
+}
+.orgConsole .ownTeam {
+  max-width: 680px;
+  margin-inline: auto;
+  display: grid;
+  gap: 12px;
+}
+.adminConsole .ownTeam h2 {
+  flex-wrap: wrap;
+}
+.orgConsole .ownTeam .clubInline {
+  justify-content: space-between;
+}
+.teamsSurface .memberOnly {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--theme-border);
+  border-radius: var(--ui-radius-control);
+}
+.memberOnly small {
+  display: block;
+  color: var(--theme-muted);
+  margin-top: 4px;
+}
+.adminConsole .membershipClub {
+  display: grid;
+  gap: 6px;
+  margin-block: 12px;
+}
+.adminConsole .addClub {
+  padding: 10px;
+  border: 1px solid var(--theme-border);
+  border-radius: var(--ui-radius-control);
+  background: var(--theme-raised);
+}
+.adminConsole .addClub button {
+  margin-top: 8px;
+  justify-self: start;
+}
+@media (max-width: 480px) {
+  .orgConsole .orgDelete button {
+    width: 100%;
+    min-width: 0;
+    white-space: normal;
+  }
+  .orgConsole .orgDelete {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .orgConsole .orgDelete small {
+    flex: none;
+  }
+}
+.platformClubs {
+  display: grid;
+  gap: 12px;
+  max-width: 980px;
+  margin-inline: auto;
+  grid-template-columns: minmax(0, 1fr);
+}
+.platformClub .clubItem {
+  margin-bottom: 6px;
+  flex-wrap: wrap;
+}
+.platformClub .clubItem > div {
+  flex: 1 1 190px;
+}
+.platformClub details {
+  border-top: 1px solid var(--theme-border);
+}
+.platformClub summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  min-height: 38px;
+  font-weight: 600;
+  color: var(--theme-muted);
+  font-size: 13px;
+  list-style: none;
+}
+.platformClub summary::-webkit-details-marker {
+  display: none;
+}
+.platformClub summary svg:last-child {
+  margin-left: auto;
+  width: 15px;
+}
+.platformClub details[open] summary svg:last-child {
+  transform: rotate(180deg);
+}
+.platformClub details[open] summary,
+.platformClub summary:hover {
+  color: var(--theme-accent);
+}
+.platformClub .clubRemove[open] summary {
+  color: var(--theme-danger);
+}
+.platformClub details[open] {
+  padding-bottom: 12px;
+}
+.platformClub details .clubInline,
+.platformClub details .clubItem {
+  margin-top: 10px;
+}
+.platformClub details > label {
+  display: grid;
+  gap: 5px;
+}
+.platformClub .adminTeamTransfer {
+  padding: 0;
+  border: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 5px 8px;
+  align-items: end;
+  margin-top: 12px;
+}
+.platformClub .adminTeamTransfer label {
+  grid-column: 1/-1;
+}
+.platformClub .orgDelete {
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+.adminConsole .clubMemberTitle {
+  justify-content: space-between;
+  align-items: center;
+}
+.orgConsole .clubItem .clubInline:has([aria-expanded]) {
+  flex-wrap: wrap;
+}
+.adminConsole .orgSelector:empty {
+  display: none;
+}
+@media (max-width: 520px) {
+  .platformClub .adminTeamTransfer {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .platformClubs .clubItem > button:not(.uiIconButton),
+  .platformClubs .clubInline button {
+    width: 100%;
+  }
+  .adminConsole .platformClub button {
+    min-width: 0;
+  }
+  .platformClubs .clubRow {
+    padding: 10px;
+  }
+}
+@media (max-width: 1160px) {
+  .adminConsole .adminTabs:has([data-clubs]) button {
+    flex-direction: column;
+    gap: 5px;
+  }
+}
+@media (max-width: 560px) {
+  .adminConsole .adminTabs [data-clubs] span {
+    font-size: 11px;
+  }
+}
+
+@media (max-width: 1160px) {
+  .adminRoster .adminIdentity > div > div > small {
+    grid-column: 2;
+  }
+}
+
+@media (max-width: 480px) {
+  .orgConsole .clubItem .clubInline:has([aria-expanded]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 40px;
+  }
+  .orgConsole .clubItem .clubInline:has([aria-expanded]) button {
+    padding-inline: 4px;
+    font-size: 12px;
+    min-width: 0;
+  }
+  .orgConsole .clubItem .clubInline:has([aria-expanded]) button:not(.uiIconButton) .actionIcon {
+    display: none;
+  }
+  .orgConsole .clubItem .clubInline:has([aria-expanded]) button.uiIconButton {
+    width: 40px;
+  }
+  .orgConsole .addTeamMember button {
+    width: 100%;
   }
 }

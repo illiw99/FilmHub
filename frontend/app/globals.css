@@ -1857,6 +1857,7 @@ body:has(.filmApp) {
   --theme-input: #fff;
   --theme-text: #222831;
   --theme-muted: #626d7a;
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='m3 5 4 4 4-4' fill='none' stroke='%23626d7a' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   --theme-border: #d5dbe3;
   --theme-art: #e5e9f4;
   --theme-art-ink: #3f4c72;
@@ -1877,6 +1878,7 @@ body:has(.filmApp) {
   --theme-input: #171b1f;
   --theme-text: #e9edf1;
   --theme-muted: #a7b0ba;
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='m3 5 4 4 4-4' fill='none' stroke='%23a7b0ba' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   --theme-border: #3d454e;
   --theme-art: #292f39;
   --theme-art-ink: #bbc6e4;
@@ -1973,6 +1975,30 @@ html[data-theme] .filmApp select {
   background: var(--theme-input);
   border-color: var(--theme-border);
   color: var(--theme-text);
+}
+/* Replace only the closed native arrow. The browser still owns the menu,
+   keyboard and touch interactions, and the complete high-contrast control.
+   Language, speed and session pickers already render their own SVG icons. */
+@media not (forced-colors: active) {
+  html[data-theme]
+    .filmApp
+    select:not(
+      [multiple],
+      [size]:not([size="1"]),
+      .localeSwitch select,
+      .replayOptions select,
+      .sessionSelect select,
+      .adminTeamPicker select:disabled
+    ) {
+    -webkit-appearance: none;
+    appearance: none;
+    background-image: var(--select-chevron);
+    background-position: right 10px center;
+    background-repeat: no-repeat;
+    background-size: 14px 14px;
+    padding-inline-end: 32px;
+    text-overflow: ellipsis;
+  }
 }
 html[data-theme] .filmApp input::placeholder,
 html[data-theme] .filmApp textarea::placeholder {

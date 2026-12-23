@@ -31,6 +31,7 @@ from .accounts import (
     unexpired,
 )
 from .db import get_db
+from .organization_memberships import ensure_affiliation
 
 router = APIRouter(dependencies=[Depends(account_mode)], route_class=PrivateValidationRoute)
 
@@ -101,6 +102,7 @@ def add_membership(db, user, team_id, role):
     if not existing or existing.team_id != user.default_team_id:
         user.default_team_id = existing.team_id if existing else team_id
     pin_unset_sessions(db, user.id, user.default_team_id)
+    ensure_affiliation(db, db.get(Team, team_id).organization_id, [user.id])
     member = Membership(id=str(uuid4()), team_id=team_id, user_id=user.id, role=role)
     db.add(member)
     try:
@@ -276,8 +278,6 @@ def edit_membership(db, team_id, membership_id, role, *, is_manager=False, restr
     user_id = db.scalar(select(Membership.user_id).filter_by(id=membership_id, team_id=team_id))
     if not user_id:
         raise HTTPException(404, "Membership not found.")
-    if user_id == restricted_actor:
-        raise HTTPException(403, "Ask another administrator to change your own role.")
     user = lock_user(db, user_id)
     member = db.scalar(
         select(Membership)
@@ -287,6 +287,10 @@ def edit_membership(db, team_id, membership_id, role, *, is_manager=False, restr
     )
     if not member:
         raise HTTPException(404, "Membership not found.")
+    # Club administration alone does not grant film access. Admins may
+    # explicitly opt into coaching/playing, but not change their own manager grant.
+    if member.user_id == restricted_actor and (member.role == "manager" or role == "manager"):
+        raise HTTPException(403, "Ask another administrator to change your manager role.")
     if is_manager and (member.role == "manager" or role == "manager"):
         raise HTTPException(
             403, "Team managers require an organization administrator or maintainer."

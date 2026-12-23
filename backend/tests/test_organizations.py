@@ -116,7 +116,9 @@ def test_platform_owner_can_operate_without_any_team_and_provision_teamless_admi
         assert admin.delete(path, headers=ORIGIN).status_code == 200
         assert club.get(root).status_code == 403
         assert club.get(root + "/audit").status_code == 403
-        assert club.get("/api/me").json()["organizations"] == []
+        assert [
+            (item["id"], item["is_admin"]) for item in club.get("/api/me").json()["organizations"]
+        ] == [(org, False)]
     assert admin.get("/api/me").json()["memberships"] == []
     with sessions() as db:
         assert db.get(OrganizationAdmin, (org, user["id"])) is None
@@ -138,7 +140,7 @@ def test_club_membership_and_invitation_admin_never_grants_global_rights(account
             club.patch(
                 ROOT + f"/teams/{INITIAL_TEAM}/memberships/player",
                 headers=ORIGIN,
-                json={"role": "coach"},
+                json={"role": "manager"},
             ).status_code
             == 403
         )
@@ -311,7 +313,8 @@ def test_club_transfer_keeps_old_history_private_and_rejects_stale_credentials(a
         assert club.get(new_root).status_code == 403
         assert club.get(new_root + "/audit").status_code == 403
         assert other.get(ROOT).status_code == 403
-        assert not any(row["id"] == "other" for row in club.get(ROOT).json()["members"])
+        former = next(row for row in club.get(ROOT).json()["members"] if row["id"] == "other")
+        assert former["memberships"] == [] and not former["is_admin"]
         assert (
             club.patch(ROOT + "/teams/other", headers=ORIGIN, json={"name": "Hijack"}).status_code
             == 404
@@ -441,6 +444,9 @@ def test_logos_are_private_normalized_and_scoped(accounts):
         assert logo.status_code == 200 and logo.headers["cache-control"] == "private, no-store"
         assert Image.open(BytesIO(logo.content)).size == (256, 256)
         assert member.put(ROOT + "/logo", headers=headers, content=data).status_code == 403
+        # A team move preserves the account's independent old club affiliation.
+        assert manager.get(ROOT + "/logo").status_code == 200
+        assert admin.delete(ROOT + "/members/other", headers=ORIGIN).status_code == 200
         assert manager.get(ROOT + "/logo").status_code == 403
         assert manager.put(other_root + "/logo", headers=headers, content=data).status_code == 403
         team_logo = other_root + "/teams/other/logo"

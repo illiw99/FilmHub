@@ -1,4 +1,9 @@
 "use client";
+import PlatformOrganizations, {
+  TeamTransfer,
+  type PlatformOrganization,
+} from "./platform-organizations";
+import { AssignmentFields, assignmentFromForm } from "./assignment-fields";
 import AdminMemberships, { TeamRoleOptions, type Membership } from "./admin-memberships";
 import { initials } from "./profile-avatar";
 import AdminUserEditor, { type MemberProfile } from "./admin-user-editor";
@@ -8,7 +13,7 @@ import { EmptyState, LoadingState } from "../../components/content-state";
 import ActionIcon from "../../components/action-icon";
 import { Button, IconButton } from "../../components/ui";
 import AuditHistory, { type Audit } from "./audit-history";
-import type { Organization } from "../../lib/types";
+
 import { useEffect, useState, type FormEvent } from "react";
 import { apiFetch, apiJson } from "../../lib/api-client";
 import { useLocale } from "../../lib/locale";
@@ -17,6 +22,7 @@ type User = MemberProfile & {
   disabled: boolean;
   is_maintainer: boolean;
   memberships: Membership[];
+  organization_ids?: string[];
   role: string | null;
   team_id: string | null;
   tags: string[];
@@ -39,18 +45,19 @@ type TagReview = {
   version: number;
   tags: string[];
 };
-type Team = { id: string; name: string; organization_id?: string; rawName?: string };
+export type Team = { id: string; name: string; organization_id?: string; rawName?: string };
 type Invitation = {
-  team_id: string;
+  team_id: string | null;
+  organization_id?: string | null;
   id: string;
   email: string;
-  role: string;
+  role: string | null;
   expires_at: string;
   used?: boolean;
   used_at?: string | null;
   cancelled_at?: string | null;
 };
-const adminTabs = [
+const legacyTabs = [
   ["users", "Users", "person"],
   ["create", "Create member", "personAdd"],
   ["teams", "Teams", "team"],
@@ -58,12 +65,13 @@ const adminTabs = [
   ["audit", "Audit history", "history"],
   ["diagnostics", "Operations", "activity"],
 ] as const;
-type AdminTab = (typeof adminTabs)[number][0];
+type AdminTab = (typeof legacyTabs)[number][0];
 
 function currentSection(): AdminTab {
   if (typeof window === "undefined" || location.pathname !== "/profile/admin") return "users";
   const section = new URLSearchParams(location.search).get("section");
-  return adminTabs.find(([name]) => name === section)?.[0] ?? "users";
+  if (section === "organizations") return "teams";
+  return legacyTabs.find(([name]) => name === section)?.[0] ?? "users";
 }
 
 type Diagnostics = {
@@ -85,10 +93,15 @@ export default function AdminConsole({
   api: string;
   onClose: () => void;
   onChanged: () => void;
-  onOrganizations?: () => void;
+  onOrganizations?: (id?: string, invitations?: boolean) => void;
   onTagDraftsChange: (dirty: boolean) => void;
 }) {
   const { t, locale } = useLocale();
+  const adminTabs = legacyTabs.map((tab) =>
+    onOrganizations && tab[0] === "teams"
+      ? (["teams", "Organizations", "organization"] as const)
+      : tab,
+  );
   const confirm = useConfirm();
   const roleLabel = (role: string) =>
     t(role === "manager" ? "Manager" : role === "coach" ? "Coach" : "Player");
@@ -110,7 +123,6 @@ export default function AdminConsole({
   }, []);
   function chooseTab(next: AdminTab) {
     if (tab !== next) {
-      setNoTeam(false);
       setMessage("");
       setLink(null);
     }
@@ -118,7 +130,8 @@ export default function AdminConsole({
     if (location.pathname !== "/profile/admin") return;
     const url = new URL(location.href);
     if (next === "users") url.searchParams.delete("section");
-    else url.searchParams.set("section", next);
+    else
+      url.searchParams.set("section", next === "teams" && onOrganizations ? "organizations" : next);
     const markers = Object.fromEntries(
       Object.entries(history.state ?? {}).filter(([key]) => key.startsWith("filmhub")),
     );
@@ -134,8 +147,8 @@ export default function AdminConsole({
   const busy = saving || loading;
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
-  const [organizations, setOrganizations] = useState<Organization[]>();
-  const [noTeam, setNoTeam] = useState(false);
+  const [organizations, setOrganizations] = useState<PlatformOrganization[]>();
+  const [memberRevision, setMemberRevision] = useState(0);
   const [userQuery, setUserQuery] = useState("");
   const [teamFilter, setTeamFilter] = useState("");
   const [roleFilter, setRoleFilter] = useState("");
@@ -211,7 +224,7 @@ export default function AdminConsole({
         apiJson<Audit[]>(`${api}/admin/audit`),
         apiJson<Diagnostics>(`${api}/admin/diagnostics`),
         apiJson<Team[]>(`${api}/admin/teams`),
-        onOrganizations ? apiJson<Organization[]>(`${api}/admin/organizations`) : undefined,
+        onOrganizations ? apiJson<PlatformOrganization[]>(`${api}/admin/organizations`) : undefined,
       ]);
     setOrganizations(nextOrganizations);
     const names = new Map(nextOrganizations?.map((org) => [org.id, org.name]));
@@ -354,13 +367,12 @@ export default function AdminConsole({
         body: JSON.stringify({
           email: data.get("email"),
           password: data.get("password"),
-          team_id: data.get("team") === "none" ? null : data.get("team"),
-          role: data.get("role") || "player",
+          ...assignmentFromForm(data),
         }),
       });
       form.reset();
       await refresh();
-      setNoTeam(false);
+      setMemberRevision((n) => n + 1);
       setMessage(t("Member created. They can sign in now."));
       onChanged();
     } catch (e) {
@@ -375,8 +387,7 @@ export default function AdminConsole({
       data = new FormData(form);
     await mutate("invitations", "POST", {
       email: data.get("email"),
-      role: data.get("role"),
-      team_id: data.get("team"),
+      ...assignmentFromForm(data),
     });
   }
   return (
@@ -384,6 +395,16 @@ export default function AdminConsole({
       {rosterEditor && tab === "users" && (
         <AdminMemberships
           {...rosterEditor}
+          user={users.find((person) => person.id === rosterEditor.user.id) ?? rosterEditor.user}
+          onEnroll={async (id) => {
+            const saved = await mutate(
+              "organizations/" + id + "/members/" + rosterEditor.user.id,
+              "PUT",
+            );
+            if (!saved) setRosterEditor(null);
+            return saved;
+          }}
+          organizations={organizations}
           teams={teams}
           busy={busy}
           onClose={() => setRosterEditor(null)}
@@ -439,17 +460,6 @@ export default function AdminConsole({
           </h1>
         </div>
         <div className="adminHeaderTools">
-          {onOrganizations && (
-            <button
-              className="secondary orgLink"
-              type="button"
-              disabled={busy}
-              onClick={onOrganizations}
-            >
-              <ActionIcon name="team" />
-              {t("Organizations")}
-            </button>
-          )}
           <IconButton
             label={t("Refresh")}
             disabled={busy}
@@ -480,6 +490,7 @@ export default function AdminConsole({
           <button
             type="button"
             role="tab"
+            data-clubs={label === "Organizations" ? "true" : undefined}
             key={item}
             id={`admin-tab-${item}`}
             aria-controls="admin-panel"
@@ -509,6 +520,11 @@ export default function AdminConsole({
                 <span className="adminShortLabel">
                   {t(item === "create" ? "New member" : "Audit")}
                 </span>
+              </>
+            ) : label === "Organizations" ? (
+              <>
+                <span className="adminFullLabel">{t(label)}</span>
+                <span className="adminShortLabel">{t("Clubs")}</span>
               </>
             ) : (
               t(label)
@@ -584,7 +600,13 @@ export default function AdminConsole({
                 <ActionIcon name="personAdd" />
                 {t("Create member")}
               </h2>
-              <p>{t("Create an account with an email and password for a team member.")}</p>
+              <p>
+                {t(
+                  organizations
+                    ? "Choose a club and assign a team now or later."
+                    : "Create an account with an email and password for a team member.",
+                )}
+              </p>
               <form className="adminForm" onSubmit={createMember}>
                 <fieldset disabled={busy}>
                   <label htmlFor="member-email">{t("Email")}</label>
@@ -607,28 +629,12 @@ export default function AdminConsole({
                     autoComplete="new-password"
                   />
                   <small>{t("Use a unique password with at least 12 characters.")}</small>
-                  <label htmlFor="member-team">{t("Team")}</label>
-                  <select
-                    id="member-team"
-                    name="team"
-                    required
-                    defaultValue=""
-                    onChange={(event) => setNoTeam(event.target.value === "none")}
-                  >
-                    {onOrganizations && <option value="none">{t("No team membership")}</option>}
-                    <option value="" disabled>
-                      {t("Choose team")}
-                    </option>
-                    {teams.map((team) => (
-                      <option key={team.id} value={team.id}>
-                        {team.name}
-                      </option>
-                    ))}
-                  </select>
-                  <label htmlFor="member-role">{t("Team role")}</label>
-                  <select id="member-role" name="role" disabled={noTeam}>
-                    <TeamRoleOptions />
-                  </select>
+                  <AssignmentFields
+                    key={memberRevision}
+                    prefix="member"
+                    organizations={organizations}
+                    teams={teams}
+                  />
                   <Button variant="primary">
                     <ActionIcon name="personAdd" />
                     {t("Create member")}
@@ -637,7 +643,19 @@ export default function AdminConsole({
               </form>
             </section>
           )}
-          {tab === "teams" && (
+          {tab === "teams" && organizations && onOrganizations && (
+            <PlatformOrganizations
+              api={api}
+              clubs={organizations}
+              teams={teams}
+              users={users}
+              onOpen={onOrganizations}
+              mutate={mutate}
+              busy={busy}
+            />
+          )}
+          {/* Rolling upgrades may still have the single-library administration API. */}
+          {tab === "teams" && !organizations && (
             <section className="adminTeams">
               <h2>
                 {t("Teams")} <span className="adminTotal">{teams.length}</span>
@@ -651,31 +669,11 @@ export default function AdminConsole({
                   const data = new FormData(form);
                   void mutate("teams", "POST", {
                     name: data.get("name"),
-                    organization_id: data.get("organization") || undefined,
                   }).then((ok) => {
                     if (ok) form.reset();
                   });
                 }}
               >
-                {organizations && (
-                  <label>
-                    {t("Organization")}
-                    <select
-                      name="organization"
-                      required
-                      defaultValue={organizations.length === 1 ? organizations[0].id : ""}
-                    >
-                      <option value="" disabled>
-                        {t("Choose organization")}
-                      </option>
-                      {organizations.map((org) => (
-                        <option key={org.id} value={org.id}>
-                          {org.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                )}
                 <label htmlFor="admin-new-team">{t("New team name")}</label>
                 <input id="admin-new-team" name="name" required maxLength={120} />
                 <Button variant="primary" disabled={busy}>
@@ -697,11 +695,6 @@ export default function AdminConsole({
                   <div className="adminTeamName">
                     <label>
                       {t("Team name")}
-                      {team.organization_id && (
-                        <small>
-                          {organizations?.find((org) => org.id === team.organization_id)?.name}
-                        </small>
-                      )}
                       <input name="name" required maxLength={120} defaultValue={team.rawName} />
                     </label>
                     <Button
@@ -907,6 +900,14 @@ export default function AdminConsole({
                             <div>
                               <strong>{user.name}</strong>
                               <small>{user.email}</small>
+                              {!!user.organization_ids?.length && (
+                                <small>
+                                  {organizations
+                                    ?.filter((org) => user.organization_ids?.includes(org.id))
+                                    .map((org) => org.name)
+                                    .join(" · ")}
+                                </small>
+                              )}
                             </div>
                           </div>
                         </td>
@@ -1246,32 +1247,72 @@ export default function AdminConsole({
                   <ActionIcon name="mail" />
                   {t("Invite a teammate")}
                 </h2>
-                <p>{t("Send an email invitation. Your teammate chooses their own password.")}</p>
-                <form onSubmit={invite} className="inviteForm">
-                  <fieldset disabled={busy}>
-                    <label htmlFor="invite-email">{t("Email")}</label>
-                    <input id="invite-email" name="email" type="email" maxLength={254} required />
-                    <label htmlFor="invite-team">{t("Team")}</label>
-                    <select required name="team" id="invite-team" defaultValue="">
-                      <option value="" disabled>
-                        {t("Choose team")}
-                      </option>
-                      {teams.map((team) => (
-                        <option key={team.id} value={team.id}>
-                          {team.name}
-                        </option>
-                      ))}
-                    </select>
-                    <label htmlFor="invite-role">{t("Team role")}</label>
-                    <select id="invite-role" name="role">
-                      <TeamRoleOptions />
-                    </select>
-                    <Button variant="primary">
-                      <ActionIcon name="mail" />
-                      {t("Send invitation")}
-                    </Button>
-                  </fieldset>
-                </form>
+                {organizations && onOrganizations ? (
+                  <>
+                    <p>
+                      {t(
+                        "Manage invitations in the relevant organization. This overview includes all organizations.",
+                      )}
+                    </p>
+                    <form
+                      className="inviteForm"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        onOrganizations(String(new FormData(e.currentTarget).get("club")), true);
+                      }}
+                    >
+                      <fieldset disabled={busy}>
+                        <label htmlFor="invite-organization">{t("Organization")}</label>
+                        <select
+                          id="invite-organization"
+                          name="club"
+                          required
+                          defaultValue={organizations.length === 1 ? organizations[0].id : ""}
+                        >
+                          <option disabled value="">
+                            {t("Choose organization")}
+                          </option>
+                          {organizations.map((org) => (
+                            <option key={org.id} value={org.id}>
+                              {org.name}
+                            </option>
+                          ))}
+                        </select>
+                        <button className="primary" disabled={!organizations.length}>
+                          <ActionIcon name="forward" />
+                          {t("Open invitations")}
+                        </button>
+                      </fieldset>
+                    </form>
+                  </>
+                ) : (
+                  <>
+                    <p>
+                      {t("Send an email invitation. Your teammate chooses their own password.")}
+                    </p>
+                    <form onSubmit={invite} className="inviteForm">
+                      <fieldset disabled={busy}>
+                        <label htmlFor="invite-email">{t("Email")}</label>
+                        <input
+                          id="invite-email"
+                          name="email"
+                          type="email"
+                          maxLength={254}
+                          required
+                        />
+                        <AssignmentFields
+                          prefix="invite"
+                          organizations={organizations}
+                          teams={teams}
+                        />
+                        <Button variant="primary">
+                          <ActionIcon name="mail" />
+                          {t("Send invitation")}
+                        </Button>
+                      </fieldset>
+                    </form>
+                  </>
+                )}
               </section>
               <section className="adminInviteHistory">
                 <h2>
@@ -1295,8 +1336,17 @@ export default function AdminConsole({
                           <div>
                             <strong>{item.email}</strong>
                             <small>
-                              {teams.find((team) => team.id === item.team_id)?.name} ·{" "}
-                              {roleLabel(item.role)} · {t("Expires")}{" "}
+                              {item.team_id && item.role
+                                ? [
+                                    teams.find((team) => team.id === item.team_id)?.name,
+                                    roleLabel(item.role),
+                                  ].join(" · ")
+                                : [
+                                    organizations?.find((org) => org.id === item.organization_id)
+                                      ?.name,
+                                    t("Organization member"),
+                                  ].join(" · ")}{" "}
+                              · {t("Expires")}{" "}
                               {new Date(item.expires_at).toLocaleString(
                                 locale === "de" ? "de-DE" : undefined,
                               )}
@@ -1336,8 +1386,9 @@ export default function AdminConsole({
                               onClick={() =>
                                 void mutate("invitations", "POST", {
                                   email: item.email,
-                                  role: item.role,
+                                  role: item.role ?? undefined,
                                   team_id: item.team_id,
+                                  organization_id: item.organization_id ?? undefined,
                                 })
                               }
                             >
@@ -1438,68 +1489,5 @@ export default function AdminConsole({
         </div>
       )}
     </section>
-  );
-}
-
-function TeamTransfer({
-  team,
-  teams,
-  busy,
-  onDelete,
-}: {
-  team: Team;
-  teams: Team[];
-  busy: boolean;
-  onDelete: (destinationId: string) => void;
-}) {
-  const { t, locale } = useLocale();
-  const [destinationId, setDestinationId] = useState("");
-  const options = teams.filter(
-    (item) => item.id !== team.id && item.organization_id === team.organization_id,
-  );
-  const destination = options.find((item) => item.id === destinationId);
-  const confirm = useConfirm(destination?.id);
-  useEffect(() => {
-    // A transfer in a different row or a refresh can remove this destination.
-    if (!destination && destinationId) setDestinationId("");
-  }, [destination, destinationId]);
-  return (
-    <div className="adminTeamTransfer">
-      <label htmlFor={`destination-${team.id}`}>{t("Transfer to team")}</label>
-      <select
-        id={`destination-${team.id}`}
-        name="destination"
-        value={destination?.id ?? ""}
-        onChange={(event) => setDestinationId(event.target.value)}
-        disabled={busy || !options.length}
-      >
-        <option value="" disabled>
-          {t("Choose team")}
-        </option>
-        {options.map((option) => (
-          <option key={option.id} value={option.id}>
-            {option.name}
-          </option>
-        ))}
-      </select>
-      <Button
-        type="button"
-        variant="secondary"
-        className="adminDanger"
-        disabled={busy || !destination}
-        title={t(destination ? "Delete team" : "Choose a destination team first.")}
-        onClick={async () => {
-          if (!destination) return;
-          const prompt =
-            locale === "de"
-              ? `Team ${team.name} löschen und alle Mitglieder und Videos zu ${destination.name} übertragen? Mitglieder beider Teams behalten nur die Rolle und Tags des Zielteams. Einladungen und Beitrittscodes des gelöschten Teams werden ungültig.`
-              : `Delete ${team.name} and transfer all members and videos to ${destination.name}? Members of both teams keep only their role and tags from the destination team. Invitations and join codes for the deleted team will stop working.`;
-          if (await confirm("Delete team", prompt)) onDelete(destination.id);
-        }}
-      >
-        <ActionIcon name="trash" />
-        {t("Delete team")}
-      </Button>
-    </div>
   );
 }

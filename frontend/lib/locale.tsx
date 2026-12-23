@@ -2,6 +2,74 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
 const german = {
+  "All members": "Alle Mitglieder",
+  "Choose the organization under the shield to create a club first.":
+    "Lege zuerst über das Schild eine Organisation an.",
+  Clubs: "Vereine",
+  "Account setup": "Kontoeinrichtung",
+  "Add a club member to this team": "Vereinsmitglied diesem Team zuweisen",
+  You: "Du",
+  "Add member": "Mitglied hinzufügen",
+  "Assign member": "Mitglied zuweisen",
+  "Choose member": "Mitglied auswählen",
+  "All active members already belong to this team.":
+    "Alle aktiven Mitglieder gehören bereits zu diesem Team.",
+  "No club members yet. Invite someone first.":
+    "Noch keine Vereinsmitglieder. Lade zuerst jemanden ein.",
+  "You can assign yourself as a player or coach. Only another administrator can change your manager role.":
+    "Du kannst dich selbst als Spieler oder Coach zuweisen. Nur ein anderer Admin kann deine Rolle als Teamleitung ändern.",
+  "Open team settings": "Teameinstellungen öffnen",
+  "Teams to move or delete": "Zu verschiebende oder zu löschende Teams",
+  "Open organization": "Organisation öffnen",
+  "Admin access": "Adminrechte",
+  "Club workspace": "Vereinsbereich",
+  "Team transfers": "Teamübertragungen",
+  "Select a club to manage its administrators and transfer teams. Use the building to manage its roster, branding and invitations.":
+    "Wähle einen Verein aus, um Adminrechte und Teamübertragungen zu verwalten. Über das Gebäude gelangst du zu Mitgliedern, Vereinsdesign und Einladungen.",
+  "Choose a club and assign a team now or later.":
+    "Wähle einen Verein und weise das Team jetzt oder später zu.",
+  "Open invitations": "Einladungen öffnen",
+  "Manage invitations in the relevant organization. This overview includes all organizations.":
+    "Verwalte Einladungen in der jeweiligen Organisation. Diese Übersicht umfasst alle Organisationen.",
+  "Transfer and delete": "Übertragen und löschen",
+  "Organization access is separate from film access.":
+    "Organisationsrechte und Videozugriff sind getrennt.",
+  "Add the person to this organization under Members first.":
+    "Füge die Person zuerst unter Mitglieder der Organisation hinzu.",
+  "This team still has data. Transfer its contents before deleting it.":
+    "Dieses Team enthält noch Daten. Übertrage sie vor dem Löschen auf ein anderes Team.",
+  "Remove team memberships and organization admin access first.":
+    "Entferne zuerst Teammitgliedschaften und Organisationsadminrechte.",
+  "Organization member": "Organisationsmitglied",
+  "No organization": "Keine Organisation",
+  "Add to organization": "Zur Organisation hinzufügen",
+  "Remove from organization": "Aus Organisation entfernen",
+  "Add an existing account": "Bestehendes Konto hinzufügen",
+  "Choose an organization first": "Zuerst Organisation auswählen",
+  "Choose a team later": "Team später auswählen",
+  "No team assigned yet.": "Noch keinem Team zugewiesen.",
+  "Organization membership does not grant film access. Choose a team and role separately.":
+    "Die Mitgliedschaft in der Organisation gewährt keinen Videozugriff. Wähle Team und Rolle separat.",
+  "Your organization admin can assign a team, or you can join using a team code.":
+    "Dein Organisationsadmin kann dir ein Team zuweisen. Alternativ kannst du mit einem Teamcode beitreten.",
+  "Delete organization": "Organisation löschen",
+  "Delete empty team": "Leeres Team löschen",
+  "Move or delete all teams before deleting this organization.":
+    "Verschiebe oder lösche alle Teams, bevor du diese Organisation löschst.",
+  "Teams with sessions, footage or playbook data must be transferred first.":
+    "Teams mit Einheiten, Videos oder Playbook-Daten müssen zuerst übertragen werden.",
+  "Organization deleted": "Organisation gelöscht",
+  "Added organization member": "Organisationsmitglied hinzugefügt",
+  "Removed organization member": "Organisationsmitglied entfernt",
+  "Organization access": "Organisationszugriff",
+  "Your team": "Dein Team",
+  "You manage this team. Club-wide settings are managed by an organization admin.":
+    "Du verwaltest dieses Team. Die Einstellungen der gesamten Organisation verwaltet ein Organisationsadmin.",
+  "Assign team later": "Team später zuweisen",
+  "No team": "Kein Team",
+  "Add a team after assigning an organization.":
+    "Weise zuerst eine Organisation und danach ein Team zu.",
+  "Team assignments": "Teamzuweisungen",
   "This organization is unavailable. Select another organization.":
     "Diese Organisation ist nicht verfügbar. Wähle eine andere Organisation aus.",
   "Discard unsaved organization changes?":

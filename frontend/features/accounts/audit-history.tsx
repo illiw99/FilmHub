@@ -29,6 +29,9 @@ export type Audit = {
   };
 };
 const auditActions: Record<string, TranslationKey> = {
+  "organization.member.add": "Added organization member",
+  "organization.member.remove": "Removed organization member",
+  "organization.delete": "Organization deleted",
   "organization.create": "Created organization",
   "organization.update": "Updated organization",
   "organization.admin.grant": "Organization admin added",

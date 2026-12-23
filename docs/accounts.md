@@ -47,7 +47,7 @@ filter, report and video remains scoped to **one** active team.
 | Team | Player | Watch, filter, review stats and join discussions. |
 | Team | Coach | Player capabilities plus session and video management, scouting, drawings, moderation and a read-only roster. |
 | Team | Manager | Coach capabilities plus team branding, invitations, account creation and single-use codes for players/coaches; edit and remove those memberships. |
-| Organization | Organization admin | Create and configure teams, invite new accounts to a team, assign club members to teams (including managers), view the club directory and organization audit. Cannot assign themselves a team role. |
+| Organization | Organization admin | Create, configure and delete empty teams, invite new accounts to the organization, assign club members to teams (including managers), view the club directory and organization audit. Can explicitly join as a player or coach, but cannot grant or alter their own manager role. |
 | Platform | Maintainer | Manage global accounts, organizations, administrators, invitations, team transfers, membership and platform history. |
 
 Platform and organization privileges are independent of team roles. A maintainer
@@ -66,29 +66,55 @@ Development and proxy modes keep their single-library behavior.
    membership roles, files, sessions or selected teams. No organization admins
    are inferred. If the server hosts unrelated clubs, split their teams **before**
    granting organization admins access to the default directory and history.
+   Migration `0024` creates one organization membership for each existing
+   team member or organization admin per club. It preserves current team roles,
+   active sessions and defaults. Review directory membership after splitting
+   unrelated clubs: moving teams never removes existing club affiliations.
 2. Sign in as a maintainer. A freshly bootstrapped maintainer has no team
    membership. A teamless maintainer lands in **Admin console**, a teamless
    organization admin in **Organizations**. With both, the platform takes
    precedence. Accounts with teams still land in their chosen team's film room.
-3. Choose the shield → **Organizations** (`/organizations`). Rename the default
-   organization in **Organization settings**, or use **New organization**.
+3. Use the **building** to open the club workspace (`/organizations`). Rename
+   the default organization in **Organization settings**. To create another
+   club, use the **shield → Organizations → Create organization**.
    Add a color and optionally upload a still JPEG, PNG or WebP logo (5 MB,
    16 megapixels maximum). Teams can override the club logo and color under
    **Team settings**. The account theme remains personal.
 4. Under **Teams**, create or rename teams. To move an existing team, a
-   maintainer opens its settings and confirms **Move team**. Members, roles and
+   maintainer opens **Shield → Organizations → Team transfers**, selects the
+   team and destination club and confirms **Move team**. Members, roles and
    film move together. Old invitation records and outstanding join codes are
    removed. Earlier audit events stay with the original organization. Moving a
    team is not the same as merging it with another team.
-5. Under **Members**, a maintainer can grant or revoke organization admin access
-   for an existing account. For a new admin without film privileges, first use
-   **Admin console → Create member → No team membership**. Organization admins
-   can expand an existing club member to add a team or edit that team's role.
-   A member of multiple clubs appears only with their local memberships.
-6. Use **Invitations** for a new account. Assign a manager to each team; creating
-   a team does not automatically make its creator a manager. A manager can open
-   **My teams → Team members** for invitations, join codes and team settings.
-   The shield and **My teams → Organizations** return to club administration.
+5. Under **Members**, use **Add an existing account** to enroll someone in
+   this organization (maintainers only). Alternatively, use **Invitations** to
+   invite a new account. **Assign team later** grants no film access. From
+   **Admin console → Create member**, choose an organization first and optionally
+   a team. **No organization** is for a platform-only account.
+6. Use **Building → Teams → Herren → Add member**. Pick a member and role,
+   then **Assign member**. Repeat for **Damen**. To join as a coach yourself,
+   select your name marked **(You)** and **Coach**. Existing players can be
+   changed to coaches under **Members**. An organization admin cannot give
+   themselves manager privileges or change their own manager role.
+7. **Building → Members** shows everyone in the organization, including people
+   with no team. Expand a person to add a team or edit a role. If you entered
+   through a specific team, **All members** clears the team filter.
+   A maintainer can delegate administration to an existing club member under
+   **Shield → Organizations → Admin access**, without granting them film access.
+8. Appoint a manager for each team. A manager uses the building to edit their
+   active team's name, logo and color, and open **Team members**. A manager
+   cannot change the whole club or inspect other teams. The **shield** opens
+   platform administration for maintainers only. If you hold both roles,
+   you have both shortcuts. A regular coach or player has neither shortcut.
+
+The directory includes club-only members. Removing their final team does not
+remove their affiliation. To remove someone from the organization, first
+remove their team assignments and revoke organization admin access, then
+choose **Remove from organization**. Their account and other clubs are retained.
+Accepting a team invitation or join code also enrolls that person in the club.
+Team transfers add the destination affiliation but retain the original one.
+Pending organization-only invitations are invalidated on downgrade to `0023`;
+that version cannot represent membership without a team or admin grant.
 
 Downgrading to `0022` removes the organization structure, delegation, branding
 and audit attribution. Restore a backup to recover those fields.
@@ -101,7 +127,8 @@ and audit attribution. Restore a backup to recover those fields.
   24 hours. Never share a coach code publicly. The recipient chooses
   **My teams → Join team** and pastes the code. Joining cannot overwrite an existing role.
 - **Existing account, maintainer:** in **Admin console → Users**, choose the
-  **Memberships** icon beside the team, select **Add team** and a role, and
+  **Memberships** icon beside the team. If needed, use **Add to organization**
+  first. Select the organization, **Add team** and a role, then
   choose **Assign team**. Leave **Replace current team instead** unchecked to
   keep the original team. A replacement is only offered for a single membership;
   it clears that membership’s tags and signs the account out.
@@ -179,8 +206,11 @@ A direct link does not grant access: you still need the corresponding role.
 
 ## Working in the console
 
-Choose **Users**, **Create member**, **Teams**, **Invitations**, **Audit history**
-or **Operations** from the same tab strip on desktop and phone. Refreshing or
+The **shield** is for platform accounts, security, organization lifecycle,
+admin grants, team transfers, invitation oversight, platform history and
+system operations. The **building** is for team creation, club branding,
+membership, assignments, sending invitations and organization history.
+Both workspaces check permissions separately on the server. Refreshing or
 bookmarking a section keeps it selected (for example, `/profile/admin?section=audit`).
 Changing tabs replaces the current entry, so Back does not step through every
 tab. The URL does not store passwords, search text, draft edits or issued links.
@@ -245,9 +275,25 @@ a transferred or removed membership is kept for reference but cannot be applied
 to another membership. Coaches and players cannot read the admin roster or edit tags.
 Migration `0018` initializes existing memberships with an empty tag list.
 
-## Deleting a team
+## Deleting teams and organizations
 
-In **Teams**, choose a different destination team **in the same organization** and confirm deletion. The source
+- **Without team data:** a maintainer or organization admin opens the building
+  → **Teams** → the team's settings icon → **Delete team**. Confirm the named
+  team. The server refuses if any session, video, playbook choice or preset
+  remains. Team assignments, invitations and join codes are removed. Affected
+  accounts keep their organization membership and fall back to another team
+  when available.
+- **Organization:** after moving or deleting all its teams, a maintainer opens
+  **Shield → Organizations → Delete organization**. The default club is not
+  protected: a remaining **Initial team** still counts, even if it is empty. This removes its membership
+  and admin links, logo and invitations, not user accounts or the platform audit.
+  Even after deleting the final organization, a maintainer can create a new one.
+- **With existing team data:** use the transfer workflow below instead. This is
+  a merge into an existing team, not a way to erase recordings.
+
+In **Shield → Organizations → Team transfers**, select the source, choose a
+different destination team **in the same organization** and confirm **Transfer
+and delete**. The source
 team’s members (including roles and tags), games, videos, and playbook entries move
 to the destination; stored video files stay in place. Existing source-team invitations
 and unused source join codes are invalidated. If a member already belongs to both
@@ -263,7 +309,8 @@ or attached by a coach; ask a manager for a join code or a maintainer for an ass
 
 ## Invitations and email delivery
 
-In the maintainer console, select Invitations and choose a team, or as a manager
+Under **Building → Invitations**, choose a team or **Assign team later**.
+Maintainers can also open this workflow from **Shield → Invitations**. As a manager
 select **My profile → My teams → Team members**. Enter the recipient's email and role, and
 send an invitation. When SMTP is configured and delivery succeeds, the recipient
 receives it by email. If delivery is unavailable or fails, copy the link and send

@@ -11,6 +11,7 @@ from app.account_models import (
     INITIAL_TEAM,
     INITIAL_ORGANIZATION,
     Organization,
+    OrganizationMembership,
     AccountToken,
     Audit,
     LoginSession,
@@ -69,6 +70,7 @@ def accounts(tmp_path, monkeypatch):
             )
             db.flush()
             if team:
+                db.add(OrganizationMembership(organization_id=INITIAL_ORGANIZATION, user_id=uid))
                 db.add(Membership(id=uid, user_id=uid, team_id=team, role=role))
         db.add(Game(id="other-game", team_id="other", title="Private", opponent=""))
         db.add(

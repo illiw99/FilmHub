@@ -18,7 +18,7 @@ export type Member = {
   memberships: Assignment[];
 };
 export type Mutation = (path: string, method: string, body?: object) => Promise<boolean>;
-export function AdminGrants({
+export function AddAccount({
   api,
   org,
   members,
@@ -31,12 +31,12 @@ export function AdminGrants({
   mutate: Mutation;
   busy: boolean;
 }) {
-  const { t, locale } = useLocale();
+  const { t } = useLocale();
   const [users, setUsers] = useState<Account[]>();
   const [failed, setFailed] = useState(false);
-  const [selected, setSelected] = useState("");
+  const [account, setAccount] = useState("");
   const confirm = useConfirm(org.id);
-  const admins = members.filter((m) => m.is_admin);
+
   useEffect(() => {
     const ctrl = new AbortController();
     void apiJson<Account[]>(api + "/admin/users", { signal: ctrl.signal })
@@ -48,80 +48,59 @@ export function AdminGrants({
       });
     return () => ctrl.abort();
   }, [api]);
-  const path = "/admin/organizations/" + org.id + "/admins/";
+
   return (
-    <section className="clubRow">
-      <h2>{t("Organization admins")}</h2>
-      <p>
-        {t(
-          "Organization admins manage teams and members. Film access requires a separate team membership.",
-        )}
-      </p>
-      {failed && <p role="alert">{t("Could not load administration.")}</p>}
+    <>
       {users && (
-        <form
-          className="clubInline"
-          onSubmit={async (event) => {
-            event.preventDefault();
-            const user = users.find((u) => u.id === selected);
-            if (!user) return;
-            if (
-              (await confirm("Add administrator", user.email + " · " + org.name, false)) &&
-              (await mutate(path + selected, "PUT"))
-            )
-              setSelected("");
-          }}
-        >
-          <label>
-            {t("Choose account")}
-            <select required value={selected} onChange={(event) => setSelected(event.target.value)}>
-              <option value="" disabled>
-                {t("Choose account")}
-              </option>
-              {users
-                .filter((u) => !u.disabled && !admins.some((a) => a.id === u.id))
-                .map((u) => (
-                  <option value={u.id} key={u.id}>
-                    {u.name} · {u.email}
-                  </option>
-                ))}
-            </select>
-          </label>
-          <button className="secondary" disabled={busy || !selected}>
-            <ActionIcon name="shield" />
-            {t("Add administrator")}
-          </button>
-        </form>
-      )}
-      {!admins.length && <p>{t("No organization admins yet.")}</p>}
-      {admins.map((m) => (
-        <div key={m.id} className="clubItem">
-          <strong>{m.name}</strong>
-          <IconButton
-            className="secondary adminDanger"
-            disabled={busy}
-            label={t("Remove administrator") + ": " + m.name}
-            onClick={async () => {
-              const message =
-                locale === "de"
-                  ? m.name +
-                    " als Admin von " +
-                    org.name +
-                    " entfernen? Die Teamrollen bleiben erhalten."
-                  : "Remove " +
-                    m.name +
-                    " as an administrator of " +
-                    org.name +
-                    "? Team roles are unchanged.";
-              if (await confirm("Remove administrator", message))
-                await mutate(path + m.id, "DELETE");
+        <section className="clubRow">
+          <h2>{t("Add an existing account")}</h2>
+          <p>
+            {t(
+              "Organization membership does not grant film access. Choose a team and role separately.",
+            )}
+          </p>
+          <form
+            className="clubInline"
+            onSubmit={async (event) => {
+              event.preventDefault();
+              const user = users.find((u) => u.id === account);
+              if (!user) return;
+              if (
+                (await confirm("Add to organization", user.email + " · " + org.name, false)) &&
+                (await mutate("/admin/organizations/" + org.id + "/members/" + account, "PUT"))
+              )
+                setAccount("");
             }}
           >
-            <ActionIcon name="close" />
-          </IconButton>
-        </div>
-      ))}
-    </section>
+            <label>
+              {t("Choose account")}
+              <select
+                name="account"
+                value={account}
+                onChange={(event) => setAccount(event.target.value)}
+                required
+              >
+                <option value="" disabled>
+                  {t("Choose account")}
+                </option>
+                {users
+                  .filter((u) => !u.disabled && !members.some((m) => m.id === u.id))
+                  .map((user) => (
+                    <option key={user.id} value={user.id}>
+                      {user.name} · {user.email}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            <button className="primary" disabled={busy || !account}>
+              <ActionIcon name="personAdd" />
+              {t("Add to organization")}
+            </button>
+          </form>
+        </section>
+      )}
+      {failed && <p role="alert">{t("Could not load administration.")}</p>}
+    </>
   );
 }
 
@@ -130,16 +109,19 @@ export function MemberRow({
   teams,
   mutate,
   busy,
-  canEdit,
+  self,
+  platform,
 }: {
   member: Member;
   teams: ClubTeam[];
   mutate: Mutation;
   busy: boolean;
-  canEdit: boolean;
+  self: boolean;
+  platform: boolean;
 }) {
   const { t, locale } = useLocale();
   const confirm = useConfirm(member.id);
+  const ownAccess = self && !platform;
   const available = teams.filter(
     (team) => !member.memberships.some((ms) => ms.team_id === team.id),
   );
@@ -148,7 +130,10 @@ export function MemberRow({
     <details className="clubRow">
       <summary>
         <span>
-          <strong>{member.name}</strong>
+          <strong>
+            {member.name}
+            {self && " (" + t("You") + ")"}
+          </strong>
           {member.is_admin && <span className="adminStatus">{t("Organization admin")}</span>}
           <small>
             {member.memberships
@@ -158,109 +143,222 @@ export function MemberRow({
         </span>
         <ActionIcon name="chevron" />
       </summary>
-      {!canEdit ? (
-        <p>{t("Ask another administrator to change your own team permissions.")}</p>
-      ) : (
-        <>
-          {member.memberships.map((ms) => {
-            const name = teamName(ms.team_id);
-            const path = "/teams/" + ms.team_id + "/memberships/" + ms.membership_id;
-            return (
-              <div key={ms.membership_id} className="clubItem">
-                <strong>{name}</strong>
-                <div className="clubInline">
-                  <select
-                    value={ms.role}
-                    disabled={busy}
-                    aria-label={t("Team role") + ": " + member.name + " · " + name}
-                    onChange={async (event) => {
-                      const role = event.target.value as TeamRole;
-                      const message =
-                        member.name +
-                        " · " +
-                        name +
-                        ": " +
-                        t(roleNames[ms.role]) +
-                        " → " +
-                        t(roleNames[role]);
-                      if (await confirm("Change role", message))
-                        await mutate(path, "PATCH", { role });
-                    }}
-                  >
-                    <TeamRoleOptions />
-                  </select>
-                  <IconButton
-                    className="secondary adminDanger"
-                    disabled={busy}
-                    label={t("Remove from team") + ": " + member.name + " · " + name}
-                    onClick={async () => {
-                      const prompt =
-                        locale === "de"
-                          ? member.name +
-                            " aus " +
-                            name +
-                            " entfernen? Andere Mitgliedschaften bleiben bestehen."
-                          : "Remove " +
-                            member.name +
-                            " from " +
-                            name +
-                            "? Other memberships will not change.";
-                      if (await confirm("Remove from team", prompt)) await mutate(path, "DELETE");
-                    }}
-                  >
-                    <ActionIcon name="trash" />
-                  </IconButton>
-                </div>
-              </div>
-            );
-          })}
-          {!!available.length && (
-            <form
-              className="clubInline"
-              onSubmit={async (event) => {
-                event.preventDefault();
-                const form = event.currentTarget;
-                const entries = new FormData(form);
-                const team = String(entries.get("team"));
-                const role = entries.get("role") as TeamRole;
-                if (
-                  (await confirm(
-                    "Assign team",
-                    member.name + " · " + teamName(team) + " · " + t(roleNames[role]),
-                    false,
-                  )) &&
-                  (await mutate("/teams/" + team + "/members/" + member.id, "POST", { role }))
-                )
-                  form.reset();
-              }}
-            >
-              <label>
-                {t("Add team")}
-                <select name="team" required defaultValue="">
-                  <option disabled value="">
-                    {t("Choose team")}
-                  </option>
-                  {available.map((team) => (
-                    <option key={team.id} value={team.id}>
-                      {team.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                {t("Team role")}
-                <select name="role">
-                  <TeamRoleOptions />
-                </select>
-              </label>
-              <button className="secondary" disabled={busy}>
-                <ActionIcon name="add" />
-                {t("Assign team")}
-              </button>
-            </form>
+      {ownAccess && (
+        <p>
+          {t(
+            "You can assign yourself as a player or coach. Only another administrator can change your manager role.",
           )}
-        </>
+        </p>
+      )}
+      {!member.memberships.length && !member.is_admin && (
+        <div className="orgDelete">
+          <button
+            type="button"
+            className="secondary adminDanger"
+            disabled={busy}
+            onClick={async () => {
+              const message =
+                locale === "de"
+                  ? member.name + " aus dieser Organisation entfernen? Das Konto bleibt erhalten."
+                  : "Remove " +
+                    member.name +
+                    " from this organization? Their account will not be deleted.";
+              if (await confirm("Remove from organization", message))
+                await mutate("/members/" + member.id, "DELETE");
+            }}
+          >
+            <ActionIcon name="trash" />
+            {t("Remove from organization")}
+          </button>
+        </div>
+      )}
+      {member.memberships.map((ms) => {
+        const name = teamName(ms.team_id);
+        if (ownAccess && ms.role === "manager")
+          return (
+            <div key={ms.membership_id} className="clubItem">
+              <strong>{name}</strong>
+              <span>{t("Manager")}</span>
+            </div>
+          );
+        const path = "/teams/" + ms.team_id + "/memberships/" + ms.membership_id;
+        return (
+          <div key={ms.membership_id} className="clubItem">
+            <strong>{name}</strong>
+            <div className="clubInline">
+              <select
+                value={ms.role}
+                disabled={busy}
+                aria-label={t("Team role") + ": " + member.name + " · " + name}
+                onChange={async (event) => {
+                  const role = event.target.value as TeamRole;
+                  const message =
+                    member.name +
+                    " · " +
+                    name +
+                    ": " +
+                    t(roleNames[ms.role]) +
+                    " → " +
+                    t(roleNames[role]);
+                  if (await confirm("Change role", message)) await mutate(path, "PATCH", { role });
+                }}
+              >
+                <TeamRoleOptions allowManager={!ownAccess} />
+              </select>
+              <IconButton
+                className="secondary adminDanger"
+                disabled={busy}
+                label={t("Remove from team") + ": " + member.name + " · " + name}
+                onClick={async () => {
+                  const prompt =
+                    locale === "de"
+                      ? member.name +
+                        " aus " +
+                        name +
+                        " entfernen? Andere Mitgliedschaften bleiben bestehen."
+                      : "Remove " +
+                        member.name +
+                        " from " +
+                        name +
+                        "? Other memberships will not change.";
+                  if (await confirm("Remove from team", prompt)) await mutate(path, "DELETE");
+                }}
+              >
+                <ActionIcon name="trash" />
+              </IconButton>
+            </div>
+          </div>
+        );
+      })}
+      {!!available.length && (
+        <form
+          className="clubInline"
+          onSubmit={async (event) => {
+            event.preventDefault();
+            const form = event.currentTarget;
+            const entries = new FormData(form);
+            const team = String(entries.get("team"));
+            const role = entries.get("role") as TeamRole;
+            if (
+              (await confirm(
+                "Assign team",
+                member.name + " · " + teamName(team) + " · " + t(roleNames[role]),
+                false,
+              )) &&
+              (await mutate("/teams/" + team + "/members/" + member.id, "POST", { role }))
+            )
+              form.reset();
+          }}
+        >
+          <label>
+            {t("Add team")}
+            <select name="team" required defaultValue="">
+              <option disabled value="">
+                {t("Choose team")}
+              </option>
+              {available.map((team) => (
+                <option key={team.id} value={team.id}>
+                  {team.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            {t("Team role")}
+            <select name="role">
+              <TeamRoleOptions allowManager={!ownAccess} />
+            </select>
+          </label>
+          <button className="secondary" disabled={busy}>
+            <ActionIcon name="add" />
+            {t("Assign team")}
+          </button>
+        </form>
       )}
     </details>
+  );
+}
+
+export function AssignMember({
+  members,
+  team,
+  actor,
+  platform,
+  busy,
+  mutate,
+}: {
+  members: Member[];
+  team: ClubTeam;
+  actor?: string | null;
+  platform: boolean;
+  busy: boolean;
+  mutate: Mutation;
+}) {
+  const { t } = useLocale();
+  const confirm = useConfirm(team.id);
+  const [selected, setSelected] = useState("");
+  const choices = members
+    .filter((m) => !m.disabled && !m.memberships.some((ms) => ms.team_id === team.id))
+    .sort((a, b) => Number(b.id === actor) - Number(a.id === actor));
+  const member = choices.find((m) => m.id === selected);
+  if (!choices.length)
+    return (
+      <p>
+        {t(
+          members.length
+            ? "All active members already belong to this team."
+            : "No club members yet. Invite someone first.",
+        )}
+      </p>
+    );
+  return (
+    <form
+      className="clubInline addTeamMember"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (!member) return;
+        const form = e.currentTarget;
+        const role = new FormData(form).get("role") as TeamRole;
+        if (
+          (await confirm(
+            "Assign member",
+            member.name + " · " + team.name + " · " + t(roleNames[role]),
+            false,
+          )) &&
+          (await mutate("/teams/" + team.id + "/members/" + member.id, "POST", { role }))
+        )
+          setSelected("");
+      }}
+    >
+      <label>
+        {t("Organization member")}
+        <select
+          name="person"
+          value={member?.id || ""}
+          required
+          disabled={busy}
+          onChange={(event) => setSelected(event.target.value)}
+        >
+          <option disabled value="">
+            {t("Choose member")}
+          </option>
+          {choices.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.name}
+              {actor === m.id ? " (" + t("You") + ")" : ""}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        {t("Team role")}
+        <select name="role" key={member?.id || ""} disabled={!member || busy}>
+          <TeamRoleOptions allowManager={platform || actor !== member?.id} />
+        </select>
+      </label>
+      <button className="primary" type="submit" disabled={!member || busy}>
+        {t("Assign member")}
+      </button>
+    </form>
   );
 }

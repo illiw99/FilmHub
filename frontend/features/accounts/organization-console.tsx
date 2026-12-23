@@ -4,10 +4,16 @@ import ActionIcon from "../../components/action-icon";
 import { useConfirm } from "../../components/confirmation";
 import { IconButton } from "../../components/ui";
 import { LoadingState } from "../../components/content-state";
-import { apiJson, ApiResponseError } from "../../lib/api-client";
+import { apiJson, ApiResponseError, bindTeam } from "../../lib/api-client";
 import { useLocale, type TranslationKey } from "../../lib/locale";
 import type { Identity, ClubTeam, Organization, TeamRole } from "../../lib/types";
-import { AdminGrants, MemberRow, type Member, type Mutation } from "./organization-members";
+import {
+  AssignMember,
+  AddAccount,
+  MemberRow,
+  type Member,
+  type Mutation,
+} from "./organization-members";
 import { TeamRoleOptions } from "./admin-memberships";
 import AuditHistory, { type Audit } from "./audit-history";
 import { BrandEditor, BrandMark } from "./branding";
@@ -18,8 +24,8 @@ import "./organizations.css";
 type Invite = {
   id: string;
   email: string;
-  role: TeamRole;
-  team_id: string;
+  role: TeamRole | null;
+  team_id: string | null;
   expires_at: string;
   used: boolean;
 };
@@ -56,26 +62,33 @@ export default function OrganizationConsole({
   onChanged,
   onClose,
   onPlatform,
+  onRoster,
+  onActiveRemoved,
 }: {
   identity: Identity;
   api: string;
   onChanged: () => void;
   onClose: () => void;
   onPlatform?: () => void;
+  onRoster: () => void;
+  onActiveRemoved: () => void;
 }) {
   const { t } = useLocale();
   const canDiscard = useDiscardChanges();
   const [clubs, setClubs] = useState<Organization[]>();
   const [selected, setSelected] = useState(() => new URLSearchParams(location.search).get("club"));
-  const [creating, setCreating] = useState(false);
-  const [pending, setPending] = useState(false);
+
   const [failed, setFailed] = useState(false);
-  const [error, setError] = useState("");
+
   const [revision, setRevision] = useState(0);
   const platform = identity.is_maintainer;
+  const current = identity.memberships?.find((m) => m.team_id === identity.team_id);
+  const managedClub = current?.role === "manager" ? current.organization_id : undefined;
   useEffect(() => {
     if (!platform) {
-      setClubs(identity.organizations?.filter((org) => org.is_admin) ?? []);
+      setClubs(
+        identity.organizations?.filter((org) => org.is_admin || org.id === managedClub) ?? [],
+      );
       return;
     }
     const ctrl = new AbortController();
@@ -91,51 +104,30 @@ export default function OrganizationConsole({
         }
       });
     return () => ctrl.abort();
-  }, [api, platform, revision, identity.organizations]);
+  }, [api, platform, revision, identity.organizations, managedClub]);
   // Only an unscoped landing may pick the first club. An old bookmark must
   // not turn a write intended for one club into a write to another.
-  const active = selected === null ? clubs?.[0] : clubs?.find((org) => org.id === selected);
+  const active =
+    selected === null
+      ? (clubs?.find((org) => org.id === current?.organization_id) ?? clubs?.[0])
+      : clubs?.find((org) => org.id === selected);
   // A rename can change alphabetical order. Keep the same club open.
   useEffect(() => {
     if (active && selected !== active.id) setSelected(active.id);
   }, [active?.id, selected]);
   function choose(id: string) {
     setSelected(id);
-    setCreating(false);
-    setError("");
+
     const url = new URL(location.href);
     url.searchParams.set("club", id);
+    url.searchParams.delete("section");
     history.replaceState({ filmhubProfile: history.state?.filmhubProfile }, "", url);
-  }
-  async function create(name: string) {
-    if (
-      !name ||
-      pending ||
-      !(await canDiscard(".orgConsole .clubPanel")) ||
-      !(await canDiscard(".orgConsole .clubTools"))
-    )
-      return;
-    setPending(true);
-    setError("");
-    try {
-      const org = await apiJson<Organization>(
-        api + "/admin/organizations",
-        request("POST", { name }),
-      );
-      setClubs((items) => [...(items || []), org]);
-      choose(org.id);
-      onChanged();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : t("Could not save changes."));
-    } finally {
-      setPending(false);
-    }
   }
   return (
     <section className="adminConsole orgConsole" aria-labelledby="org-title">
       <header className="adminHeading">
         <h1 id="org-title">
-          <ActionIcon name="team" />
+          <ActionIcon name="organization" />
           {t("Organizations")}
         </h1>
         <div className="adminHeaderTools">
@@ -183,7 +175,7 @@ export default function OrganizationConsole({
                 <label>
                   {t("Organization")}
                   <select
-                    disabled={pending || (!!active && clubs.length === 1)}
+                    disabled={!!active && clubs.length === 1}
                     value={active?.id ?? ""}
                     onChange={async (event) => {
                       const id = event.target.value;
@@ -204,50 +196,45 @@ export default function OrganizationConsole({
                 </label>
               </>
             )}
-            {platform && (
-              <button
-                type="button"
-                className="secondary"
-                aria-expanded={creating}
-                onClick={() => {
-                  setCreating(!creating);
-                  setError("");
-                }}
-              >
-                <ActionIcon name={creating ? "close" : "add"} />
-                {t(creating ? "Cancel" : "New organization")}
-              </button>
-            )}
           </div>
-          {platform && creating && (
-            <form
-              className="adminSurface clubInline"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void create(String(new FormData(event.currentTarget).get("name")).trim());
-              }}
-            >
-              <label>
-                {t("Organization name")}
-                <input autoFocus required maxLength={120} pattern=".*\S.*" name="name" />
-              </label>
-              <button className="primary" disabled={pending}>
-                {t("Create organization")}
-              </button>
-            </form>
-          )}
-          {error && (
-            <p role="alert" className="notice error">
-              {error}
-            </p>
-          )}
-          {active ? (
+          {active &&
+          !platform &&
+          managedClub === active.id &&
+          current &&
+          !identity.organizations?.some((org) => org.id === active.id && org.is_admin) ? (
+            <section className="adminSurface ownTeam">
+              <div className="clubInline">
+                <h2>
+                  <ActionIcon name="team" />
+                  {current.team_name}
+                </h2>
+                <button className="secondary" type="button" onClick={onRoster}>
+                  <ActionIcon name="person" />
+                  {t("Team members")}
+                </button>
+              </div>
+              <p>
+                {t(
+                  "You manage this team. Club-wide settings are managed by an organization admin.",
+                )}
+              </p>
+              <h3>{t("Team settings")}</h3>
+              <BrandEditor
+                key={current.team_id + current.team_name}
+                base={api + "/api/organizations/" + active.id + "/teams/" + current.team_id}
+                settingsUrl={api + "/api/team/settings"}
+                record={{ ...current, name: current.team_name }}
+                team
+                onSaved={async () => onChanged()}
+              />
+            </section>
+          ) : active ? (
             <OrganizationWorkspace
               key={active.id}
               api={api}
               identity={identity}
               org={active}
-              clubs={clubs}
+              onActiveRemoved={onActiveRemoved}
               onChanged={() => {
                 setRevision((n) => n + 1);
                 onChanged();
@@ -258,7 +245,7 @@ export default function OrganizationConsole({
               {t("This organization is unavailable. Select another organization.")}
             </p>
           ) : (
-            <p>{t("Create an organization before adding teams.")}</p>
+            <p>{t("Choose the organization under the shield to create a club first.")}</p>
           )}
         </>
       )}
@@ -269,20 +256,24 @@ export default function OrganizationConsole({
 function OrganizationWorkspace({
   api,
   org,
-  clubs,
   identity,
   onChanged,
+  onActiveRemoved,
 }: {
+  onActiveRemoved: () => void;
   api: string;
   org: Organization;
-  clubs: Organization[];
   identity: Identity;
   onChanged: () => void;
 }) {
   const { t, locale } = useLocale();
   const confirm = useConfirm(org.id);
   const canDiscard = useDiscardChanges();
-  const [section, setSection] = useState<Section>("teams");
+  const [section, setSection] = useState<Section>(
+    () =>
+      sections.find(([key]) => key === new URLSearchParams(location.search).get("section"))?.[0] ??
+      "teams",
+  );
   const [data, setData] = useState<Directory>();
   const [audit, setAudit] = useState<Audit[]>();
   const [saving, setSaving] = useState(false);
@@ -290,8 +281,10 @@ function OrganizationWorkspace({
   const [problem, setProblem] = useState("");
   const [notice, setNotice] = useState("");
   const [link, setLink] = useState("");
+  const [inviteTeam, setInviteTeam] = useState("");
   const [retry, setRetry] = useState(0);
   const [editing, setEditing] = useState("");
+  const [adding, setAdding] = useState("");
   const [filter, setFilter] = useState("");
   const [query, setQuery] = useState("");
   const root = api + "/api/organizations/" + org.id;
@@ -301,16 +294,9 @@ function OrganizationWorkspace({
     const ctrl = new AbortController();
     setProblem("");
     setRefreshing(true);
-    setAudit(undefined);
-    void Promise.all([
-      apiJson<Directory>(root, { signal: ctrl.signal }),
-      section === "audit" ? apiJson<Audit[]>(root + "/audit", { signal: ctrl.signal }) : undefined,
-    ])
-      .then(([directory, events]) => {
-        if (!ctrl.signal.aborted) {
-          setData(directory);
-          setAudit(events);
-        }
+    void apiJson<Directory>(root, { signal: ctrl.signal })
+      .then((directory) => {
+        if (!ctrl.signal.aborted) setData(directory);
       })
       .catch(() => {
         if (!ctrl.signal.aborted) {
@@ -322,6 +308,24 @@ function OrganizationWorkspace({
         if (!ctrl.signal.aborted) setRefreshing(false);
       });
     return () => ctrl.abort();
+  }, [root, retry]);
+  // The directory is shared by the first three sections. Opening their forms
+  // should not trigger another read or make the first keystroke disappear.
+  useEffect(() => {
+    setAudit(undefined);
+    if (section !== "audit") return;
+    const controller = new AbortController();
+    void apiJson<Audit[]>(root + "/audit", { signal: controller.signal })
+      .then((items) => {
+        if (!controller.signal.aborted) setAudit(items);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setProblem(t("Unable to load this organization."));
+          setData(undefined);
+        }
+      });
+    return () => controller.abort();
   }, [root, retry, section]);
   async function reload() {
     const fresh = await apiJson<Directory>(root);
@@ -339,6 +343,27 @@ function OrganizationWorkspace({
         url(path),
         request(method, payload),
       );
+      // The first team assignment also selects the team in this login session.
+      // Refresh using that expected ID only after the server accepted the grant.
+      if (method === "POST" && !identity.team_id && identity.user_id) {
+        const assigned = data?.teams.find(
+          (team) => path === "/teams/" + team.id + "/members/" + identity.user_id,
+        );
+        if (assigned) bindTeam(assigned.id);
+      }
+      const activeMembership = data?.members
+        .find((m) => m.id === identity.user_id)
+        ?.memberships.find((ms) => ms.team_id === identity.team_id);
+      if (
+        method === "DELETE" &&
+        (path === "/teams/" + identity.team_id ||
+          (activeMembership &&
+            path ===
+              "/teams/" + identity.team_id + "/memberships/" + activeMembership.membership_id))
+      ) {
+        onActiveRemoved();
+        return true;
+      }
       if (result.link) setLink(result.link);
       setNotice(
         t(
@@ -381,11 +406,18 @@ function OrganizationWorkspace({
     ) ?? [];
   async function show(next: Section, teamId?: string) {
     if (next === section || !(await canDiscard(".clubPanel"))) return;
-    if (teamId) {
-      setFilter(teamId);
+    if (!data) setRetry((n) => n + 1);
+    if (next === "members") {
+      setFilter(teamId || "");
       setQuery("");
     }
+    setAdding("");
     setSection(next);
+    const url = new URL(location.href);
+    if (next === "teams") url.searchParams.delete("section");
+    else url.searchParams.set("section", next);
+    history.replaceState({ filmhubProfile: history.state?.filmhubProfile }, "", url);
+    setInviteTeam("");
     setLink("");
     setNotice("");
     setProblem("");
@@ -517,6 +549,16 @@ function OrganizationWorkspace({
                           <ActionIcon name="person" />
                           {t("Members")}
                         </button>
+                        <button
+                          type="button"
+                          className="secondary"
+                          aria-expanded={adding === team.id}
+                          disabled={saving}
+                          onClick={() => setAdding(adding === team.id ? "" : team.id)}
+                        >
+                          <ActionIcon name="personAdd" />
+                          {t("Add member")}
+                        </button>
                         <IconButton
                           label={t("Team settings") + ": " + team.name}
                           aria-expanded={editing === team.id}
@@ -531,6 +573,16 @@ function OrganizationWorkspace({
                         </IconButton>
                       </div>
                     </div>
+                    {adding === team.id && (
+                      <AssignMember
+                        members={data.members}
+                        team={team}
+                        actor={identity.user_id}
+                        platform={platform}
+                        busy={saving}
+                        mutate={mutate}
+                      />
+                    )}
                     {editing === team.id && (
                       <>
                         <BrandEditor
@@ -541,58 +593,42 @@ function OrganizationWorkspace({
                           onSaved={reload}
                           disabled={saving}
                         />
-                        {platform && clubs.length > 1 && (
-                          <form
-                            className="clubInline clubMove"
-                            onSubmit={async (event) => {
-                              event.preventDefault();
-                              const id = String(
-                                new FormData(event.currentTarget).get("organization"),
-                              );
-                              const destination = clubs.find((c) => c.id === id);
-                              if (!destination) return;
-                              const message =
+                        <div className="orgDelete">
+                          <small>
+                            {t(
+                              "Teams with sessions, footage or playbook data must be transferred first.",
+                            )}
+                          </small>
+                          <button
+                            className="secondary adminDanger"
+                            type="button"
+                            disabled={saving}
+                            onClick={async () => {
+                              const text =
                                 locale === "de"
-                                  ? team.name +
-                                    " mit allen Mitgliedern und Videos nach " +
-                                    destination.name +
-                                    " verschieben? Offene Einladungen und Codes werden ungültig."
-                                  : "Move " +
+                                  ? "Team „" +
                                     team.name +
-                                    " with all its members and footage to " +
-                                    destination.name +
-                                    "? Pending invitations and codes will expire.";
+                                    "“ aus „" +
+                                    org.name +
+                                    "“ löschen? Teamrollen, Einladungen und Codes werden entfernt. Konten und Organisationsmitgliedschaften bleiben bestehen."
+                                  : "Delete " +
+                                    team.name +
+                                    " from " +
+                                    org.name +
+                                    "? Team roles, invitations and join codes will be removed. Accounts and organization memberships will remain.";
                               if (
-                                (await confirm("Move team", message)) &&
-                                (await mutate("/admin/teams/" + team.id, "PATCH", {
-                                  organization_id: id,
-                                }))
+                                (await confirm("Delete team", text)) &&
+                                (await mutate("/teams/" + team.id, "DELETE"))
                               ) {
                                 setEditing("");
                                 setFilter("");
                               }
                             }}
                           >
-                            <label>
-                              {t("Move to organization")}
-                              <select name="organization" required defaultValue="">
-                                <option disabled value="">
-                                  {t("Choose organization")}
-                                </option>
-                                {clubs
-                                  .filter((c) => c.id !== org.id)
-                                  .map((c) => (
-                                    <option key={c.id} value={c.id}>
-                                      {c.name}
-                                    </option>
-                                  ))}
-                              </select>
-                            </label>
-                            <button className="secondary adminDanger" disabled={saving}>
-                              {t("Move team")}
-                            </button>
-                          </form>
-                        )}
+                            <ActionIcon name="trash" />
+                            {t("Delete team")}
+                          </button>
+                        </div>
                       </>
                     )}
                   </section>
@@ -602,8 +638,29 @@ function OrganizationWorkspace({
           )}
           {section === "members" && (
             <>
+              <div className="clubInline clubMemberTitle">
+                <h2>
+                  {t("Members")}{" "}
+                  <span className="adminTotal">
+                    {visible.length}/{data.members.length}
+                  </span>
+                </h2>
+                {(filter || query) && (
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={() => {
+                      setFilter("");
+                      setQuery("");
+                    }}
+                  >
+                    <ActionIcon name="reset" />
+                    {t("All members")}
+                  </button>
+                )}
+              </div>
               {platform && (
-                <AdminGrants
+                <AddAccount
                   api={api}
                   org={org}
                   members={data.members}
@@ -635,23 +692,28 @@ function OrganizationWorkspace({
               {!visible.length && (
                 <div className="clubInline">
                   <p>{t(data.members.length ? "No matching members." : "No members yet.")}</p>
-                  {(filter || query) && (
-                    <button
-                      type="button"
-                      className="secondary"
-                      onClick={() => {
-                        setFilter("");
-                        setQuery("");
-                      }}
-                    >
-                      {t("Clear filters")}
-                    </button>
-                  )}
                   <button type="button" className="secondary" onClick={() => show("invitations")}>
                     {t("New invitation")}
                   </button>
                 </div>
               )}
+              {data.teams
+                .filter((team) => team.id === filter)
+                .map((team) => (
+                  <section className="clubRow" key={team.id}>
+                    <h3>
+                      {t("Add member")} · {team.name}
+                    </h3>
+                    <AssignMember
+                      members={data.members}
+                      team={team}
+                      actor={identity.user_id}
+                      platform={platform}
+                      busy={saving}
+                      mutate={mutate}
+                    />
+                  </section>
+                ))}
               {visible.map((member) => (
                 <MemberRow
                   key={member.id}
@@ -659,7 +721,8 @@ function OrganizationWorkspace({
                   teams={data.teams}
                   busy={saving}
                   mutate={mutate}
-                  canEdit={platform || member.id !== identity.user_id}
+                  self={member.id === identity.user_id}
+                  platform={platform}
                 />
               ))}
             </>
@@ -680,8 +743,16 @@ function OrganizationWorkspace({
                   event.preventDefault();
                   const form = event.currentTarget;
                   const entries = new FormData(form);
-                  if (await mutate("/invitations", "POST", Object.fromEntries(entries)))
+                  if (
+                    await mutate("/invitations", "POST", {
+                      email: entries.get("email"),
+                      team_id: inviteTeam || null,
+                      role: inviteTeam ? entries.get("role") : undefined,
+                    })
+                  ) {
                     form.reset();
+                    setInviteTeam("");
+                  }
                 }}
               >
                 <label>
@@ -690,10 +761,12 @@ function OrganizationWorkspace({
                 </label>
                 <label>
                   {t("Team")}
-                  <select name="team_id" defaultValue="" required>
-                    <option value="" disabled>
-                      {t("Choose team")}
-                    </option>
+                  <select
+                    name="team_id"
+                    value={inviteTeam}
+                    onChange={(event) => setInviteTeam(event.target.value)}
+                  >
+                    <option value="">{t("Assign team later")}</option>
                     {data.teams.map((team) => (
                       <option key={team.id} value={team.id}>
                         {team.name}
@@ -703,11 +776,11 @@ function OrganizationWorkspace({
                 </label>
                 <label>
                   {t("Team role")}
-                  <select name="role">
-                    <TeamRoleOptions />
+                  <select name="role" key={inviteTeam} disabled={!inviteTeam}>
+                    {inviteTeam ? <TeamRoleOptions /> : <option>{t("No team membership")}</option>}
                   </select>
                 </label>
-                <button className="primary" disabled={saving || !data.teams.length}>
+                <button className="primary" disabled={saving}>
                   <ActionIcon name="mail" />
                   {t("Send invitation")}
                 </button>
@@ -718,8 +791,10 @@ function OrganizationWorkspace({
                   <div>
                     <strong>{item.email}</strong>
                     <p>
-                      {teamName(item.team_id)} · {t(roleNames[item.role])} · {t("Expires")}:{" "}
-                      {new Date(item.expires_at).toLocaleDateString(locale)}
+                      {item.team_id && item.role
+                        ? teamName(item.team_id) + " · " + t(roleNames[item.role])
+                        : t("Organization member")}{" "}
+                      · {t("Expires")}: {new Date(item.expires_at).toLocaleDateString(locale)}
                     </p>
                   </div>
                   <IconButton
@@ -730,7 +805,7 @@ function OrganizationWorkspace({
                       if (
                         await confirm(
                           "Cancel invitation",
-                          item.email + " · " + teamName(item.team_id),
+                          item.email + " · " + (item.team_id ? teamName(item.team_id) : org.name),
                         )
                       )
                         await mutate("/invitations/" + item.id, "DELETE");

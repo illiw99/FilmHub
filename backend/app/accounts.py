@@ -17,12 +17,14 @@ from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 from . import config
 from .db import get_db
+from .organization_memberships import ensure_affiliation, registration_scope
 from .models import Film, Game, PlayPreset, PlaybookOption
 from .account_models import (
     INITIAL_TEAM,
     ORGANIZATION_AUDIT_PREFIXES,
     Organization,
     OrganizationAdmin,
+    OrganizationMembership,
     AccountToken,
     Audit,
     LoginSession,
@@ -222,10 +224,8 @@ def profile_identity(user: Identity, db: Session):
                 (OrganizationAdmin.organization_id == Organization.id)
                 & (OrganizationAdmin.user_id == user.user_id),
             )
-            .where(
-                Organization.id.in_({item.organization_id for item in memberships})
-                | OrganizationAdmin.user_id.is_not(None)
-            )
+            .join(OrganizationMembership, OrganizationMembership.organization_id == Organization.id)
+            .where(OrganizationMembership.user_id == user.user_id)
             .order_by(Organization.name, Organization.id)
         )
     ]
@@ -302,13 +302,6 @@ def signed_in_identity(db, user, active_team_id=None):
         team_id=membership.team_id if membership else None,
         user_id=user.id,
     )
-
-
-def default_team(db):
-    team = db.get(Team, INITIAL_TEAM) or db.scalar(select(Team).order_by(Team.id).limit(1))
-    if not team:
-        raise HTTPException(409, "No team is available.")
-    return team.id
 
 
 def identity(request: Request, db: Session = Depends(get_db)):
@@ -406,6 +399,7 @@ class DirectMember(Email):
 
 
 class PlatformMember(DirectMember):
+    organization_id: str | None = Field(default=None, min_length=1, max_length=36)
     team_id: str | None = Field(min_length=1, max_length=36)
 
     @model_validator(mode="after")
@@ -430,8 +424,12 @@ class Accept(Password):
 
 
 class Invite(Email):
-    team_id: str | None = None
+    team_id: str | None = Field(default=None, min_length=1, max_length=36)
     role: TeamRole = "player"
+
+
+class PlatformInvite(Invite):
+    organization_id: str | None = Field(default=None, min_length=1, max_length=36)
 
 
 class UserChange(BaseModel):
@@ -518,14 +516,19 @@ def lock_registration_emails(db, *emails):
         db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": key})
 
 
-def token_link(db, email, kind, role="player", team_id=None, scoped_invites=False):
-    team_id = team_id or default_team(db)
-    if not lock_team_for_reference(db, team_id):
-        raise HTTPException(404, "Team not found.")
+def token_link(
+    db, email, kind, role="player", team_id=None, scoped_invites=False, *, organization_id=None
+):
+    if kind == "invite":
+        organization_id = registration_scope(db, team_id, organization_id)
+        if not organization_id or (team_id is None and role != "player"):
+            raise HTTPException(422, "Choose an organization and a team for team roles.")
     lock_registration_emails(db, email)
     conditions = [AccountToken.email == email, AccountToken.kind == kind]
     if scoped_invites and kind == "invite":
-        conditions.append(AccountToken.team_id == team_id)
+        conditions.extend(
+            [AccountToken.team_id == team_id, AccountToken.organization_id == organization_id]
+        )
     db.execute(update(AccountToken).where(*conditions).values(used=True))
     raw = secrets.token_urlsafe(32)
     token = AccountToken(
@@ -534,6 +537,7 @@ def token_link(db, email, kind, role="player", team_id=None, scoped_invites=Fals
         kind=kind,
         email=email,
         team_id=team_id,
+        organization_id=organization_id,
         role=role,
         expires_at=now() + timedelta(hours=48 if kind == "invite" else 1),
     )
@@ -604,12 +608,16 @@ def logout(request: Request, response: Response, db: Session = Depends(get_db)):
 def accept(payload: Accept, response: Response, db: Session = Depends(get_db)):
     # Team, email claim, token, user: the same lock order as registration and transfer.
     candidate = db.execute(
-        select(AccountToken.team_id, AccountToken.email).where(
+        select(AccountToken.team_id, AccountToken.organization_id, AccountToken.email).where(
             AccountToken.digest == digest(payload.token), AccountToken.kind == "invite"
         )
     ).first()
-    if not candidate or not lock_team_for_reference(db, candidate.team_id):
+    if not candidate or not candidate.organization_id:
         raise HTTPException(400, "This link is invalid or expired.")
+    try:
+        registration_scope(db, candidate.team_id, candidate.organization_id)
+    except HTTPException as error:
+        raise HTTPException(400, "This link is invalid or expired.") from error
     try:
         email = Email(email=candidate.email).email
     except ValidationError:
@@ -618,7 +626,12 @@ def accept(payload: Accept, response: Response, db: Session = Depends(get_db)):
         )
     lock_registration_emails(db, email)
     token = consume(db, payload.token, "invite")
-    if token.team_id != candidate.team_id or token.email != candidate.email:
+    if (
+        token.team_id != candidate.team_id
+        or token.organization_id != candidate.organization_id
+        or token.email != candidate.email
+        or (not token.team_id and token.role != "player")
+    ):
         raise HTTPException(400, "This link is invalid or expired.")
     if db.scalar(select(User).where(User.email == email)):
         raise HTTPException(409, "This account already exists. Ask a maintainer for access.")
@@ -643,9 +656,20 @@ def accept(payload: Accept, response: Response, db: Session = Depends(get_db)):
         )
         db.add(user)
         db.flush()
-        db.add(Membership(id=str(uuid4()), user_id=user.id, team_id=token.team_id, role=token.role))
+        ensure_affiliation(db, token.organization_id, [user.id])
+        if token.team_id:
+            db.add(
+                Membership(id=str(uuid4()), user_id=user.id, team_id=token.team_id, role=token.role)
+            )
         start_session(db, response, user)
-        audit(db, user.id, "invitation.accept", token.id, token.team_id)
+        audit(
+            db,
+            user.id,
+            "invitation.accept",
+            token.id,
+            token.team_id,
+            organization_id=token.organization_id,
+        )
         db.commit()
     except IntegrityError:
         db.rollback()
@@ -748,9 +772,6 @@ def change_password(
 def reset_link(db, user):
     # Revalidate the original recipient under the same lock as profile changes.
     # Otherwise an old address could get a fresh reset link after being released.
-    team_id = default_team(db)
-    if not lock_team_for_reference(db, team_id):
-        raise HTTPException(404, "Team not found.")
     lock_registration_emails(db, user.email)
     if not db.scalar(
         select(User.id).where(
@@ -758,7 +779,7 @@ def reset_link(db, user):
         )
     ):
         return None
-    return token_link(db, user.email, "reset", team_id=team_id)
+    return token_link(db, user.email, "reset")
 
 
 @router.post("/auth/forgot-password", dependencies=[Depends(account_mode)])
@@ -909,7 +930,13 @@ def membership_out(membership):
     )
 
 
-def user_out(db, user, memberships=None):
+def user_out(db, user, memberships=None, organization_ids=None):
+    if organization_ids is None:
+        organization_ids = db.scalars(
+            select(OrganizationMembership.organization_id)
+            .filter_by(user_id=user.id)
+            .order_by(OrganizationMembership.organization_id)
+        ).all()
     if memberships is None:
         memberships = db.scalars(
             select(Membership).where(Membership.user_id == user.id).order_by(Membership.team_id)
@@ -925,6 +952,7 @@ def user_out(db, user, memberships=None):
         **personal_details(user),
         disabled=user.disabled,
         is_maintainer=user.is_maintainer,
+        organization_ids=organization_ids,
         memberships=[membership_out(m) for m in memberships],
         **membership_out(primary),
     )
@@ -1065,8 +1093,7 @@ def create_member(
 
 
 def create_member_for_team(payload, actor, db, *, scoped_invites=False):
-    if payload.team_id and not lock_team_for_reference(db, payload.team_id):
-        raise HTTPException(404, "Team not found.")
+    org_id = registration_scope(db, payload.team_id, getattr(payload, "organization_id", None))
     lock_registration_emails(db, payload.email)
     if db.scalar(select(User).where(User.email == payload.email)):
         raise HTTPException(409, "This email is already in use.")
@@ -1090,6 +1117,7 @@ def create_member_for_team(payload, actor, db, *, scoped_invites=False):
             db.execute(update(AccountToken).where(AccountToken.id.in_(token_ids)).values(used=True))
         db.add(user)
         db.flush()
+        ensure_affiliation(db, org_id, [user.id])
         if payload.team_id:
             db.add(
                 Membership(
@@ -1168,8 +1196,16 @@ def users(actor: Identity = Depends(maintainer), db: Session = Depends(get_db)):
     memberships = {}
     for member in db.scalars(select(Membership).order_by(Membership.team_id)):
         memberships.setdefault(member.user_id, []).append(member)
+    organizations = {}
+    for member in db.scalars(
+        select(OrganizationMembership).order_by(OrganizationMembership.organization_id)
+    ):
+        organizations.setdefault(member.user_id, []).append(member.organization_id)
     return [
-        dict(user_out(db, user, memberships.get(user.id, [])), avatar_version=version)
+        dict(
+            user_out(db, user, memberships.get(user.id, []), organizations.get(user.id, [])),
+            avatar_version=version,
+        )
         for user, version in roster
     ]
 
@@ -1410,8 +1446,10 @@ def change_user(
         team_id = payload.team_id if payload.team_id is not None else old_team
         if not team_id:
             raise HTTPException(422, "Choose a team before assigning a role.")
-        if not db.get(Team, team_id):
+        team = db.get(Team, team_id)
+        if not team:
             raise HTTPException(404, "Team not found.")
+        ensure_affiliation(db, team.organization_id, [user.id])
         previous = membership.role if membership else "none"
         role = payload.role or (membership.role if membership else "player")
         if previous != role and old_team == team_id:
@@ -1470,7 +1508,13 @@ def issue_reset(user_id: str, actor: Identity = Depends(maintainer), db: Session
 
 def invite_out(t):
     return dict(
-        id=t.id, email=t.email, role=t.role, expires_at=t.expires_at, used=t.used, team_id=t.team_id
+        id=t.id,
+        email=t.email,
+        role=t.role if t.team_id else None,
+        expires_at=t.expires_at,
+        used=t.used,
+        team_id=t.team_id,
+        organization_id=t.organization_id,
     )
 
 
@@ -1487,20 +1531,37 @@ def invitations(actor: Identity = Depends(maintainer), db: Session = Depends(get
 
 
 @router.post("/admin/invitations", status_code=201)
-def invite(payload: Invite, actor: Identity = Depends(maintainer), db: Session = Depends(get_db)):
-    team_id = payload.team_id or actor.team_id or default_team(db)
-    if not lock_team_for_reference(db, team_id):
-        raise HTTPException(404, "Team not found.")
+def invite(
+    payload: PlatformInvite, actor: Identity = Depends(maintainer), db: Session = Depends(get_db)
+):
+    team_id = payload.team_id
+    if payload.model_fields_set.isdisjoint({"organization_id", "team_id"}):
+        # Only legacy callers who omitted both keys can mean their own active
+        # team. An explicit null never implies a team, even for a maintainer.
+        team_id = actor.team_id
+    org_id = registration_scope(db, team_id, payload.organization_id)
+    if not org_id:
+        raise HTTPException(422, "Choose an organization.")
     lock_registration_emails(db, payload.email)
     if db.scalar(select(User).where(User.email == payload.email)):
         raise HTTPException(409, "Account already exists; edit its membership instead.")
-    token, link = token_link(db, payload.email, "invite", payload.role, team_id)
-    audit(db, actor.user_id, "invitation.issue", token.id, team_id)
+    token, link = token_link(
+        db,
+        payload.email,
+        "invite",
+        payload.role,
+        team_id,
+        scoped_invites=True,
+        organization_id=org_id,
+    )
+    audit(db, actor.user_id, "invitation.issue", token.id, team_id, organization_id=org_id)
     db.commit()
     return {
         **invite_out(token),
         "link": link,
-        "delivered": deliver(payload.email, link, "Team invitation"),
+        "delivered": deliver(
+            payload.email, link, "Team invitation" if team_id else "Organization invitation"
+        ),
     }
 
 
@@ -1539,7 +1600,7 @@ def prevent_cross_team_invite(db, email, team_id):
             AccountToken.kind == "invite",
             AccountToken.used.is_(False),
             AccountToken.expires_at > now(),
-            AccountToken.team_id != team_id,
+            or_(AccountToken.team_id.is_(None), AccountToken.team_id != team_id),
         )
         .limit(1)
     ):
@@ -1594,7 +1655,14 @@ def cancel(token_id: str, actor: Identity = Depends(maintainer), db: Session = D
     if not token or token.kind != "invite":
         raise HTTPException(404, "Invitation not found.")
     token.used = True
-    audit(db, actor.user_id, "invitation.cancel", token.id, token.team_id)
+    audit(
+        db,
+        actor.user_id,
+        "invitation.cancel",
+        token.id,
+        token.team_id,
+        organization_id=token.organization_id,
+    )
     db.commit()
     return {"ok": True}
 
@@ -1719,8 +1787,9 @@ def bootstrap():
     with SessionLocal() as db:
         if db.scalar(select(User).where(User.is_maintainer.is_(True), User.disabled.is_(False))):
             parser.error("An active maintainer already exists. Use administration.")
-        if not db.scalar(select(Organization.id).limit(1)):
-            parser.error("Run the reviewed schema migration first.")
+        # A platform maintainer can recover a completely empty installation.
+        # The schema, rather than a particular seed club, is the prerequisite.
+        db.execute(select(OrganizationMembership.user_id).limit(1))
         if db.scalar(select(User).where(User.email == email)):
             parser.error("Account already exists.")
         user = User(

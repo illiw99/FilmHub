@@ -9,6 +9,8 @@ const paths = {
   person: "M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2",
   personAdd:
     "M13 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M19 6v6m-3-3h6",
+  organization:
+    "M3 21h18M5 21V4a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v17M9 8h1m4 0h1M9 12h1m4 0h1M10 21v-5h4v5",
   shield: "m12 2 8 3v6c0 5-4 9-8 11-4-2-8-6-8-11V5zM9 12l2 2 4-5",
   mail: "M3 5h18v14H3ZM3 6l9 7 9-7",
   history: "M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l3 2",

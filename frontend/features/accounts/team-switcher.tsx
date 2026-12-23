@@ -268,13 +268,9 @@ export default function TeamSwitcher(props: TeamSwitchProps) {
   const { t } = useLocale();
   const { identity, disabled } = props;
   const current = identity.memberships?.find((team) => team.team_id === identity.team_id);
-  const multiClub = identity.memberships?.some(
-    (team) => team.organization_id !== current?.organization_id,
-  );
-  const label =
-    multiClub && current?.organization_name
-      ? current.organization_name + " · " + current.team_name
-      : identity.team_name || t("My teams");
+  const label = current?.organization_name
+    ? current.organization_name + " · " + current.team_name
+    : identity.team_name || t("My teams");
   const [open, setOpen] = useState(false);
   const { saving, error, clearError, change } = useTeamSwitch(props, open);
   const root = useRef<HTMLDivElement>(null);
@@ -358,7 +354,17 @@ export default function TeamSwitcher(props: TeamSwitchProps) {
         }}
       >
         <ActionIcon name="team" />
-        <span>{label}</span>
+        {current?.organization_name ? (
+          <span className="selectedTeamLabel">
+            <span className="currentClubName">{current.organization_name}</span>
+            <span className="teamSeparator" aria-hidden="true">
+              {" · "}
+            </span>
+            <span className="currentTeamName">{current.team_name}</span>
+          </span>
+        ) : (
+          <span>{label}</span>
+        )}
         <ActionIcon name="chevron" />
       </button>
       {open && (
@@ -428,6 +434,24 @@ export function TeamsPage({
         </button>
       </div>
       <div className="teamsSurface">
+        {identity.organizations
+          ?.filter((org) => !identity.memberships?.some((m) => m.organization_id === org.id))
+          .map((org) => (
+            <div className="memberOnly" key={org.id}>
+              <BrandMark
+                name={org.name}
+                brand={org}
+                base={props.api + "/api/organizations/" + org.id}
+              />
+              <div>
+                <strong>{org.name}</strong>
+                <small>
+                  {t(org.is_admin ? "Organization admin" : "Organization member")} ·{" "}
+                  {t("No team assigned yet.")}
+                </small>
+              </div>
+            </div>
+          ))}
         {identity.memberships?.length ? (
           <div className="teamsList">
             <TeamChoices
@@ -461,7 +485,7 @@ export function TeamsPage({
                 disabled={locked}
                 onClick={onOrganizations}
               >
-                <ActionIcon name="shield" />
+                <ActionIcon name="organization" />
                 {t("Organizations")}
               </button>
             )}

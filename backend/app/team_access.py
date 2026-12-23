@@ -1,9 +1,9 @@
 """Request-scoped ORM isolation; workers operate on explicit global jobs."""
 
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, Request
 from sqlalchemy import event, select
 from sqlalchemy.orm import Session, configure_mappers, with_loader_criteria
-from .accounts import Identity, identity
+from .accounts import Identity, identity, lock_team_for_reference
 from .db import get_db as raw_db
 from .models import Film, Game, PlayPreset, PlaybookOption
 
@@ -30,9 +30,20 @@ def scope_writes(db, context, instances):
                 raise HTTPException(404, "Record not found.")
 
 
-def get_db(user: Identity = Depends(identity), db: Session = Depends(raw_db)):
+def get_db(request: Request, user: Identity = Depends(identity), db: Session = Depends(raw_db)):
     if not user.team_id:
         raise HTTPException(403, "Team membership required.")
+    # Serialize account writes with team removal. Concurrent film writers share
+    # the lock; a waiting request rechecks its role before the mutation starts.
+    if user.mode == "accounts" and request.method not in {"GET", "HEAD", "OPTIONS"}:
+        if (
+            not lock_team_for_reference(db, user.team_id)
+            or db.scalar(
+                select(Membership.role).filter_by(user_id=user.user_id, team_id=user.team_id)
+            )
+            != user.role
+        ):
+            raise HTTPException(409, "Active team changed. Reload Film Hub.")
     db.info["team_id"] = user.team_id
     db.info["audit_identity"] = user
     return db

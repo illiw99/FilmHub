@@ -628,6 +628,62 @@ def verify_organization_migration(url):
                 with engine.connect() as db:
                     assert "organizations" not in inspect(db).get_table_names()
                     assert db.execute(text("SELECT count(*) FROM audit_events")).scalar() == 4
+        # Club-only admins, multi-team users, and nonmembers must remain distinct.
+        with engine.begin() as db:
+            db.execute(
+                text(
+                    "INSERT INTO users (id,email,name,password_hash,disabled,is_maintainer) VALUES ('admin','club','Admin','hash',false,false),('ops','platform','Ops','hash',false,true)"
+                )
+            )
+            db.execute(
+                text(
+                    "INSERT INTO organization_admins (organization_id,user_id) VALUES (:id,'admin'),(:id,'u')"
+                ),
+                {"id": INITIAL_ORGANIZATION},
+            )
+            db.execute(
+                text(
+                    "INSERT INTO account_tokens (id,digest,kind,email,team_id,role,expires_at,used) VALUES ('invite','i','invite','invite@example.test','one','coach','2099-01-01',false),('reset','r','reset','u','two','player','2099-01-01',false)"
+                )
+            )
+        for stage in range(2):
+            migrate("upgrade", "0024")
+            with engine.begin() as db:
+                assert db.execute(
+                    text(
+                        "SELECT organization_id,user_id FROM organization_memberships ORDER BY user_id"
+                    )
+                ).all() == [(INITIAL_ORGANIZATION, "admin"), (INITIAL_ORGANIZATION, "u")]
+                assert db.execute(
+                    text("SELECT user_id FROM organization_admins ORDER BY user_id")
+                ).scalars().all() == ["admin", "u"]
+                assert db.execute(
+                    text("SELECT kind,organization_id,team_id FROM account_tokens ORDER BY id")
+                ).all() == [("invite", INITIAL_ORGANIZATION, "one"), ("reset", None, None)]
+                assert (
+                    db.execute(text("SELECT default_team_id FROM users WHERE id='u'")).scalar()
+                    == "two"
+                )
+                assert (
+                    db.execute(text("SELECT active_team_id FROM login_sessions")).scalar() == "one"
+                )
+                assert db.execute(
+                    text("SELECT team_id,role FROM memberships ORDER BY id")
+                ).all() == [("one", "manager"), ("two", "coach")]
+                if stage == 0:
+                    db.execute(
+                        text(
+                            "INSERT INTO account_tokens (id,digest,kind,email,organization_id,team_id,role,expires_at,used) VALUES ('club','c','invite','club@example.test',:id,NULL,'player','2099-01-01',false)"
+                        ),
+                        {"id": INITIAL_ORGANIZATION},
+                    )
+            if stage == 0:
+                migrate("downgrade", "0023")
+                with engine.connect() as db:
+                    assert "organization_memberships" not in inspect(db).get_table_names()
+                    assert db.execute(
+                        text("SELECT id FROM account_tokens ORDER BY id")
+                    ).scalars().all() == ["invite", "reset"]
     finally:
         engine.dispose()
 

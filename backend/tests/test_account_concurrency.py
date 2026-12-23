@@ -19,6 +19,7 @@ from app.account_models import (
     Team,
     User,
     Organization,
+    OrganizationMembership,
     INITIAL_ORGANIZATION,
 )
 from app.accounts import password_hash
@@ -82,6 +83,7 @@ def app_clients(monkeypatch, tmp_path):
                 )
             )
             db.flush()
+            db.add(OrganizationMembership(organization_id=INITIAL_ORGANIZATION, user_id=uid))
             db.add(Membership(id=uid, user_id=uid, team_id=team, role="manager"))
     try:
         with (
@@ -542,3 +544,101 @@ def test_concurrent_manager_disable_and_removal_keep_one_active_manager(app_clie
             )
         ).all()
         assert len(active) == 1
+
+
+def test_club_member_assignment_and_removal_are_serialized(app_clients):
+    _, sessions, admin, _, _, _ = app_clients
+    org = admin.post("/admin/organizations", headers=ORIGIN, json={"name": "Race"}).json()["id"]
+    root = "/api/organizations/" + org
+    team = admin.post(root + "/teams", headers=ORIGIN, json={"name": "League"}).json()["id"]
+    assert (
+        admin.put(f"/admin/organizations/{org}/members/coach1", headers=ORIGIN).status_code == 200
+    )
+    barrier = threading.Barrier(2)
+
+    def assign():
+        barrier.wait(5)
+        return admin.post(
+            root + f"/teams/{team}/members/coach1", json={"role": "player"}, headers=ORIGIN
+        ).status_code
+
+    def remove():
+        barrier.wait(5)
+        return admin.delete(root + "/members/coach1", headers=ORIGIN).status_code
+
+    with ThreadPoolExecutor(2) as pool:
+        a, b = pool.submit(assign), pool.submit(remove)
+        assert (a.result(10), b.result(10)) in [(201, 409), (404, 200)]
+    with sessions() as db:
+        club_member = db.get(OrganizationMembership, (org, "coach1")) is not None
+        team_member = (
+            db.scalar(select(Membership.id).filter_by(team_id=team, user_id="coach1")) is not None
+        )
+        assert club_member == team_member
+
+
+def test_empty_club_deletion_with_foreign_keys_and_teamless_reset(app_clients):
+    _, sessions, admin, member, _, _ = app_clients
+    root = "/api/organizations/" + INITIAL_ORGANIZATION
+    reset = admin.post("/admin/users/coach1/reset-password", headers=ORIGIN)
+    assert reset.status_code == 200
+    assert (
+        admin.put(
+            "/admin/organizations/" + INITIAL_ORGANIZATION + "/admins/coach1", headers=ORIGIN
+        ).status_code
+        == 200
+    )
+    pending = admin.post(root + "/invitations", headers=ORIGIN, json={"email": "new@example.com"})
+    assert pending.status_code == 201
+    for team in [INITIAL_TEAM, "other"]:
+        assert admin.delete(root + "/teams/" + team, headers=ORIGIN).status_code == 200
+    assert member.get("/api/me").json()["organizations"][0]["is_admin"]
+    assert (
+        admin.delete("/admin/organizations/" + INITIAL_ORGANIZATION, headers=ORIGIN).status_code
+        == 200
+    )
+    assert member.get("/api/me").json()["organizations"] == []
+    assert (
+        member.post(
+            "/auth/reset-password",
+            headers=ORIGIN,
+            json={"token": token(reset), "password": "another test password"},
+        ).status_code
+        == 200
+    )
+    with sessions() as db:
+        assert db.get(User, "coach1").default_team_id is None
+        assert db.get(AccountToken, pending.json()["id"]) is None
+
+
+def test_deletion_before_a_pending_film_write_returns_a_stale_team_conflict(app_clients):
+    engine, sessions, admin, _, manager, _ = app_clients
+    waiting = threading.Event()
+    proceed = threading.Event()
+
+    @event.listens_for(engine, "before_cursor_execute")
+    def pause_writer(conn, cursor, statement, params, context, many):
+        sql = " ".join(statement.lower().split())
+        if sql.startswith("select teams.") and "for key share" in sql:
+            waiting.set()
+            proceed.wait(5)
+
+    with ThreadPoolExecutor(1) as pool:
+        write = pool.submit(
+            manager.post, "/api/games", headers=ORIGIN, json={"title": "Interrupted"}
+        )
+        try:
+            assert waiting.wait(5)
+            deleted = admin.delete(
+                f"/api/organizations/{INITIAL_ORGANIZATION}/teams/other", headers=ORIGIN
+            )
+            assert deleted.status_code == 200
+        finally:
+            proceed.set()
+        result = write.result(10)
+        assert (
+            result.status_code == 409
+            and result.json()["detail"] == "Active team changed. Reload Film Hub."
+        )
+    with sessions() as db:
+        assert db.get(Team, "other") is None

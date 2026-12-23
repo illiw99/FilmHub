@@ -232,6 +232,11 @@ delivery status and processing failures, separately from the account log.
 ## Creating and updating members
 
 **Create member** creates an account directly with an email and password.
+The login email is unique across Film Hub. Directly created accounts start
+with an empty name. Until a name is added, shared rosters and author credits
+use a short member reference instead of exposing the login email. The member
+or a maintainer can add the name later. Invitation sign-up still asks for a name.
+
 The default **No club** creates a standalone account with no team, role or
 film access. Pick a club to enable team selection. Leave **Assign team later**
 selected for club membership alone. A team role only appears after you choose

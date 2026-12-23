@@ -29,8 +29,10 @@ export function usePersonalDetails(name: string, details: PersonalDetails) {
       : {}),
     ...(values.position.trim() !== original.position ? { position: values.position.trim() } : {}),
   };
+  // Directly created accounts can edit unrelated fields before adding their name.
+  const firstRequired = !!(original.first_name || last);
   let error: TranslationKey | undefined;
-  if (!first) error = "Please enter a first name.";
+  if (firstRequired && !first) error = "Please enter a first name.";
   else if (Array.from(fullName).length > 120)
     error = "Use up to 120 characters for your full name.";
   else if (!/^[0-9]{0,3}$/.test(values.jersey_number.trim()))
@@ -38,6 +40,7 @@ export function usePersonalDetails(name: string, details: PersonalDetails) {
   return {
     values,
     fullName,
+    firstRequired,
     changes,
     error,
     changed: Object.keys(changes).length > 0,
@@ -68,7 +71,7 @@ export function PersonalFields({
         {t("First name")}
         <input
           {...input("first_name")}
-          required
+          required={draft.firstRequired}
           autoComplete={prefix === "profile" ? "given-name" : "off"}
           maxLength={120}
         />

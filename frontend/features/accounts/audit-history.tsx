@@ -6,6 +6,7 @@ import { Button } from "../../components/ui";
 import ActionIcon from "../../components/action-icon";
 import { EmptyState } from "../../components/content-state";
 import { apiJson } from "../../lib/api-client";
+import { memberLabel } from "./profile-avatar";
 import { scoutLabels } from "../library/game-stats";
 type AuditValue = string | number | string[] | null;
 export type Audit = {
@@ -161,9 +162,10 @@ export default function AuditHistory({
   const records = new Map<string, string>([...names, ...clubNames]);
   if (organization) records.set(organization.id, organization.name);
   for (const person of members) {
-    records.set(person.id, person.name);
+    const label = memberLabel(person.name, person.id);
+    records.set(person.id, label);
     for (const entry of person.memberships)
-      if (entry.membership_id) records.set(entry.membership_id, person.name);
+      if (entry.membership_id) records.set(entry.membership_id, label);
   }
   const recordName = (item: Audit) =>
     item.details?.title || records.get(item.target || item.target_id || "");

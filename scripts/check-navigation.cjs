@@ -5826,6 +5826,68 @@ test('players can cancel or save just their name without changing a legacy login
   }
 });
 
+test('unnamed accounts can edit unrelated details before adding a name', async t => {
+  const {page,identity} = await fixture(t);
+  const id = 'a4b16952-2873-4568-8608-c0781405321a';
+  Object.assign(identity,{username:'',user_id:id,email:'member@example.test',is_maintainer:true});
+  const updates = [];
+  await page.route('**/mock-api/api/me',route=>{
+    if(route.request().method()!=='PATCH') return route.fallback();
+    const update = route.request().postDataJSON();
+    updates.push(update);
+    if(update.position) identity.position = update.position;
+    if(update.first_name) identity.username = update.first_name+' '+update.last_name;
+    return route.fulfill({json:identity});
+  });
+  const button = name => page.getByRole('button',{name,exact:true});
+  await page.goto(base+'/profile');
+  await page.locator('.profileName').getByText('#A4B16952').waitFor();
+  await button('My profile').locator('svg').waitFor();
+  await button('Edit profile').click();
+  const first = page.locator('#profile-first-name'), last = page.locator('#profile-last-name');
+  assert.equal(await first.inputValue(),'');
+  assert.equal(await last.inputValue(),'');
+  await page.locator('#profile-position').fill('Safety');
+  await button('Save changes').click();
+  await page.getByText('Profile saved.').waitFor();
+  assert.deepEqual(updates,[{expected_user_id:id,position:'Safety'}]);
+  await button('Edit profile').click();
+  await last.fill('Lee');
+  assert.equal(await first.evaluate(el=>el.checkValidity()),false);
+  await first.fill('Sam');
+  await button('Save changes').click();
+  await page.locator('.profileName').getByText('Sam Lee').waitFor();
+  assert.equal(await button('My profile').innerText(),'SL');
+  assert.deepEqual(updates[1],{expected_user_id:id,first_name:'Sam',last_name:'Lee'});
+});
+
+test('maintainers can edit a blank-name account without copying a login or member reference',async t=>{
+  const {page,identity} = await fixture(t);
+  Object.assign(identity,{user_id:'owner',is_maintainer:true});
+  await stubManagement(page);
+  const user = {id:'abcde987-1234',name:'',email:'blank@example.test',memberships:[],disabled:false};
+  const updates = [];
+  await page.route('**/mock-api/admin/users',route=>route.fulfill({json:[user]}));
+  await page.route('**/mock-api/admin/users/*/profile',route=>{
+    const update = route.request().postDataJSON();
+    updates.push(update);
+    user.jersey_number = update.jersey_number;
+    return route.fulfill({json:user});
+  });
+  await page.goto(base+'/profile/admin');
+  await page.locator('#admin-account-search').fill('#ABCDE987');
+  await page.locator('.adminIdentity strong').getByText('#ABCDE987').waitFor();
+  await page.getByRole('button',{name:'Edit user: '+user.email}).click();
+  const dialog = page.locator('#admin-user-editor');
+  assert.equal(await dialog.locator('#admin-member-first-name').inputValue(),'');
+  assert.equal(await dialog.locator('#admin-member-last-name').inputValue(),'');
+  await dialog.locator('#admin-member-jersey-number').fill('07');
+  await dialog.getByRole('button',{name:'Save changes'}).click();
+  await dialog.waitFor({state:'detached'});
+  assert.deepEqual(updates,[{expected_actor_id:'owner',expected_name:'',expected_email:user.email,
+    expected_profile:{first_name:null,last_name:null,position:null,jersey_number:null},jersey_number:'07'}]);
+});
+
 test('profile keeps explicit name boundaries and player details across tabs and reload', async t => {
   const {page,identity} = await fixture(t);
   Object.assign(identity, {user_id:'self',username:'Sam Taylor',email:'coach@example.test',is_maintainer:true});

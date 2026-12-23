@@ -5,7 +5,7 @@ import PlatformOrganizations, {
 } from "./platform-organizations";
 import { AssignmentFields, assignmentFromForm } from "./assignment-fields";
 import AdminMemberships, { TeamRoleOptions, type Membership } from "./admin-memberships";
-import { initials } from "./profile-avatar";
+import { initials, memberLabel } from "./profile-avatar";
 import AdminUserEditor, { type MemberProfile } from "./admin-user-editor";
 import "./admin-console.css";
 import { useConfirm } from "../../components/confirmation";
@@ -185,7 +185,8 @@ export default function AdminConsole({
   // Match every membership-level condition on the same team, then display that team’s role and tags.
   const visibleUsers = users.flatMap((user) => {
     if (
-      (query && !`${user.name} ${user.email}`.toLocaleLowerCase().includes(query)) ||
+      (query &&
+        !`${memberLabel(user.name, user.id)} ${user.email}`.toLocaleLowerCase().includes(query)) ||
       (statusFilter && (statusFilter === "disabled") !== user.disabled)
     )
       return [];
@@ -753,7 +754,7 @@ export default function AdminConsole({
                     )}
                   </p>
                   <strong>
-                    {draft.name} — {draft.email}
+                    {memberLabel(draft.name, draft.userId)} — {draft.email}
                   </strong>
                   <p>
                     {t("Your draft")}: {draft.value || "—"}
@@ -894,12 +895,12 @@ export default function AdminConsole({
                               onClick={(event) => setEditor({ user, opener: event.currentTarget })}
                             >
                               <span className="adminInitials" aria-hidden="true">
-                                {initials(user.name || user.email)}
+                                {initials(user.name)}
                               </span>
                               <ActionIcon name="rename" />
                             </button>
                             <div>
-                              <strong>{user.name}</strong>
+                              <strong>{memberLabel(user.name, user.id)}</strong>
                               <small>{user.email}</small>
                               {!!user.organization_ids?.length && (
                                 <small>

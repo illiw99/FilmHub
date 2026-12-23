@@ -12,7 +12,7 @@ import SessionClipFilters from "../features/library/session-clip-filters";
 import { usePlaylistPosition } from "../features/library/use-playlist-position";
 import ColumnPicker from "../features/library/column-picker";
 import ProfilePage from "../features/accounts/profile-page";
-import { Avatar } from "../features/accounts/profile-avatar";
+import { Avatar, memberLabel } from "../features/accounts/profile-avatar";
 import SegmentedChoice from "../components/segmented-choice";
 import AccountAccess from "../features/accounts/account-access";
 import {
@@ -2223,7 +2223,9 @@ function FilmRoom({ leaveTeam }: { leaveTeam: () => void }) {
                           canNext={canNext}
                           canPrevious={canPrevious}
                           canEdit={coach}
-                          drawingAuthor={identity?.username || ""}
+                          drawingAuthor={
+                            identity ? memberLabel(identity.username, identity.user_id) : ""
+                          }
                           autoPlay={playIntent}
                           playRequest={playRequest}
                           onFinished={nextPlay}

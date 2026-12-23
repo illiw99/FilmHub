@@ -121,7 +121,8 @@ export default function AdminUserEditor({ api, actorId, user, opener, onClose, o
         headers: { "Content-Type": "application/json" },
         body,
       });
-      if (updated.id !== user.id || !updated.name || !updated.email) throw new Error();
+      if (updated.id !== user.id || typeof updated.name !== "string" || !updated.email)
+        throw new Error();
       await onSaved(
         {
           name: updated.name,
@@ -192,7 +193,7 @@ export default function AdminUserEditor({ api, actorId, user, opener, onClose, o
     >
       <header>
         <span className="adminInitials" aria-hidden="true">
-          {initials(draft.fullName || email)}
+          {initials(draft.fullName)}
         </span>
         <div>
           <h2 id="admin-editor-title">{t("Edit user")}</h2>

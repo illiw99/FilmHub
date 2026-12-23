@@ -164,7 +164,7 @@ def attributed_shapes(shapes, user, scene=None):
             if old and old.get("type") == "text" and old.get("text") == shape.text:
                 item["author"] = old.get("author") or scene.author
             else:
-                item["author"] = user.username
+                item["author"] = user.member_label
         else:
             item.pop("author", None)
         result.append(item)
@@ -183,7 +183,7 @@ def create_drawing(
     scene = DrawingScene(
         id=str(uuid4()),
         film_id=film_id,
-        author=user.username,
+        author=user.member_label,
         revision=1,
         shapes=attributed_shapes(payload.shapes, user),
         **values,

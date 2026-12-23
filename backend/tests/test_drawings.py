@@ -210,8 +210,8 @@ def test_text_scene_roundtrip_and_revision_conflict(client):
 
 
 def test_text_authors_are_server_assigned_and_preserved(client):
+    from app.accounts import Identity
     from app.drawings import coach
-    from types import SimpleNamespace
 
     film = upload(client).json()
     url = f"/api/films/{film['id']}/drawings"
@@ -229,7 +229,7 @@ def test_text_authors_are_server_assigned_and_preserved(client):
     ]
     created = client.post(url, json=payload).json()
     assert created["shapes"][0]["author"] == "dev-coach"
-    other = SimpleNamespace(role="coach", username="Other", user_id=None)
+    other = Identity(role="coach", username="Other", mode="development")
     app.dependency_overrides[coach] = lambda: other
     try:
         path = f"{url}/{created['id']}"

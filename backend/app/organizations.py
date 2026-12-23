@@ -35,6 +35,7 @@ from .accounts import (
     invite_out,
     lock_registration_emails,
     maintainer,
+    member_label,
     token_link,
 )
 from .avatars import read_photo
@@ -369,7 +370,7 @@ def directory(org_id: str, actor: Identity = Depends(club_admin), db: Session = 
     ):
         members[user.id] = dict(
             id=user.id,
-            name=user.name,
+            name=member_label(user.name, user.id),
             is_admin=user.is_admin,
             disabled=user.disabled,
             memberships=[],

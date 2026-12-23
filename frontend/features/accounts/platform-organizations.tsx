@@ -5,6 +5,7 @@ import { useConfirm } from "../../components/confirmation";
 import { Button, IconButton } from "../../components/ui";
 import { useLocale } from "../../lib/locale";
 import type { Organization } from "../../lib/types";
+import { memberLabel } from "./profile-avatar";
 import { BrandMark } from "./branding";
 import type { Team } from "./admin-console";
 import type { Mutation } from "./organization-members";
@@ -148,7 +149,9 @@ function PlatformClub({
   const confirm = useConfirm(org.id);
   const [selected, setSelected] = useState("");
   const [source, setSource] = useState("");
-  const roster = users.filter((u) => u.organization_ids?.includes(org.id));
+  const roster = users
+    .filter((u) => u.organization_ids?.includes(org.id))
+    .map((user) => ({ ...user, name: memberLabel(user.name, user.id) }));
   const admins = roster.filter((user) => org.admin_ids?.includes(user.id));
   const available = roster.filter((u) => !u.disabled && !org.admin_ids?.includes(u.id));
   const local = teams.filter((team) => team.organization_id === org.id);

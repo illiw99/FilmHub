@@ -7,6 +7,7 @@ import { apiJson } from "../../lib/api-client";
 import { useLocale } from "../../lib/locale";
 import type { ClubTeam, Organization, TeamRole } from "../../lib/types";
 import { TeamRoleOptions } from "./admin-memberships";
+import { memberLabel } from "./profile-avatar";
 import { roleNames } from "./team-switcher";
 type Account = { id: string; name: string; email: string; disabled: boolean };
 type Assignment = { membership_id: string; team_id: string; role: TeamRole };
@@ -85,7 +86,7 @@ export function AddAccount({
                   .filter((u) => !u.disabled && !members.some((m) => m.id === u.id))
                   .map((user) => (
                     <option key={user.id} value={user.id}>
-                      {user.name} · {user.email}
+                      {memberLabel(user.name, user.id)} · {user.email}
                     </option>
                   ))}
               </select>

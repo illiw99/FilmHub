@@ -905,7 +905,7 @@ def create_comment(
     comment = Comment(
         id=str(uuid4()),
         film_id=film_id,
-        author=user.username,
+        author=user.member_label,
         author_user_id=user.user_id if user.mode == "accounts" else None,
         body=payload.body,
     )

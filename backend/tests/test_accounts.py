@@ -971,6 +971,8 @@ def test_maintainer_creates_email_member_without_invitation(accounts):
     assert created.status_code == 201
     user = created.json()
     assert user["email"] == "new.member@example.com"
+    assert user["name"] == ""
+    assert user["first_name"] is user["last_name"] is None
     assert user["team_id"] == "other" and user["role"] == "coach"
     assert not user["is_maintainer"]
     assert client.get("/api/me").json()["is_maintainer"]
@@ -983,6 +985,7 @@ def test_maintainer_creates_email_member_without_invitation(accounts):
     )
     with sessions() as db:
         stored = db.get(User, user["id"])
+        assert stored.name == ""
         assert stored.password_hash != payload["password"]
         assert db.get(AccountToken, pending.json()["id"]).used
         events = db.scalars(select(Audit).where(Audit.action == "user.create")).all()
@@ -1007,6 +1010,74 @@ def test_maintainer_creates_email_member_without_invitation(accounts):
     assert response.json()["team_id"] == "other"
     assert response.json()["role"] == "coach"
     assert client.get("/admin/users").status_code == 403
+
+
+def test_unnamed_member_keeps_login_private_and_can_complete_profile(accounts):
+    admin, _ = accounts
+    login(admin)
+    credentials = {"email": "new.person@example.test", "password": "test member password"}
+    created = admin.post(
+        "/admin/users", json={**credentials, "team_id": "other", "role": "coach"}, headers=ORIGIN
+    ).json()
+    uid = created["id"]
+    label = "#" + uid[:8].upper()
+    members = admin.get(f"/api/organizations/{INITIAL_ORGANIZATION}").json()["members"]
+    assert next(m["name"] for m in members if m["id"] == uid) == label
+    assert credentials["email"] not in str(members)
+    # A maintainer can change another field without creating a fictitious name.
+    edited = admin.patch(
+        f"/admin/users/{uid}/profile",
+        headers=ORIGIN,
+        json={
+            "expected_actor_id": "admin",
+            "expected_name": "",
+            "expected_email": credentials["email"],
+            "expected_profile": {},
+            "jersey_number": "07",
+        },
+    )
+    assert edited.json()["name"] == "" and edited.json()["jersey_number"] == "07"
+    with TestClient(app) as member:
+        signed_in = member.post("/auth/login", json=credentials, headers=ORIGIN).json()
+        assert signed_in["username"] == "" and signed_in["email"] == credentials["email"]
+        roster = member.get("/api/team/members").json()
+        assert any(person["name"] == label for person in roster)
+        assert credentials["email"] not in str(roster)
+        comments = "/api/films/other-film/comments"
+        first = member.post(comments, json={"body": "Hello"}, headers=ORIGIN)
+        assert first.json()["author"] == label
+        drawing = member.post(
+            "/api/films/other-film/drawings",
+            json={
+                "time_us": 0,
+                "schema_version": 1,
+                "shapes": [
+                    {
+                        "id": "1",
+                        "type": "text",
+                        "color": "#00ff00",
+                        "width": 0.01,
+                        "points": [{"x": 0.1, "y": 0.5}],
+                        "text": "Watch",
+                    }
+                ],
+            },
+            headers=ORIGIN,
+        ).json()
+        assert drawing["author"] == drawing["shapes"][0]["author"] == label
+        changed = member.patch(
+            "/api/me",
+            json={"email": "changed@example.test", "current_password": credentials["password"]},
+            headers=ORIGIN,
+        )
+        assert changed.json()["username"] == ""
+        named = member.patch(
+            "/api/me", json={"first_name": "Sam", "last_name": "Lee"}, headers=ORIGIN
+        )
+        assert named.json()["username"] == "Sam Lee"
+        second = member.post(comments, json={"body": "Again"}, headers=ORIGIN)
+        assert second.json()["author"] == "Sam Lee"
+        assert member.get(comments).json()[0]["author"] == label
 
 
 def test_legacy_username_converts_to_email_without_losing_membership(accounts):
@@ -1281,6 +1352,7 @@ def test_manager_team_account_creation_and_invitation_are_team_scoped(accounts, 
     assert created.status_code == 201
     assert created.json()["team_id"] == "other" and created.json()["role"] == "coach"
     assert created.json()["is_maintainer"] is False
+    assert created.json()["name"] == ""
     assert client.get("/api/me").json()["username"] == "other"
     invitation = client.post(
         "/api/team/invitations",

@@ -56,6 +56,7 @@ def test_platform_owner_can_operate_without_any_team_and_provision_teamless_admi
     assert account.status_code == 201
     user = account.json()
     assert user["memberships"] == [] and not user["is_maintainer"]
+    assert user["name"] == ""
     path = delegate(admin, user["id"], org)
     assert admin.put(path, headers=ORIGIN).status_code == 200
     assert [
@@ -107,7 +108,7 @@ def test_platform_owner_can_operate_without_any_team_and_provision_teamless_admi
         assert club.get(root).json()["members"] == [
             dict(
                 id=user["id"],
-                name="owner@example.com",
+                name="#" + user["id"][:8].upper(),
                 is_admin=True,
                 disabled=False,
                 memberships=[],

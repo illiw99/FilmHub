@@ -379,7 +379,7 @@ html[data-theme] .adminTable .adminPermission[aria-pressed="true"] {
   height: 40px;
   border-radius: 50%;
 }
-.adminEditUser .actionIcon {
+.adminEditUser > .actionIcon {
   position: absolute;
   right: 0;
   bottom: 0;

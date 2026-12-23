@@ -105,12 +105,17 @@ def unexpired(value):
     return value.replace(tzinfo=timezone.utc) > now()
 
 
+def member_label(name: str, user_id: str | None) -> str:
+    """Distinguish unnamed members in shared views without exposing login emails."""
+    return name or ("#" + user_id[:8].upper() if user_id else "")
+
+
 def audit(
     db, actor, action, target, team_id=None, *, organization_id=None, actor_name="", details=None
 ):
     identity = db.info.get("audit_identity")
     if not actor_name and identity and identity.user_id == actor:
-        actor_name = identity.username
+        actor_name = identity.member_label
     db.add(
         Audit(
             id=str(uuid4()),
@@ -170,6 +175,10 @@ class Identity(PersonalDetails):
     organizations: list[Club] = Field(default_factory=list)
     memberships: list[TeamMembership] = Field(default_factory=list)
     default_team_id: str | None = None
+
+    @property
+    def member_label(self):
+        return member_label(self.username, self.user_id)
 
     @property
     def can_coach(self):
@@ -1102,7 +1111,7 @@ def create_member_for_team(payload, actor, db, *, scoped_invites=False):
     user = User(
         id=str(uuid4()),
         email=payload.email,
-        name=payload.email[:120],
+        name="",
         default_team_id=payload.team_id,
         password_hash=password_hash(payload.password),
         disabled=False,
@@ -1724,7 +1733,8 @@ def audit_history(db, organization_id=None, *, scoped=False, platform_only=False
             id=a.id,
             created_at=a.created_at,
             actor=a.actor,
-            actor_name=a.actor_name or name or a.actor,
+            actor_name=a.actor_name
+            or (member_label(name, a.actor) if name is not None else a.actor),
             action=a.action,
             target=a.target,
             team_id=a.team_id,

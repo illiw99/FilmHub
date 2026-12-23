@@ -11,10 +11,15 @@ type AvatarProps = { identity: Identity; api: string };
 export const photoTypes = ["image/jpeg", "image/png", "image/webp"];
 export const invalidImage = "Choose a JPEG, PNG or WebP image up to 5 MB.";
 
+// Match the API's roster/author reference. Never use this as a form value.
+export function memberLabel(name: string, id?: string | null) {
+  return name || (id ? "#" + id.slice(0, 8).toUpperCase() : "");
+}
+
 export function initials(username: string) {
   const name = username.trim().split("@")[0];
   const parts = name.split(/[\s._-]+/).filter(Boolean);
-  if (!parts.length) return "?";
+  if (!parts.length) return <ActionIcon name="person" />;
   const first = Array.from(parts[0])[0];
   const last = parts.length > 1 ? Array.from(parts[parts.length - 1])[0] : "";
   return (first + last).toUpperCase();
@@ -129,7 +134,7 @@ export function AvatarEditor({
       </div>
       <div className="profileIdentity">
         <div className="profileName">
-          <strong>{identity.username}</strong>
+          <strong>{memberLabel(identity.username, identity.user_id)}</strong>
           {identity.is_maintainer && (
             <span className="profileBadge">
               <ActionIcon name="shield" />

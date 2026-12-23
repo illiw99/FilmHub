@@ -24,6 +24,7 @@ from .accounts import (
     identity,
     lock_team_for_reference,
     maintainer,
+    member_label,
     preferred_membership,
     profile_identity,
     rate_limit,
@@ -254,7 +255,7 @@ def roster(issuer: Identity = Depends(identity), db: Session = Depends(get_db)):
         raise HTTPException(403, "Coach access required.")
     # Never expose credentials, global powers, or other team affiliations.
     return [
-        dict(membership_id=member.id, name=name, role=member.role)
+        dict(membership_id=member.id, name=member_label(name, member.user_id), role=member.role)
         for member, name in db.execute(
             select(Membership, User.name)
             .join(User)

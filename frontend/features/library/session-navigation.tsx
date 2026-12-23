@@ -69,7 +69,7 @@ export default function SessionNavigation({
             aria-pressed={view === "comments"}
             onClick={() => onSelect("comments")}
           >
-            {t("Comments")}
+            {t("Discussion")}
           </button>
         </>
       )}

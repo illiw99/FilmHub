@@ -123,13 +123,13 @@ export default function PlayMetadata({
       : !autosaveEnabled && remoteSaveFailed && draft
         ? "error"
         : saveState;
-  const [section, setTab] = useState<"General" | "Offense" | "Defense" | "Comments" | "Details">(
+  const [section, setTab] = useState<"General" | "Offense" | "Defense" | "Discussion" | "Details">(
     "General",
   );
   const tab =
     compactPanel === "comments"
-      ? "Comments"
-      : compactPanel && section === "Comments"
+      ? "Discussion"
+      : compactPanel && section === "Discussion"
         ? "General"
         : section;
   const latestDraft = useRef(draft);
@@ -393,7 +393,7 @@ export default function PlayMetadata({
       <>
         <section
           hidden={compactPanel === "comments"}
-          className={`playMetadata${tab === "Comments" ? " commentsSelected" : ""}`}
+          className={`playMetadata${tab === "Discussion" ? " commentsSelected" : ""}`}
           aria-label={
             locale === "de"
               ? `Spielzuginformationen für ${film.title}`
@@ -405,7 +405,7 @@ export default function PlayMetadata({
               <button
                 type="button"
                 role="tab"
-                aria-selected={tab !== "Comments"}
+                aria-selected={tab !== "Discussion"}
                 onClick={() => setTab("Details")}
               >
                 {locale === "de" ? "Details" : "Details"}
@@ -413,14 +413,14 @@ export default function PlayMetadata({
               <button
                 type="button"
                 role="tab"
-                aria-selected={tab === "Comments"}
-                onClick={() => setTab("Comments")}
+                aria-selected={tab === "Discussion"}
+                onClick={() => setTab("Discussion")}
               >
-                {t("Comments")}
+                {t("Discussion")}
               </button>
             </div>
           )}
-          <div hidden={tab === "Comments"}>
+          <div hidden={tab === "Discussion"}>
             <h3>
               {locale === "de" ? "Spielzuginformationen" : "Play information"} · {film.title}
             </h3>
@@ -471,7 +471,7 @@ export default function PlayMetadata({
           </div>
         </section>
         {!focusedEntry && (
-          <div className="playCommentsPanel" hidden={tab !== "Comments"}>
+          <div className="playCommentsPanel" hidden={tab !== "Discussion"}>
             <PlayComments key={film.id} api={api} filmId={film.id} drafts={commentDrafts} />
           </div>
         )}
@@ -481,7 +481,7 @@ export default function PlayMetadata({
     <>
       <form
         hidden={compactPanel === "comments"}
-        className={`playMetadata${tab === "Comments" ? " commentsSelected" : ""}`}
+        className={`playMetadata${tab === "Discussion" ? " commentsSelected" : ""}`}
         onSubmit={(event) => event.preventDefault()}
         aria-label={
           locale === "de"
@@ -496,7 +496,7 @@ export default function PlayMetadata({
                 "General",
                 "Offense",
                 "Defense",
-                ...(!focusedEntry && !compactPanel ? ["Comments" as const] : []),
+                ...(!focusedEntry && !compactPanel ? ["Discussion" as const] : []),
               ] as const
             ).map((name) => (
               <button
@@ -533,7 +533,7 @@ export default function PlayMetadata({
             </button>
           )}
         </div>
-        {tab !== "Comments" && error && (
+        {tab !== "Discussion" && error && (
           <p className="notice error" role="alert">
             {error}
             <button
@@ -545,10 +545,10 @@ export default function PlayMetadata({
             </button>
           </p>
         )}
-        {tab !== "Comments" && optionsError && (
+        {tab !== "Discussion" && optionsError && (
           <p role="alert">{formatChoiceError(optionsError, locale, t)}</p>
         )}
-        <fieldset disabled={disabled} hidden={tab === "Comments"}>
+        <fieldset disabled={disabled} hidden={tab === "Discussion"}>
           <div className={`playLogSections${focusedEntry ? " detachedLogSections" : ""}`}>
             <section
               className={`playLogSection${tab === "General" ? " active" : ""}`}
@@ -691,7 +691,7 @@ export default function PlayMetadata({
         </fieldset>
       </form>
       {!focusedEntry && (
-        <div className="playCommentsPanel" hidden={tab !== "Comments"}>
+        <div className="playCommentsPanel" hidden={tab !== "Discussion"}>
           <PlayComments key={film.id} api={api} filmId={film.id} drafts={commentDrafts} />
         </div>
       )}

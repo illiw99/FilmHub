@@ -682,7 +682,7 @@ const german = {
   "Enter annotation text first.": "Zuerst Anmerkungstext eingeben.",
   "Click the video to place text.": "Video anklicken, um Text zu platzieren.",
   "Team comments": "Teamkommentare",
-  Comments: "Kommentare",
+  Discussion: "Dialog",
   "Your comment": "Dein Kommentar",
   "Could not load comments.": "Kommentare konnten nicht geladen werden.",
   "Write a comment first.": "Bitte zuerst einen Kommentar schreiben.",

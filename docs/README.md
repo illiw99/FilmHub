@@ -9,7 +9,7 @@ instead to return to your previous view. Opening a clip from the main **Clips** 
 and returning keeps your filter choices and playlist position.
 
 On phones and tablets, use the row below the player to switch between **Clips**,
-**Play data**, **Comments** and **Stats** without restarting the video. Coaches
+**Play data**, **Discussion** and **Stats** without restarting the video. Coaches
 can also open **Breakdown** for a session. On a wide screen, the logger and
 comments sit beside the player. In **Clips**, search directly or open **Filters**
 for General, Offense, Defense, tags and **For review**. Close the filters to see

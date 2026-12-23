@@ -629,10 +629,10 @@ test('compact review opens Clips first and keeps playback and comment drafts acr
     await mockDrawingVideo(page,4);
     const video=await page.locator('video').elementHandle();
     await video.evaluate(el=>el.play());
-    await view('Comments').tap();
+    await view('Discussion').tap();
     const comment=page.getByLabel('Your comment');
     await comment.fill('Pending note');
-    for (const name of ['Play data','Stats',...(role==='coach'?['Breakdown']:[]),'Clips','Comments']){
+    for (const name of ['Play data','Stats',...(role==='coach'?['Breakdown']:[]),'Clips','Discussion']){
       await view(name).tap();
       assert.equal(await view(name).getAttribute('aria-pressed'),'true');
       assert.ok(await video.evaluate(el=>el===document.querySelector('video') && !el.paused && el.currentTime===4));
@@ -653,14 +653,14 @@ test('compact review opens Clips first and keeps playback and comment drafts acr
     await page.locator('.playListScroll').waitFor();
     assert.equal(await page.locator('.playMetadata').isVisible(),true);
     await page.setViewportSize({width:390,height:844});
-    await view('Comments').waitFor();
+    await view('Discussion').waitFor();
     assert.equal(await comment.inputValue(),'Pending note');
     await view('Stats').tap();
     await page.setViewportSize({width:1440,height:850});
     await nav.waitFor({state:'detached'});
     await page.locator('.gameStats').waitFor();
     await page.setViewportSize({width:390,height:844});
-    await view('Comments').tap();
+    await view('Discussion').tap();
     assert.equal(await comment.inputValue(),'Pending note');
   }
 });
@@ -672,7 +672,7 @@ test('comment drafts follow their clip after autoplay, clear on post and expire 
   await page.goto(play(1));
   await selected(page,1);
   await mockDrawingVideo(page,4);
-  const comments = page.locator('.compactGameViews').getByRole('button',{name:'Comments',exact:true});
+  const comments = page.locator('.compactGameViews').getByRole('button',{name:'Discussion',exact:true});
   await comments.tap();
   const draft = page.getByLabel('Your comment');
   async function readyForClip(number) {
@@ -3031,7 +3031,7 @@ test('loading skeletons wait for the real library and comments, respect reduced 
   assert.equal(await page.locator('.emptyState:visible,.gameList:visible,.watchScreen:visible').count(),0);
   releaseLibrary();
   await selected(page,1);
-  await page.locator('.compactGameViews').getByRole('button',{name:'Comments'}).click();
+  await page.locator('.compactGameViews').getByRole('button',{name:'Discussion'}).click();
   const panel = page.getByRole('complementary',{name:'Team comments'});
   await panel.getByRole('status').filter({hasText:'Loading comments…'}).waitFor();
   assert.equal(await panel.locator('.stateSkeleton').count(),1);
@@ -6727,7 +6727,7 @@ test('team comments preserve authors and follow selected play for players', asyn
   const {page} = await fixture(t, true, 'player');
   await page.goto(base + '/sessions/fixture-session?play=fixture-play-1');
   await selected(page,1);
-  await page.getByRole('tab',{name:'Comments',exact:true}).click();
+  await page.getByRole('tab',{name:'Discussion',exact:true}).click();
   const comments = page.getByRole('complementary', {name:'Team comments'});
   await comments.getByLabel('Your comment').fill('First note');
   await comments.getByRole('button', {name:'Post comment'}).click();
@@ -6739,11 +6739,11 @@ test('team comments preserve authors and follow selected play for players', asyn
   assert.deepEqual(await comments.locator('article strong').allTextContents(), ['Fixture Coach','Fixture Coach']);
   await page.getByRole('button', {name:'Play 2: Second play'}).click();
   await selected(page,2);
-  await page.getByRole('tab',{name:'Comments',exact:true}).click();
+  await page.getByRole('tab',{name:'Discussion',exact:true}).click();
   await comments.getByText('No comments on this play yet.').waitFor();
   await page.getByRole('button', {name:'Play 1: First play'}).click();
   await selected(page,1);
-  await page.getByRole('tab',{name:'Comments',exact:true}).click();
+  await page.getByRole('tab',{name:'Discussion',exact:true}).click();
   await comments.locator('article').getByText('Second note',{exact:true}).waitFor();
 });
 
@@ -6787,7 +6787,7 @@ test('changing language during a comment post does not reload or lose it', async
     return route.fulfill({status:201, json:{id:'held-comment', film_id:'fixture-play-1', author:'Fixture Coach', body:'Saved through switch', created_at:'2026-01-01T00:00:00Z'}});
   });
   await page.goto(base + '/sessions/fixture-session?play=fixture-play-1'); await selected(page,1);
-  await page.getByRole('tab',{name:'Comments',exact:true}).click();
+  await page.getByRole('tab',{name:'Discussion',exact:true}).click();
   const comments = page.getByRole('complementary', {name:'Team comments'});
   await comments.getByLabel('Your comment').fill('Saved through switch');
   await comments.getByRole('button', {name:'Post comment'}).click();
@@ -6804,7 +6804,7 @@ test('comments remain below metadata and hide with wide video without losing dra
   const {page} = await fixture(t);
   await page.setViewportSize({width:1440,height:900});
   await page.goto(base + '/sessions/fixture-session?play=fixture-play-1'); await selected(page,1);
-  await page.getByRole('tab',{name:'Comments',exact:true}).click();
+  await page.getByRole('tab',{name:'Discussion',exact:true}).click();
   const comments = page.getByRole('complementary', {name:'Team comments'});
   await comments.getByLabel('Your comment').fill('Unsent draft');
   const metadataBox = await page.locator('.reviewDetails .playMetadata').boundingBox();
@@ -6817,7 +6817,7 @@ test('comments remain below metadata and hide with wide video without losing dra
   assert.equal(await comments.getByLabel('Your comment').inputValue(), 'Unsent draft');
 });
 
-test('comments tab fits compact header and long threads do not stretch video', async t => {
+test('discussion tab fits compact header and long threads do not stretch video', async t => {
   const {page}=await fixture(t);
   await page.route('**/mock-api/api/films/fixture-play-1/comments', route=>route.fulfill({json:Array.from({length:25},(_,i)=>({id:String(i),film_id:'fixture-play-1',author:'Coach',body:'A long discussion '.repeat(20),created_at:'2026-01-01'}))}));
   await page.setViewportSize({width:320,height:800});
@@ -6831,7 +6831,7 @@ test('comments tab fits compact header and long threads do not stretch video', a
     assert.ok(bounds.slice(0,4).every(b=>b.right-b.left>=44));
     assert.ok(bounds.every((b,i)=>!i || b.left>=bounds[i-1].right));
     assert.ok(bounds.every(b=>b.bottom-b.top>=44));
-    const comment=header.getByRole('button',{name:language==='de'?'Kommentare':'Comments',exact:true});
+    const comment=header.getByRole('button',{name:language==='de'?'Dialog':'Discussion',exact:true});
     const videoBefore=await page.locator('.cinemaPlayer video').boundingBox();
     await comment.click(); await page.locator('.commentList article').first().waitFor();
     const videoAfter=await page.locator('.cinemaPlayer video').boundingBox();
@@ -6970,7 +6970,7 @@ test('desktop short-frame comments and composer stay in panel with thread scroll
   const {page}=await fixture(t);
   await page.route('**/mock-api/api/films/fixture-play-1/comments',route=>route.fulfill({json:Array.from({length:20},(_,i)=>({id:String(i),film_id:'fixture-play-1',author:'Coach',body:'Long comment '.repeat(30),created_at:'2026-01-01'}))}));
   await page.setViewportSize({width:1200,height:400});await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');await selected(page,1);await mockDrawingVideo(page);
-  const player=page.locator('.cinemaPlayer');const before=await player.boundingBox();await page.getByRole('tab',{name:'Comments',exact:true}).click();
+  const player=page.locator('.cinemaPlayer');const before=await player.boundingBox();await page.getByRole('tab',{name:'Discussion',exact:true}).click();
   const aside=page.getByRole('complementary',{name:'Team comments'});await aside.locator('article').first().waitFor();
   const details=await page.locator('.reviewDetails').boundingBox();const area=await aside.boundingBox();const input=await aside.getByLabel('Your comment').boundingBox();const submit=await aside.getByRole('button',{name:'Post comment'}).boundingBox();const after=await player.boundingBox();
   assert.ok(Math.abs(before.height-after.height)<1 && Math.abs(details.height-after.height)<2);
@@ -6988,8 +6988,21 @@ test('comments connect directly to tabs without an empty panel for coaches and p
       await selected(page, 1);
       const compact = width < 1100;
       const tabs = page.locator(compact ? '.gameViews' : '.reviewDetails .playLogTabs');
-      const commentTab = tabs.getByRole(compact ? 'button' : 'tab', {name:'Comments', exact:true});
+      const commentTab = tabs.getByRole(compact ? 'button' : 'tab', {name:'Discussion', exact:true});
       await commentTab.click();
+      const before = await commentTab.boundingBox();
+      for (const [locale,name] of [['de','Dialog'],['en','Discussion']]) {
+        await page.locator('.localeSwitch select').selectOption(locale);
+        const active = tabs.getByRole(compact ? 'button' : 'tab', {name,exact:true});
+        assert.equal(await active.getAttribute(compact?'aria-pressed':'aria-selected'),'true');
+        assert.ok(await active.evaluate(el=>{
+          const text=document.createRange();text.selectNodeContents(el);
+          const label=text.getBoundingClientRect(), button=el.getBoundingClientRect();
+          return label.left>=button.left && label.right<=button.right && el.scrollWidth<=el.clientWidth+1;
+        }),name+' label must fit its button at '+width+'px');
+        // The four coach tabs have fixed tracks; the two read-only labels are content-sized.
+        if (!compact && role === 'coach') assert.deepEqual(await active.boundingBox(),before);
+      }
       const metadata = page.locator('.reviewDetails > .playMetadata');
       const comments = page.getByRole('complementary', {name:'Team comments'});
       const tabBox = await tabs.boundingBox();
@@ -7015,7 +7028,7 @@ test('comments connect directly to tabs without an empty panel for coaches and p
 test('comment deletion updates count and retains the comment after a failed request', async t => {
   const {page} = await fixture(t,true,'player');
   await page.goto(base + '/sessions/fixture-session?play=fixture-play-1'); await selected(page,1);
-  await page.getByRole('tab',{name:'Comments',exact:true}).click();
+  await page.getByRole('tab',{name:'Discussion',exact:true}).click();
   const comments=page.getByRole('complementary',{name:'Team comments'});
   await comments.getByLabel('Your comment').fill('My comment');
   await comments.getByRole('button',{name:'Post comment'}).click();
@@ -7036,7 +7049,7 @@ test('comment deletion updates count and retains the comment after a failed requ
 test('pending comment deletion does not affect a newly selected play', async t => {
   const {page} = await fixture(t,true,'player');
   await page.goto(base + '/sessions/fixture-session?play=fixture-play-1'); await selected(page,1);
-  await page.getByRole('tab',{name:'Comments',exact:true}).click();
+  await page.getByRole('tab',{name:'Discussion',exact:true}).click();
   let comments=page.getByRole('complementary',{name:'Team comments'});
   await comments.getByLabel('Your comment').fill('First note');
   await comments.getByRole('button',{name:'Post comment'}).click();
@@ -7049,7 +7062,7 @@ test('pending comment deletion does not affect a newly selected play', async t =
   });
   await comments.getByRole('button',{name:'Delete comment'}).click(); await waiting;
   await page.getByRole('button',{name:'Play 2: Second play'}).click(); await selected(page,2);
-  await page.getByRole('tab',{name:'Comments',exact:true}).click();
+  await page.getByRole('tab',{name:'Discussion',exact:true}).click();
   comments=page.getByRole('complementary',{name:'Team comments'});
   await comments.getByLabel('Your comment').fill('Second note');
   await comments.getByRole('button',{name:'Post comment'}).click();
@@ -7065,7 +7078,7 @@ test('comments without server delete permission have no delete control', async t
     {id:'other',film_id:'fixture-play-1',author:'Coach',body:'Read only',created_at:'2026-01-01',can_delete:false}
   ]}));
   await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');await selected(page,1);
-  await page.getByRole('tab',{name:'Comments',exact:true}).click();
+  await page.getByRole('tab',{name:'Discussion',exact:true}).click();
   const comments=page.getByRole('complementary',{name:'Team comments'});
   await comments.getByText('Read only').waitFor();
   assert.equal(await comments.getByRole('button',{name:'Delete comment'}).count(),0);
@@ -7083,7 +7096,7 @@ test('long comment authors do not overlap delete action or waste space for read-
   for (const width of [320,1440]) {
     await page.setViewportSize({width,height:900});
     await page.goto(base+'/sessions/fixture-session?play=fixture-play-1'); await selected(page,1);
-    await page.getByRole(width<1100?'button':'tab',{name:'Comments',exact:true}).click();
+    await page.getByRole(width<1100?'button':'tab',{name:'Discussion',exact:true}).click();
     const card=page.getByRole('complementary',{name:'Team comments'});
     const strong=card.getByText(author,{exact:true}); await strong.waitFor();
     const text=await strong.boundingBox();

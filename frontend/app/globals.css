@@ -6118,7 +6118,7 @@ html[data-theme] .filmApp .drawingTextBox textarea {
   width: 36px;
   padding: 8px;
 }
-/* Keep the logger's tabs and controls aligned across all three sections. */
+/* Keep the logger tabs aligned regardless of the selected section. */
 .reviewDetails .playLogHeader .playLogTabs > [role="tab"] {
   flex: 1 1 0;
   min-width: 0;
@@ -6151,7 +6151,8 @@ html[data-theme] .filmApp .drawingTextBox textarea {
 }
 .reviewDetails .playLogHeader .playLogTabs > [role="tab"][aria-label="Offense"],
 .reviewDetails .playLogHeader .playLogTabs > [role="tab"][aria-label="Defense"] {
-  flex-grow: 0.85;
+  /* Reserve the wider tracks for General and Discussion, even in bold. */
+  flex-grow: 0.6;
   min-width: 44px;
 }
 .playMetadata .playLogSection.active:not(:first-child) {

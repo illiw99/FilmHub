@@ -1185,7 +1185,7 @@ test('speed, repeat and shortcuts work without intercepting typed details', asyn
   await selected(page, 2);
 });
 
-test('player arrows step one second, preserve playback and stop at the current clip boundary', async t => {
+test('player arrows step 0.25s or 0.5s with Ctrl, preserve playback and stop at clip boundaries', async t => {
   const { page } = await fixture(t);
   await page.goto(base + '/sessions/fixture-session?play=fixture-play-1');
   await selected(page, 1);
@@ -1194,32 +1194,60 @@ test('player arrows step one second, preserve playback and stop at the current c
   const state = () => video.evaluate(v => [v.currentTime, v.paused]);
   const search = page.locator('#clip-search');
   await search.press('ArrowRight');
+  await search.press('Control+ArrowLeft');
   await search.press('ArrowDown');
   await search.blur();
-  for (const key of ['Shift+ArrowRight', 'Control+ArrowLeft', 'Shift+ArrowDown'])
+  for (const key of ['Shift+ArrowRight', 'Control+Shift+ArrowLeft', 'Control+ArrowDown', 'Shift+ArrowDown', 'Control+Space'])
     await page.keyboard.press(key);
   assert.deepEqual(await state(), [0.25, true]);
   await selected(page, 1);
-  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('Control+ArrowLeft');
   assert.deepEqual(await state(), [0, true]);
   await page.keyboard.press('ArrowRight');
-  assert.deepEqual(await state(), [1, true]);
+  assert.deepEqual(await state(), [0.25, true]);
+  await page.keyboard.press('Control+ArrowRight');
+  assert.deepEqual(await state(), [0.75, true]);
+  await page.keyboard.press('ArrowLeft');
+  assert.deepEqual(await state(), [0.5, true]);
   await page.keyboard.press('Space');
   await page.keyboard.press('ArrowRight');
-  assert.deepEqual(await state(), [2, false]);
-  await page.keyboard.press('ArrowLeft');
-  assert.deepEqual(await state(), [1, false]);
+  assert.deepEqual(await state(), [0.75, false]);
+  await page.keyboard.press('Control+ArrowLeft');
+  assert.deepEqual(await state(), [0.25, false]);
   await video.evaluate(v => { v.currentTime = 29.5; });
   await page.keyboard.press('ArrowRight');
+  assert.deepEqual(await state(), [29.75, false]);
+  await page.keyboard.press('Control+ArrowRight');
   assert.deepEqual(await state(), [29.99, true]);
   await page.keyboard.press('ArrowRight');
   assert.deepEqual(await state(), [29.99, true]);
   await selected(page, 1);
   await page.keyboard.press('ArrowLeft');
-  assert.deepEqual(await state(), [28.99, true]);
+  assert.deepEqual(await state(), [29.74, true]);
   await page.keyboard.press('Space');
   await video.evaluate(v => v.dispatchEvent(new Event('ended')));
   await selected(page, 2);
+});
+
+test('rapid arrow taps accumulate against the pending seek, not the last decoded frame', async t => {
+  const { page } = await fixture(t, true, 'player');
+  await page.goto(base + '/sessions/fixture-session?play=fixture-play-1');
+  await selected(page, 1);
+  await mockDrawingVideo(page, 3);
+  const video = page.locator('video');
+  await video.evaluate(v => Object.defineProperty(v, 'seeking', {value:true, configurable:true}));
+  await page.keyboard.press('Control+ArrowRight');
+  await page.keyboard.press('Control+ArrowRight');
+  await page.keyboard.press('ArrowLeft');
+  await page.evaluate(() => document.body.dispatchEvent(
+    new KeyboardEvent('keydown', {key:'ArrowRight', ctrlKey:true, repeat:true, bubbles:true, cancelable:true})
+  ));
+  assert.equal(await video.evaluate(v => v.currentTime), 3);
+  await video.evaluate(v => {
+    delete v.seeking;
+    v.dispatchEvent(new Event('seeked'));
+  });
+  assert.equal(await video.evaluate(v => v.currentTime), 3.75);
 });
 
 test('up and down move only within the filtered session, without wrapping or auto-repeating', async t => {
@@ -1258,9 +1286,9 @@ test('desktop shortcut help opens on demand, stays inside the viewport and dismi
   const before = await bar.boundingBox();
   await help.press('Enter');
   await page.locator('.shortcutPanel:focus').waitFor();
-  assert.deepEqual(await panel.locator('kbd').allTextContents(), ['Space', '↑', '↓', '←', '→', 'R', 'L', 'M', 'D']);
+  assert.deepEqual(await panel.locator('kbd').allTextContents(), ['Space', '↑', '↓', '← / →', 'Ctrl + ← / →', 'R', 'L', 'M', 'D']);
   const labels = await panel.locator('dt').allTextContents();
-  assert.deepEqual(labels.slice(1, 5), ['Previous play', 'Next play', 'Back 1 second', 'Forward 1 second']);
+  assert.deepEqual(labels.slice(1, 5), ['Previous play', 'Next play', 'Back / forward 0.25 s', 'Back / forward 0.5 s']);
   assert.deepEqual(await bar.boundingBox(), before);
   await page.keyboard.press('Escape');
   await panel.waitFor({state:'hidden'});
@@ -1275,8 +1303,9 @@ test('desktop shortcut help opens on demand, stays inside the viewport and dismi
   const german = page.getByRole('region', {name:'Tastenkombinationen'});
   await german.getByText('Zeichnung löschen').waitFor();
   await german.getByText('Leertaste').waitFor();
-  await german.getByText('1 Sekunde zurück').waitFor();
-  await german.getByText('1 Sekunde vor').waitFor();
+  await german.getByText('0,25 s zurück / vor').waitFor();
+  await german.getByText('0,5 s zurück / vor').waitFor();
+  await german.getByText('Strg + ← / →').waitFor();
   assert.ok(await german.evaluate(el => {
     const box = el.getBoundingClientRect();
     return box.top >= 0 && box.bottom <= innerHeight && el.scrollWidth <= el.clientWidth;
@@ -1304,7 +1333,7 @@ test('shortcut help omits coach-only keys for players and stays off touch phones
     assert.equal(await help.isVisible(), !touch);
     if (!touch) {
       await help.click();
-      assert.deepEqual(await page.locator('.shortcutPanel kbd').allTextContents(), ['Space', '↑', '↓', '←', '→', 'R', 'L', 'M']);
+      assert.deepEqual(await page.locator('.shortcutPanel kbd').allTextContents(), ['Space', '↑', '↓', '← / →', 'Ctrl + ← / →', 'R', 'L', 'M']);
       await help.click();
       await page.locator('.shortcutPanel').waitFor({state:'hidden'});
     }
@@ -4412,7 +4441,16 @@ test('all plays reports unavailable and HTTP media errors and recovers with actu
   const panel = library.getByRole('region', {name:'Tastenkombinationen'});
   await panel.getByText('Wiedergabe / Pause').waitFor();
   assert.equal(await panel.locator('kbd').count(), 8);
+  await panel.getByText('Strg + ← / →').waitFor();
   await page.keyboard.press('Escape');
+  await panel.waitFor({state:'hidden'});
+  await library.locator('.shortcutHelp').blur();
+  await video.evaluate(v => v.pause());
+  await mockDrawingVideo(page, 3);
+  await page.keyboard.press('ArrowLeft');
+  assert.equal(await video.evaluate(v => v.currentTime), 2.75);
+  await page.keyboard.press('Control+ArrowRight');
+  assert.equal(await video.evaluate(v => v.currentTime), 3.25);
 });
 
 test('all plays viewer advances across filtered sessions and respects boundaries and filter changes', async t => {

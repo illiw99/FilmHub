@@ -149,8 +149,8 @@ export function ShortcutHelp({ canEdit = false }: { canEdit?: boolean }) {
     [t("Space"), t("Play / pause")],
     ["↑", t("Previous play")],
     ["↓", t("Next play")],
-    ["←", t("Back 1 second")],
-    ["→", t("Forward 1 second")],
+    ["← / →", t("Back / forward 0.25 s")],
+    [t("Ctrl") + " + ← / →", t("Back / forward 0.5 s")],
     ["R", t("Replay")],
     ["L", t("Repeat")],
     ["M", t("Mute / unmute")],
@@ -579,7 +579,7 @@ export default function FilmReview({
         event.defaultPrevented ||
         event.isComposing ||
         event.altKey ||
-        event.ctrlKey ||
+        (event.ctrlKey && event.key !== "ArrowLeft" && event.key !== "ArrowRight") ||
         event.metaKey ||
         target?.closest("input,textarea,select,button,summary,dialog,[contenteditable]")
       )
@@ -596,7 +596,8 @@ export default function FilmReview({
           if (canNext) onNext?.();
         } else if (duration) {
           const position = pendingSeek.current ?? video.currentTime;
-          const target = position + (event.key === "ArrowLeft" ? -1 : 1);
+          const step = event.ctrlKey ? 0.5 : 0.25;
+          const target = position + (event.key === "ArrowLeft" ? -step : step);
           // Seeking exactly to duration can advance the playlist or stall the
           // next seek in WebKit. Pause just inside the clip's last frame.
           if (target >= duration) {

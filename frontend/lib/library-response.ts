@@ -1,4 +1,4 @@
-import type { Film, Game, Identity } from "./types";
+import { teamRoles, type Film, type Game, type Identity } from "./types";
 
 // A misrouted request may return a successful HTTP response with an unrelated
 // payload. Never publish partial data or turn a malformed response into [].
@@ -7,7 +7,18 @@ export function validIdentity(me: Identity) {
     !!me &&
     typeof me.username === "string" &&
     ["accounts", "proxy", "development"].includes(me.mode) &&
-    ["coach", "player"].includes(me.role) &&
+    teamRoles.includes(me.role) &&
+    (me.memberships === undefined ||
+      (Array.isArray(me.memberships) &&
+        me.memberships.every(
+          (entry) =>
+            entry &&
+            typeof entry.team_id === "string" &&
+            entry.team_id.length > 0 &&
+            typeof entry.team_name === "string" &&
+            teamRoles.includes(entry.role),
+        ))) &&
+    (me.default_team_id == null || typeof me.default_team_id === "string") &&
     (me.email === undefined || typeof me.email === "string") &&
     (me.is_maintainer === undefined || typeof me.is_maintainer === "boolean") &&
     // Only explicit null means an accounts user has no team membership.

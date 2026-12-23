@@ -15,7 +15,27 @@ export class ApiResponseFallbackError extends ApiResponseError {
   }
 }
 
+// A tab keeps its original team until it leaves the room. The server independently
+// resolves the cookie and membership; this header can only reject stale requests.
+let expectedTeam: string | undefined;
+export function bindTeam(teamId?: string) {
+  expectedTeam = teamId;
+}
+export function teamHeaders(): Record<string, string> {
+  return expectedTeam === undefined ? {} : { "X-Filmhub-Team": expectedTeam };
+}
+export function checkTeamConflict(status: number, detail?: string) {
+  if (status === 409 && detail === "Active team changed. Reload Film Hub.")
+    window.dispatchEvent(new Event("filmhub-team-changed"));
+}
+
 export async function apiFetch(input: RequestInfo | URL, init?: RequestInit) {
+  const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+  const headers = new Headers(
+    init?.headers ?? (input instanceof Request ? input.headers : undefined),
+  );
+  const scoped = /\/(api|admin)\//.test(url);
+  if (scoped && expectedTeam !== undefined) headers.set("X-Filmhub-Team", expectedTeam);
   const controller = new AbortController();
   const originalSignal = init?.signal ?? (input instanceof Request ? input.signal : undefined);
   const cancel = () => controller.abort(originalSignal?.reason);
@@ -30,6 +50,7 @@ export async function apiFetch(input: RequestInfo | URL, init?: RequestInit) {
   try {
     response = await fetch(input, {
       ...init,
+      headers,
       signal: controller.signal,
       credentials: "include",
       cache: "no-store",
@@ -44,14 +65,15 @@ export async function apiFetch(input: RequestInfo | URL, init?: RequestInit) {
     clearTimeout(timer);
     originalSignal?.removeEventListener("abort", cancel);
   }
-  if (response.status === 401 && typeof window !== "undefined") {
-    const url = new URL(
-      typeof input === "string" ? input : input instanceof URL ? input.href : input.url,
-      window.location.href,
-    );
-    if (/\/(api|admin)\//.test(url.pathname))
-      window.dispatchEvent(new Event("filmhub-session-expired"));
+  if (response.status === 409 && expectedTeam !== undefined) {
+    const payload = await response
+      .clone()
+      .json()
+      .catch(() => null);
+    checkTeamConflict(response.status, payload?.detail);
   }
+  if (response.status === 401 && scoped && typeof window !== "undefined")
+    window.dispatchEvent(new Event("filmhub-session-expired"));
   return response;
 }
 

@@ -96,7 +96,7 @@ class DrawingOut(BaseModel):
 
 
 def coach(user: Identity = Depends(identity)):
-    if user.role != "coach":
+    if not user.can_coach:
         raise HTTPException(403, "Coach access required.")
     return user
 

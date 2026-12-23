@@ -2,6 +2,7 @@
 
 import { useLayoutEffect, useRef, useState } from "react";
 import ActionIcon from "../../components/action-icon";
+import { DefaultTeam, roleNames } from "./team-switcher";
 import PalettePicker from "./palette-picker";
 import { Button, Feedback } from "../../components/ui";
 import { useLocale } from "../../lib/locale";
@@ -18,6 +19,7 @@ type Props = {
   busy: boolean;
   saving: boolean;
   onSavingChange: (saving: boolean) => void;
+  onTeamsChange: (updated: Identity) => void;
   onProfileChange: (updated: Identity) => void;
   photoBusy: boolean;
   onPhotoBusyChange: (busy: boolean) => void;
@@ -34,6 +36,7 @@ export default function ProfilePage({
   busy,
   saving,
   onSavingChange,
+  onTeamsChange,
   onProfileChange,
   photoBusy,
   onPhotoBusyChange,
@@ -68,7 +71,7 @@ export default function ProfilePage({
           {
             label: t("Team role"),
             icon: "person",
-            value: t(identity.role === "coach" ? "Coach" : "Player"),
+            value: t(roleNames[identity.role]),
           } as const,
         ]
       : []),
@@ -240,6 +243,14 @@ export default function ProfilePage({
           aria-labelledby="account-tab-Preferences"
           hidden={section !== "Preferences"}
         >
+          {account && (
+            <DefaultTeam
+              api={api}
+              identity={identity}
+              disabled={busy || saving || photoBusy}
+              onUpdate={onTeamsChange}
+            />
+          )}
           <PalettePicker />
         </div>
         {identity.mode === "accounts" && (

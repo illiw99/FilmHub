@@ -62,11 +62,16 @@ export type PersonalDetails = {
   jersey_number?: string | null;
   position?: string | null;
 };
+export const teamRoles = ["player", "coach", "manager"] as const;
+export type TeamRole = (typeof teamRoles)[number];
+export type TeamMembership = { team_id: string; team_name: string; role: TeamRole };
 export type Identity = PersonalDetails & {
   user_id?: string | null;
   avatar_version?: string | null;
   username: string;
-  role: "coach" | "player";
+  role: TeamRole;
+  memberships?: TeamMembership[];
+  default_team_id?: string | null;
   mode: "development" | "proxy" | "accounts";
   email?: string;
   is_maintainer?: boolean;

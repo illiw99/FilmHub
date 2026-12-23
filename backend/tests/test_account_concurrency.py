@@ -453,3 +453,19 @@ def test_maintainer_photo_create_and_stale_writes_use_returned_version(app_clien
     assert admin.delete(url, params=params, headers=ORIGIN).status_code == 409
     params["version"] = replaced.json()["avatar_version"]
     assert admin.delete(url, params=params, headers=ORIGIN).status_code == 204
+
+
+def test_one_team_code_can_only_be_redeemed_by_one_account(app_clients):
+    _, sessions, admin, coach1, coach2, _ = app_clients
+    team_id = admin.post("/api/me/teams", json={"name": "New"}, headers=ORIGIN).json()["team_id"]
+    code = admin.post("/api/team/codes", json={"role": "player"}, headers=ORIGIN).json()["token"]
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = [
+            pool.submit(client.post, "/api/me/join-team", json={"token": code}, headers=ORIGIN)
+            for client in (coach1, coach2)
+        ]
+        assert sorted(result.result(10).status_code for result in results) == [200, 400]
+    with sessions() as db:
+        assert (
+            len(db.scalars(select(Membership).filter_by(team_id=team_id, role="player")).all()) == 1
+        )

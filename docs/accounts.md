@@ -7,12 +7,69 @@ has been performed.
 
 ## Account model
 
-One initial team owns the existing library. Users have separate team memberships
-with coach/player roles. Games and films carry team ownership; clips and comments
-inherit it through their film. Every team API operation, including playback,
-checks that ownership. A global maintainer manages accounts and invitations but
-needs a team membership to view its library. The first maintainer receives a
-coach membership during bootstrap. In the maintainer console, **Teams** creates and renames a team. **Users** shows the assigned team and role. Transferring an account ends its active sessions. On its next login the account opens the new team’s library. The old team keeps its games and footage.
+One account can belong to several teams. Its name, login, photo and personal
+details are shared; roles, member tags, sessions, videos, discussions, playbooks
+and saved views are team-specific. A player on **Herren** can be a coach on
+**Damen** without getting coach controls on Herren. The server checks membership
+and role on each request, including video playback.
+
+### Switch teams and choose a default
+
+- Open the team dropdown beside **Film Hub**. The check marks the current team;
+  **Default team** marks the one that opens at sign-in. Choose a team to open
+  its **Sessions**. Finish uploads and save edits before switching.
+- Under **My profile → Preferences → Default team**, choose the team that should
+  open on your next sign-in. This setting follows the account across devices.
+  Changing it does not switch the team you are currently watching.
+- The active team belongs to the login session. Reloading keeps it, and signing
+  in on a second device does not change it. Other tabs sharing the cookie need
+  to reload after a switch. Film Hub rejects requests carrying a stale team
+  header instead of silently writing to another library.
+- **Create team** in the dropdown creates an empty library and makes you its
+  manager. It does not copy other teams’ members or footage. **Join team**
+  accepts a private, single-use code for an existing account. Creating or joining
+  opens that team without replacing an existing default.
+
+### Access levels
+
+| Scope | Role | Permissions |
+| --- | --- | --- |
+| Team | Player | Watch, filter, review stats and join discussions. |
+| Team | Coach | Player capabilities plus session and video management, scouting, drawings, and onboarding new players or coaches. |
+| Team | Manager | Coach capabilities plus the team roster, one-use join codes, changing player/coach roles and removing those memberships. |
+| Site | Maintainer | Manage accounts, memberships (including managers), invitations, teams and operations in the admin console. Film access still requires a team membership. |
+
+Any signed-in account can create a **new** team. Manager rights apply only to
+that team. A manager cannot promote anyone to manager or edit another manager.
+The first maintainer gets a coach membership in the initial team. Development
+and proxy modes retain their single-library behavior.
+
+### Assign people without moving them
+
+- **Existing account, manager:** open the team dropdown → **Team members**,
+  select the role under **Join code**, then **Create code**. Send it privately.
+  Anyone with a signed-in account and this code can claim that role once within
+  24 hours. Never share a coach code publicly. The recipient chooses **Join team**
+  and pastes the code. Joining cannot overwrite an existing role.
+- **Existing account, maintainer:** in **Admin console → Users**, choose the
+  **Memberships** icon beside the team, select **Add team** and a role, and
+  choose **Assign team**. Leave **Replace current team instead** unchecked to
+  keep the original team. A replacement is only offered for a single membership;
+  it clears that membership’s tags and signs the account out.
+- In the roster row, select a membership before editing its role or tags. When
+  filtering by team, role and tag, one membership must match all three. Removing
+  a membership does not delete the account or its other memberships. If the
+  selected team is removed, Film Hub falls back to a remaining membership or
+  shows the no-team screen.
+- **New account:** invite or create a member as described below. An invitation
+  to create an account is different from a code to join with an existing login.
+
+Migration `0022` backfills defaults and active sessions with the team the
+previous version selected. It retains existing roles and film ownership.
+Downgrading to `0021` drops team choices and join codes and converts manager
+roles to coach; restore a backup if the original choices need to be recovered.
+
+### Profile
 
 Select your photo or initials in the top right to open **My profile** (`/profile`).
 The account header keeps **Edit profile**, management tools for your role and
@@ -64,7 +121,7 @@ grant/revoke maintainer access, disable accounts, revoke sessions and issue rese
 links. The last active maintainer cannot be disabled or demoted. Only maintainers
 can manage accounts globally. A coach in account mode can invite or directly create members for their own team using **My profile → Team members**. Players cannot create or invite accounts. A coach cannot access the maintainer console or change existing members through this screen.
 
-The maintainer console has its own address, `/profile/admin`. The coach’s
+The maintainer console has its own address, `/profile/admin`. The team’s
 **Team members** page is at `/profile/team`. Reloading the page stays in
 the selected workspace. Browser Back steps through **My profile** to the
 original clip. **Back to Film Hub** returns to the film room directly, or
@@ -144,15 +201,16 @@ Migration `0018` initializes existing memberships with an empty tag list.
 In **Teams**, choose a different destination team and confirm deletion. The source
 team’s members (including roles and tags), games, videos, and playbook entries move
 to the destination; stored video files stay in place. Existing source-team invitations
-are invalidated. Transfers are rejected if a member already belongs to both teams; resolve that conflict before retrying.
+and unused source join codes are invalidated. If a member already belongs to both
+teams, the destination role and tags win; the transfer does not elevate access.
+Default and active team choices pointing at the removed team follow the transfer.
 Matching playbook choices are combined. The transfer and deletion are recorded in the audit history.
 
-A player or coach is a team role; maintainer is a separate application-wide flag.
 The first maintainer is bootstrapped with a configured email and prompted password.
 An invited member chooses their own name and password using their single-use link;
 a directly created member receives the chosen password privately. Coaches may create
 players or other coaches for their own team only. Existing accounts cannot be moved
-or attached by a coach; contact a maintainer instead.
+or attached by a coach; ask a manager for a join code or a maintainer for an assignment.
 
 ## Invitations and email delivery
 
@@ -298,8 +356,7 @@ login clears that account's failure counter; logout is not throttled. Forwarded
 client-IP headers are not trusted. For wider use, configure per-client edge limits
 at the trusted proxy; multiple backend workers require a shared limiter.
 
-Maintainer two-factor authentication, account recovery beyond a maintainer-issued
-reset, and a team switcher are not implemented in this version.
+Maintainer two-factor authentication is not implemented in this version.
 Do not treat application audit records as tamper-proof against database operators.
 
 # Session lifetime
@@ -313,7 +370,7 @@ are expired by the migration and require a new sign-in.
 
 ### Comment deletion
 
-Coaches and account maintainers can remove comments in their own team. In
+Coaches, managers and account maintainers can remove comments in their own team. In
 accounts mode, a player can also remove their own new comments: ownership is
 bound to their immutable account ID, not their displayed name. Comments created
 before migration 0019 have no verified account owner and can be removed only by

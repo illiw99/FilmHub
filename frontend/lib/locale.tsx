@@ -2,6 +2,44 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
 const german = {
+  Code: "Code",
+  Create: "Erstellen",
+  Manager: "Teamleitung",
+  "Add team": "Team hinzufügen",
+  "Remove from team": "Aus Team entfernen",
+  Memberships: "Mitgliedschaften",
+  "Join code": "Beitrittscode",
+  "Create code": "Code erstellen",
+  "Copy code": "Code kopieren",
+  "Team roster": "Teamkader",
+  "Share this code privately. An existing account can use it once within 24 hours.":
+    "Teile diesen Code vertraulich. Ein bestehendes Konto kann ihn innerhalb von 24 Stunden einmal verwenden.",
+  "Code copied.": "Code kopiert.",
+  "Select the code above and copy it manually.": "Markiere den Code oben und kopiere ihn manuell.",
+  "No other teams available.": "Keine weiteren Teams verfügbar.",
+  "Could not refresh the team list.": "Die Teamliste konnte nicht aktualisiert werden.",
+  "My teams": "Meine Teams",
+  "Switch team": "Team wechseln",
+  "Join team": "Team beitreten",
+  "Default team": "Standardteam",
+  "Opens automatically when you sign in.": "Wird bei der Anmeldung automatisch geöffnet.",
+  "Default team saved.": "Standardteam gespeichert.",
+  "You’ll manage the new team. Your other memberships won’t change.":
+    "Du leitest das neue Team. Deine anderen Mitgliedschaften bleiben bestehen.",
+  "Enter the one-time code from your team manager.":
+    "Gib den einmaligen Code deiner Teamleitung ein.",
+  "This code is invalid or expired. Ask for a new code.":
+    "Dieser Code ist ungültig oder abgelaufen. Bitte fordere einen neuen an.",
+  "You already belong to this team.": "Du gehörst bereits zu diesem Team.",
+  "Could not update your teams. Please try again.":
+    "Deine Teams konnten nicht aktualisiert werden. Bitte versuche es erneut.",
+  "Your active team changed. Reload to continue.":
+    "Dein aktives Team hat sich geändert. Lade die Seite neu, um fortzufahren.",
+  "Reload Film Hub": "Film Hub neu laden",
+  "Discard unsaved edits and pending uploads and change teams?":
+    "Ungespeicherte Eingaben und ausstehende Uploads verwerfen und das Team wechseln?",
+  "Create a team or join one with a code from your team manager.":
+    "Erstelle ein Team oder tritt mit einem Code deiner Teamleitung bei.",
   "Edit user": "Konto bearbeiten",
   "Display name": "Anzeigename",
   "Login email": "E-Mail für die Anmeldung",

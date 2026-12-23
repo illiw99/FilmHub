@@ -518,3 +518,45 @@ def test_profile_upgrade_preserves_names_without_guessing_boundaries(tmp_path):
         columns = {column["name"] for column in inspect(db).get_columns("users")}
         assert not columns.intersection({"first_name", "last_name", "jersey_number", "position"})
     engine.dispose()
+
+
+def test_multi_team_upgrade_pins_previous_selection_and_preserves_memberships(tmp_path):
+    url = f"sqlite:///{tmp_path / 'teams.db'}"
+    env = {**os.environ, "DATABASE_URL": url}
+    backend = Path(__file__).resolve().parents[1]
+
+    def migrate(*args):
+        subprocess.run([sys.executable, "-m", "alembic", *args], cwd=backend, env=env, check=True)
+
+    migrate("upgrade", "0021")
+    engine = create_engine(url)
+    with engine.begin() as db:
+        db.execute(text("INSERT INTO teams (id,name) VALUES ('b','B'), ('a','A')"))
+        db.execute(
+            text(
+                "INSERT INTO users (id,email,name,password_hash,disabled,is_maintainer) VALUES ('u','u','U','hash',0,0)"
+            )
+        )
+        db.execute(
+            text(
+                "INSERT INTO memberships (id,user_id,team_id,role) VALUES ('m1','u','b','coach'), ('m2','u','a','player')"
+            )
+        )
+        db.execute(
+            text(
+                "INSERT INTO login_sessions (digest,user_id,expires_at,idle_expires_at) VALUES ('d','u','2099-01-01','2099-01-01')"
+            )
+        )
+    migrate("upgrade", "head")
+    with engine.begin() as db:
+        assert db.execute(text("SELECT default_team_id FROM users")).scalar() == "a"
+        assert db.execute(text("SELECT active_team_id FROM login_sessions")).scalar() == "a"
+        db.execute(text("UPDATE memberships SET role='manager' WHERE team_id='b'"))
+    migrate("downgrade", "0021")
+    with engine.connect() as db:
+        assert db.execute(text("SELECT team_id,role FROM memberships ORDER BY team_id")).all() == [
+            ("a", "player"),
+            ("b", "coach"),
+        ]
+        assert "team_join_codes" not in inspect(db).get_table_names()
+    engine.dispose()

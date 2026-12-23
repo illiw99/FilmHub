@@ -33,7 +33,7 @@ app.add_middleware(
     allow_origins=config.CORS_ORIGINS,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "DELETE", "PATCH"],
-    allow_headers=["Content-Type", "Range"],
+    allow_headers=["Content-Type", "Range", "X-Filmhub-Team"],
     expose_headers=["Content-Range", "Accept-Ranges"],
 )
 
@@ -43,7 +43,7 @@ from .team_access import get_db
 
 
 def coach(user: Identity = Depends(identity)):
-    if user.role != "coach":
+    if not user.can_coach:
         raise HTTPException(403, "Coach access required.")
     return user
 
@@ -866,7 +866,7 @@ class CommentOut(CommentInput):
 
 def can_delete_comment(comment: Comment, user: Identity) -> bool:
     return (
-        user.role == "coach"
+        user.can_coach
         or (user.mode == "accounts" and user.is_maintainer)
         or (
             user.mode == "accounts"
@@ -972,6 +972,9 @@ def delete_film(film_id: str, db: Session = Depends(get_db), user: Identity = De
 
 app.include_router(api)
 app.include_router(account_router)
+from .team_memberships import router as membership_router
+
+app.include_router(membership_router)
 app.include_router(avatar_router)
 from .drawings import router as drawing_router
 

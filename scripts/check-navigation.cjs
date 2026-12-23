@@ -2770,8 +2770,13 @@ test('maintainer can create and rename a team, choose it for an invite and assig
   await page.getByRole('status').filter({hasText:'Changes saved.'}).waitFor();
   assert.equal(invitation.team_id,'away');
   await page.getByRole('tab',{name:'Users',exact:true}).click();
-  await page.getByLabel('Team for player@example.test').selectOption('away');
-  await answerConfirmation(page, 'Assign team');
+  await button('Memberships: player@example.test').click();
+  await page.getByLabel('Add team', {exact:true}).selectOption('away');
+  const replace = page.getByLabel('Replace current team instead');
+  assert.equal(await replace.isChecked(), false);
+  await replace.check();
+  await button('Assign team').click();
+  assert.match(await answerConfirmation(page, 'Transfer to team'), /Home team to U18/);
   await page.waitForFunction(()=>document.querySelector('[aria-label="Team for player@example.test"]')?.value==='away');
   assert.equal(users[0].team_id,'away');
 });
@@ -4892,7 +4897,7 @@ test('German maintainer console localizes teams, role access, invites and audit'
     const body = route.request().postDataJSON();
     if (action === 'teams') teams.push({id:'away', name:body.name});
     if (action === 'teams/away') teams[1].name = body.name;
-    if (action === 'users/p') { userPatch = body; Object.assign(users[0], body); }
+    if (action === 'users/p' || action === 'teams/away/memberships/mp') { userPatch = body; Object.assign(users[0], body); }
     if (action === 'invitations') invitation = body;
     return route.fulfill({json:{}});
   });
@@ -4921,22 +4926,25 @@ test('German maintainer console localizes teams, role access, invites and audit'
   assert.equal(invitation.role, 'coach');
   await page.getByRole('tab', {name:'Nutzer', exact:true}).click();
   await page.getByRole('columnheader', {name:'Admin', exact:true}).waitFor();
-  await page.getByLabel('Team für spieler@example.test').selectOption('away');
-  await answerConfirmation(page, 'Team zuordnen', false);
+  await button('Mitgliedschaften: spieler@example.test').click();
+  await page.getByLabel('Team hinzufügen',{exact:true}).selectOption('away');
+  await page.getByLabel('Bisheriges Team ersetzen').check();
+  await button('Team zuordnen').click();
+  await answerConfirmation(page, 'Zum Team übertragen', false);
   assert.equal(await page.getByLabel('Team für spieler@example.test').inputValue(), 'home');
   assert.equal(userPatch, undefined);
-  await page.getByLabel('Team für spieler@example.test').selectOption('away');
+  await button('Team zuordnen').click();
   const assigned = page.waitForResponse(r => r.url().endsWith('/admin/users/p') && r.request().method()==='PATCH');
-  await answerConfirmation(page, 'Team zuordnen');
-  assert.deepEqual((await assigned).request().postDataJSON(), {team_id:'away'});
+  await answerConfirmation(page, 'Zum Team übertragen');
+  assert.deepEqual((await assigned).request().postDataJSON(), {team_id:'away',role:'player'});
   assert.equal(users[0].team_id, 'away');
   await page.getByRole('status').filter({hasText:'Änderungen gespeichert.'}).waitFor();
   await page.getByLabel('Teamrolle für spieler@example.test').selectOption('coach');
   await answerConfirmation(page, 'Rolle ändern', false);
   assert.equal(await page.getByLabel('Teamrolle für spieler@example.test').inputValue(), 'player');
-  assert.deepEqual(userPatch, {team_id:'away'});
+  assert.deepEqual(userPatch, {team_id:'away',role:'player'});
   await page.getByLabel('Teamrolle für spieler@example.test').selectOption('coach');
-  const changed = page.waitForResponse(r => r.url().endsWith('/admin/users/p') && r.request().method()==='PATCH');
+  const changed = page.waitForResponse(r => r.url().endsWith('/admin/teams/away/memberships/mp') && r.request().method()==='PATCH');
   await answerConfirmation(page, 'Rolle ändern');
   assert.deepEqual((await changed).request().postDataJSON(), {role:'coach'});
   assert.deepEqual(userPatch, {role:'coach'});
@@ -7012,4 +7020,154 @@ test('German report help stays reachable with its trigger in the middle of a sho
       await help.waitFor({state:'hidden'});
     }
   }
+});
+
+test('team dropdown switches rooms and permissions independently of the sign-in preference', async t => {
+  const { page, identity, games, films } = await fixture(t, true, 'player');
+  const current = {team_id: identity.team_id, team_name: 'Saints · Herren', role: 'player'};
+  const second = {team_id: 'women', team_name: 'Saints · Damen', role: 'coach'};
+  Object.assign(identity, current, {user_id:'dual', memberships:[current,second], default_team_id:current.team_id});
+  const paths = [];
+  await page.route('**/mock-api/api/me/*-team', async route => {
+    const req = route.request();
+    assert.equal(req.method(), 'PUT');
+    assert.equal(req.headers()['x-filmhub-team'], identity.team_id);
+    assert.deepEqual(req.postDataJSON(), {team_id:second.team_id});
+    if (req.url().endsWith('/default-team')) identity.default_team_id = second.team_id;
+    else {
+      Object.assign(identity, second);
+      games[0].title = 'Women practice';
+      films.splice(0);
+    }
+    paths.push(req.url().split('/').pop());
+    await route.fulfill({ json: identity });
+  });
+  await page.setViewportSize({width:320,height:680});
+  await page.goto(base);
+  const menu = page.locator('.teamTrigger');
+  await menu.waitFor();
+  assert.equal(await page.locator('.manageVideosTab').count(), 0);
+  await menu.press('Enter');
+  assert.equal(await page.locator('.teamChoice').count(),2);
+  assert.ok(await page.locator('.teamChoice[aria-current=true]').evaluate(el => el === document.activeElement));
+  assert.ok(await page.locator('.teamDropdown').evaluate(el => el.getBoundingClientRect().right <= innerWidth && document.documentElement.scrollWidth <= innerWidth));
+  await page.keyboard.press('Escape');
+  assert.ok(await menu.evaluate(el => el === document.activeElement));
+  await page.locator('.profileButton').click();
+  await page.getByRole('tab',{name:'Preferences'}).click();
+  const preference = page.getByLabel('Default team',{exact:true});
+  await preference.selectOption('women');
+  await page.getByText('Default team saved.').waitFor();
+  assert.equal(await menu.innerText(), current.team_name);
+  await menu.click();
+  const team = page.locator('.teamChoice').filter({hasText:second.team_name});
+  assert.match(await team.innerText(), /Coach · Default team/);
+  await team.click();
+  await page.waitForURL(base+'/');
+  await page.getByRole('button',{name:/Women practice/}).waitFor();
+  await page.locator('.manageVideosTab').waitFor();
+  assert.equal(await menu.innerText(), second.team_name);
+  assert.deepEqual(paths,['default-team','active-team']);
+  await page.reload();
+  await page.locator('.manageVideosTab').waitFor();
+  assert.equal(await menu.innerText(), second.team_name);
+});
+
+test('team switching protects a queued upload and stale tabs cannot silently change teams', async t => {
+  const {page,identity} = await fixture(t);
+  const current = { team_id: identity.team_id, team_name: identity.team_name, role: 'manager' };
+  Object.assign(identity, current, { memberships: [current,{team_id:'second',team_name:'Second team',role:'player'}], default_team_id:current.team_id });
+  let attempts = 0;
+  await page.route('**/mock-api/api/me/active-team', route => {
+    attempts++;
+    return route.fulfill({status:409,json:{detail:'Active team changed. Reload Film Hub.'}});
+  });
+  await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');
+  await page.getByRole('button',{name:'Add clips',exact:true}).click();
+  await page.locator('#add-plays-panel input[type=file]').setInputFiles({name:'queued.webm', mimeType:'video/webm', buffer:Buffer.from('fixture')});
+  await page.locator('.queueFile strong').waitFor();
+  const choose = async () => {
+    await page.locator('.teamTrigger').click();
+    await page.locator('.teamChoice').filter({hasText:'Second team'}).click();
+  };
+  await choose();
+  assert.match(await answerConfirmation(page, 'Switch team', false), /pending uploads/);
+  assert.equal(await page.locator('.queueFile strong').innerText(),'queued.webm');
+  assert.equal(attempts,0);
+  await choose();
+  await answerConfirmation(page,'Switch team');
+  await page.getByRole('button',{name:'Reload Film Hub'}).waitFor();
+  assert.equal(attempts,1);
+  assert.equal(await page.locator('.queueFile strong').innerText(),'queued.webm');
+});
+
+test('an account with no team can create one, then join another using a code', async t => {
+  const { page, identity, games, films } = await fixture(t, true, 'player');
+  Object.assign(identity, {team_id:null, team_name:null, default_team_id:null, memberships:[]});
+  games.length = films.length = 0;
+  await page.route('**/mock-api/api/me/*', async route => {
+    const req = route.request();
+    assert.equal(req.method(), 'POST');
+    const create = req.url().endsWith('/teams');
+    if (!create && req.postDataJSON().token === 'expired') {
+      return route.fulfill({ status:400,json:{detail:'This team code is invalid or expired.'} });
+    }
+    assert.deepEqual(req.postDataJSON(), create ? {name:'New team'} : {token:'valid-code'});
+    const team = create ? {team_id:'new',team_name:'New team',role:'manager'} :
+      {team_id:'other',team_name:'Existing team',role:'player'};
+    identity.memberships.push(team);
+    Object.assign(identity, team, {default_team_id:'new'});
+    await route.fulfill({json:identity});
+  });
+  const button = name => page.getByRole('button',{name,exact:true});
+  const menu = page.locator('.teamTrigger');
+  await page.goto(base);
+  await menu.click();
+  await button('Create team').click();
+  const field = page.locator('.teamDropdown input');
+  await field.fill('   ');
+  assert.ok(await button('Create team').isDisabled());
+  await field.fill(' New team ');
+  await field.press('Enter');
+  await menu.filter({hasText:'New team'}).waitFor();
+  await button('New session').waitFor();
+  await menu.click();
+  assert.ok(await button('Team members').isVisible());
+  await button('Join team').click();
+  await field.fill('expired');
+  await field.press('Enter');
+  await page.locator('.teamDropdown [role=alert]').waitFor();
+  await field.fill('valid-code');
+  await field.press('Enter');
+  await menu.filter({hasText:'Existing team'}).waitFor();
+  assert.equal(await button('New session').count(),0);
+  await menu.click();
+  assert.equal(await button('Team members').count(),0);
+  assert.match(await page.locator('.teamChoice').first().innerText(),/Manager · Default team/);
+});
+
+test('cancelling a team switch preserves unsaved membership tags', async t => {
+  const {page,identity} = await fixture(t);
+  const current = {team_id:'first',team_name:'First team',role:'coach'};
+  const other = {team_id:'second',team_name:'Second team',role:'player'};
+  Object.assign(identity,current,{is_maintainer:true,memberships:[current,other]});
+  const member = {...current,membership_id:'member',tags:[],tags_version:0};
+  const user = {...member,id:'p',email:'p@example.test',name:'Player',memberships:[member]};
+  await page.route('**/mock-api/admin/**',r => {
+    const path = r.request().url().split('/admin/')[1];
+    return r.fulfill({json:({users:[user],teams:[{id:'first',name:'First team'}],diagnostics:{processing_failures:[]}})[path] ?? []});
+  });
+  let attempts = 0;
+  await page.route('**/mock-api/api/me/active-team',r => {
+    attempts++;
+    return r.fulfill({status:403,json:{}});
+  });
+  await page.goto(base+'/profile/admin');
+  const tags = page.getByLabel('Member tags for p@example.test');
+  await tags.fill('Linebacker');
+  await page.locator('.teamTrigger').click();
+  await page.locator('.teamChoice').filter({hasText:'Second team'}).click();
+  await answerConfirmation(page,'Switch team',false);
+  assert.equal(attempts,0);
+  assert.equal(await tags.inputValue(),'Linebacker');
 });

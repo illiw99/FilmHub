@@ -23,11 +23,12 @@ import {
   filterGroups,
 } from "../features/library/play-filters";
 import AdminConsole from "../features/accounts/admin-console";
+import TeamSwitcher from "../features/accounts/team-switcher";
 import TeamMembers from "../features/accounts/team-members";
-import { apiFetch, apiJson } from "../lib/api-client";
+import { apiFetch, apiJson, bindTeam } from "../lib/api-client";
 import { validIdentity, validLibrary } from "../lib/library-response";
 import { normalizeApiUrl } from "../lib/api-url";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import SessionForm, { sessionDate, sessionTypes } from "../features/library/session-form";
 import SessionDialog from "../features/library/session-dialog";
 import AllPlays from "../features/library/all-plays";
@@ -117,6 +118,18 @@ function columnText(film: Film, label: string): string {
 }
 
 export default function Home() {
+  const { t } = useLocale();
+  const [leavingTeam, setLeavingTeam] = useState(false);
+  useEffect(() => {
+    // Unmount editors and their unload guards before opening a fresh room.
+    // No filters, drafts, selections or pending responses cross team boundaries.
+    if (leavingTeam) window.location.replace("/");
+  }, [leavingTeam]);
+  if (leavingTeam) return <LoadingState label={t("Connecting to Film Hub…")} kind="list" />;
+  return <FilmRoom leaveTeam={() => setLeavingTeam(true)} />;
+}
+
+function FilmRoom({ leaveTeam }: { leaveTeam: () => void }) {
   const { locale, t } = useLocale();
   const [api, setApi] = useState("");
   const revision = useRef(0);
@@ -149,12 +162,43 @@ export default function Home() {
   const profileOpen = accountPage === "/profile";
   const managementPage = underneath ?? accountPage;
   const adminOpen = accountPage === "/profile/admin" || accountPage === "/profile/team";
+  const [hasTagDrafts, setHasTagDrafts] = useState(false);
   const [profileSaving, setProfileSaving] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [profileError, setProfileError] = useState("");
   const profileOrigin = useRef<string | null>(null);
   const profileButton = useRef<HTMLButtonElement>(null);
   const [identity, setIdentity] = useState<Identity | null>(null);
+  const [teamChanged, setTeamChanged] = useState(false);
+  const updateTeams = useCallback((updated: Identity) => {
+    setIdentity((current) =>
+      current && current.user_id === updated.user_id && current.team_id === updated.team_id
+        ? {
+            ...current,
+            memberships: updated.memberships,
+            default_team_id: updated.default_team_id,
+            team_name: updated.team_name,
+            role: updated.role,
+          }
+        : current,
+    );
+  }, []);
+  useEffect(() => {
+    if (identity?.mode !== "accounts") return;
+    function changed() {
+      setTeamChanged(true);
+      document.querySelectorAll("video").forEach((video) => video.pause());
+    }
+    function onStorage(event: StorageEvent) {
+      if (event.key === "filmhub-team-changed") changed();
+    }
+    window.addEventListener("filmhub-team-changed", changed);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener("filmhub-team-changed", changed);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, [identity?.mode]);
   const ownerKey = identity
     ? JSON.stringify([
         identity.mode,
@@ -162,7 +206,8 @@ export default function Home() {
         identity.team_id,
       ])
     : null;
-  const draftOwner = identity?.role === "coach" ? (ownerKey ?? "") : "";
+  const coach = identity?.role === "coach" || identity?.role === "manager";
+  const draftOwner = coach ? (ownerKey ?? "") : "";
   // Keep unsent comments in memory across clip and panel changes, never across accounts.
   const commentDrafts = useMemo(() => new Map<string, string>(), [ownerKey]);
   const scoutDraftStore = useScoutDraftStore(draftOwner);
@@ -296,7 +341,7 @@ export default function Home() {
   const [error, setError] = useState("");
   const [pollFailed, setPollFailed] = useState(false);
   const [message, setMessage] = useState("");
-  const coach = identity?.role === "coach";
+
   const game = games.find((item) => item.id === gameId);
   const gameKind = game ? sessionTypes.find((item) => item.value === game.session_type)?.label : "";
   const sessionSummary = game
@@ -500,12 +545,12 @@ export default function Home() {
     const allowed =
       accountPage === "/profile/admin"
         ? identity.is_maintainer
-        : identity.mode === "accounts" && identity.role === "coach" && identity.team_id;
+        : identity.mode === "accounts" && coach && identity.team_id;
     if (!allowed) {
       window.history.replaceState(null, "", "/profile");
       setAccountPage("/profile");
     }
-  }, [accountPage, adminOpen, identity]);
+  }, [accountPage, adminOpen, identity, coach]);
 
   useEffect(() => {
     function restoreLocation() {
@@ -663,6 +708,8 @@ export default function Home() {
     function expired() {
       if (identity?.mode !== "accounts") return;
       revision.current += 1;
+      bindTeam();
+      setTeamChanged(false);
       setIdentity(null);
       profileOrigin.current = null;
       setFilms([]);
@@ -742,6 +789,8 @@ export default function Home() {
     const meResponse = await apiFetch(`${base}/api/me`);
     if (meResponse.status === 401) {
       const status = await apiJson<{ mode: string }>(`${base}/auth/status`);
+      bindTeam();
+      setTeamChanged(false);
       setIdentity(null);
       setFilms([]);
       setGames([]);
@@ -756,6 +805,7 @@ export default function Home() {
     if (!meResponse.ok) throw new Error(t("Could not check your account. Please try again."));
     const me: Identity = await meResponse.json();
     if (!validIdentity(me)) throw new Error(t("Could not check your account. Please try again."));
+    bindTeam(me.mode === "accounts" && me.memberships ? (me.team_id ?? "") : undefined);
     if (me.mode === "accounts" && !me.team_id) {
       setIdentity(me);
       setNeedsLogin(false);
@@ -939,6 +989,27 @@ export default function Home() {
     }
   }
 
+  async function canLeaveTeam() {
+    if (busy || photoBusy || profileSaving || playbookBusy || scoutDraftStore.pending.size)
+      return false;
+    if (
+      playbookDirty ||
+      hasTagDrafts ||
+      pendingUploads ||
+      commentDrafts.size ||
+      Object.keys(drafts).length ||
+      Object.keys(drawingDrafts).length ||
+      Object.keys(scoutDraftStore.drafts).length ||
+      document.querySelector(".profileEditor")
+    ) {
+      return confirm(
+        "Switch team",
+        t("Discard unsaved edits and pending uploads and change teams?"),
+      );
+    }
+    return true;
+  }
+
   async function signOut() {
     if (playbookBusy) return;
     const otherPending = !!(
@@ -962,6 +1033,8 @@ export default function Home() {
     try {
       await apiJson(`${api}/auth/logout`, { method: "POST" });
       revision.current += 1;
+      bindTeam();
+      setTeamChanged(false);
       setIdentity(null);
       profileOrigin.current = null;
       setPlaybookDirty(false);
@@ -1084,6 +1157,8 @@ export default function Home() {
         token={authToken}
         onSignedIn={() => {
           applyLocation(readFilmLocation(new URL(window.location.href)));
+          bindTeam();
+          setTeamChanged(false);
           setIdentity(null);
           setFilms([]);
           setGames([]);
@@ -1202,15 +1277,53 @@ export default function Home() {
         }}
       />
     ) : null;
+  const hasTeamMenu = identity?.mode === "accounts" && !!identity.memberships;
   const topbar = (
     <div className="appTopbar">
-      <BrandHome
-        team={identity ? identity.team_name || t("Team library") : undefined}
-        onHome={identity ? goHome : undefined}
-        disabled={busy || playbookBusy}
-      />
+      <div className={hasTeamMenu ? "teamNavigation" : "brandOnly"}>
+        <BrandHome
+          team={identity && !hasTeamMenu ? identity.team_name || t("Team library") : undefined}
+          onHome={identity ? goHome : undefined}
+          disabled={busy || playbookBusy}
+        />
+        {hasTeamMenu && (
+          <TeamSwitcher
+            key={ownerKey}
+            api={api}
+            identity={identity}
+            disabled={
+              busy ||
+              playbookBusy ||
+              photoBusy ||
+              profileSaving ||
+              !!scoutDraftStore.pending.size ||
+              teamChanged
+            }
+            onUpdate={updateTeams}
+            canLeave={canLeaveTeam}
+            onSwitch={() => {
+              try {
+                localStorage.setItem("filmhub-team-changed", String(Date.now()));
+              } catch {
+                /* The API also rejects stale tabs. */
+              }
+              leaveTeam();
+            }}
+            onRoster={
+              coach && identity.team_id && !accountPage
+                ? () => {
+                    const url = new URL(window.location.href);
+                    const origin = profileOrigin.current ?? filmUrl(readFilmLocation(url), url);
+                    window.history.pushState({ filmhubProfile: origin }, "", "/profile/team");
+                    setAccountPage("/profile/team");
+                  }
+                : undefined
+            }
+          />
+        )}
+      </div>
       <div className="accountActions">
-        {(identity || startupIssue) && <LocaleSwitch />}
+        {(identity || startupIssue) && <LocaleSwitch compact={hasTeamMenu && compact} />}
         {identity ? <ModeToggle /> : startupIssue && <AppearanceMenu />}
         {identity && (
           <button
@@ -1280,6 +1393,20 @@ export default function Home() {
         </p>
       )}
       {topbar}
+      {teamChanged && (
+        <div role="alert" className="notice error">
+          {t("Your active team changed. Reload to continue.")}
+          <button
+            type="button"
+            className="secondary"
+            onClick={async () => {
+              if (await canLeaveTeam()) leaveTeam();
+            }}
+          >
+            {t("Reload Film Hub")}
+          </button>
+        </div>
+      )}
       {(profileOpen || photoBusy || profileSaving) && identity && (
         <div hidden={!profileOpen}>
           <ProfilePage
@@ -1290,6 +1417,7 @@ export default function Home() {
             error={profileError}
             saving={profileSaving}
             onSavingChange={setProfileSaving}
+            onTeamsChange={updateTeams}
             onProfileChange={(updated) => {
               setIdentity((current) => {
                 if (current?.mode !== "accounts" || current.user_id !== updated.user_id)
@@ -1322,8 +1450,7 @@ export default function Home() {
             onClose={closeAccountPage}
             onSignOut={signOut}
             onManage={
-              identity.is_maintainer ||
-              (identity.mode === "accounts" && identity.role === "coach" && identity.team_id)
+              identity.is_maintainer || (identity.mode === "accounts" && coach && identity.team_id)
                 ? async () => {
                     if (underneath) return closeAccountPage();
                     if (playbookMounted && !(await leavePlaybook())) return;
@@ -1342,6 +1469,7 @@ export default function Home() {
           <AdminConsole
             key={ownerKey}
             actorId={identity.user_id ?? ""}
+            onTagDraftsChange={setHasTagDrafts}
             api={api}
             onClose={closeAccountPage}
             onChanged={() => {
@@ -1351,11 +1479,12 @@ export default function Home() {
         )}
         {managementPage === "/profile/team" &&
           identity.mode === "accounts" &&
-          identity.role === "coach" &&
+          coach &&
           identity.team_id && (
             <TeamMembers
               key={ownerKey}
               api={api}
+              role={identity.role}
               teamId={identity.team_id}
               teamName={identity.team_name || t("Team library")}
               onClose={closeAccountPage}
@@ -1373,7 +1502,9 @@ export default function Home() {
             <h1>{t("Your account is ready")}</h1>
             <p>
               {t(
-                "You don’t have a team membership yet. Contact your maintainer for access to the library.",
+                hasTeamMenu
+                  ? "Create a team or join one with a code from your team manager."
+                  : "You don’t have a team membership yet. Contact your maintainer for access to the library.",
               )}
             </p>
           </section>

@@ -37,6 +37,7 @@ when moving responsibilities; read only the paths needed for a task.
 | Maintainer edits to a member’s name, sign-in details and private photo | `frontend/features/accounts/admin-user-editor.tsx`, `frontend/features/accounts/admin-user-editor.css`, `backend/app/accounts.py`, `backend/app/avatars.py`, `docs/accounts.md` |
 | Accounts, sessions, invitations, audit and bootstrap | `backend/app/accounts.py`, `backend/app/account_models.py` |
 | Transactional change audit, worker history and display | `backend/app/team_access.py`, `backend/app/main.py`, `backend/app/accounts.py`, `backend/app/worker.py`, `frontend/features/accounts/admin-console.tsx`, `docs/accounts.md` |
+| Account team switcher, sign-in default, membership administration and manager join codes | `frontend/features/accounts/team-switcher.tsx`, `frontend/features/accounts/admin-memberships.tsx`, `frontend/features/accounts/team-roster.tsx`, `backend/app/team_memberships.py`, `backend/migrations/versions/0022_team_selection.py`, `backend/tests/test_team_memberships.py` |
 | Request-scoped team isolation | `backend/app/team_access.py` |
 | Account setup and authentication transition | `docs/accounts.md`, `deploy/nginx-filmhub-accounts.conf` |
 | API routes, upload validation, media responses, health | `backend/app/main.py` |

@@ -26,6 +26,7 @@ from .account_models import (
     Membership,
     ProfileAvatar,
     Team,
+    TeamJoinCode,
     User,
     now,
 )
@@ -127,6 +128,15 @@ def personal_details(user: User):
     return {key: getattr(user, key) for key in PersonalDetails.model_fields}
 
 
+TeamRole = Literal["manager", "coach", "player"]
+
+
+class TeamMembership(BaseModel):
+    team_id: str
+    team_name: str
+    role: TeamRole
+
+
 class Identity(PersonalDetails):
     username: str
     role: str
@@ -137,6 +147,12 @@ class Identity(PersonalDetails):
     team_name: str | None = None
     user_id: str | None = None
     avatar_version: str | None = None
+    memberships: list[TeamMembership] = Field(default_factory=list)
+    default_team_id: str | None = None
+
+    @property
+    def can_coach(self):
+        return self.role in ("coach", "manager")
 
     def avatar_owner(self) -> dict[str, str]:
         if self.mode == "accounts":
@@ -148,10 +164,35 @@ class Identity(PersonalDetails):
 
 def profile_identity(user: Identity, db: Session):
     # Only profile responses need the revision; avoid loading images on ordinary API requests.
-    team = db.get(Team, user.team_id) if user.team_id else None
     version = db.scalar(select(ProfileAvatar.version).filter_by(**user.avatar_owner()))
+    if user.mode != "accounts":
+        team = db.get(Team, user.team_id) if user.team_id else None
+        return user.model_copy(
+            update={"team_name": team.name if team else None, "avatar_version": version}
+        )
+    memberships = [
+        TeamMembership(team_id=team_id, team_name=name, role=role)
+        for team_id, name, role in db.execute(
+            select(Team.id, Team.name, Membership.role)
+            .join(Membership, Membership.team_id == Team.id)
+            .where(Membership.user_id == user.user_id)
+            .order_by(Team.name, Team.id)
+        )
+    ]
+    by_team = {item.team_id: item for item in memberships}
+    default = (
+        user.default_team_id if user.default_team_id in by_team else min(by_team, default=None)
+    )
+    selected = by_team.get(user.team_id) or by_team.get(default)
     return user.model_copy(
-        update={"team_name": team.name if team else None, "avatar_version": version}
+        update={
+            "memberships": memberships,
+            "default_team_id": default,
+            "team_id": selected.team_id if selected else None,
+            "team_name": selected.team_name if selected else None,
+            "role": selected.role if selected else "player",
+            "avatar_version": version,
+        }
     )
 
 
@@ -176,9 +217,29 @@ def account_identity(request, db):
     )
     if not user or user.disabled:
         raise HTTPException(401, "Please sign in.")
-    membership = db.scalar(
-        select(Membership).where(Membership.user_id == user.id).order_by(Membership.team_id)
+    result = signed_in_identity(db, user, session.active_team_id)
+    expected = request.headers.get("X-Filmhub-Team")
+    if expected is not None and expected != (result.team_id or ""):
+        raise HTTPException(409, "Active team changed. Reload Film Hub.")
+    return result
+
+
+def preferred_membership(db, user, active_team_id=None):
+    # Preferences never confer access. Resolve the current role on every request.
+    return db.scalar(
+        select(Membership)
+        .where(Membership.user_id == user.id)
+        .order_by(
+            (Membership.team_id == active_team_id).desc(),
+            (Membership.team_id == user.default_team_id).desc(),
+            Membership.team_id,
+        )
+        .limit(1)
     )
+
+
+def signed_in_identity(db, user, active_team_id=None):
+    membership = preferred_membership(db, user, active_team_id)
     return Identity(
         username=user.name,
         **personal_details(user),
@@ -186,6 +247,7 @@ def account_identity(request, db):
         mode="accounts",
         email=user.email,
         is_maintainer=user.is_maintainer,
+        default_team_id=user.default_team_id,
         team_id=membership.team_id if membership else None,
         user_id=user.id,
     )
@@ -289,7 +351,7 @@ class Login(BaseModel):
 class DirectMember(Email):
     password: str = Field(min_length=12, max_length=1024)
     team_id: str = Field(min_length=1, max_length=36)
-    role: Literal["coach", "player"] = "player"
+    role: TeamRole = "player"
 
 
 class Password(BaseModel):
@@ -308,21 +370,23 @@ class Accept(Password):
 
 class Invite(Email):
     team_id: str | None = None
-    role: Literal["coach", "player"] = "player"
+    role: TeamRole = "player"
 
 
 class UserChange(BaseModel):
     team_id: str | None = None
     disabled: bool | None = None
     is_maintainer: bool | None = None
-    role: Literal["coach", "player"] | None = None
+    role: TeamRole | None = None
 
 
 def start_session(db, response, user):
     token = secrets.token_urlsafe(32)
     current = now()
+    membership = preferred_membership(db, user)
     db.add(
         LoginSession(
+            active_team_id=membership.team_id if membership else None,
             digest=digest(token),
             user_id=user.id,
             expires_at=current + timedelta(days=config.AUTH_SESSION_DAYS),
@@ -453,20 +517,7 @@ def login(payload: Login, response: Response, request: Request, db: Session = De
     start_session(db, response, user)
     audit(db, user.id, "login", user.id)
     db.commit()
-    membership = db.scalar(
-        select(Membership).where(Membership.user_id == user.id).order_by(Membership.team_id)
-    )
-    signed_in = Identity(
-        username=user.name,
-        **personal_details(user),
-        role=membership.role if membership else "player",
-        mode="accounts",
-        email=user.email,
-        is_maintainer=user.is_maintainer,
-        team_id=membership.team_id if membership else None,
-        user_id=user.id,
-    )
-    return profile_identity(signed_in, db)
+    return profile_identity(signed_in_identity(db, user), db)
 
 
 @router.post("/auth/logout", dependencies=[Depends(account_mode)])
@@ -514,6 +565,7 @@ def accept(payload: Accept, response: Response, db: Session = Depends(get_db)):
         id=str(uuid4()),
         email=email,
         name=payload.name.strip(),
+        default_team_id=token.team_id,
         password_hash=password_hash(payload.password),
         disabled=False,
         is_maintainer=False,
@@ -751,15 +803,13 @@ def delete_team(
     source_members = db.scalars(
         select(Membership).where(Membership.team_id == team_id).with_for_update()
     ).all()
-    member_ids = [member.user_id for member in source_members]
-    if member_ids and db.scalar(
-        select(Membership.id)
-        .where(
-            Membership.team_id == payload.destination_team_id, Membership.user_id.in_(member_ids)
+    destination_members = set(
+        db.scalars(
+            select(Membership.user_id)
+            .where(Membership.team_id == payload.destination_team_id)
+            .with_for_update()
         )
-        .limit(1)
-    ):
-        raise HTTPException(409, "A member already belongs to the destination team.")
+    )
     source_options = db.scalars(
         select(PlaybookOption).where(PlaybookOption.team_id == team_id)
     ).all()
@@ -786,7 +836,26 @@ def delete_team(
             .where(AccountToken.team_id == team_id)
             .values(team_id=payload.destination_team_id)
         )
-        for model in (Game, Film, PlayPreset, PlaybookOption, Membership):
+        # A merge never elevates an existing destination membership or replaces its tags.
+        db.execute(
+            delete(TeamJoinCode).where(TeamJoinCode.issuer_id.in_([m.id for m in source_members]))
+        )
+        for member in source_members:
+            if member.user_id in destination_members:
+                db.delete(member)
+            else:
+                member.team_id = payload.destination_team_id
+        db.execute(
+            update(User)
+            .where(User.default_team_id == team_id)
+            .values(default_team_id=payload.destination_team_id)
+        )
+        db.execute(
+            update(LoginSession)
+            .where(LoginSession.active_team_id == team_id)
+            .values(active_team_id=payload.destination_team_id)
+        )
+        for model in (Game, Film, PlayPreset, PlaybookOption):
             for record in db.scalars(select(model).where(model.team_id == team_id)):
                 record.team_id = payload.destination_team_id
         audit(
@@ -805,9 +874,24 @@ def delete_team(
     return {"ok": True}
 
 
-def user_out(db, user):
-    membership = db.scalar(
-        select(Membership).where(Membership.user_id == user.id).order_by(Membership.team_id)
+def membership_out(membership):
+    return dict(
+        role=membership.role if membership else None,
+        team_id=membership.team_id if membership else None,
+        membership_id=membership.id if membership else None,
+        tags=membership.tags if membership else [],
+        tags_version=membership.tags_version if membership else None,
+    )
+
+
+def user_out(db, user, memberships=None):
+    if memberships is None:
+        memberships = db.scalars(
+            select(Membership).where(Membership.user_id == user.id).order_by(Membership.team_id)
+        ).all()
+    primary = next(
+        (m for m in memberships if m.team_id == user.default_team_id),
+        memberships[0] if memberships else None,
     )
     return dict(
         id=user.id,
@@ -816,11 +900,8 @@ def user_out(db, user):
         **personal_details(user),
         disabled=user.disabled,
         is_maintainer=user.is_maintainer,
-        role=membership.role if membership else None,
-        team_id=membership.team_id if membership else None,
-        membership_id=membership.id if membership else None,
-        tags=membership.tags if membership else [],
-        tags_version=membership.tags_version if membership else None,
+        memberships=[membership_out(m) for m in memberships],
+        **membership_out(primary),
     )
 
 
@@ -968,6 +1049,7 @@ def create_member_for_team(payload, actor, db, *, scoped_invites=False):
         id=str(uuid4()),
         email=payload.email,
         name=payload.email[:120],
+        default_team_id=payload.team_id,
         password_hash=password_hash(payload.password),
         disabled=False,
         is_maintainer=False,
@@ -1055,7 +1137,13 @@ def users(actor: Identity = Depends(maintainer), db: Session = Depends(get_db)):
         .outerjoin(ProfileAvatar, ProfileAvatar.account_id == User.id)
         .order_by(User.email)
     )
-    return [dict(user_out(db, user), avatar_version=version) for user, version in roster]
+    memberships = {}
+    for member in db.scalars(select(Membership).order_by(Membership.team_id)):
+        memberships.setdefault(member.user_id, []).append(member)
+    return [
+        dict(user_out(db, user, memberships.get(user.id, [])), avatar_version=version)
+        for user, version in roster
+    ]
 
 
 class ManagedProfileChange(ProfileFields):
@@ -1213,7 +1301,7 @@ def change_user(
     maintainers = db.scalars(
         select(User).where(User.is_maintainer.is_(True)).order_by(User.id).with_for_update()
     ).all()
-    user = db.get(User, user_id)
+    user = db.get(User, user_id, populate_existing=True, with_for_update=True)
     if not user:
         raise HTTPException(404, "User not found.")
     disabled = payload.disabled if payload.disabled is not None else user.disabled
@@ -1226,6 +1314,14 @@ def change_user(
     ):
         raise HTTPException(409, "Keep at least one active maintainer.")
     if disabled != user.disabled:
+        if disabled:
+            db.execute(
+                delete(TeamJoinCode).where(
+                    TeamJoinCode.issuer_id.in_(
+                        select(Membership.id).where(Membership.user_id == user_id)
+                    )
+                )
+            )
         audit(db, actor.user_id, "user.disable" if disabled else "user.enable", user.id)
     if maintaining != user.is_maintainer:
         audit(
@@ -1245,7 +1341,7 @@ def change_user(
         team_id = payload.team_id if payload.team_id is not None else old_team or default_team(db)
         if not db.get(Team, team_id):
             raise HTTPException(404, "Team not found.")
-        if len(memberships) > 1 and team_id != old_team:
+        if len(memberships) > 1:
             raise HTTPException(
                 409, "This account has multiple memberships and cannot be transferred here."
             )
@@ -1267,12 +1363,15 @@ def change_user(
             )
         if membership:
             membership.role = role
+            if old_team != team_id or role != "manager":
+                db.execute(delete(TeamJoinCode).where(TeamJoinCode.issuer_id == membership.id))
             if old_team != team_id:
                 membership.tags = []
                 membership.tags_version += 1
             membership.team_id = team_id
         else:
             db.add(Membership(id=str(uuid4()), user_id=user.id, team_id=team_id, role=role))
+        user.default_team_id = team_id
     db.execute(delete(LoginSession).where(LoginSession.user_id == user.id))
     db.commit()
     return user_out(db, user)
@@ -1337,7 +1436,7 @@ def invite(payload: Invite, actor: Identity = Depends(maintainer), db: Session =
 
 
 def team_coach(actor: Identity = Depends(identity), db: Session = Depends(get_db)):
-    if actor.mode != "accounts" or actor.role != "coach" or not actor.team_id or not actor.user_id:
+    if actor.mode != "accounts" or not actor.can_coach or not actor.team_id or not actor.user_id:
         raise HTTPException(403, "Team coach access required.")
     # Team deletion locks teams before memberships. Take a compatible team lock
     # first so an in-flight transfer cannot deadlock the membership and FK locks.
@@ -1354,7 +1453,7 @@ def lock_coach_membership(db, actor):
         .with_for_update()
         .execution_options(populate_existing=True)
     )
-    if not membership or membership.role != "coach":
+    if not membership or membership.role not in ("coach", "manager"):
         raise HTTPException(403, "Team coach access required.")
 
 
@@ -1377,7 +1476,7 @@ def prevent_cross_team_invite(db, email, team_id):
 def create_team_member(
     payload: DirectMember, actor: Identity = Depends(team_coach), db: Session = Depends(get_db)
 ):
-    if payload.team_id != actor.team_id:
+    if payload.team_id != actor.team_id or payload.role == "manager":
         raise HTTPException(403, "Team coach access required.")
     lock_registration_emails(db, payload.email)
     lock_coach_membership(db, actor)
@@ -1394,7 +1493,7 @@ def create_team_member(
 def invite_team_member(
     payload: Invite, actor: Identity = Depends(team_coach), db: Session = Depends(get_db)
 ):
-    if payload.team_id != actor.team_id:
+    if payload.team_id != actor.team_id or payload.role == "manager":
         raise HTTPException(403, "Team coach access required.")
     lock_registration_emails(db, payload.email)
     lock_coach_membership(db, actor)
@@ -1517,6 +1616,7 @@ def bootstrap():
             id=str(uuid4()),
             email=email,
             name=args.name,
+            default_team_id=INITIAL_TEAM,
             password_hash=password_hash(password),
             is_maintainer=True,
             disabled=False,

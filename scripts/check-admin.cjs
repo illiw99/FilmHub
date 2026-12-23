@@ -207,7 +207,14 @@ for (const locale of ["en", "de"]) {
           const dialog=page.getByRole("alertdialog",{name:deleteLabel});
           await remove("three").click();
           await dialog.waitFor();
-          assert.match(await dialog.innerText(), /Three.*Two/);
+          const warning = await dialog.innerText();
+          assert.match(warning, /Three.*Two/);
+          assert.match(warning, locale === "de"
+            ? /nur die Rolle und Tags des Zielteams/
+            : /only their role and tags from the destination team/);
+          assert.match(warning, locale === "de"
+            ? /Einladungen und Beitrittscodes des gelöschten Teams werden ungültig/
+            : /Invitations and join codes for the deleted team will stop working/);
           await page.keyboard.press("Escape");
           assert.deepEqual(transfers, []);
           await remove("three").click();
@@ -875,3 +882,75 @@ for (const locale of ["en", "de"]) {
     await editor.waitFor({state:"detached"});
   });
 }
+
+test("maintainers add a second team and scope role, tags, filters and removal to that membership", async (t) => {
+  const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 320, height: 800 } });
+  const teams = [{ id: "one", name: "Men" }, { id: "two", name: "Women" }];
+  const first = { team_id: "one", membership_id: "m1", role: "player", tags: ["Defense"], tags_version: 0 };
+  const person = { ...first, memberships: [first], id: "user", name: "Sam Lee", email: "sam@example.test", disabled: false, is_maintainer: false };
+  const calls = [];
+  await page.route("**/config", (route) => route.fulfill({ json: { apiUrl: base + "/mock-api" } }));
+  await page.route("**/mock-api/**", (route) => {
+    const req = route.request();
+    const path = new URL(req.url()).pathname.replace("/mock-api", "");
+    if (path === "/api/me") return route.fulfill({json: {
+      mode: "accounts", username: "Alex", user_id: "owner", role: "coach", team_id: "one", is_maintainer: true,
+    }});
+    if (path === "/admin/users") return route.fulfill({ json: [person] });
+    if (path === "/admin/teams") return route.fulfill({ json: teams });
+    if (path === "/admin/diagnostics") return route.fulfill({ json: { processing_failures: [] } });
+    if (req.method() === "GET") return route.fulfill({json: []});
+    const body = req.postDataJSON();
+    calls.push([path, req.method(), body]);
+    if (path === "/admin/teams/two/members/user" && req.method() === "POST") {
+      person.memberships.push({ team_id: "two", role: body.role, membership_id: "m2", tags: ["Offense"], tags_version: 0 });
+    } else if (path === "/admin/teams/two/memberships/m2" && req.method() === "PATCH") {
+      person.memberships[1].role = body.role;
+    } else if (path === "/admin/teams/two/memberships/m2" && req.method() === "DELETE") {
+      person.memberships.pop();
+    } else if (path === "/admin/teams/two/members/user/tags" && req.method() === "PUT") {
+      person.memberships[1].tags = body.tags;
+      person.memberships[1].tags_version++;
+    } else return route.fulfill({ status:404 });
+    return route.fulfill({json:{}});
+  });
+  await page.goto(base + "/profile/admin");
+  const open = page.getByRole("button", {name: "Memberships: sam@example.test"});
+  const panel = page.getByRole("dialog", { name: "Memberships" });
+  await open.click();
+  assert.ok(await panel.evaluate((node) => node.scrollWidth <= node.clientWidth));
+  await panel.getByLabel("Add team").selectOption("two");
+  await panel.getByLabel("Team role").selectOption("coach");
+  await panel.getByRole("button", {name: "Assign team"}).click();
+  const picker = page.getByRole("combobox", {name:"Team for sam@example.test", exact:true});
+  await picker.selectOption("two");
+  const role = page.getByRole("combobox", {name:"Team role for sam@example.test",exact:true});
+  const tags = page.getByLabel("Member tags for sam@example.test");
+  assert.equal(await role.inputValue(),"coach");
+  assert.equal(await tags.inputValue(),"Offense");
+  await page.locator(".adminFiltersToggle").click();
+  const filters = page.locator("#admin-account-filters");
+  await filters.getByRole("combobox",{name:"Team",exact:true}).selectOption("two");
+  await filters.getByRole("combobox",{name:"Member tag",exact:true}).selectOption("Defense");
+  await page.getByText("No matching accounts.").waitFor();
+  await page.locator(".adminClear").click();
+  await role.selectOption("manager");
+  await page.locator(".confirmAction").click();
+  await page.waitForFunction(() => document.querySelector(".adminRoster td:nth-child(3) select")?.value === "manager");
+  await tags.fill("QB");
+  await page.getByRole("button", {name:"Save tags"}).click();
+  await open.click();
+  await panel.getByRole("button",{name:"Remove from team: Women"}).click();
+  await page.locator(".confirmAction").click();
+  await page.waitForFunction(() => document.querySelector(".adminTeamPicker select")?.value === "one");
+  assert.deepEqual(calls, [
+    ["/admin/teams/two/members/user","POST",{role:"coach"}],
+    ["/admin/teams/two/memberships/m2","PATCH",{role:"manager"}],
+    ["/admin/teams/two/members/user/tags","PUT",{tags:["QB"],version:0,membership_id:"m2"}],
+    ["/admin/teams/two/memberships/m2","DELETE",null],
+  ]);
+  assert.equal(await role.inputValue(),"player");
+  assert.equal(await tags.inputValue(),"Defense");
+});

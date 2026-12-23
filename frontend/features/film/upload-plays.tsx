@@ -3,7 +3,7 @@ import ActionIcon from "../../components/action-icon";
 import { Button } from "../../components/ui";
 import { useEffect, useId, useRef, useState } from "react";
 import type { Film } from "../../lib/types";
-import { apiJson } from "../../lib/api-client";
+import { apiJson, checkTeamConflict, teamHeaders } from "../../lib/api-client";
 import { useLocale } from "../../lib/locale";
 
 type Item = {
@@ -123,6 +123,8 @@ export default function UploadPlays({
           const film = await new Promise<Film>((resolve, reject) => {
             const request = new XMLHttpRequest();
             request.open("POST", `${api}/api/films`);
+            for (const [name, value] of Object.entries(teamHeaders()))
+              request.setRequestHeader(name, value);
             request.withCredentials = true;
             request.upload.onprogress = (event) => {
               if (event.lengthComputable)
@@ -133,6 +135,7 @@ export default function UploadPlays({
             request.onload = () => {
               try {
                 const payload = JSON.parse(request.responseText);
+                checkTeamConflict(request.status, payload?.detail);
                 if (request.status !== 201)
                   throw new Error(
                     typeof payload.detail === "string"

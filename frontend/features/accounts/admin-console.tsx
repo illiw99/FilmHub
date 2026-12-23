@@ -1,4 +1,5 @@
 "use client";
+import AdminMemberships, { TeamRoleOptions, type Membership } from "./admin-memberships";
 import { initials } from "./profile-avatar";
 import AdminUserEditor, { type MemberProfile } from "./admin-user-editor";
 import "./admin-console.css";
@@ -14,6 +15,7 @@ import { useLocale, type TranslationKey } from "../../lib/locale";
 type User = MemberProfile & {
   disabled: boolean;
   is_maintainer: boolean;
+  memberships: Membership[];
   role: string | null;
   team_id: string | null;
   tags: string[];
@@ -21,6 +23,7 @@ type User = MemberProfile & {
   membership_id: string | null;
 };
 type TagDraft = {
+  userId: string;
   teamId: string;
   membershipId: string;
   version: number;
@@ -128,21 +131,29 @@ export default function AdminConsole({
   api,
   onClose,
   onChanged,
+  onTagDraftsChange,
 }: {
   actorId: string;
   api: string;
   onClose: () => void;
   onChanged: () => void;
+  onTagDraftsChange: (dirty: boolean) => void;
 }) {
   const { t, locale } = useLocale();
   const confirm = useConfirm();
   const roleLabel = (role: string) =>
-    locale === "de" ? (role === "coach" ? "Coach" : "Spieler") : role;
+    t(role === "manager" ? "Manager" : role === "coach" ? "Coach" : "Player");
+  const [rosterEditor, setRosterEditor] = useState<{
+    user: User;
+    opener: HTMLButtonElement;
+  } | null>(null);
+  const [selection, setSelection] = useState<Record<string, string>>({});
   const [editor, setEditor] = useState<{ user: User; opener: HTMLButtonElement } | null>(null);
   const [tab, setTab] = useState(currentSection);
   useEffect(() => {
     const sync = () => {
       setEditor(null);
+      setRosterEditor(null);
       if (location.pathname === "/profile/admin") setTab(currentSection());
     };
     window.addEventListener("popstate", sync);
@@ -175,11 +186,20 @@ export default function AdminConsole({
   const [roleFilter, setRoleFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [tagFilter, setTagFilter] = useState("");
-  const [tagError, setTagError] = useState<{ userId: string; conflict: boolean } | null>(null);
+  const [tagError, setTagError] = useState<{ membershipId: string; conflict: boolean } | null>(
+    null,
+  );
   const [tagDrafts, setTagDrafts] = useState<Record<string, TagDraft>>({});
+  const hasTagDrafts = Object.keys(tagDrafts).length > 0;
+  useEffect(() => {
+    onTagDraftsChange(hasTagDrafts);
+    return () => onTagDraftsChange(false);
+  }, [hasTagDrafts, onTagDraftsChange]);
   const [tagReview, setTagReview] = useState<TagReview | null>(null);
   const [link, setLink] = useState<LinkResult | null>(null);
-  const allTags = [...new Set(users.flatMap((user) => user.tags))].sort();
+  const allTags = [
+    ...new Set(users.flatMap((user) => user.memberships.flatMap((member) => member.tags))),
+  ].sort();
   const activeTagFilter = allTags.some((tag) => tag === tagFilter) ? tagFilter : "";
   useEffect(() => {
     if (tagFilter && !allTags.includes(tagFilter)) setTagFilter("");
@@ -197,16 +217,37 @@ export default function AdminConsole({
     setStatusFilter("");
     document.getElementById("admin-account-search")?.focus({ preventScroll: true });
   }
-  const visibleUsers = users.filter((user) => {
-    return (
-      (!query || `${user.name} ${user.email}`.toLocaleLowerCase().includes(query)) &&
-      (!teamFilter || user.team_id === teamFilter) &&
-      (!roleFilter || user.role === roleFilter) &&
-      (!activeTagFilter ||
-        user.tags.some((tag) => tag.toLocaleLowerCase() === activeTagFilter.toLocaleLowerCase())) &&
-      (!statusFilter || (statusFilter === "disabled") === user.disabled)
+  // Match every membership-level condition on the same team, then display that team’s role and tags.
+  const visibleUsers = users.flatMap((user) => {
+    if (
+      (query && !`${user.name} ${user.email}`.toLocaleLowerCase().includes(query)) ||
+      (statusFilter && (statusFilter === "disabled") !== user.disabled)
+    )
+      return [];
+    const matching = user.memberships.filter(
+      (member) =>
+        (!teamFilter || member.team_id === teamFilter) &&
+        (!roleFilter || member.role === roleFilter) &&
+        (!activeTagFilter ||
+          member.tags.some(
+            (tag) => tag.toLocaleLowerCase() === activeTagFilter.toLocaleLowerCase(),
+          )),
     );
+    if (!matching.length && (teamFilter || roleFilter || activeTagFilter)) return [];
+    const selected =
+      matching.find((m) => m.team_id === selection[user.id]) ??
+      matching.find((m) => m.team_id === user.team_id) ??
+      matching[0];
+    return [{ ...user, ...selected, matching }];
   });
+  const orphanDrafts = Object.entries(tagDrafts).filter(
+    ([, draft]) =>
+      !users
+        .find((user) => user.id === draft.userId)
+        ?.memberships.some(
+          (item) => item.team_id === draft.teamId && item.membership_id === draft.membershipId,
+        ),
+  );
   const visibleAudit =
     tab === "audit" && auditQuery
       ? audit.filter((item) =>
@@ -226,6 +267,20 @@ export default function AdminConsole({
     setTeams(nextTeams);
     const normalizedUsers = nextUsers.map((user) => ({
       ...user,
+      // Accept the previous API response during a rolling upgrade.
+      memberships:
+        user.memberships ??
+        (user.team_id && user.role
+          ? [
+              {
+                team_id: user.team_id,
+                role: user.role as Membership["role"],
+                tags: user.tags ?? [],
+                tags_version: user.tags_version,
+                membership_id: user.membership_id,
+              } as Membership,
+            ]
+          : []),
       tags: user.tags ?? [],
       tags_version: user.tags_version ?? null,
       membership_id: user.membership_id ?? null,
@@ -238,7 +293,7 @@ export default function AdminConsole({
   }
   async function saveTags(user: User, draft: TagDraft, version: number = draft.version) {
     if (user.team_id !== draft.teamId || user.membership_id !== draft.membershipId) {
-      setTagError({ userId: user.id, conflict: true });
+      setTagError({ membershipId: draft.membershipId, conflict: true });
       return;
     }
     const value = draft.value;
@@ -248,7 +303,7 @@ export default function AdminConsole({
       tags.some((tag) => !tag || [...tag].length > 40 || /[\u0000-\u001f]/.test(tag)) ||
       new Set(tags.map((tag) => tag.toLowerCase())).size !== tags.length
     ) {
-      setTagError({ userId: user.id, conflict: false });
+      setTagError({ membershipId: draft.membershipId, conflict: false });
       return;
     }
     setTagError(null);
@@ -266,13 +321,13 @@ export default function AdminConsole({
         },
       );
       if (response.status === 409 || response.status === 404 || response.status === 422) {
-        setTagError({ userId: user.id, conflict: response.status !== 422 });
+        setTagError({ membershipId: draft.membershipId, conflict: response.status !== 422 });
         return;
       }
       if (!response.ok) throw new Error();
       setTagDrafts((drafts) => {
         const next = { ...drafts };
-        delete next[user.id];
+        delete next[draft.membershipId];
         return next;
       });
       await refresh();
@@ -363,6 +418,18 @@ export default function AdminConsole({
   }
   return (
     <section className="adminConsole" aria-labelledby="admin-title">
+      {rosterEditor && tab === "users" && (
+        <AdminMemberships
+          {...rosterEditor}
+          teams={teams}
+          busy={busy}
+          onClose={() => setRosterEditor(null)}
+          onChange={(path, method, data) => {
+            setRosterEditor(null);
+            void mutate(path, method, data);
+          }}
+        />
+      )}
       {editor && tab === "users" && (
         <AdminUserEditor
           api={api}
@@ -377,7 +444,12 @@ export default function AdminConsole({
             );
             if (!photo) {
               setTagDrafts((current) =>
-                current[id] ? { ...current, [id]: { ...current[id], ...changes } } : current,
+                Object.fromEntries(
+                  Object.entries(current).map(([key, draft]) => [
+                    key,
+                    draft.userId === id ? { ...draft, ...changes } : draft,
+                  ]),
+                ),
               );
               setLink(null);
               setMessage(t("Changes saved."));
@@ -574,8 +646,7 @@ export default function AdminConsole({
                   </select>
                   <label htmlFor="member-role">{t("Team role")}</label>
                   <select id="member-role" name="role">
-                    <option value="player">{t("Player")}</option>
-                    <option value="coach">{t("Coach")}</option>
+                    <TeamRoleOptions />
                   </select>
                   <Button variant="primary">
                     <ActionIcon name="personAdd" />
@@ -669,45 +740,36 @@ export default function AdminConsole({
                   <span className="adminShortLabel">{t("Invite")}</span>
                 </Button>
               </div>
-              {Object.entries(tagDrafts)
-                .filter(([id, draft]) => {
-                  const user = users.find((item) => item.id === id);
-                  return (
-                    !user ||
-                    user.team_id !== draft.teamId ||
-                    user.membership_id !== draft.membershipId
-                  );
-                })
-                .map(([id, draft]) => (
-                  <section key={id} className="notice" role="alert">
-                    <p>
-                      {t(
-                        "Membership changed or was removed. This draft cannot be saved to the new membership.",
-                      )}
-                    </p>
-                    <strong>
-                      {draft.name} — {draft.email}
-                    </strong>
-                    <p>
-                      {t("Your draft")}: {draft.value || "—"}
-                    </p>
-                    <Button
-                      variant="secondary"
-                      type="button"
-                      onClick={() => {
-                        setTagDrafts((drafts) => {
-                          const next = { ...drafts };
-                          delete next[id];
-                          return next;
-                        });
-                        setTagError(null);
-                        setTagReview(null);
-                      }}
-                    >
-                      {t("Discard draft")}
-                    </Button>
-                  </section>
-                ))}
+              {orphanDrafts.map(([id, draft]) => (
+                <section key={id} className="notice" role="alert">
+                  <p>
+                    {t(
+                      "Membership changed or was removed. This draft cannot be saved to the new membership.",
+                    )}
+                  </p>
+                  <strong>
+                    {draft.name} — {draft.email}
+                  </strong>
+                  <p>
+                    {t("Your draft")}: {draft.value || "—"}
+                  </p>
+                  <Button
+                    variant="secondary"
+                    type="button"
+                    onClick={() => {
+                      setTagDrafts((drafts) => {
+                        const next = { ...drafts };
+                        delete next[id];
+                        return next;
+                      });
+                      setTagError(null);
+                      setTagReview(null);
+                    }}
+                  >
+                    {t("Discard draft")}
+                  </Button>
+                </section>
+              ))}
               <div className="adminRosterFilters adminSurface" data-expanded={showFilters}>
                 <label className="adminSearch">
                   <ActionIcon name="search" />
@@ -755,8 +817,7 @@ export default function AdminConsole({
                       onChange={(event) => setRoleFilter(event.target.value)}
                     >
                       <option value="">{t("All roles")}</option>
-                      <option value="coach">{t("Coach")}</option>
-                      <option value="player">{t("Player")}</option>
+                      <TeamRoleOptions />
                     </select>
                   </label>
                   <label>
@@ -839,35 +900,45 @@ export default function AdminConsole({
                           </div>
                         </td>
                         <td data-label={t("Team")}>
-                          <select
-                            aria-label={
-                              locale === "de" ? `Team für ${user.email}` : `Team for ${user.email}`
-                            }
-                            value={user.team_id || ""}
-                            disabled={busy}
-                            onChange={async (event) => {
-                              const team = teams.find((t) => t.id === event.target.value);
-                              if (
-                                team &&
-                                (await confirm(
-                                  "Assign team",
-                                  locale === "de"
-                                    ? `${user.email} zu ${team.name} zuordnen und die aktuellen Sitzungen beenden?`
-                                    : `Assign ${user.email} to ${team.name} and end their current sessions?`,
-                                ))
-                              )
-                                void mutate(`users/${user.id}`, "PATCH", { team_id: team.id });
-                            }}
-                          >
-                            <option value="" disabled>
-                              {t("No membership")}
-                            </option>
-                            {teams.map((team) => (
-                              <option key={team.id} value={team.id}>
-                                {team.name}
-                              </option>
-                            ))}
-                          </select>
+                          <div className="adminTeamPicker">
+                            <select
+                              aria-label={
+                                locale === "de"
+                                  ? `Team für ${user.email}`
+                                  : `Team for ${user.email}`
+                              }
+                              value={user.team_id || ""}
+                              disabled={busy || user.matching.length < 2}
+                              title={teams.find((team) => team.id === user.team_id)?.name}
+                              onChange={(event) => {
+                                const teamId = event.target.value;
+                                setSelection((selected) => ({ ...selected, [user.id]: teamId }));
+                              }}
+                            >
+                              {!user.matching.length && (
+                                <option value="">{t("No membership")}</option>
+                              )}
+                              {user.matching.map((member) => (
+                                <option key={member.team_id} value={member.team_id}>
+                                  {teams.find((team) => team.id === member.team_id)?.name ??
+                                    member.team_id}
+                                </option>
+                              ))}
+                            </select>
+                            <IconButton
+                              label={t("Memberships") + ": " + user.email}
+                              aria-haspopup="dialog"
+                              disabled={busy}
+                              onClick={(event) =>
+                                setRosterEditor({ user, opener: event.currentTarget })
+                              }
+                            >
+                              <ActionIcon name="team" />
+                              {user.memberships.length > 1 && (
+                                <span aria-hidden="true">{user.memberships.length}</span>
+                              )}
+                            </IconButton>
+                          </div>
                         </td>
                         <td data-label={t("Team role")}>
                           <select
@@ -876,7 +947,7 @@ export default function AdminConsole({
                                 ? `Teamrolle für ${user.email}`
                                 : `Team role for ${user.email}`
                             }
-                            disabled={busy}
+                            disabled={busy || !user.membership_id}
                             value={user.role || ""}
                             onChange={async (event) => {
                               const role = event.target.value;
@@ -884,21 +955,22 @@ export default function AdminConsole({
                                 await confirm(
                                   "Change role",
                                   locale === "de"
-                                    ? `${user.email} auf ${roleLabel(role)} ändern?`
-                                    : `Change ${user.email} to ${role}?`,
+                                    ? `${user.email} bei ${teams.find((team) => team.id === user.team_id)?.name} auf ${roleLabel(role)} ändern?`
+                                    : `Change ${user.email} to ${role} on ${teams.find((team) => team.id === user.team_id)?.name}?`,
                                   false,
                                 )
                               )
-                                void mutate(`users/${user.id}`, "PATCH", {
-                                  role,
-                                });
+                                void mutate(
+                                  `teams/${user.team_id}/memberships/${user.membership_id}`,
+                                  "PATCH",
+                                  { role },
+                                );
                             }}
                           >
                             <option value="" disabled>
                               {t("No membership")}
                             </option>
-                            <option value="player">{t("Player")}</option>
-                            <option value="coach">{t("Coach")}</option>
+                            <TeamRoleOptions />
                           </select>
                         </td>
                         <td>
@@ -944,16 +1016,14 @@ export default function AdminConsole({
                           {user.team_id &&
                           user.membership_id &&
                           user.tags_version !== null &&
-                          (!tagDrafts[user.id] ||
-                            (tagDrafts[user.id].teamId === user.team_id &&
-                              tagDrafts[user.id].membershipId === user.membership_id)) ? (
+                          !orphanDrafts.some(([, draft]) => draft.userId === user.id) ? (
                             <form
                               key={`${user.id}-${user.team_id}`}
                               className="memberTagsForm"
                               onSubmit={(event) => {
                                 event.preventDefault();
-                                const draft = tagDrafts[user.id];
-                                if (draft && tagError?.userId !== user.id)
+                                const draft = tagDrafts[user.membership_id!];
+                                if (draft && tagError?.membershipId !== user.membership_id)
                                   void saveTags(user, draft);
                               }}
                             >
@@ -966,14 +1036,17 @@ export default function AdminConsole({
                                 name="tags"
                                 placeholder={t("Member tags")}
                                 title={t("Comma-separated tags")}
-                                value={tagDrafts[user.id]?.value ?? user.tags.join(", ")}
+                                value={
+                                  tagDrafts[user.membership_id!]?.value ?? user.tags.join(", ")
+                                }
                                 onChange={(event) => {
                                   const value = event.target.value;
                                   setTagDrafts((drafts) => ({
                                     ...drafts,
-                                    [user.id]: drafts[user.id]
-                                      ? { ...drafts[user.id], value }
+                                    [user.membership_id!]: drafts[user.membership_id!]
+                                      ? { ...drafts[user.membership_id!], value }
                                       : {
+                                          userId: user.id,
                                           teamId: user.team_id!,
                                           membershipId: user.membership_id!,
                                           version: user.tags_version!,
@@ -982,24 +1055,28 @@ export default function AdminConsole({
                                           email: user.email,
                                         },
                                   }));
-                                  if (tagError?.userId === user.id && !tagError.conflict)
+                                  if (
+                                    tagError?.membershipId === user.membership_id &&
+                                    !tagError.conflict
+                                  )
                                     setTagError(null);
                                 }}
                                 disabled={busy}
-                                aria-invalid={tagError?.userId === user.id}
+                                aria-invalid={tagError?.membershipId === user.membership_id}
                               />
                               <IconButton
                                 type="submit"
                                 label={t("Save tags")}
                                 disabled={
                                   busy ||
-                                  !tagDrafts[user.id] ||
-                                  (tagError?.userId === user.id && tagError.conflict)
+                                  !tagDrafts[user.membership_id!] ||
+                                  (tagError?.membershipId === user.membership_id &&
+                                    tagError.conflict)
                                 }
                               >
                                 <ActionIcon name="save" />
                               </IconButton>
-                              {tagError?.userId === user.id && (
+                              {tagError?.membershipId === user.membership_id && (
                                 <div className="memberTagsError" role="alert">
                                   {tagError.conflict
                                     ? t(
@@ -1018,10 +1095,12 @@ export default function AdminConsole({
                                         try {
                                           setTagFilter("");
                                           const latestUsers = await refresh();
-                                          const latest = latestUsers.find(
-                                            (item) => item.id === user.id,
-                                          );
-                                          const draft = tagDrafts[user.id];
+                                          const latest = latestUsers
+                                            .find((item) => item.id === user.id)
+                                            ?.memberships.find(
+                                              (item) => item.membership_id === user.membership_id,
+                                            );
+                                          const draft = tagDrafts[user.membership_id!];
                                           if (
                                             draft &&
                                             latest?.team_id === draft.teamId &&
@@ -1046,33 +1125,35 @@ export default function AdminConsole({
                                       {t("Reload roster")}
                                     </Button>
                                   )}
-                                  {tagError.conflict && tagReview?.userId === user.id && (
-                                    <div>
-                                      <p>
-                                        {t("Currently saved tags")}:{" "}
-                                        {tagReview.tags.join(", ") || "—"}
-                                      </p>
-                                      <p>
-                                        {t("Your draft")}: {tagDrafts[user.id]?.value || "—"}
-                                      </p>
-                                      <Button
-                                        type="button"
-                                        variant="secondary"
-                                        disabled={busy}
-                                        onClick={() => {
-                                          const draft = tagDrafts[user.id];
-                                          if (
-                                            draft &&
-                                            tagReview.teamId === draft.teamId &&
-                                            tagReview.membershipId === draft.membershipId
-                                          )
-                                            void saveTags(user, draft, tagReview.version);
-                                        }}
-                                      >
-                                        {t("Replace saved tags")}
-                                      </Button>
-                                    </div>
-                                  )}
+                                  {tagError.conflict &&
+                                    tagReview?.membershipId === user.membership_id && (
+                                      <div>
+                                        <p>
+                                          {t("Currently saved tags")}:{" "}
+                                          {tagReview.tags.join(", ") || "—"}
+                                        </p>
+                                        <p>
+                                          {t("Your draft")}:{" "}
+                                          {tagDrafts[user.membership_id!]?.value || "—"}
+                                        </p>
+                                        <Button
+                                          type="button"
+                                          variant="secondary"
+                                          disabled={busy}
+                                          onClick={() => {
+                                            const draft = tagDrafts[user.membership_id!];
+                                            if (
+                                              draft &&
+                                              tagReview.teamId === draft.teamId &&
+                                              tagReview.membershipId === draft.membershipId
+                                            )
+                                              void saveTags(user, draft, tagReview.version);
+                                          }}
+                                        >
+                                          {t("Replace saved tags")}
+                                        </Button>
+                                      </div>
+                                    )}
                                 </div>
                               )}
                             </form>
@@ -1172,8 +1253,7 @@ export default function AdminConsole({
                     </select>
                     <label htmlFor="invite-role">{t("Team role")}</label>
                     <select id="invite-role" name="role">
-                      <option value="player">{t("Player")}</option>
-                      <option value="coach">{t("Coach")}</option>
+                      <TeamRoleOptions />
                     </select>
                     <Button variant="primary">
                       <ActionIcon name="mail" />
@@ -1508,8 +1588,8 @@ function TeamTransfer({
           if (!destination) return;
           const prompt =
             locale === "de"
-              ? `Team ${team.name} löschen und alle Mitglieder und Videos zu ${destination.name} übertragen? Einladungen werden ungültig.`
-              : `Delete ${team.name} and transfer all members and videos to ${destination.name}? Invitations will be invalidated.`;
+              ? `Team ${team.name} löschen und alle Mitglieder und Videos zu ${destination.name} übertragen? Mitglieder beider Teams behalten nur die Rolle und Tags des Zielteams. Einladungen und Beitrittscodes des gelöschten Teams werden ungültig.`
+              : `Delete ${team.name} and transfer all members and videos to ${destination.name}? Members of both teams keep only their role and tags from the destination team. Invitations and join codes for the deleted team will stop working.`;
           if (await confirm("Delete team", prompt)) onDelete(destination.id);
         }}
       >

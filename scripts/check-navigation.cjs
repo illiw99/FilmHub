@@ -115,7 +115,7 @@ async function fixture(t, signedIn = true, role = 'coach', hasTouch = false) {
       const filmId = commentPath[1];
       if (route.request().method() === 'GET') return route.fulfill({json:comments.filter(item => item.film_id === filmId)});
       const item = {id:`comment-${comments.length + 1}`, film_id:filmId, author:identity.username, can_delete:true, body:route.request().postDataJSON().body, created_at:new Date().toISOString()};
-      comments.push(item); return route.fulfill({status:201, json:item});
+      comments.unshift(item); return route.fulfill({status:201, json:item});
     }
     if (path.endsWith('/clips')) return route.fulfill({ json: [] });
     if (path.endsWith('/video')) return route.fulfill({ status: 204 });
@@ -6735,7 +6735,7 @@ test('team comments preserve authors and follow selected play for players', asyn
   await comments.getByLabel('Your comment').fill('Second note');
   await comments.getByRole('button', {name:'Post comment'}).click();
   await comments.locator('article').getByText('Second note',{exact:true}).waitFor();
-  assert.deepEqual(await comments.locator('article p').allTextContents(), ['First note','Second note']);
+  assert.deepEqual(await comments.locator('article p').allTextContents(), ['Second note','First note']);
   assert.deepEqual(await comments.locator('article strong').allTextContents(), ['Fixture Coach','Fixture Coach']);
   await page.getByRole('button', {name:'Play 2: Second play'}).click();
   await selected(page,2);
@@ -6745,6 +6745,39 @@ test('team comments preserve authors and follow selected play for players', asyn
   await selected(page,1);
   await page.getByRole('tab',{name:'Discussion',exact:true}).click();
   await comments.locator('article').getByText('Second note',{exact:true}).waitFor();
+  assert.deepEqual(await comments.locator('article p').allTextContents(), ['Second note','First note']);
+});
+
+test('discussion shows the new comment on top after posting from a scrolled thread and reloading', async t => {
+  const {page}=await fixture(t);
+  const thread=Array.from({length:20},(_,i)=>({
+    id:String(20-i),film_id:'fixture-play-1',author:'Coach',body:'Note '+(20-i),
+    created_at:new Date(Date.UTC(2026,0,20-i)).toISOString(),can_delete:false,
+  }));
+  await page.route('**/mock-api/api/films/fixture-play-1/comments',route=>{
+    const request=route.request();
+    if(request.method()==='GET') return route.fulfill({json:thread});
+    assert.equal(request.method(),'POST');
+    const note={...thread[0],id:'21',body:request.postDataJSON().body,created_at:'2026-01-21T00:00:00Z',can_delete:true};
+    thread.unshift(note);
+    return route.fulfill({status:201,json:note});
+  });
+  await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');
+  const discussion=page.getByRole('tab',{name:'Discussion'});
+  await discussion.click();
+  const list=page.locator('.commentList');
+  const first=list.locator('article').first();
+  await first.getByText('Note 20',{exact:true}).waitFor();
+  assert.ok(await list.evaluate(el=>{el.scrollTop=el.scrollHeight;return el.scrollTop>0;}));
+  await page.getByLabel('Your comment').fill('Latest note');
+  await page.getByRole('button',{name:'Post comment'}).click();
+  await first.getByText('Latest note').waitFor();
+  assert.equal(await list.evaluate(el=>el.scrollTop),0);
+  assert.equal(await list.locator('article').count(),21);
+  await page.reload();
+  await discussion.click();
+  await first.getByText('Latest note').waitFor();
+  assert.equal(await list.locator('article p').nth(1).innerText(),'Note 20');
 });
 
 test('text placement preserves short right-side anchors and fits long text', async t => {

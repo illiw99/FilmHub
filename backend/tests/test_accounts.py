@@ -1077,7 +1077,7 @@ def test_unnamed_member_keeps_login_private_and_can_complete_profile(accounts):
         assert named.json()["username"] == "Sam Lee"
         second = member.post(comments, json={"body": "Again"}, headers=ORIGIN)
         assert second.json()["author"] == "Sam Lee"
-        assert member.get(comments).json()[0]["author"] == label
+        assert [row["author"] for row in member.get(comments).json()] == ["Sam Lee", label]
 
 
 def test_legacy_username_converts_to_email_without_losing_membership(accounts):
@@ -1856,7 +1856,7 @@ def test_team_comments_record_real_author_and_audit(accounts):
     second = c.post(url, json={"body": "Second"}, headers=ORIGIN)
     assert first.status_code == second.status_code == 201
     assert first.json()["author"] == "other"
-    assert [row["body"] for row in c.get(url).json()] == ["First", "Second"]
+    assert [row["body"] for row in c.get(url).json()] == ["Second", "First"]
     with sessions() as db:
         event = db.scalar(
             select(Audit).where(
@@ -1869,6 +1869,24 @@ def test_team_comments_record_real_author_and_audit(accounts):
     login(c, "admin")
     assert c.get(url).status_code == 404
     assert c.post(url, json={"body": "Not allowed"}, headers=ORIGIN).status_code == 404
+
+
+def test_comments_have_stable_order_for_identical_timestamps(accounts):
+    from app.models import Comment
+
+    c, sessions = accounts
+    login(c, "other")
+    timestamp = now()
+    with sessions.begin() as db:
+        for key in ["a", "c", "b"]:
+            db.add(
+                Comment(
+                    id=key, film_id="other-film", author="Coach", body=key, created_at=timestamp
+                )
+            )
+    for _ in range(2):
+        rows = c.get("/api/films/other-film/comments").json()
+        assert [row["id"] for row in rows] == ["c", "b", "a"]
 
 
 def test_comment_delete_uses_account_identity_and_team_scope(accounts):
@@ -1923,7 +1941,9 @@ def test_comment_delete_uses_account_identity_and_team_scope(accounts):
     created = c.post(url, json={"body": "mine"}, headers=ORIGIN)
     assert created.status_code == 201 and created.json()["can_delete"]
     comment_id = created.json()["id"]
-    assert c.get(url).json()[0]["can_delete"] is False
+    mine, legacy = c.get(url).json()
+    assert mine == created.json()
+    assert legacy["id"] == "legacy" and legacy["can_delete"] is False
     assert c.delete(url + "/legacy", headers=ORIGIN).status_code == 403
 
     c.post("/auth/logout", headers=ORIGIN)

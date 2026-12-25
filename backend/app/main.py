@@ -888,7 +888,9 @@ def list_comments(film_id: str, user: Identity = Depends(identity), db: Session 
     if db.get(Film, film_id) is None:
         raise HTTPException(404, "Film not found.")
     comments = db.scalars(
-        select(Comment).where(Comment.film_id == film_id).order_by(Comment.created_at, Comment.id)
+        select(Comment)
+        .where(Comment.film_id == film_id)
+        .order_by(Comment.created_at.desc(), Comment.id.desc())
     ).all()
     return [comment_out(comment, user) for comment in comments]
 

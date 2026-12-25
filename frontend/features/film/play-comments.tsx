@@ -32,6 +32,7 @@ export default function PlayComments({
   }
 
   const { t, locale } = useLocale();
+  const list = useRef<HTMLDivElement>(null);
   const [comments, setComments] = useState<Comment[]>([]);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
@@ -125,7 +126,8 @@ export default function PlayComments({
       if (!response.ok) throw new Error("Could not post your comment. Try again.");
       const item: Comment = await response.json();
       if (!controller.signal.aborted) {
-        setComments((items) => [...items, item]);
+        setComments((items) => [item, ...items]);
+        if (list.current) list.current.scrollTop = 0;
         edit("");
       }
     } catch (e) {
@@ -177,7 +179,7 @@ export default function PlayComments({
           {t("Retry comments")}
         </Button>
       ) : (
-        <div className="commentList">
+        <div className="commentList" ref={list}>
           {comments.length === 0 ? (
             <p className="muted" role="status">
               <strong>{t("No comments on this play yet.")}</strong>{" "}

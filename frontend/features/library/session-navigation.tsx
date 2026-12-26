@@ -23,7 +23,6 @@ export default function SessionNavigation({
   compact,
   current,
   view,
-  coach,
   grouped,
   onSelect,
   children,
@@ -31,13 +30,12 @@ export default function SessionNavigation({
   compact: boolean;
   current: boolean;
   view: SessionView;
-  coach: boolean;
   grouped: boolean;
   onSelect: (view: SessionView) => void;
   children?: ReactNode;
 }) {
   const { t } = useLocale();
-  const breakdown = coach && grouped && (
+  const breakdown = grouped && (
     <button
       type="button"
       className="sessionBreakdown"

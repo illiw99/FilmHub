@@ -76,6 +76,7 @@ export type TeamMembership = Branding & {
   organization_name?: string;
 };
 export type Identity = PersonalDetails & {
+  can_edit_stats?: boolean;
   user_id?: string | null;
   avatar_version?: string | null;
   username: string;

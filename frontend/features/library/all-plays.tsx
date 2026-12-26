@@ -1,6 +1,7 @@
 "use client";
 import { EmptyState, LoadingState } from "../../components/content-state";
 import { useEffect, useRef, useState, type RefObject } from "react";
+import ScoutSheet, { type ScoutDraftStore } from "./scout-sheet";
 import { usePlaylistPosition } from "./use-playlist-position";
 import FilmReview, { ControlIcon, ShortcutHelp } from "../film/film-review";
 import { matchesPlay } from "./play-filters";
@@ -21,6 +22,9 @@ export default function AllPlays({
   onOpen,
   selectedId,
   setSelectedId,
+  canEditStats,
+  draftStore,
+  onUpdated,
   playlistPosition,
   teamKey,
   canEdit,
@@ -37,11 +41,15 @@ export default function AllPlays({
   onOpen: (film: Film) => void;
   selectedId: string | null;
   setSelectedId: (id: string | null) => void;
+  canEditStats: boolean;
+  draftStore: ScoutDraftStore;
+  onUpdated: (films: Film[]) => void;
   playlistPosition: RefObject<number>;
   teamKey: string;
   canEdit: boolean;
 }) {
   const { t, locale } = useLocale();
+  const [breakdown, setBreakdown] = useState(false);
   const [mediaErrorId, setMediaErrorId] = useState<string | null>(null);
   const [playIntent, setPlayIntent] = useState(false);
   const [playRequest, setPlayRequest] = useState(0);
@@ -62,7 +70,13 @@ export default function AllPlays({
   const selectedIndex = selected ? visible.findIndex((film) => film.id === selected.id) : -1;
   const list = useRef<HTMLUListElement>(null);
   const active = useRef<HTMLButtonElement>(null);
-  usePlaylistPosition(list, active, selected?.id, selectedIndex, playlistPosition);
+  usePlaylistPosition(
+    list,
+    active,
+    breakdown ? undefined : selected?.id,
+    selectedIndex,
+    playlistPosition,
+  );
   useEffect(() => {
     if ((selected?.id || null) !== selectedId) {
       setSelectedId(selected?.id || null);
@@ -124,6 +138,12 @@ export default function AllPlays({
         teamKey={teamKey}
         canEdit={canEdit}
         resultCount={loading && !hasClips ? null : visible.length}
+        breakdown={breakdown}
+        onToggleBreakdown={() => {
+          if (list.current) playlistPosition.current = list.current.scrollTop;
+          setPlayIntent(false);
+          setBreakdown(!breakdown);
+        }}
       />
       {error && (
         <div role="alert" className="notice error">
@@ -149,7 +169,25 @@ export default function AllPlays({
             {t("Back to Sessions")}
           </button>
         </EmptyState>
-      ) : !visible.length ? null : (
+      ) : !visible.length ? null : breakdown ? (
+        <ScoutSheet
+          films={visible}
+          allFilms={films}
+          games={games}
+          api={api}
+          canEdit={canEditStats}
+          canUpload={canEdit}
+          draftStore={draftStore}
+          onUpdated={onUpdated}
+          onSelect={(id) => {
+            const item = visible.find((film) => film.id === id);
+            if (!item) return;
+            choose(item, false);
+            setBreakdown(false);
+            requestAnimationFrame(() => active.current?.focus({ preventScroll: true }));
+          }}
+        />
+      ) : (
         <div className="allPlaysWorkspace">
           <section className="cinemaPlayer allPlaysViewer" aria-label={t("Selected play")}>
             {selected && (

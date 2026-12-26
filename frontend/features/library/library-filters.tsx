@@ -48,6 +48,8 @@ type Props = {
   teamKey: string;
   canEdit: boolean;
   resultCount: number | null;
+  breakdown: boolean;
+  onToggleBreakdown: () => void;
 };
 
 export default function LibraryFilters({
@@ -58,6 +60,8 @@ export default function LibraryFilters({
   teamKey,
   canEdit,
   resultCount,
+  breakdown,
+  onToggleBreakdown,
 }: Props) {
   const { t, locale } = useLocale();
   const id = useId();
@@ -194,6 +198,17 @@ export default function LibraryFilters({
         >
           <ActionIcon name="bookmark" />
           <span>{t("Saved views")}</span>
+        </button>
+        <button
+          type="button"
+          className="secondary libraryBreakdownToggle"
+          aria-pressed={breakdown}
+          aria-label={t("Breakdown")}
+          title={t("Breakdown")}
+          onClick={onToggleBreakdown}
+        >
+          <ActionIcon name="breakdown" />
+          <span>{t("Breakdown")}</span>
         </button>
         <span className="libraryResultCount" role="status">
           {resultCount !== null &&

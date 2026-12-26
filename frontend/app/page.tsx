@@ -206,6 +206,7 @@ function FilmRoom({
             default_team_id: updated.default_team_id,
             team_name: updated.team_name,
             role: updated.role,
+            can_edit_stats: updated.can_edit_stats,
           }
         : current,
     );
@@ -234,6 +235,7 @@ function FilmRoom({
       ])
     : null;
   const coach = identity?.role === "coach" || identity?.role === "manager";
+  const canEditStats = coach || identity?.can_edit_stats === true;
   const organizationAdmin = identity?.organizations?.some((org) => org.is_admin);
   const canManageClubs =
     identity?.mode === "accounts" &&
@@ -245,7 +247,7 @@ function FilmRoom({
   const latestSettings = useRef(settingsDrafts);
   latestSettings.current = settingsDrafts;
   const commentDrafts = useMemo(() => new Map<string, string>(), [ownerKey]);
-  const scoutDraftStore = useScoutDraftStore(draftOwner);
+  const scoutDraftStore = useScoutDraftStore(canEditStats ? (ownerKey ?? "") : "");
   const [games, setGames] = useState<Game[]>([]);
   const [films, setFilms] = useState<Film[]>([]);
   const [gameId, setGameId] = useState("");
@@ -502,7 +504,7 @@ function FilmRoom({
   }
 
   async function toggleReview(film: Film) {
-    if (!coach || busy || film.status === "deleting") return;
+    if (!canEditStats || busy || film.status === "deleting") return;
     const marked = markedForReview(film);
     if (!marked && film.tags.length >= 20) {
       setError(t("Remove a tag before marking this play for review (20 tags maximum)."));
@@ -1319,7 +1321,6 @@ function FilmRoom({
       compact={compact}
       current={!!currentFilm}
       view={reviewView}
-      coach={coach}
       grouped={!!game}
       onSelect={(next) => {
         if (compact && next !== "clips") setWideView(false);
@@ -1342,12 +1343,14 @@ function FilmRoom({
     });
   }
   const report =
-    reviewView === "breakdown" && game && coach ? (
+    reviewView === "breakdown" && game ? (
       <ScoutSheet
         key={game.id}
         api={api}
         films={plays.filter((film) => film.status !== "deleting")}
         gameId={game.id}
+        canEdit={canEditStats}
+        canUpload={coach}
         draftStore={scoutDraftStore}
         onUpdated={assignedPlays}
         onSelect={(id) => {
@@ -1801,6 +1804,9 @@ function FilmRoom({
                   games={games}
                   filters={libraryPlayFilters}
                   setFilters={setLibraryPlayFilters}
+                  canEditStats={canEditStats}
+                  draftStore={scoutDraftStore}
+                  onUpdated={assignedPlays}
                   playlistPosition={libraryPosition}
                   selectedId={librarySelectedId}
                   setSelectedId={setLibrarySelectedId}
@@ -2337,7 +2343,9 @@ function FilmRoom({
                           totalPlays={visiblePlays.length}
                           forReview={markedForReview(currentFilm)}
                           reviewDisabled={busy}
-                          onToggleReview={coach ? () => toggleReview(currentFilm) : undefined}
+                          onToggleReview={
+                            canEditStats ? () => toggleReview(currentFilm) : undefined
+                          }
                           onNext={nextPlay}
                           onPrevious={previousPlay}
                         />
@@ -2395,7 +2403,8 @@ function FilmRoom({
                           compactPanel={
                             compact ? (reviewView === "comments" ? "comments" : "data") : undefined
                           }
-                          canEdit={coach}
+                          canEdit={canEditStats}
+                          canManageOptions={coach}
                           disabled={busy || resettingFilmId === currentFilm.id}
                           resetBlocked={remoteSavingFilmId === currentFilm.id}
                           remoteSaveFailed={remoteSaveFailedFilmId === currentFilm.id}
@@ -2436,7 +2445,6 @@ function FilmRoom({
                               });
                           }}
                           onOpenEntry={() => {
-                            if (!coach) return;
                             const pair = entryPairId || crypto.randomUUID();
                             const url = new URL(window.location.href);
                             url.searchParams.set("play", currentFilm.id);
@@ -2627,7 +2635,7 @@ function FilmRoom({
                           >
                             <th scope="row">
                               <div className="playListHeading">
-                                {coach ? (
+                                {canEditStats ? (
                                   <button
                                     className="secondary reviewStar"
                                     aria-pressed={markedForReview(film)}

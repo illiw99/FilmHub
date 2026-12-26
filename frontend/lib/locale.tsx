@@ -405,7 +405,9 @@ const german = {
   Overview: "Übersicht",
   Outcome: "Ergebnis",
   "Pass outcome": "Passergebnis",
-  "Coach scouting workbook": "Scouting-Tabelle für Coaches",
+  "View only": "Nur ansehen",
+  "Statistics are read-only for your role on this team.":
+    "Für deine Rolle in diesem Team sind die Statistiken schreibgeschützt.",
   "Workbook shortcuts": "Tastenkürzel der Scouting-Tabelle",
   "Next field": "Nächstes Feld",
   "Previous or next clip": "Vorheriger oder nächster Clip",

@@ -2,14 +2,14 @@
 
 A coach coming off the field should be able to create Saturday’s game, drop in the clips and start watching. At the next team meeting, the coach should be able to answer “Which passes did we miss?” and replay those snaps directly from the game statistics.
 
-The organizing rule is **club → team → game → clips** in accounts mode. Opening a game gives the coach three views, **Clips**, **Breakdown** and **Stats**. A clip in the game list represents one play.
+The organizing rule is **club → team → game → clips** in accounts mode. Opening a game gives everyone three views, **Clips**, **Breakdown** and **Stats**. A clip in the game list represents one play.
 
 Select the **Film Hub** mark or name to return to Sessions. Use the back arrow
 instead to return to your previous view. Opening a clip from the main **Clips** tab
 and returning keeps your filter choices and playlist position.
 
 On phones and tablets, use the row below the player to switch between **Clips**,
-**Play data**, **Discussion** and **Stats** without restarting the video. Coaches
+**Play data**, **Discussion** and **Stats** without restarting the video. All members
 can also open **Breakdown** for a session. On a wide screen, the logger and
 comments sit beside the player. In **Clips**, search directly or open **Filters**
 for General, Offense, Defense, tags and **For review**. Close the filters to see
@@ -47,7 +47,7 @@ Film Hub keeps the uploaded source alongside its playback copy. The playback cop
 
 ## 3. Turn play breakdown into game statistics
 
-The play logger has three tabs. Start in **General** for situation, unit, down and distance. Use **Offense** for formation, motion, side, play, result and receiver. Use **Defense** for alignment, blitz and assignment. The game and clip supply the date, tape and clip identity. Edits save automatically after a short pause. Clear a field to remove its value. Use the next-play control to advance through the current selection. For a second monitor, select the **Open entry window** icon at the right end of the tab bar and leave the video in the original window.
+The play logger has three data tabs plus **Discussion**, where the latest comment appears first. Start in **General** for situation, unit, down and distance. Use **Offense** for formation, motion, side, play, result and receiver. Use **Defense** for alignment, blitz and assignment. The game and clip supply the date, tape and clip identity. Edits save automatically after a short pause. Clear a field to remove its value. Use the next-play control to advance through the current selection. For a second monitor, select the **Open entry window** icon at the right end of the tab bar and leave the video in the original window.
 
 For a two-screen session, the entry window shows the current game and clip. Type a new field choice and press Enter to save it for your team. [Playbook setup and logging checks](playbook.md)
 
@@ -58,6 +58,16 @@ language does not discard it. The retained manager browser regressions use a
 disposable test-only navigation button; see `scripts/check-navigation.cjs`.
 
 ### Breakdown
+
+In a session, **Breakdown** lists the plays for that session. On the main
+**Clips** tab, select the table icon to review all matching clips across
+the active team’s sessions, including ungrouped clips. Use the same filters
+as the player. Select a clip name to return to its video.
+
+Everyone can read the workbook and open the same play-data tabs.
+Coaches and club managers can edit. For members, a manager can enable
+**Allow members to edit statistics** in that team's settings. This does
+not grant video or playbook administration.
 
 Each row represents one clip. Open **Overview** for the most common fields,
 or choose **Situation**, **Offense**, **Defense** or **Outcome**. The first

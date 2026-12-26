@@ -340,3 +340,57 @@
     font-size: 11px;
   }
 }
+
+/* Shared workbook and logger access state. Read-only data remains legible. */
+.statsReadOnly {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--theme-muted);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.statsReadOnly .actionIcon {
+  width: 15px;
+  height: 15px;
+}
+.playMetadata[data-read-only="true"] fieldset:disabled,
+:is(.playMetadata, .scoutSheet)[data-read-only="true"] :is(button, input, textarea):disabled {
+  opacity: 1;
+  cursor: default;
+  -webkit-text-fill-color: currentColor;
+}
+.playMetadata[data-read-only="true"] .statsReadOnly {
+  margin-bottom: 8px;
+}
+.playMetadata .scoutFact {
+  margin: 6px 0 0;
+  color: var(--theme-muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.scoutClipLink .scoutSessionName {
+  color: var(--theme-muted);
+  font-weight: 500;
+  font-size: 11px;
+  margin-bottom: 2px;
+}
+html[data-theme] .filmApp .libraryBreakdownToggle[aria-pressed="true"] {
+  background: var(--theme-selected);
+  border-color: var(--theme-focus);
+  color: var(--theme-accent);
+}
+@media (max-width: 860px) {
+  .filmApp .libraryBreakdownToggle span {
+    display: none;
+  }
+}
+@media (max-width: 400px) {
+  .allPlays .libraryFilterBar .libraryFilterToggle > span:not(.libraryFilterCount) {
+    display: none;
+  }
+  .allPlays .libraryFilterBar button {
+    padding-inline: 8px;
+  }
+}

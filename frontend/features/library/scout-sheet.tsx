@@ -9,7 +9,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { apiJson, ApiResponseError, ApiResponseFallbackError } from "../../lib/api-client";
 import { scoutLabels } from "./game-stats";
 import { useLocale, type TranslationKey } from "../../lib/locale";
-import type { Film, ScoutData } from "../../lib/types";
+import type { Film, Game, ScoutData } from "../../lib/types";
 import "../../app/scout-sheet.css";
 
 type EditableField =
@@ -84,9 +84,13 @@ type Props = {
   api: string;
   onUpdated: (films: Film[]) => void;
   onSelect: (id: string) => void;
-  gameId: string;
+  canEdit: boolean;
+  canUpload: boolean;
   draftStore: ScoutDraftStore;
-};
+} & (
+  | { gameId: string; games?: never; allFilms?: never }
+  | { gameId?: never; games: Game[]; allFilms: Film[] }
+);
 const columns: { label: string; fields: EditableField[] }[] = [
   { label: "Overview", fields: ["unit", "down", "formation", "offense_call", "result"] },
   {
@@ -155,9 +159,33 @@ function patchValue(field: EditableField, raw: string): Record<string, unknown> 
     };
   return { [field]: raw.trim() };
 }
-export default function ScoutSheet({ films, api, onUpdated, onSelect, gameId, draftStore }: Props) {
+export default function ScoutSheet({
+  films,
+  api,
+  onUpdated,
+  onSelect,
+  gameId,
+  draftStore,
+  canEdit,
+  canUpload,
+  games,
+  allFilms,
+}: Props) {
   const { t, locale } = useLocale();
-  const drafts = draftStore.drafts[gameId] ?? {};
+  // Cross-session rows share the session workbook's draft and save lock. A
+  // filter can hide a row while its debounce is still pending.
+  const source = allFilms ?? films;
+  const byId = useMemo(() => new Map(source.map((film) => [film.id, film])), [source]);
+  const latestFilms = useRef(byId);
+  latestFilms.current = byId;
+  const sessionNames = useMemo(() => new Map(games?.map((game) => [game.id, game.title])), [games]);
+  const drafts = useMemo(() => {
+    if (!canEdit) return {};
+    if (gameId !== undefined) return draftStore.drafts[gameId] ?? {};
+    const rows: ScoutRowDrafts = {};
+    for (const session of Object.values(draftStore.drafts)) Object.assign(rows, session);
+    return rows;
+  }, [gameId, draftStore.drafts, canEdit]);
   const latestGridDrafts = useRef(drafts);
   latestGridDrafts.current = drafts;
   const saveRef = useRef<(film: Film) => void>(() => {});
@@ -189,7 +217,7 @@ export default function ScoutSheet({ films, api, onUpdated, onSelect, gameId, dr
       : `${dirtyCount} unsaved field${dirtyCount === 1 ? "" : "s"}`
     : t("All changes saved");
   const saveFailed = Object.values(errors).some(Boolean);
-  const retryable = films.filter(
+  const retryable = source.filter(
     (film) => failedRows.has(film.id) && drafts[film.id] && !saving.has(film.id),
   );
   function clearFailure(id: string) {
@@ -226,9 +254,10 @@ export default function ScoutSheet({ films, api, onUpdated, onSelect, gameId, dr
     return drafts[film.id]?.[field] ?? read(film, field);
   }
   function change(film: Film, field: EditableField, raw: string) {
+    if (!canEdit) return;
     blockedRows.current.delete(film.id);
     clearFailure(film.id);
-    draftStore.update(gameId, (rows) => {
+    draftStore.update(film.game_id ?? "", (rows) => {
       const row = { ...rows[film.id] };
       if (raw === read(film, field)) delete row[field];
       else row[field] = raw;
@@ -240,7 +269,14 @@ export default function ScoutSheet({ films, api, onUpdated, onSelect, gameId, dr
   }
   async function save(film: Film) {
     const draft = drafts[film.id];
-    if (!draft || saving.has(film.id) || blockedRows.current.has(film.id)) return;
+    if (
+      !canEdit ||
+      film.status === "deleting" ||
+      !draft ||
+      saving.has(film.id) ||
+      blockedRows.current.has(film.id)
+    )
+      return;
     const patch: Record<string, unknown> = {};
     for (const [field, raw] of Object.entries(draft) as [EditableField, string][]) {
       if (
@@ -299,7 +335,7 @@ export default function ScoutSheet({ films, api, onUpdated, onSelect, gameId, dr
         signal: controller.signal,
       });
       onUpdated([updated]);
-      draftStore.update(gameId, (rows) => {
+      draftStore.update(film.game_id ?? "", (rows) => {
         const row = { ...rows[film.id] };
         for (const [field, saved] of Object.entries(draft) as [EditableField, string][]) {
           if (row[field] === saved) delete row[field];
@@ -341,7 +377,7 @@ export default function ScoutSheet({ films, api, onUpdated, onSelect, gameId, dr
   };
   useEffect(() => {
     const timers = Object.keys(drafts).map((id) => {
-      const film = films.find((item) => item.id === id);
+      const film = byId.get(id);
       if (blockedRows.current.has(id)) return 0;
       return film
         ? window.setTimeout(() => {
@@ -350,11 +386,11 @@ export default function ScoutSheet({ films, api, onUpdated, onSelect, gameId, dr
         : 0;
     });
     return () => timers.forEach((timer) => window.clearTimeout(timer));
-  }, [drafts, films, saveRevision]);
+  }, [drafts, byId, saveRevision]);
   useEffect(
     () => () => {
       for (const id of Object.keys(latestGridDrafts.current)) {
-        const film = films.find((item) => item.id === id);
+        const film = latestFilms.current.get(id);
         if (film) saveRef.current(film);
       }
     },
@@ -373,24 +409,27 @@ export default function ScoutSheet({ films, api, onUpdated, onSelect, gameId, dr
           blockedRows.current.delete(film.id);
           clearFailure(film.id);
           setErrors((all) => ({ ...all, [film.id]: "" }));
-          const next = { ...drafts };
-          delete next[film.id];
-          draftStore.update(gameId, () => next);
+          draftStore.update(film.game_id ?? "", (rows) => {
+            const next = { ...rows };
+            delete next[film.id];
+            return next;
+          });
         }}
       >
         <ActionIcon name="reset" />
       </button>
     );
   }
-  function cell(film: Film, field: EditableField) {
+  function cell(film: Film, field: EditableField, clipName: string) {
     const id = `scout-${film.id}-${field}`;
-    const listId = `scout-${gameId}-${field}-suggestions`;
+    const listId = `scout-${gameId ?? "library"}-${field}-suggestions`;
     const val = value(film, field);
     if (isPlayChoice(field))
       return (
         <SegmentedChoice
-          label={`${t(labels[field] as TranslationKey)} ${locale === "de" ? "für" : "for"} ${film.title}`}
+          label={`${t(labels[field] as TranslationKey)} ${locale === "de" ? "für" : "for"} ${clipName}`}
           showLabel={false}
+          disabled={!canEdit}
           options={playChoices[field]}
           value={val}
           onChange={(next) => change(film, field, next)}
@@ -399,8 +438,8 @@ export default function ScoutSheet({ films, api, onUpdated, onSelect, gameId, dr
     return (
       <input
         id={id}
-        disabled={saving.has(film.id)}
-        aria-label={`${t(labels[field] as TranslationKey)} ${locale === "de" ? "für" : "for"} ${film.title}`}
+        disabled={!canEdit || saving.has(film.id)}
+        aria-label={`${t(labels[field] as TranslationKey)} ${locale === "de" ? "für" : "for"} ${clipName}`}
         value={val}
         list={listId}
         maxLength={field === "comment" || field === "defense_note" || field === "tags" ? 4000 : 120}
@@ -417,7 +456,8 @@ export default function ScoutSheet({ films, api, onUpdated, onSelect, gameId, dr
   return (
     <section
       className="scoutSheet"
-      aria-label={t("Coach scouting workbook")}
+      aria-label={t("Scouting workbook")}
+      data-read-only={!canEdit}
       onKeyDown={(event) => {
         if (!event.altKey || !["ArrowDown", "ArrowUp"].includes(event.key)) return;
         const control = event.target;
@@ -448,57 +488,67 @@ export default function ScoutSheet({ films, api, onUpdated, onSelect, gameId, dr
           <ActionIcon name="breakdown" />
           {t("Scouting workbook")}
         </h2>
-        <div className="scoutSaveTools">
-          <span
-            className="scoutSaveSummary"
-            aria-live="polite"
-            title={saveLabel}
-            data-failed={saveFailed}
+        {!canEdit ? (
+          <small
+            className="statsReadOnly"
+            title={t("Statistics are read-only for your role on this team.")}
           >
-            <ActionIcon name={saveFailed ? "unavailable" : dirtyCount ? "history" : "check"} />
-            <span>{saveLabel}</span>
-            {dirtyCount > 0 && <b aria-hidden="true">{dirtyCount > 99 ? "99+" : dirtyCount}</b>}
-          </span>
-          <button
-            type="button"
-            className="secondary scoutRetryAll"
-            aria-label={t("Retry all")}
-            title={t("Retry all")}
-            aria-disabled={retryable.length === 0}
-            onClick={() => {
-              for (const film of retryable) {
-                blockedRows.current.delete(film.id);
-                void save(film);
-              }
-            }}
-          >
-            <ActionIcon name="refresh" />
-            <span>{t("Retry all")}</span>
-          </button>
-          <ReportHelp label={t("Workbook shortcuts")}>
-            <p>{t("Edits save automatically. Select a clip name to replay it.")}</p>
-            <dl>
-              <div>
-                <dt>
-                  <kbd>Tab</kbd>
-                </dt>
-                <dd>{t("Next field")}</dd>
-              </div>
-              <div>
-                <dt>
-                  <kbd>Alt</kbd> + <kbd>↑ / ↓</kbd>
-                </dt>
-                <dd>{t("Previous or next clip")}</dd>
-              </div>
-              <div>
-                <dt>
-                  <kbd>Enter</kbd>
-                </dt>
-                <dd>{t("Save text entry")}</dd>
-              </div>
-            </dl>
-          </ReportHelp>
-        </div>
+            <ActionIcon name="eye" />
+            {t("View only")}
+          </small>
+        ) : (
+          <div className="scoutSaveTools">
+            <span
+              className="scoutSaveSummary"
+              aria-live="polite"
+              title={saveLabel}
+              data-failed={saveFailed}
+            >
+              <ActionIcon name={saveFailed ? "unavailable" : dirtyCount ? "history" : "check"} />
+              <span>{saveLabel}</span>
+              {dirtyCount > 0 && <b aria-hidden="true">{dirtyCount > 99 ? "99+" : dirtyCount}</b>}
+            </span>
+            <button
+              type="button"
+              className="secondary scoutRetryAll"
+              aria-label={t("Retry all")}
+              title={t("Retry all")}
+              aria-disabled={retryable.length === 0}
+              onClick={() => {
+                for (const film of retryable) {
+                  blockedRows.current.delete(film.id);
+                  void save(film);
+                }
+              }}
+            >
+              <ActionIcon name="refresh" />
+              <span>{t("Retry all")}</span>
+            </button>
+            <ReportHelp label={t("Workbook shortcuts")}>
+              <p>{t("Edits save automatically. Select a clip name to replay it.")}</p>
+              <dl>
+                <div>
+                  <dt>
+                    <kbd>Tab</kbd>
+                  </dt>
+                  <dd>{t("Next field")}</dd>
+                </div>
+                <div>
+                  <dt>
+                    <kbd>Alt</kbd> + <kbd>↑ / ↓</kbd>
+                  </dt>
+                  <dd>{t("Previous or next clip")}</dd>
+                </div>
+                <div>
+                  <dt>
+                    <kbd>Enter</kbd>
+                  </dt>
+                  <dd>{t("Save text entry")}</dd>
+                </div>
+              </dl>
+            </ReportHelp>
+          </div>
+        )}
       </header>
       <div className="scoutGroups" role="group" aria-label={t("Scouting fields")}>
         {columns.map((column) => {
@@ -531,7 +581,7 @@ export default function ScoutSheet({ films, api, onUpdated, onSelect, gameId, dr
         })}
       </div>
       {group.fields.map((field) => (
-        <datalist key={field} id={`scout-${gameId}-${field}-suggestions`}>
+        <datalist key={field} id={`scout-${gameId ?? "library"}-${field}-suggestions`}>
           {(suggestions[field] ?? []).map((option) => (
             <option key={option} value={option} />
           ))}
@@ -540,7 +590,7 @@ export default function ScoutSheet({ films, api, onUpdated, onSelect, gameId, dr
       {!films.length ? (
         <EmptyState
           title={t("No clips to scout yet.")}
-          hint={t("Select Add clips to start your breakdown.")}
+          hint={canUpload ? t("Select Add clips to start your breakdown.") : undefined}
         />
       ) : (
         <div className="scoutSheetScroll" ref={tableView} onFocus={revealReportControl}>
@@ -558,7 +608,10 @@ export default function ScoutSheet({ films, api, onUpdated, onSelect, gameId, dr
             <tbody>
               {films.map((film, index) => {
                 const draft = drafts[film.id];
-                const error = errors[film.id];
+                const sessionName =
+                  games && (sessionNames.get(film.game_id || "") || t("Ungrouped"));
+                const clipName = sessionName ? sessionName + " · " + film.title : film.title;
+                const error = canEdit && errors[film.id];
                 const state = error
                   ? "Not saved"
                   : draft || saving.has(film.id)
@@ -572,10 +625,11 @@ export default function ScoutSheet({ films, api, onUpdated, onSelect, gameId, dr
                         <button
                           className="scoutClipLink"
                           type="button"
-                          title={film.title}
-                          aria-label={film.title}
+                          title={clipName}
+                          aria-label={clipName}
                           onClick={() => onSelect(film.id)}
                         >
+                          {sessionName && <span className="scoutSessionName">{sessionName}</span>}
                           <span>{film.title}</span>
                           <small>
                             <ActionIcon name="play" />
@@ -583,12 +637,14 @@ export default function ScoutSheet({ films, api, onUpdated, onSelect, gameId, dr
                             <span title={media}>· {media}</span>
                           </small>
                         </button>
-                        <span role="status" title={t(state)} className="scoutRowState">
-                          <ActionIcon
-                            name={error ? "unavailable" : state === "Saved" ? "check" : "history"}
-                          />
-                          <span className="srOnly">{t(state)}</span>
-                        </span>
+                        {canEdit && (
+                          <span role="status" title={t(state)} className="scoutRowState">
+                            <ActionIcon
+                              name={error ? "unavailable" : state === "Saved" ? "check" : "history"}
+                            />
+                            <span className="srOnly">{t(state)}</span>
+                          </span>
+                        )}
                         {draft && !error && discard(film)}
                       </div>
                       {error && (
@@ -612,7 +668,7 @@ export default function ScoutSheet({ films, api, onUpdated, onSelect, gameId, dr
                       )}
                     </th>
                     {group.fields.map((field) => (
-                      <td key={field}>{cell(film, field)}</td>
+                      <td key={field}>{cell(film, field, clipName)}</td>
                     ))}
                   </tr>
                 );

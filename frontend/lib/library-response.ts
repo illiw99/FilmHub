@@ -34,6 +34,7 @@ export function validIdentity(me: Identity) {
         ))) &&
     (me.default_team_id == null || typeof me.default_team_id === "string") &&
     (me.email === undefined || typeof me.email === "string") &&
+    (me.can_edit_stats === undefined || typeof me.can_edit_stats === "boolean") &&
     (me.is_maintainer === undefined || typeof me.is_maintainer === "boolean") &&
     // Only explicit null means an accounts user has no team membership.
     (me.mode !== "accounts" || me.team_id !== undefined) &&

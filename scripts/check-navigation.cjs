@@ -617,7 +617,7 @@ test('compact review opens Clips first and keeps playback and comment drafts acr
     const view = name=>nav.getByRole('button',{name,exact:true});
     await view('Clips').waitFor();
     assert.equal(await view('Clips').getAttribute('aria-pressed'),'true');
-    assert.equal(await view('Breakdown').count(),role==='coach'?1:0);
+    assert.equal(await view('Breakdown').count(),1);
     const player = await page.locator('.cinemaPlayer').boundingBox();
     const rows = await page.locator('.playListScroll').boundingBox();
     // Even the mock's unavailable-media message must leave two clips visible.
@@ -632,7 +632,7 @@ test('compact review opens Clips first and keeps playback and comment drafts acr
     await view('Discussion').tap();
     const comment=page.getByLabel('Your comment');
     await comment.fill('Pending note');
-    for (const name of ['Play data','Stats',...(role==='coach'?['Breakdown']:[]),'Clips','Discussion']){
+    for (const name of ['Play data','Stats','Breakdown','Clips','Discussion']){
       await view(name).tap();
       assert.equal(await view(name).getAttribute('aria-pressed'),'true');
       assert.ok(await video.evaluate(el=>el===document.querySelector('video') && !el.paused && el.currentTime===4));
@@ -2565,11 +2565,141 @@ test('CSV export keeps its canonical format while on-screen sample sizes change'
   assert.equal(csv,'\uFEFF'+expected);
 });
 
+test('members use the same play logger and session Breakdown with team-scoped editing, not coaching tools', async t => {
+  const {page,identity,films} = await fixture(t,true,'player');
+  const writes=[];
+  await page.route('**/mock-api/api/films/fixture-play-1',route=>{
+    assert.equal(route.request().method(),'PATCH');
+    const change=route.request().postDataJSON();writes.push(change);
+    Object.assign(films[0],change);
+    return route.fulfill({json:films[0]});
+  });
+  const optionWrites=[];
+  await page.route('**/mock-api/api/playbook-options**',route=>{
+    if(route.request().method()!=='GET') optionWrites.push(route.request().method());
+    return route.fulfill({json:[{id:'one',field:'formation',value:'Trips'}]});
+  });
+  const logger=page.locator('.playMetadata');
+  const sheet=page.locator('.scoutSheet');
+  const button = name=>page.getByRole('button',{name,exact:true});
+  for (const granted of [false,true,false]) {
+    Object.assign(identity,{can_edit_stats:granted,team_id:granted?'editable':'restricted'});
+    await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');
+    await selected(page,1);
+    assert.deepEqual(await logger.getByRole('tab').allTextContents(),['General','O#','D#','Discussion']);
+    assert.equal(await logger.getByLabel('Distance',{exact:true}).isEnabled(), granted);
+    assert.equal(await logger.getByRole('button',{name:'Offense',exact:true}).isEnabled(),granted);
+    assert.equal(await page.locator('.playMetadata .statsReadOnly').count(),Number(!granted));
+    assert.equal(await button('Add clips').count(),0);
+    assert.equal(await button('Draw').count(),0);
+    assert.equal(await button('Edit session details').count(),0);
+    assert.equal(await page.locator('.reviewStar[aria-label="Mark for review: First play"]').count(),Number(granted));
+    await logger.getByRole('tab',{name:'Offense'}).click();
+    const formation=logger.getByRole('combobox',{name:'Formation'});
+    assert.equal(await formation.isEnabled(),granted);
+    if(granted) {
+      await formation.click();
+      assert.equal(await logger.getByRole('button',{name:/Delete choice/}).count(),0);
+      await formation.fill('Spread');await formation.press('Enter');
+      await page.waitForFunction(()=>document.querySelector('.playMetadata .saveIndicator.saved'));
+      assert.deepEqual(writes,[{formation:'Spread'}]);
+    }
+    await button('Breakdown').click();
+    const cell=sheet.getByLabel('Formation for First play');
+    assert.equal(await cell.isEnabled(),granted);
+    assert.equal(await sheet.getByRole('group',{name:'Down for First play'}).getByRole('button',{name:'1st'}).isEnabled(),granted);
+    if(granted){
+      assert.equal(await cell.inputValue(),'Spread');
+      await cell.fill('Stack');await cell.press('Enter');
+      await sheet.getByText('All changes saved').waitFor();
+    } else {
+      await sheet.getByText('View only').waitFor();
+      assert.equal(await sheet.locator('input:enabled,.segments button:enabled').count(),0);
+    }
+    await sheet.locator('.scoutGroups').getByRole('button',{name:'Defense',exact:true}).click();
+    assert.equal(await sheet.getByLabel('Coverage for First play').isEnabled(),granted);
+    await sheet.getByRole('button',{name:'Second play',exact:true}).click();
+    await selected(page,2);
+  }
+  assert.deepEqual(writes,[{formation:'Spread'},{formation:'Stack'}]);
+  assert.deepEqual(optionWrites,[]);
+});
+
+test('empty session Breakdown only recommends uploading to users with upload access', async t=>{
+  for (const [role,granted] of [['player',false],['player',true],['coach',true],['manager',true]]) {
+    const {page,identity,films}=await fixture(t,true,role);
+    identity.can_edit_stats=granted;
+    films.length=0;
+    await page.goto(base+'/sessions/fixture-session');
+    await page.getByRole('button',{name:'Breakdown',exact:true}).click();
+    const sheet=page.locator('.scoutSheet');
+    await sheet.getByText('No clips to scout yet.',{exact:true}).waitFor();
+    const uploads=role!=='player';
+    assert.equal(await page.getByRole('button',{name:'Add clips',exact:true}).isVisible(),uploads);
+    assert.equal(await sheet.getByText('Select Add clips to start your breakdown.',{exact:true}).isVisible(),uploads);
+    assert.equal(await sheet.getByText('View only',{exact:true}).isVisible(),!granted);
+  }
+});
+
+test('Clips Breakdown follows filters, includes ungrouped clips and replays the right session for all roles', async t=>{
+  for (const role of ['coach','player','manager']) {
+    const {page}=await fixture(t,true,role);
+    await page.goto(base);
+    await page.locator('#library-tab-plays').click();
+    const toggle=page.locator('.libraryBreakdownToggle');
+    const sheet=page.locator('.allPlays .scoutSheet');
+    await toggle.click();
+    assert.equal(await toggle.getAttribute('aria-pressed'),'true');
+    await sheet.getByRole('button',{name:'Ungrouped · Unassigned play'}).waitFor();
+    assert.equal(await sheet.locator('tbody tr').count(),5);
+    assert.equal(await sheet.getByLabel('Formation for Practice Fixture · First play',{exact:true}).isEnabled(),role!=='player');
+    assert.equal(await sheet.getByLabel('Formation for Comparison Game · First play',{exact:true}).isEnabled(),role!=='player');
+    const search=page.locator('.allPlaysSearch input');
+    await search.fill('Trips');
+    assert.equal(await sheet.locator('tbody tr').count(),3);
+    const selected=sheet.getByRole('button',{name:'Comparison Game · First play'});
+    for (const width of [320,390,768,1440]) {
+      await page.setViewportSize({width,height:820});
+      assert.ok(await sheet.evaluate(el=>document.documentElement.scrollWidth<=innerWidth &&
+        el.getBoundingClientRect().right<=innerWidth && !document.querySelector('.libraryFilterBar').matches('[hidden]')));
+    }
+    await selected.click();
+    assert.equal(await toggle.getAttribute('aria-pressed'),'false');
+    assert.equal(await search.inputValue(),'Trips');
+    assert.match(await page.locator('.allPlaysHeader h3').innerText(),/Comparison Game/);
+    await page.getByRole('button',{name:'Open in session'}).click();
+    await page.waitForURL(url=>url.pathname==='/sessions/comparison'&&url.searchParams.get('play')==='compare-1');
+  }
+});
+
+test('Clips Breakdown saves filtered edits to the correct play and shares failed drafts with the session workbook', async t=>{
+  const {page,films}=await fixture(t);
+  const patches=[];
+  await page.route('**/mock-api/api/films/compare-1',route=>{
+    const change=route.request().postDataJSON();patches.push(change);
+    if(patches.length===1)return route.fulfill({status:503,json:{detail:'Try again'}});
+    return route.fulfill({json:{...films.at(-1),...change}});
+  });
+  await page.goto(base);
+  await page.locator('#library-tab-plays').click();
+  await page.locator('.libraryBreakdownToggle').click();
+  await page.locator('.allPlaysSearch input').fill('Trips');
+  const edit=page.locator('#scout-compare-1-formation');
+  await edit.fill('Bunch');await edit.press('Enter');
+  await page.getByRole('alert').filter({hasText:'Try again'}).waitFor();
+  await page.getByRole('button',{name:'Comparison Game · First play'}).click();
+  await page.getByRole('button',{name:'Open in session'}).click();
+  await page.getByRole('button',{name:'Breakdown'}).click();
+  assert.equal(await edit.inputValue(),'Bunch');
+  await page.locator('.scoutSheet').getByText('All changes saved').waitFor();
+  assert.deepEqual(patches,[{formation:'Bunch'},{formation:'Bunch'}]);
+});
+
 test('players see stat sample sizes and trend markers without editing controls', async t => {
   const {page,films} = await fixture(t,true,'player');
   films[0].down = 3; films[1].down = 3;
   await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');
-  assert.equal(await page.getByRole('button',{name:'Breakdown',exact:true}).count(),0);
+  await page.getByRole('button',{name:'Breakdown',exact:true}).waitFor();
   await page.getByRole('button',{name:'Stats',exact:true}).click();
   await page.getByRole('combobox',{name:'Show',exact:true}).selectOption('share');
   const trips = page.getByRole('button',{name:'Formations / motions: Trips, 2 of 3 clips in Practice Fixture'});
@@ -7033,8 +7163,8 @@ test('comments connect directly to tabs without an empty panel for coaches and p
           const label=text.getBoundingClientRect(), button=el.getBoundingClientRect();
           return label.left>=button.left && label.right<=button.right && el.scrollWidth<=el.clientWidth+1;
         }),name+' label must fit its button at '+width+'px');
-        // The four coach tabs have fixed tracks; the two read-only labels are content-sized.
-        if (!compact && role === 'coach') assert.deepEqual(await active.boundingBox(),before);
+        // Both editable and read-only views have the same four fixed tracks.
+        if (!compact) assert.deepEqual(await active.boundingBox(),before);
       }
       const metadata = page.locator('.reviewDetails > .playMetadata');
       const comments = page.getByRole('complementary', {name:'Team comments'});
@@ -7051,7 +7181,7 @@ test('comments connect directly to tabs without an empty panel for coaches and p
       }
       await comments.getByLabel('Your comment').fill('Draft remains');
       if (compact) await tabs.getByRole('button', {name:'Play data', exact:true}).click();
-      else await tabs.getByRole('tab', {name:role === 'coach' ? 'General' : 'Details', exact:true}).click();
+      else await tabs.getByRole('tab', {name:'General', exact:true}).click();
       await commentTab.click();
       assert.equal(await comments.getByLabel('Your comment').inputValue(), 'Draft remains');
     }

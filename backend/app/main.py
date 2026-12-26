@@ -4,18 +4,26 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Literal
 from uuid import uuid4
-from urllib.parse import urlparse, parse_qs
-import re
+from collections.abc import Iterable
 
-from fastapi import APIRouter, Depends, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import (
+    APIRouter,
+    Depends,
+    FastAPI,
+    File,
+    Form,
+    HTTPException,
+    UploadFile,
+    Request,
+    Response,
+)
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
-import httpx
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import func, select, text, update
 from sqlalchemy.orm import Session
 
-from . import config
+from . import config, pcloud
 from .db import engine, get_db as health_db
 from .models import Clip, Comment, Film, Game, PlayPreset, PlaybookOption
 
@@ -37,7 +45,14 @@ app.add_middleware(
     expose_headers=["Content-Range", "Accept-Ranges"],
 )
 
-from .accounts import Identity, identity, profile_identity, router as account_router, audit
+from .accounts import (
+    Identity,
+    identity,
+    profile_identity,
+    router as account_router,
+    audit,
+    PrivateValidationRoute,
+)
 from .avatars import router as avatar_router
 from .team_access import get_db
 
@@ -51,65 +66,15 @@ def coach(user: Identity = Depends(identity)):
 api = APIRouter(dependencies=[Depends(identity)])
 
 
-class PCloudLinkInput(BaseModel):
-    link: str = Field(min_length=8, max_length=2048)
+cloud = APIRouter(
+    prefix="/api/pcloud", route_class=PrivateValidationRoute, dependencies=[Depends(coach)]
+)
 
 
-@api.post("/api/pcloud/resolve", dependencies=[Depends(coach)])
-def resolve_pcloud_link(payload: PCloudLinkInput):
-    """Resolve one explicit public pCloud file link for direct browser download."""
-    parsed = urlparse(payload.link.strip())
-    if parsed.scheme != "https" or parsed.hostname not in {
-        "u.pcloud.link",
-        "e.pcloud.link",
-        "my.pcloud.com",
-        "my.pcloud.eu",
-    }:
-        raise HTTPException(400, "Enter a public pCloud file link.")
-    query = parse_qs(parsed.query)
-    fragment = parsed.fragment.removeprefix("#")
-    fragment_params = parse_qs(fragment)
-    code = (query.get("code") or fragment_params.get("code") or [None])[0]
-    if not code and parsed.path.strip("/") and parsed.path.strip("/") not in {"publink/show", ""}:
-        code = parsed.path.strip("/").split("/")[-1]
-    if not code or len(code) > 256 or not all(c.isalnum() or c in "-_" for c in code):
-        raise HTTPException(400, "The pCloud link does not contain a valid share code.")
-    api_host = (
-        "eapi.pcloud.com"
-        if parsed.hostname in {"e.pcloud.link", "my.pcloud.eu"}
-        else "api.pcloud.com"
-    )
-    try:
-        with httpx.Client(timeout=6, follow_redirects=False) as client:
-            info_response = client.get(f"https://{api_host}/showpublink", params={"code": code})
-            info_response.raise_for_status()
-            info = info_response.json()
-            if not isinstance(info, dict) or info.get("result") != 0:
-                raise HTTPException(400, "pCloud could not open this public link.")
-            metadata = info.get("metadata") or {}
-            if metadata.get("isfolder") or metadata.get("folderid") or metadata.get("contents"):
-                raise HTTPException(400, "Use a public link to one video file, not a folder.")
-            download_response = client.get(
-                f"https://{api_host}/getpublinkdownload",
-                params={"code": code, "forcedownload": 1},
-            )
-            download_response.raise_for_status()
-            download = download_response.json()
-    except (httpx.HTTPError, ValueError) as error:
-        raise HTTPException(502, "Could not reach pCloud. Try again.") from error
-    if not isinstance(download, dict) or download.get("result") != 0:
-        raise HTTPException(400, "pCloud could not provide a download for this link.")
-    urls = download.get("hosts", [])
-    path = download.get("path")
-    if not isinstance(path, str) or not path.startswith("/"):
-        raise HTTPException(502, "pCloud returned an invalid download link.")
-    host = next(
-        (h for h in urls if isinstance(h, str) and re.fullmatch(r"[a-z0-9-]+\.pcloud\.com", h)),
-        None,
-    )
-    if not host:
-        raise HTTPException(502, "pCloud returned an unsupported download host.")
-    return {"url": f"https://{host}{path}", "filename": metadata.get("name") or "pcloud-video"}
+@cloud.post("/resolve")
+def resolve_pcloud_link(payload: pcloud.Share, response: Response):
+    response.headers["Cache-Control"] = "private, no-store"
+    return pcloud.resolve(payload)
 
 
 @api.get("/api/me", response_model=Identity)
@@ -629,28 +594,96 @@ def upload_film(
     suffix = extensions.get(video.content_type or "")
     if not suffix or Path(video.filename or "").suffix.lower() != suffix:
         raise HTTPException(415, "Use an MP4 or WebM video with the matching file type.")
+    try:
+        return save_video(
+            db,
+            user,
+            game_id,
+            title,
+            video.filename or "",
+            video.content_type,
+            suffix,
+            iter(lambda: video.file.read(1024 * 1024), b""),
+            opponent.strip(),
+            notes.strip(),
+        )
+    finally:
+        video.file.close()
+
+
+@cloud.post("/import", response_model=FilmOut, status_code=201)
+def import_pcloud_video(
+    payload: pcloud.Import,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: Identity = Depends(coach),
+):
+    if payload.game_id is not None and db.get(Game, payload.game_id) is None:
+        raise HTTPException(404, "Game not found.")
+    # Don't hold a database connection or team lock during a remote transfer.
+    db.rollback()
+    with pcloud.download(payload) as (filename, chunks):
+        suffix = Path(filename).suffix.lower()
+        title = Path(filename).stem.strip()[:120] or "Untitled play"
+        return save_video(
+            db,
+            user,
+            payload.game_id,
+            title,
+            filename,
+            pcloud.TYPES[suffix],
+            suffix,
+            chunks,
+            revalidate=request,
+        )
+
+
+def save_video(
+    db: Session,
+    user: Identity,
+    game_id: str | None,
+    title: str,
+    original: str,
+    content_type: str,
+    suffix: str,
+    chunks: Iterable[bytes],
+    opponent: str = "",
+    notes: str = "",
+    *,
+    revalidate: Request | None = None,
+):
     film_id = str(uuid4())
     path = config.MEDIA_ROOT / (film_id + suffix)
     size = 0
+    created = False
     try:
         with path.open("xb") as target:
-            while chunk := video.file.read(1024 * 1024):
+            created = True
+            for chunk in chunks:
                 size += len(chunk)
                 if size > config.MAX_UPLOAD_BYTES:
                     raise HTTPException(413, "Video exceeds the configured upload limit.")
                 target.write(chunk)
         if size == 0:
             raise HTTPException(422, "The video file is empty.")
+        if revalidate is not None:
+            current = coach(identity(revalidate, db))
+            if current.team_id != user.team_id or current.user_id != user.user_id:
+                raise HTTPException(409, "Active team changed. Reload Film Hub.")
+            get_db(revalidate, current, db)
+            if game_id is not None and db.get(Game, game_id) is None:
+                raise HTTPException(404, "Game not found.")
+            user = current
         lock_order(db)
         film = Film(
             id=film_id,
             game_id=game_id,
             position=append_position(db, game_id),
             title=title,
-            opponent=opponent.strip(),
-            notes=notes.strip(),
+            opponent=opponent,
+            notes=notes,
             filename=path.name,
-            content_type=video.content_type,
+            content_type=content_type,
             size_bytes=size,
         )
         db.add(film)
@@ -664,20 +697,20 @@ def upload_film(
             details={
                 "title": title,
                 "game_id": game_id,
-                "original_filename": Path((video.filename or "").replace("\\", "/")).name[:255],
+                "original_filename": Path(original.replace("\\", "/")).name[:255],
                 "size_bytes": size,
-                "content_type": video.content_type,
+                "content_type": content_type,
             },
         )
+        db.flush()
+        result = FilmOut.model_validate(film)
         db.commit()
-        db.refresh(film)
-        return film
+        return result
     except Exception:
         db.rollback()
-        path.unlink(missing_ok=True)
+        if created:
+            path.unlink(missing_ok=True)
         raise
-    finally:
-        video.file.close()
 
 
 @api.get("/api/films/{film_id}/video")
@@ -974,6 +1007,7 @@ from .filter_presets import router as filter_preset_router
 
 app.include_router(filter_preset_router)
 app.include_router(api)
+app.include_router(cloud)
 app.include_router(account_router)
 from .team_memberships import router as membership_router
 

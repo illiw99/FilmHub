@@ -1,0 +1,97 @@
+.pcloudImport .pcloudLinkRow + label {
+  margin-top: 12px;
+}
+.sharedResults {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  margin-top: 12px;
+  overflow-wrap: anywhere;
+}
+.sharedResults > label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+.sharedResults select {
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  padding-inline-start: 10px;
+  min-height: 38px;
+  border: 1px solid var(--theme-border);
+  border-radius: var(--ui-radius-control);
+}
+.sharedPickerActions,
+.sharedSelection {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+}
+.sharedResults small,
+.sharedSelection span {
+  display: block;
+  color: var(--theme-muted);
+}
+.sharedResults a {
+  color: var(--theme-accent);
+}
+.sharedVideos {
+  max-height: min(34dvh, 300px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--theme-border);
+  border-radius: var(--ui-radius-panel);
+  background: var(--theme-surface);
+}
+.sharedResults .sharedVideos label {
+  box-sizing: border-box;
+  min-height: 44px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+}
+.sharedVideos label > span {
+  color: var(--theme-text);
+  font-size: 13px;
+}
+.sharedVideos label + label {
+  border-top: 1px solid var(--theme-border);
+}
+.sharedVideos label:hover,
+.sharedVideos label:focus-within {
+  background: var(--theme-selected);
+}
+.filmApp .sharedVideos input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--theme-accent);
+}
+.filmApp .sharedResults button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: auto;
+  margin: 0;
+  padding: 8px 12px;
+  min-height: 38px;
+  white-space: normal;
+}
+@media (max-width: 480px) {
+  .pcloudImport .pcloudLinkRow input,
+  .sharedResults select {
+    font-size: 16px;
+  }
+}

@@ -724,19 +724,137 @@ test('ungrouped clips have shareable URLs', async t => {
   assert.equal(new URL(page.url()).searchParams.get('play'), 'fixture-play-4');
 });
 
+test('pCloud password challenge, nested folders and explicit queue retry preserve session and order', async t=>{
+  const {page,identity,films}=await fixture(t);
+  identity.memberships=[{team_id: identity.team_id,team_name:identity.team_name,role:identity.role}];
+  const link='https://e.pcloud.link/publink/show?code=exampleOnly',password='demo phrase';
+  const requests=[],imports=[];
+  const files=[
+    {fileid:'10000000000000001',name:'Play 10.mp4',folders:['Week 1','Morning'],size:4096},
+    {fileid:'2',name:'Play 2.mp4',folders:['Week 1','Morning'],size:4096},
+    {fileid:'3',name:'Warmup.webm',folders:['Week 1','Evening'],size:1000},
+    {fileid:'4',name:'Away.webm',folders:['Week 2'],size:800},
+    {fileid:'5',name:'Team.webm',folders:[],size:800},
+  ];
+  await page.route('**/mock-api/api/pcloud/**',async route=>{
+    const req=route.request(),data=req.postDataJSON();
+    assert.equal(req.method(),'POST');
+    assert.equal(req.headers()['x-filmhub-team'],identity.team_id);
+    assert.equal(data.link,link);
+    assert.equal(new URL(req.url()).search,'');
+    if(req.url().endsWith('/resolve')){
+      requests.push(data);
+      if(!data.password)return route.fulfill({status:400,json:{detail:'pCloud password required.'}});
+      if(data.password!==password)return route.fulfill({status:400,json:{detail:'Incorrect pCloud password.'}});
+      return route.fulfill({json:{name:'Training',folder:true,files,skipped:1}});
+    }
+    assert.equal(data.game_id,'fixture-session');
+    assert.equal(data.password,password);
+    imports.push(data.fileid);
+    if(imports.length===2)return route.abort();
+    return route.fulfill({status:201,json:{...films[0],id:'import-'+data.fileid,position:6+imports.length}});
+  });
+  await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');
+  const panel=page.locator('#add-plays-panel');
+  const button=name=>panel.getByRole('button',{name,exact:true});
+  await page.getByRole('button',{name:'Add clips',exact:true}).click();
+  await panel.getByRole('button',{name:/pCloud/}).click();
+  const field=panel.getByLabel('pCloud link password');
+  assert.equal(await field.count(),0);
+  await panel.getByLabel('pCloud file or folder link').fill(link);
+  await button('Open link').click();
+  await field.waitFor();
+  assert.equal(await field.getAttribute('type'),'password');
+  await field.fill('wrong');
+  await button('Unlock').click();
+  await panel.getByText('Incorrect pCloud password.').waitFor();
+  assert.equal(await field.inputValue(),'');
+  await field.fill(password);
+  await field.press('Enter');
+  const folder=panel.getByLabel('Folder (includes subfolders)');
+  await folder.selectOption('Week 1');
+  assert.equal(await panel.getByRole('checkbox').count(),3);
+  assert.deepEqual(requests,[{link},{link,password:'wrong'},{link,password}]);
+  await folder.selectOption('Week 1/Morning');
+  assert.equal(await panel.getByRole('checkbox').count(),2);
+  await button('Clear selection').click();
+  assert.ok(await button('Add to queue (0)').isDisabled());
+  await button('Select all').click();
+  await button('Add to queue (2)').click();
+  assert.deepEqual(await panel.locator('.queueFile strong').allTextContents(),['Play 2.mp4','Play 10.mp4']);
+  assert.deepEqual(imports,[]);
+  assert.equal(await panel.getByLabel('pCloud file or folder link').inputValue(),'');
+  assert.equal(await page.evaluate(secret=>[localStorage,sessionStorage].some(storage=>JSON.stringify(storage).includes(secret)),password),false);
+  await button('Move Play 10.mp4 earlier').click();
+  await button('Import 2 clips').click();
+  await panel.getByText('Connection lost. Check the library before retrying this file.').waitFor();
+  assert.deepEqual(imports,['10000000000000001','2']);
+  await button('Retry Play 2.mp4').click();
+  await panel.getByText('1 uploaded.', {exact:true}).waitFor();
+  assert.deepEqual(imports,['10000000000000001','2','2']);
+  assert.equal(await panel.locator('.queueFile small').filter({hasText:'uploaded'}).count(),2);
+});
+
+test('pCloud import errors use the current language, not the one used when queueing', async t=>{
+  const {page}=await fixture(t);
+  const video={fileid:'1',name:'Practice.mp4',folders:[],size:800};
+  await page.route('**/mock-api/api/pcloud/resolve',route=>route.fulfill({json:{name:video.name,files:[video],skipped:0}}));
+  await page.route('**/mock-api/api/pcloud/import',route=>route.fulfill({status:400,json:{detail:'pCloud password required.'}}));
+  await page.goto(base+'/sessions/fixture-session');
+  await page.getByRole('button',{name:'Add clips',exact:true}).click();
+  const panel=page.locator('#add-plays-panel');
+  await panel.getByRole('button',{name:/pCloud/}).click();
+  await panel.getByLabel('pCloud file or folder link').fill('https://e.pcloud.link/sample');
+  await panel.getByRole('button',{name:'Open link'}).click();
+  await panel.getByRole('button',{name:'Add to queue (1)'}).click();
+  const language=page.locator('.localeSwitch select');
+  await language.selectOption('de');
+  await panel.getByRole('button',{name:'1 Clip importieren'}).click();
+  const error=panel.getByRole('alert');
+  await error.waitFor();
+  assert.equal(await error.innerText(),'Passwort geändert. Entferne das Video und öffne den Link erneut.');
+  await language.selectOption('en');
+  assert.equal(await error.innerText(),'Password changed. Remove this video and open the link again.');
+});
+
+test('pCloud flat and empty shares handle long names without a folder or password prompt', async t=>{
+  const {page}=await fixture(t);
+  const files=Array.from({length:81},(_,i)=>({fileid:String(i),name:'Week'.repeat(28)+i+'.mp4',size:102400,folders:[]}));
+  await page.route('**/mock-api/api/pcloud/resolve',route=>route.fulfill({json:{name:'Game',folder:true,files:route.request().postDataJSON().link.endsWith('empty')?[]:files,skipped:0}}));
+  await page.goto(base+'/sessions/fixture-session');
+  await page.setViewportSize({width:320,height:780});
+  await page.locator('.localeSwitch select').selectOption('de');
+  await page.getByRole('button',{name:'Clips hinzufügen',exact:true}).click();
+  const panel=page.locator('#add-plays-panel');
+  await panel.getByRole('button',{name:/pCloud/}).click();
+  const link=panel.getByLabel('pCloud-Datei- oder Ordnerlink');
+  await link.fill('https://e.pcloud.link/empty');
+  await link.press('Enter');
+  await panel.getByText('Keine MP4- oder WebM-Videos gefunden.').waitFor();
+  await link.fill('https://e.pcloud.link/flat');
+  await link.press('Enter');
+  await panel.getByText('81/81 ausgewählt').waitFor();
+  assert.equal(await panel.locator('input[type=password],select').count(),0);
+  assert.equal(await panel.getByRole('checkbox').count(),81);
+  await panel.getByRole('checkbox').first().uncheck();
+  await panel.getByText('80/81 ausgewählt').waitFor();
+  assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth));
+  assert.ok(await panel.locator('.sharedVideos').evaluate(el=>el.scrollHeight>el.clientHeight&&el.scrollWidth<=el.clientWidth+1));
+});
+
 test('the upload panel exposes pCloud and retains its queue across clip changes', async t => {
   const { page } = await fixture(t);
   await page.goto(`${base}/sessions/fixture-session?play=fixture-play-1`);
   await selected(page, 1);
-  await page.route('**/mock-api/api/pcloud/resolve', route => route.fulfill({ json: { url: 'https://example.com/video.mp4', filename: 'video.mp4' } }));
+  await page.route('**/mock-api/api/pcloud/resolve', route => route.fulfill({ json: { url: 'https://c1.pcloud.com/video.mp4', filename: 'video.mp4', name:'video.mp4', files:[{fileid:'13',name:'video.mp4',size:400,folders:[]}], skipped:0 } }));
   await page.getByRole('button', { name: 'Add clips', exact: true }).click();
   const panel = page.locator('#add-plays-panel');
   assert.equal(await panel.getAttribute('aria-labelledby'), 'add-plays-heading');
   assert.equal(await page.locator('#add-plays-heading').textContent(), 'Practice Fixture');
   assert.ok((await page.locator('#add-plays-heading').boundingBox()).width <= 1);
   await panel.getByRole('button', { name: /pCloud/ }).click();
-  await panel.getByLabel('Public pCloud video link').fill('https://u.pcloud.link/publink/show?code=test');
-  await panel.getByRole('button', { name: 'Get video download' }).click();
+  await panel.getByLabel('pCloud file or folder link').fill('https://u.pcloud.link/publink/show?code=test');
+  await panel.getByRole('button', { name: 'Open link' }).click();
   await panel.getByRole('link', { name: 'Download video.mp4' }).waitFor();
   await panel.getByRole('button', { name: /Local files/ }).click();
   const chooser = page.waitForEvent('filechooser');
@@ -6797,7 +6915,7 @@ test('account password change validates confirmation and submits current passwor
 
 test('session upload source panels match dimensions in both themes', async t => {
   const { page } = await fixture(t);
-  await page.route('**/mock-api/api/pcloud/resolve', route => route.fulfill({ json: { url: 'https://example.com/video.mp4', filename: 'long'.repeat(39) + '.mp4' } }));
+  await page.route('**/mock-api/api/pcloud/resolve', route => route.fulfill({ json: { url: 'https://c1.pcloud.com/video.mp4', filename: 'long'.repeat(39) + '.mp4', name:'long'.repeat(39)+'.mp4', files:[{fileid:'13',name:'long'.repeat(39)+'.mp4',size:400,folders:[]}], skipped:0 } }));
   for (const width of [1280, 375, 320]) {
     await page.setViewportSize({ width, height: 900 });
     for (const theme of ['light', 'dark']) {
@@ -6821,8 +6939,8 @@ test('session upload source panels match dimensions in both themes', async t => 
   const chooser = await germanPanel.getByText('Dateien auswählen', { exact: true }).boundingBox();
   assert.ok(localText && chooser && localText.y < chooser.y + chooser.height && chooser.y < localText.y + localText.height, 'German local controls share a row');
   await germanPanel.getByRole('button', { name: /pCloud/ }).click();
-  const link = await germanPanel.getByLabel('Öffentlicher pCloud-Videolink').boundingBox();
-  const action = await germanPanel.getByRole('button', { name: 'Video-Download abrufen' }).boundingBox();
+  const link = await germanPanel.getByLabel('pCloud-Datei- oder Ordnerlink').boundingBox();
+  const action = await germanPanel.getByRole('button', { name: 'Link öffnen' }).boundingBox();
   assert.ok(link && action && action.x >= link.x + link.width - 1, 'German download action remains right of link');
   assert.ok(await germanPanel.evaluate(el => el.scrollWidth <= el.clientWidth), 'German upload controls fit');
   async function checkPanels(container) {
@@ -6836,15 +6954,15 @@ test('session upload source panels match dimensions in both themes', async t => 
     const cloudLabel = await container.locator('.pcloudImport > label').boundingBox();
     assert.ok(cloud && cloudLabel && cloudLabel.y - cloud.y <= 12, 'cloud link label is top aligned');
     assert.ok(cloud.height <= 120, 'empty source panel is compact');
-    const linkInput = await container.getByLabel('Public pCloud video link').boundingBox();
-    const linkButton = await container.getByRole('button', { name: 'Get video download' }).boundingBox();
+    const linkInput = await container.getByLabel('pCloud file or folder link').boundingBox();
+    const linkButton = await container.getByRole('button', { name: 'Open link' }).boundingBox();
     assert.ok(linkInput && linkButton && linkButton.x >= linkInput.x + linkInput.width - 1 && Math.abs(linkInput.y - linkButton.y) < 1, 'download action is beside the link');
     assert.ok(local && cloud);
     assert.ok(Math.abs(local.width - cloud.width) < 1, 'source panel widths match');
     assert.ok(Math.abs(local.height - cloud.height) < 1, 'source panel heights match');
     assert.ok(await container.locator('.pcloudImport').evaluate(el => el.scrollWidth <= el.clientWidth), 'cloud controls fit');
-    await container.getByLabel('Public pCloud video link').fill('https://u.pcloud.link/publink/show?code=test');
-    await container.getByRole('button', { name: 'Get video download' }).click();
+    await container.getByLabel('pCloud file or folder link').fill('https://u.pcloud.link/publink/show?code=test');
+    await container.getByRole('button', { name: 'Open link' }).click();
     await container.getByRole('link', { name: /Download long/ }).waitFor();
     assert.ok(await container.locator('.pcloudImport').evaluate(el => el.scrollWidth <= el.clientWidth), 'resolved cloud filename fits');
   }

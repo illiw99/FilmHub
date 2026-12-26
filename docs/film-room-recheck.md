@@ -35,13 +35,14 @@ The worker creates a playback MP4 with H.264 video at CRF 23, a frame no larger 
 
 Keep the original in the media volume so the team can recover from conversion failures and re-encode later. Back up the media volume and database together. Permanent play deletion removes the original and derived video.
 
-## Download a video from pCloud
+## Import videos from shared pCloud links
 
-- [ ] In Add clips, resolve a public share link for a disposable video, download it to the device and add it to the intended game. Check both US and EU links where available.
-- [ ] Try an expired link and a folder link. Check that the feedback explains why the file cannot be downloaded.
-- [ ] Verify playback after upload and conversion. Account-wide browsing and sync are separate from a single-file share-link workflow.
+- [ ] In a disposable session, open a file, flat folder and nested folder. Verify public links need no password; for a protected share, try a wrong password and then the correct one.
+- [ ] Select one subfolder. Only its videos and those of its descendants should be queued. Check top-level-only selection separately. No download starts before explicit import.
+- [ ] Reorder, start, stop after the current file, resume and retry failures. Check each resulting clip belongs to the intended session and plays after conversion.
+- [ ] Verify expired links, empty folders and unsupported files give useful feedback. Do not retain credentials or signed download URLs in reports.
 
-pCloud documents resolving a public file at download time and returning a temporary host and path. [pCloud download API](https://docs.pcloud.com/methods/public_links/getpublinkdownload.html)
+[pCloud link metadata](https://docs.pcloud.com/methods/public_links/showpublink.html) and [temporary download links](https://docs.pcloud.com/methods/public_links/getpublinkdownload.html) are resolved separately. There is no account-wide sync.
 
 ## Account inactivity
 

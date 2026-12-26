@@ -3,15 +3,20 @@ import ActionIcon from "../../components/action-icon";
 import { Button } from "../../components/ui";
 import { useEffect, useId, useRef, useState } from "react";
 import type { Film } from "../../lib/types";
-import { apiJson, checkTeamConflict, teamHeaders } from "../../lib/api-client";
+import { checkTeamConflict, teamHeaders } from "../../lib/api-client";
 import { useLocale } from "../../lib/locale";
+
+import PCloudPicker from "./pcloud-picker";
+import { RemoteTransferError, type RemoteVideo } from "./shared-file-picker";
 
 type Item = {
   id: string;
-  file: File;
+  name: string;
+  size: number | null;
+  source?: File | RemoteVideo;
   status: "pending" | "uploading" | "uploaded" | "failed";
   progress: number;
-  error: string;
+  error: string | RemoteTransferError;
 };
 type Props = {
   api: string;
@@ -36,43 +41,24 @@ export default function UploadPlays({
 }: Props) {
   const { t, locale } = useLocale();
   const fileInputId = useId();
-  const pcloudInputId = useId();
   const [items, setItems] = useState<Item[]>([]);
   const pendingCount = items.filter((item) => item.status !== "uploaded").length;
+  const canReorder = items.every((item) => item.status !== "uploaded");
+  const hasRemote = items.some((item) => item.source && !(item.source instanceof File));
   useEffect(() => {
     onPendingChange(pendingCount);
     return () => onPendingChange(0);
   }, [pendingCount, onPendingChange]);
   const [busy, setBusy] = useState(false);
   const stop = useRef(false);
+  useEffect(
+    () => () => {
+      stop.current = true;
+    },
+    [],
+  );
   const [message, setMessage] = useState("");
   const [source, setSource] = useState<"local" | "pcloud">("local");
-  const [pcloudLink, setPcloudLink] = useState("");
-  const [pcloudDownload, setPcloudDownload] = useState<{ url: string; filename: string } | null>(
-    null,
-  );
-  const [pcloudBusy, setPcloudBusy] = useState(false);
-  const [pcloudError, setPcloudError] = useState("");
-  async function resolvePcloud() {
-    setPcloudBusy(true);
-    setPcloudError("");
-    setPcloudDownload(null);
-    try {
-      setPcloudDownload(
-        await apiJson(`${api}/api/pcloud/resolve`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ link: pcloudLink }),
-        }),
-      );
-    } catch (error) {
-      setPcloudError(
-        error instanceof Error ? error.message : t("Could not open this pCloud link."),
-      );
-    } finally {
-      setPcloudBusy(false);
-    }
-  }
   function change(id: string, patch: Partial<Item>) {
     setItems((current) => current.map((item) => (item.id === id ? { ...item, ...patch } : item)));
   }
@@ -83,13 +69,15 @@ export default function UploadPlays({
       return next;
     });
   }
-  function addFiles(files: File[]) {
+  function addFiles(files: (File | RemoteVideo)[]) {
     if (!files.length || busy || disabled) return;
     setItems((current) => [
       ...current,
       ...files.map((file) => ({
         id: crypto.randomUUID(),
-        file,
+        name: file.name,
+        size: file.size,
+        source: file,
         status: "pending" as const,
         progress: 0,
         error: "",
@@ -97,6 +85,45 @@ export default function UploadPlays({
     ]);
     setMessage("");
     onFilesSelected?.();
+  }
+  function uploadLocal(item: Item, file: File) {
+    const data = new FormData();
+    data.set("game_id", gameId);
+    data.set("title", (item.name.replace(/\.[^.]+$/, "").trim() || "Untitled play").slice(0, 120));
+    data.set("video", file);
+    return new Promise<Film>((resolve, reject) => {
+      const request = new XMLHttpRequest();
+      request.open("POST", `${api}/api/films`);
+      for (const [name, value] of Object.entries(teamHeaders()))
+        request.setRequestHeader(name, value);
+      request.withCredentials = true;
+      request.upload.onprogress = (event) => {
+        if (event.lengthComputable)
+          change(item.id, { progress: Math.round((event.loaded / event.total) * 100) });
+      };
+      request.onerror = () =>
+        reject(new Error(t("Connection lost. Check the library before retrying this file.")));
+      request.onload = () => {
+        try {
+          const payload = JSON.parse(request.responseText);
+          checkTeamConflict(request.status, payload?.detail);
+          if (request.status !== 201)
+            throw new Error(
+              typeof payload.detail === "string"
+                ? payload.detail
+                : t("Upload rejected. Check file type and size."),
+            );
+          resolve(payload as Film);
+        } catch (error) {
+          reject(
+            error instanceof SyntaxError
+              ? new Error(t("Upload rejected by the server or proxy. Check its upload limit."))
+              : error,
+          );
+        }
+      };
+      request.send(data);
+    });
   }
   async function upload(onlyId?: string) {
     if (busy) return;
@@ -111,59 +138,29 @@ export default function UploadPlays({
         (entry) => entry.status !== "uploaded" && (!onlyId || entry.id === onlyId),
       )) {
         if (stop.current) break;
+        const file = item.source;
+        if (!file) continue;
         change(item.id, { status: "uploading", progress: 0, error: "" });
-        const data = new FormData();
-        data.set("game_id", gameId);
-        data.set(
-          "title",
-          (item.file.name.replace(/\.[^.]+$/, "").trim() || "Untitled play").slice(0, 120),
-        );
-        data.set("video", item.file);
         try {
-          const film = await new Promise<Film>((resolve, reject) => {
-            const request = new XMLHttpRequest();
-            request.open("POST", `${api}/api/films`);
-            for (const [name, value] of Object.entries(teamHeaders()))
-              request.setRequestHeader(name, value);
-            request.withCredentials = true;
-            request.upload.onprogress = (event) => {
-              if (event.lengthComputable)
-                change(item.id, { progress: Math.round((event.loaded / event.total) * 100) });
-            };
-            request.onerror = () =>
-              reject(new Error(t("Connection lost. Check the library before retrying this file.")));
-            request.onload = () => {
-              try {
-                const payload = JSON.parse(request.responseText);
-                checkTeamConflict(request.status, payload?.detail);
-                if (request.status !== 201)
-                  throw new Error(
-                    typeof payload.detail === "string"
-                      ? payload.detail
-                      : t("Upload rejected. Check file type and size."),
-                  );
-                resolve(payload as Film);
-              } catch (error) {
-                reject(
-                  error instanceof SyntaxError
-                    ? new Error(
-                        t("Upload rejected by the server or proxy. Check its upload limit."),
-                      )
-                    : error,
-                );
-              }
-            };
-            request.send(data);
-          });
-          change(item.id, { status: "uploaded", progress: 100 });
+          const film =
+            file instanceof File ? await uploadLocal(item, file) : await file.transfer(gameId);
+          change(item.id, { status: "uploaded", progress: 100, source: undefined });
           onUploaded(film);
           uploaded += 1;
         } catch (error) {
           change(item.id, {
             status: "failed",
-            error: error instanceof Error ? error.message : t("Upload failed."),
+            error:
+              error instanceof RemoteTransferError
+                ? error
+                : error instanceof Error
+                  ? error.message
+                  : t("Upload failed."),
           });
           failed += 1;
+          // Don't retry a protected link dozens of times or submit another
+          // file after a lost connection. Keep the remaining queue intact.
+          if (!(item.source instanceof File)) break;
         }
       }
       setMessage(
@@ -223,7 +220,7 @@ export default function UploadPlays({
           </svg>
           <span>
             <strong>pCloud</strong>
-            <small>{t("Use a public video link")}</small>
+            <small>{t("Choose a shared file or folder")}</small>
           </span>
         </button>
         {onClose && (
@@ -239,35 +236,7 @@ export default function UploadPlays({
         )}
       </div>
       {source === "pcloud" && (
-        <div className="uploadSourcePanel pcloudImport">
-          <label htmlFor={pcloudInputId}>{t("Public pCloud video link")}</label>
-          <div className="pcloudLinkRow">
-            <input
-              id={pcloudInputId}
-              type="url"
-              value={pcloudLink}
-              onChange={(event) => setPcloudLink(event.target.value)}
-              placeholder="https://u.pcloud.link/publink/show?code=…"
-            />
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={disabled || pcloudBusy || !pcloudLink.trim()}
-              onClick={resolvePcloud}
-            >
-              {t(pcloudBusy ? "Checking link…" : "Get video download")}
-            </Button>
-          </div>
-          {pcloudError && <p role="alert">{pcloudError}</p>}
-          {pcloudDownload && (
-            <p>
-              {t("Download the video, then choose Local files to add it to this game.")}{" "}
-              <a href={pcloudDownload.url} download={pcloudDownload.filename}>
-                {t("Download")} {pcloudDownload.filename}
-              </a>
-            </p>
-          )}
-        </div>
+        <PCloudPicker api={api} disabled={!!disabled || busy} onQueue={addFiles} />
       )}
       <div
         className="uploadSourcePanel dropClips"
@@ -316,19 +285,18 @@ export default function UploadPlays({
           {items.map((item, index) => (
             <li key={item.id}>
               <div className="queueFile">
-                <strong>{item.file.name}</strong>
+                <strong>{item.name}</strong>
                 <small>
-                  {(item.file.size / 1048576).toFixed(1)} MB · {t(item.status)}
+                  {item.size !== null && (item.size / 1048576).toFixed(1) + " MB · "}
+                  {t(item.status)}
                 </small>
                 {item.status === "uploading" && (
                   <progress
                     aria-label={
-                      locale === "de"
-                        ? `${item.file.name} wird hochgeladen`
-                        : `Uploading ${item.file.name}`
+                      locale === "de" ? `${item.name} wird hochgeladen` : `Uploading ${item.name}`
                     }
                     max="100"
-                    value={item.progress}
+                    value={item.source instanceof File ? item.progress : undefined}
                   />
                 )}
                 {item.status === "failed" && (
@@ -337,23 +305,21 @@ export default function UploadPlays({
                     disabled={busy || disabled}
                     onClick={() => upload(item.id)}
                   >
-                    {t("Retry")} {item.file.name}
+                    {t("Retry")} {item.name}
                   </Button>
                 )}
                 {item.error && (
                   <span role="alert" className="inlineError">
-                    {item.error}
+                    {item.error instanceof RemoteTransferError ? t(item.error.key) : item.error}
                   </span>
                 )}
               </div>
-              {!items.some((entry) => entry.status === "uploaded") && (
+              {canReorder && (
                 <div className="orderButtons">
                   <Button
                     variant="secondary"
                     aria-label={
-                      locale === "de"
-                        ? `${item.file.name} nach vorne`
-                        : `Move ${item.file.name} earlier`
+                      locale === "de" ? `${item.name} nach vorne` : `Move ${item.name} earlier`
                     }
                     title={t("Earlier")}
                     disabled={busy || index === 0}
@@ -364,9 +330,7 @@ export default function UploadPlays({
                   <Button
                     variant="secondary"
                     aria-label={
-                      locale === "de"
-                        ? `${item.file.name} nach hinten`
-                        : `Move ${item.file.name} later`
+                      locale === "de" ? `${item.name} nach hinten` : `Move ${item.name} later`
                     }
                     title={t("Later")}
                     disabled={busy || index === items.length - 1}
@@ -381,7 +345,7 @@ export default function UploadPlays({
                   type="button"
                   variant="secondary"
                   disabled={busy}
-                  aria-label={`${t("Remove from queue")}: ${item.file.name}`}
+                  aria-label={`${t("Remove from queue")}: ${item.name}`}
                   title={t("Remove from queue")}
                   onClick={() =>
                     setItems((current) => current.filter((entry) => entry.id !== item.id))
@@ -399,30 +363,38 @@ export default function UploadPlays({
           {message}
         </p>
       )}
-      <div className="queueActions">
-        <Button
-          variant="secondary"
-          disabled={busy || disabled || !pendingCount}
-          onClick={() => upload()}
-        >
-          {busy
-            ? t("Uploading…")
-            : locale === "de"
-              ? `${pendingCount} ${pendingCount === 1 ? "Clip" : "Clips"} hochladen`
-              : `Upload ${pendingCount} ${pendingCount === 1 ? "clip" : "clips"}`}
-        </Button>
-        {busy && (
+      {(busy || pendingCount > 0) && (
+        <div className="queueActions">
           <Button
             variant="secondary"
-            onClick={() => {
-              stop.current = true;
-              setMessage(t("Will stop after the current file finishes."));
-            }}
+            disabled={busy || disabled || !pendingCount}
+            onClick={() => upload()}
           >
-            {t("Stop after current file")}
+            {busy
+              ? hasRemote
+                ? t("Importing…") + " " + (items.length - pendingCount) + "/" + items.length
+                : t("Uploading…")
+              : hasRemote
+                ? locale === "de"
+                  ? `${pendingCount} ${pendingCount === 1 ? "Clip" : "Clips"} importieren`
+                  : `Import ${pendingCount} ${pendingCount === 1 ? "clip" : "clips"}`
+                : locale === "de"
+                  ? `${pendingCount} ${pendingCount === 1 ? "Clip" : "Clips"} hochladen`
+                  : `Upload ${pendingCount} ${pendingCount === 1 ? "clip" : "clips"}`}
           </Button>
-        )}
-      </div>
+          {busy && (
+            <Button
+              variant="secondary"
+              onClick={() => {
+                stop.current = true;
+                setMessage(t("Will stop after the current file finishes."));
+              }}
+            >
+              {t("Stop after current file")}
+            </Button>
+          )}
+        </div>
+      )}
     </section>
   );
 }

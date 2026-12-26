@@ -728,14 +728,37 @@ const german = {
   "Video source": "Videoquelle",
   "Local files": "Lokale Dateien",
   "Choose videos from this device": "Videos von diesem Gerät auswählen",
-  "Use a public video link": "Öffentlichen Videolink verwenden",
-  "Download the video, then choose Local files to add it to this game.":
-    "Video herunterladen und anschließend unter Lokale Dateien für diese Einheit auswählen.",
-  "Public pCloud video link": "Öffentlicher pCloud-Videolink",
-  "Checking link…": "Link wird geprüft…",
-  "Get video download": "Video-Download abrufen",
-  "Download the video, then choose it below to add it to this game.":
-    "Video herunterladen und unten für diese Einheit auswählen.",
+  "Choose a shared file or folder": "Geteilte Datei oder Ordner wählen",
+  "pCloud file or folder link": "pCloud-Datei- oder Ordnerlink",
+  "Checking link…": "Prüfe Link…",
+  "Open link": "Link öffnen",
+  "pCloud link password": "Passwort des pCloud-Links",
+  Unlock: "Entsperren",
+  "No MP4 or WebM videos found.": "Keine MP4- oder WebM-Videos gefunden.",
+  "Folder (includes subfolders)": "Ordner (mit Unterordnern)",
+  "All folders": "Alle Ordner",
+  "Top-level files only": "Nur Dateien der obersten Ebene",
+  "Shared videos": "Geteilte Videos",
+  "Skipped unsupported or empty files": "Nicht unterstützte oder leere Dateien übersprungen",
+  "Add to queue": "Zur Warteschlange hinzufügen",
+  "Importing…": "Import läuft…",
+  "Session unavailable. Refresh before importing.":
+    "Einheit nicht verfügbar. Aktualisiere die Seite vor dem Import.",
+  "Enter a public pCloud link.": "Gib einen öffentlichen pCloud-Link ein.",
+  "The pCloud link does not contain a valid share code.":
+    "Der pCloud-Link enthält keinen gültigen Freigabecode.",
+  "Incorrect pCloud password.": "Falsches pCloud-Passwort.",
+  "Could not reach pCloud. Try again.": "pCloud ist nicht erreichbar. Versuche es erneut.",
+  "This pCloud share is too large. Share a smaller folder.":
+    "Diese pCloud-Freigabe ist zu groß. Teile einen kleineren Ordner.",
+  "Video no longer available. Open the link again.":
+    "Video nicht mehr verfügbar. Öffne den Link erneut.",
+  "The pCloud video download timed out.": "Zeitüberschreitung beim pCloud-Download.",
+  "Incomplete pCloud download. Try again.": "Unvollständiger pCloud-Download. Versuche es erneut.",
+  "Video exceeds the configured upload limit.":
+    "Das Video überschreitet das eingestellte Upload-Limit.",
+  "Password changed. Remove this video and open the link again.":
+    "Passwort geändert. Entferne das Video und öffne den Link erneut.",
   Download: "Herunterladen",
   "Drop videos here or choose files": "Videos hier ablegen oder Dateien auswählen",
   "Drop videos here": "Videos hier ablegen",

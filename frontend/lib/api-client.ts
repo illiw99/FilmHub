@@ -29,7 +29,7 @@ export function checkTeamConflict(status: number, detail?: string) {
     window.dispatchEvent(new Event("filmhub-team-changed"));
 }
 
-export async function apiFetch(input: RequestInfo | URL, init?: RequestInit) {
+export async function apiFetch(input: RequestInfo | URL, init?: RequestInit, timeoutMs = 15000) {
   const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
   const headers = new Headers(
     init?.headers ?? (input instanceof Request ? input.headers : undefined),
@@ -45,7 +45,7 @@ export async function apiFetch(input: RequestInfo | URL, init?: RequestInit) {
   const timer = setTimeout(() => {
     timedOut = true;
     controller.abort();
-  }, 15000);
+  }, timeoutMs);
   let response: Response;
   try {
     response = await fetch(input, {
@@ -77,8 +77,8 @@ export async function apiFetch(input: RequestInfo | URL, init?: RequestInit) {
   return response;
 }
 
-export async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await apiFetch(url, init);
+export async function apiJson<T>(url: string, init?: RequestInit, timeoutMs?: number): Promise<T> {
+  const response = await apiFetch(url, init, timeoutMs);
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
     if (typeof payload?.detail === "string")

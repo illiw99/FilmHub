@@ -1025,6 +1025,10 @@ class PrivateValidationRoute(APIRoute):
             try:
                 return await handler(request)
             except RequestValidationError:
+                if request.url.path.startswith("/api/pcloud/"):
+                    return JSONResponse(
+                        status_code=422, content={"detail": "Invalid pCloud request."}
+                    )
                 detail = (
                     "Invalid profile details."
                     if request.url.path == "/api/me"

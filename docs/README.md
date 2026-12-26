@@ -39,7 +39,13 @@ Choose a session kind — **Match**, **Training**, **Camp**, **Scout** or **Othe
 
 Open a session and choose **Add clips** to upload. **Manage videos** is for filtering, selecting, moving and deleting existing videos, not for uploads. A coach can rename a clip, change game order or move a misplaced clip to another game on the same team. The clip carries its notes and breakdown. Existing unassigned uploads get an **Assign to game** action.
 
-In **Add clips**, coaches can resolve a public pCloud link to a direct download. Download that file to the device, then select it through the existing upload control to add it to the current game. Folder links are not supported.
+In **Add clips → pCloud**, paste a shared file or folder link and select
+**Open link**. Only protected shares ask for a password. Choose a folder
+(including its subfolders) or just the top-level files when offered. Select
+the MP4 or WebM clips, add them to the queue, check the order and start the
+import. The server downloads the selected files directly, one at a time.
+**Stop after current file** leaves the remaining queue ready to resume.
+If a link expires, open a fresh link and select only the missing files.
 
 Film Hub keeps the uploaded source alongside its playback copy. The playback copy is H.264 video capped at 1080p with AAC audio and fast-start metadata; retaining the source supports recovery and future re-encoding. Deleting a play removes both copies.
 

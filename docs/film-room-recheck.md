@@ -35,6 +35,11 @@ The worker creates a playback MP4 with H.264 video at CRF 23, a frame no larger 
 
 Keep the original in the media volume so the team can recover from conversion failures and re-encode later. Back up the media volume and database together. Permanent play deletion removes the original and derived video.
 
+## Queue local and shared videos
+
+- [ ] At phone and desktop widths, add several local clips with similar long names. Check the file endings, sizes, order and status. Toggle **Wrap file names** to read the full names, reorder the clips and remove one.
+- [ ] Repeat with a shared folder. Check that the folder headers and selection count match the visible list, then queue the selection. Check that failed rows show a readable message and a retry action.
+
 ## Import videos from shared pCloud links
 
 - [ ] In a disposable session, open a file, flat folder and nested folder. Verify public links need no password; for a protected share, try a wrong password and then the correct one.
@@ -57,6 +62,8 @@ The selected behavior keeps a session across a browser restart within its idle w
 
 The December 3 candidate passed 127 backend tests, frontend typechecking, the production build and 42 Chromium tests. Browser regressions covered popup refresh, autosave after navigation, clearing a field, failed-save retry and a late response from an earlier edit to the same clip. The independent reviewer found that last race. The coordinator ran its regression on the corrected build after the reviewer reached its usage limit.
 
-With disposable footage, the player returned HTTP 206 for a byte-range request. Decoded pixels changed and the clock advanced after seeks to 14, 3 and 17 seconds. The real API also persisted a formation when the coach immediately selected another play. The physical iPhone Air fullscreen test and a live pCloud download remain open. Provider-response tests used fixtures for the US and EU regions.
+With disposable footage, the player returned HTTP 206 for a byte-range request. Decoded pixels changed and the clock advanced after seeks to 14, 3 and 17 seconds. The real API also persisted a formation when the coach immediately selected another play. The initial provider-response tests used fixtures for the US and EU regions.
 
 Session tests covered a persisted cookie across restart, foreground renewal, strict idle expiry and migration of legacy sessions. Migration 0015 requires existing account users to sign in again when applied. Deployment and live migration are pending.
+
+On December 26, a password-protected pCloud folder listed 81 videos. Two sample clips were imported into a disposable session, converted, streamed with HTTP 206 and decoded. No subfolders were present. In a separate browser test using a simulated nested share and the real Film Hub API, the all-folders, top-level, parent and child selections showed 6, 1, 4 and 2 clips respectively. Only the two selected child clips were imported and converted. This was not a live 81-clip batch or a live nested share.

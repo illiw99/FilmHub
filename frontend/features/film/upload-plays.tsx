@@ -7,7 +7,13 @@ import { checkTeamConflict, teamHeaders } from "../../lib/api-client";
 import { useLocale } from "../../lib/locale";
 
 import PCloudPicker from "./pcloud-picker";
-import { RemoteTransferError, type RemoteVideo } from "./shared-file-picker";
+import {
+  fileSize,
+  RemoteTransferError,
+  UploadFileName,
+  WrapFileNames,
+  type RemoteVideo,
+} from "./shared-file-picker";
 
 type Item = {
   id: string;
@@ -41,6 +47,7 @@ export default function UploadPlays({
 }: Props) {
   const { t, locale } = useLocale();
   const fileInputId = useId();
+  const [wrap, setWrap] = useState(false);
   const [items, setItems] = useState<Item[]>([]);
   const pendingCount = items.filter((item) => item.status !== "uploaded").length;
   const resumeQueue =
@@ -289,15 +296,69 @@ export default function UploadPlays({
         />
       </div>
       {items.length > 0 && (
-        <ol className="uploadItems">
-          {items.map((item, index) => (
-            <li key={item.id}>
-              <div className="queueFile">
-                <strong>{item.name}</strong>
-                <small>
-                  {item.size !== null && (item.size / 1048576).toFixed(1) + " MB · "}
-                  {t(item.status)}
-                </small>
+        <>
+          <div className="queueHeading">
+            <span>
+              {t("Upload queue")} · {items.length}
+            </span>
+            <WrapFileNames wrap={wrap} toggle={() => setWrap(!wrap)} />
+          </div>
+          <ol className="uploadItems" role="list" aria-label={t("Upload queue")} data-wrap={wrap}>
+            {items.map((item, index) => (
+              <li key={item.id} data-status={item.status}>
+                <span className="queueIndex" aria-hidden="true">
+                  {index + 1}
+                </span>
+                <div className="queueFile">
+                  <UploadFileName name={item.name} />
+                  <small>
+                    {item.size !== null && <span>{fileSize(item.size)}</span>}
+                    <span>{t(item.status)}</span>
+                  </small>
+                </div>
+                <div className="queueTools">
+                  {canReorder && items.length > 1 && (
+                    <>
+                      <Button
+                        variant="secondary"
+                        aria-label={
+                          locale === "de" ? `${item.name} nach vorne` : `Move ${item.name} earlier`
+                        }
+                        title={t("Earlier")}
+                        disabled={busy || index === 0}
+                        onClick={() => move(index, -1)}
+                      >
+                        <ActionIcon name="up" />
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        aria-label={
+                          locale === "de" ? `${item.name} nach hinten` : `Move ${item.name} later`
+                        }
+                        title={t("Later")}
+                        disabled={busy || index === items.length - 1}
+                        onClick={() => move(index, 1)}
+                      >
+                        <ActionIcon name="down" />
+                      </Button>
+                    </>
+                  )}
+                  {item.status !== "uploaded" && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      className="queueRemove"
+                      disabled={busy}
+                      aria-label={`${t("Remove from queue")}: ${item.name}`}
+                      title={t("Remove from queue")}
+                      onClick={() =>
+                        setItems((current) => current.filter((entry) => entry.id !== item.id))
+                      }
+                    >
+                      <ActionIcon name="close" />
+                    </Button>
+                  )}
+                </div>
                 {item.status === "uploading" && (
                   <progress
                     aria-label={
@@ -308,63 +369,25 @@ export default function UploadPlays({
                   />
                 )}
                 {item.status === "failed" && (
-                  <Button
-                    variant="secondary"
-                    disabled={busy || disabled}
-                    onClick={() => upload(item.id)}
-                  >
-                    {t("Retry")} {item.name}
-                  </Button>
+                  <div className="queueError">
+                    <span role="alert" className="inlineError">
+                      {item.error instanceof RemoteTransferError ? t(item.error.key) : item.error}
+                    </span>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      aria-label={`${t("Retry")} ${item.name}`}
+                      disabled={busy || disabled}
+                      onClick={() => upload(item.id)}
+                    >
+                      <ActionIcon name="refresh" /> {t("Retry")}
+                    </Button>
+                  </div>
                 )}
-                {item.error && (
-                  <span role="alert" className="inlineError">
-                    {item.error instanceof RemoteTransferError ? t(item.error.key) : item.error}
-                  </span>
-                )}
-              </div>
-              {canReorder && (
-                <div className="orderButtons">
-                  <Button
-                    variant="secondary"
-                    aria-label={
-                      locale === "de" ? `${item.name} nach vorne` : `Move ${item.name} earlier`
-                    }
-                    title={t("Earlier")}
-                    disabled={busy || index === 0}
-                    onClick={() => move(index, -1)}
-                  >
-                    <ActionIcon name="up" />
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    aria-label={
-                      locale === "de" ? `${item.name} nach hinten` : `Move ${item.name} later`
-                    }
-                    title={t("Later")}
-                    disabled={busy || index === items.length - 1}
-                    onClick={() => move(index, 1)}
-                  >
-                    <ActionIcon name="down" />
-                  </Button>
-                </div>
-              )}
-              {item.status !== "uploaded" && (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  disabled={busy}
-                  aria-label={`${t("Remove from queue")}: ${item.name}`}
-                  title={t("Remove from queue")}
-                  onClick={() =>
-                    setItems((current) => current.filter((entry) => entry.id !== item.id))
-                  }
-                >
-                  <ActionIcon name="close" />
-                </Button>
-              )}
-            </li>
-          ))}
-        </ol>
+              </li>
+            ))}
+          </ol>
+        </>
       )}
       {message && (
         <p role="status" className="muted">

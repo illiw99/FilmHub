@@ -518,39 +518,150 @@ select {
   flex-direction: column;
   justify-content: center;
 }
+.queueHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 6px;
+  color: var(--theme-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
 .uploadItems {
-  padding-left: 26px;
-  max-height: 400px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: min(45dvh, 400px);
   overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--theme-border);
+  border-radius: var(--ui-radius-panel);
+  background: var(--theme-surface);
+  container-type: inline-size;
 }
 .uploadItems li {
-  padding: 10px 4px;
-  border-bottom: 1px solid #2a3e38;
+  display: grid;
+  grid-template-columns: 3ch minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 8px;
+  padding: 2px 4px;
   position: relative;
-}
-.queueFile:has(+ .orderButtons) {
-  /* Leave room for both queue controls and their gap. */
-  padding-inline-end: 100px;
-}
-.queueFile strong {
-  display: block;
+  min-height: 38px;
   font-size: 13px;
-  overflow-wrap: anywhere;
+}
+.uploadItems li + li {
+  border-top: 1px solid var(--theme-border);
+}
+.queueIndex {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--theme-muted);
+  font-size: 12px;
+}
+.queueFile {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 12px;
 }
 .queueFile small {
-  display: block;
-  margin-top: 4px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  line-height: 1.35;
 }
-.uploadItems .orderButtons {
+.queueFile small span:last-child {
+  min-width: 8.5em;
+}
+.uploadItems [data-status="uploaded"] small span:last-child,
+.uploadItems [data-status="uploading"] small span:last-child {
+  color: var(--theme-accent);
+}
+.uploadItems [data-status="failed"] small span:last-child {
+  color: var(--theme-danger);
+}
+.queueTools {
+  display: flex;
+  min-width: 36px;
+}
+html[data-theme] .filmApp .queueTools .secondary {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 34px;
+  min-height: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: var(--ui-radius-control);
+  color: var(--theme-muted);
+}
+html[data-theme] .filmApp .queueTools button:enabled:is(:hover, :focus-visible) {
+  background: var(--theme-selected);
+  color: var(--theme-accent);
+}
+html[data-theme] .filmApp .queueTools .queueRemove:enabled:is(:hover, :focus-visible) {
+  color: var(--theme-danger);
+}
+.filmApp .queueTools button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.uploadItems progress {
   position: absolute;
-  right: 0;
-  top: 10px;
+  bottom: 0;
+  left: 0;
+  height: 4px;
+  accent-color: var(--theme-accent);
+}
+.queueError {
+  grid-column: 2 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 2px 4px 6px 0;
+}
+.queueError .inlineError {
+  flex: 1 1 12em;
+  overflow-wrap: anywhere;
+}
+.queueError button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+@container (max-width: 520px) {
+  .uploadItems li {
+    min-height: 46px;
+    column-gap: 4px;
+  }
+  .queueFile {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 2px;
+  }
+  html[data-theme] .filmApp .queueTools .secondary {
+    height: 40px;
+  }
+  .queueFile small {
+    flex-wrap: wrap;
+    gap: 0 6px;
+    font-size: 11px;
+  }
+  .queueFile small span:last-child {
+    min-width: 0;
+  }
+  .queueFile small span + span::before {
+    content: "· ";
+  }
 }
 .queueActions {
   display: flex;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
-  margin-top: 16px;
+  margin-top: 10px;
 }
 progress {
   width: 100%;
@@ -5835,7 +5946,7 @@ html[data-theme] .filmApp .appearanceControls select {
 .uploadSourcePanel {
   box-sizing: border-box;
   width: 100%;
-  min-height: 112px;
+  min-height: 90px;
   padding: 10px 12px;
   border: 1px solid var(--theme-border);
   border-radius: 10px;
@@ -5851,10 +5962,13 @@ html[data-theme] .filmApp .appearanceControls select {
 }
 .dropClips > span {
   min-width: 0;
+  overflow-wrap: anywhere;
   font-weight: 600;
 }
 .dropClips .chooseFiles {
   display: inline-flex;
+  margin: 0;
+  max-width: 70%;
   align-items: center;
   justify-content: center;
   gap: 6px;
@@ -5922,7 +6036,23 @@ html[data-theme] .filmApp .appearanceControls select {
 .dropClips[hidden] {
   display: none;
 }
+@media (hover: none) and (pointer: coarse) {
+  .dropClips > span {
+    display: none;
+  }
+  .dropClips .chooseFiles {
+    max-width: 100%;
+  }
+}
 @media (max-width: 480px) {
+  .dropClips {
+    gap: 6px;
+    font-size: 13px;
+  }
+  .dropClips .chooseFiles {
+    padding-inline: 8px;
+    font-size: 13px;
+  }
   .uploadSource small {
     display: none;
   }

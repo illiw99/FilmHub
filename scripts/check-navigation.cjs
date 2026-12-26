@@ -724,6 +724,72 @@ test('ungrouped clips have shareable URLs', async t => {
   assert.equal(new URL(page.url()).searchParams.get('play'), 'fixture-play-4');
 });
 
+test('compact local upload queue keeps names, controls, progress and stop available on touch', async t => {
+  const { page, films } = await fixture(t, true, 'coach', true);
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  let uploads = 0;
+  await page.route('**/mock-api/api/films', async route => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    uploads++;
+    await gate;
+    return route.fulfill({ status: 201, json: { ...films[0], id: 'local-' + uploads } });
+  });
+  await page.goto(base + '/sessions/fixture-session');
+  await page.getByRole('button', {name:'Add clips', exact:true}).click();
+  const panel = page.locator('#add-plays-panel');
+  const longName = 'Wide camera – '.repeat(11) + 'Clip_017.webm';
+  const names = [longName, 'Clip_018.webm', 'Clip_019.webm'];
+  await panel.locator('input[type=file]').setInputFiles(names.map(name => ({
+    name, mimeType:'video/webm', buffer:Buffer.alloc(1024)
+  })));
+  const queue = panel.getByRole('list', {name:'Upload queue'});
+  await queue.waitFor();
+  assert.deepEqual(await queue.locator('strong').allTextContents(), names);
+  for (const [width, theme] of [[1440, 'light'], [390, 'dark'], [320, 'light']]) {
+    await page.setViewportSize({width, height:800});
+    await page.evaluate(theme => document.documentElement.dataset.theme = theme, theme);
+    await assertCompactQueue(queue, width);
+  }
+  const wrap = panel.getByRole('button', {name:'Wrap file names'});
+  await wrap.tap();
+  assert.equal(await wrap.getAttribute('aria-pressed'), 'true');
+  const firstName = queue.locator('strong').first();
+  assert.ok(await firstName.evaluate(el => el.clientHeight > 40 && el.scrollWidth <= el.clientWidth + 1));
+  await wrap.tap();
+  await panel.getByRole('button', {name:'Move Clip_018.webm earlier'}).tap();
+  await panel.getByRole('button', {name:'Remove from queue: Clip_019.webm'}).tap();
+  assert.deepEqual(await queue.locator('strong').allTextContents(), ['Clip_018.webm', longName]);
+  await panel.getByRole('button', {name:'Upload 2 clips'}).tap();
+  try {
+    await panel.getByRole('progressbar', {name:'Uploading Clip_018.webm'}).waitFor();
+    await assertCompactQueue(queue, 320);
+    await panel.getByRole('button', {name:'Stop after current file'}).tap();
+  } finally {
+    release();
+  }
+  await panel.getByText('Stopped after the current file. Completed uploads are saved.').waitFor();
+  assert.equal(uploads, 1);
+  await panel.getByRole('button', {name:'Upload 1 clip'}).tap();
+  await panel.getByText('1 uploaded.', {exact:true}).waitFor();
+  assert.equal(uploads, 2);
+});
+
+async function assertCompactQueue(queue, width) {
+  const compact = await queue.evaluate(list => {
+    const bounds = list.getBoundingClientRect();
+    return list.scrollWidth <= list.clientWidth + 1 && bounds.right <= innerWidth &&
+      [...list.children].every(row => {
+        const controls = [...row.querySelectorAll('button')].map(button => button.getBoundingClientRect());
+        const file = row.querySelector('.queueFile').getBoundingClientRect();
+        return row.getBoundingClientRect().height <= (innerWidth > 600 ? 42 : 48) &&
+          controls.length === 3 && controls.every(button => button.width >= 32 &&
+            button.left >= file.right && button.right <= bounds.right && button.top === controls[0].top);
+      });
+  });
+  assert.ok(compact, width + 'px upload rows should keep all controls beside the filename');
+}
+
 test('pCloud password challenge, nested folders and explicit queue retry preserve session and order', async t=>{
   const {page,identity,films}=await fixture(t);
   identity.memberships=[{team_id: identity.team_id,team_name:identity.team_name,role:identity.role}];
@@ -777,6 +843,8 @@ test('pCloud password challenge, nested folders and explicit queue retry preserv
   assert.deepEqual(requests,[{link},{link,password:'wrong'},{link,password}]);
   await folder.selectOption('Week 1/Morning');
   assert.equal(await panel.getByRole('checkbox').count(),2);
+  assert.deepEqual(await panel.locator('.sharedFolder').allTextContents(), ['Week 1 / Morning']);
+  assert.ok(await panel.getByRole('checkbox', {name:'Week 1 / Morning / Play 2.mp4'}).isChecked());
   await button('Clear selection').click();
   assert.ok(await button('Add to queue (0)').isDisabled());
   await button('Select all').click();
@@ -872,10 +940,38 @@ test('pCloud flat and empty shares handle long names without a folder or passwor
   await panel.getByText('81/81 ausgewählt').waitFor();
   assert.equal(await panel.locator('input[type=password],select').count(),0);
   assert.equal(await panel.getByRole('checkbox').count(),81);
-  await panel.getByRole('checkbox').first().uncheck();
+  const rows = panel.locator('.sharedVideos label');
+  assert.ok(await rows.evaluateAll(items => items.every(row => row.getBoundingClientRect().height <= 40)));
+  const wrap = panel.getByRole('button', {name:'Dateinamen umbrechen'});
+  await wrap.click();
+  const name = rows.first().locator('strong');
+  assert.equal(await name.textContent(), files[0].name);
+  assert.ok(await name.evaluate(el => el.clientHeight > 40 && el.scrollWidth <= el.clientWidth + 1));
+  await wrap.click();
+  const first = panel.getByRole('checkbox').first();
+  const geometry = () => panel.evaluate(el =>
+    [...el.querySelectorAll('.sharedSelection button, .sharedVideos label:first-child input')].map(control => {
+      const {x, y, width, height} = control.getBoundingClientRect();
+      return {x, y, width, height};
+    })
+  );
+  for (const locale of ['en', 'de']) {
+    await page.locator('.localeSwitch select').selectOption(locale);
+    await first.check();
+    await panel.getByRole('button', {name:locale === 'de' ? 'Auswahl löschen' : 'Clear selection', exact:true}).waitFor();
+    const before = await geometry();
+    assert.equal(before.length, 3);
+    await first.uncheck();
+    await panel.getByRole('button', {name:locale === 'de' ? 'Alle auswählen' : 'Select all', exact:true}).waitFor();
+    assert.deepEqual(await geometry(), before, locale + ' selection controls must stay in place');
+    assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth));
+  }
   await panel.getByText('80/81 ausgewählt').waitFor();
-  assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth));
   assert.ok(await panel.locator('.sharedVideos').evaluate(el=>el.scrollHeight>el.clientHeight&&el.scrollWidth<=el.clientWidth+1));
+  await panel.locator('.sharedPickerActions button').click();
+  const queue = panel.getByRole('list', {name:'Warteschlange'});
+  assert.equal(await queue.locator('li').count(), 80);
+  await assertCompactQueue(queue, 320);
 });
 
 test('the upload panel exposes pCloud and retains its queue across clip changes', async t => {
@@ -6996,6 +7092,8 @@ test('session upload source panels match dimensions in both themes', async t => 
   const localText = await germanPanel.getByText('Videos hier ablegen', { exact: true }).boundingBox();
   const chooser = await germanPanel.getByText('Dateien auswählen', { exact: true }).boundingBox();
   assert.ok(localText && chooser && localText.y < chooser.y + chooser.height && chooser.y < localText.y + localText.height, 'German local controls share a row');
+  assert.ok(await germanPanel.locator('.dropClips > span').evaluate(el => el.scrollWidth <= el.clientWidth + 1),
+    'German drop hint must not overlap the file picker at 320px');
   await germanPanel.getByRole('button', { name: /pCloud/ }).click();
   const link = await germanPanel.getByLabel('pCloud-Datei- oder Ordnerlink').boundingBox();
   const action = await germanPanel.getByRole('button', { name: 'Link öffnen' }).boundingBox();

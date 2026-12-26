@@ -102,6 +102,8 @@ _FIELDS = {
         "title",
         "opponent",
         "session_type",
+        "home_team",
+        "away_team",
         "event",
         "participants",
         "season",

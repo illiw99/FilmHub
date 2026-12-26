@@ -798,3 +798,57 @@ def verify_organization_migration(url):
 
 def test_organization_migration_preserves_teams_audit_and_footage(tmp_path):
     verify_organization_migration(f"sqlite:///{tmp_path / 'organizations.db'}")
+
+
+def test_matchup_migration_seeds_only_distinct_nonempty_team_seasons(tmp_path):
+    url = f"sqlite:///{tmp_path / 'seasons.db'}"
+    backend = Path(__file__).resolve().parents[1]
+
+    def migrate(*args):
+        subprocess.run(
+            [sys.executable, "-m", "alembic", *args],
+            cwd=backend,
+            env={**os.environ, "DATABASE_URL": url},
+            check=True,
+        )
+
+    migrate("upgrade", "0028")
+    engine = create_engine(url)
+    with engine.begin() as db:
+        db.execute(
+            text(
+                "INSERT INTO games (id,title,opponent,created_at,season,team_id) "
+                "VALUES (:id,'Legacy','Other','2026-01-01',:season,:team)"
+            ),
+            [
+                {"id": str(index), "season": season, "team": team}
+                for index, (team, season) in enumerate(
+                    [("a", "League"), ("a", "league"), ("a", "  "), ("b", "League")]
+                )
+            ],
+        )
+        db.execute(
+            text(
+                "INSERT INTO playbook_options (id, team_id, field, value) VALUES ('o','a','formation','League')"
+            )
+        )
+    for _ in range(2):
+        migrate("upgrade", "0029")
+        with engine.connect() as db:
+            assert db.execute(text("SELECT DISTINCT home_team,away_team FROM games")).all() == [
+                ("", "")
+            ]
+            assert db.execute(
+                text(
+                    "SELECT team_id,season_key FROM playbook_options WHERE field='season' ORDER BY team_id"
+                )
+            ).all() == [("a", "league"), ("b", "league")]
+        migrate("downgrade", "0028")
+        with engine.connect() as db:
+            assert db.execute(text("SELECT field,value FROM playbook_options")).all() == [
+                ("formation", "League")
+            ]
+            assert db.execute(
+                text("SELECT title,opponent,season FROM games WHERE id='1'")
+            ).one() == ("Legacy", "Other", "league")
+    engine.dispose()

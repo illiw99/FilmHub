@@ -8,6 +8,7 @@ from sqlalchemy import (
     Float,
     ForeignKey,
     Integer,
+    Index,
     String,
     Text,
     UniqueConstraint,
@@ -25,6 +26,8 @@ class Game(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     title: Mapped[str] = mapped_column(String(120))
     opponent: Mapped[str] = mapped_column(String(120), default="")
+    home_team: Mapped[str] = mapped_column(String(58), default="", server_default="")
+    away_team: Mapped[str] = mapped_column(String(58), default="", server_default="")
     session_type: Mapped[str] = mapped_column(String(20), default="match", server_default="match")
     event: Mapped[str] = mapped_column(String(120), default="", server_default="")
     participants: Mapped[str] = mapped_column(String(240), default="", server_default="")
@@ -96,7 +99,12 @@ class PlayPreset(Base):
 
 class PlaybookOption(Base):
     __tablename__ = "playbook_options"
-    __table_args__ = (UniqueConstraint("team_id", "field", "value", name="uq_playbook_option"),)
+    __table_args__ = (
+        UniqueConstraint("team_id", "field", "value", name="uq_playbook_option"),
+        Index("uq_team_season_key", "team_id", "season_key", unique=True),
+    )
+    # Only seasons are case-insensitive. Leave play choices case-sensitive.
+    season_key: Mapped[str | None] = mapped_column(String(360))
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     team_id: Mapped[str] = mapped_column(ForeignKey("teams.id"), index=True)
     field: Mapped[str] = mapped_column(String(40))

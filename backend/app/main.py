@@ -148,6 +148,9 @@ def ready(db: Session = Depends(health_db)):
 class GameInput(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=120)
     opponent: str = Field(default="", max_length=120)
+    # Two short names plus " vs " fit the existing 120-character title.
+    home_team: str = Field(default="", max_length=58)
+    away_team: str = Field(default="", max_length=58)
     session_type: Literal["match", "training", "camp", "scout", "other"] = "match"
     event: str = Field(default="", max_length=120)
     participants: str = Field(default="", max_length=240)
@@ -156,7 +159,17 @@ class GameInput(BaseModel):
     notes: str = Field(default="", max_length=4000)
     tags: list[str] = Field(default_factory=list)
 
-    @field_validator("title", "opponent", "event", "participants", "season", "notes", mode="before")
+    @field_validator(
+        "title",
+        "opponent",
+        "home_team",
+        "away_team",
+        "event",
+        "participants",
+        "season",
+        "notes",
+        mode="before",
+    )
     @classmethod
     def strip_text(cls, value):
         return value.strip() if isinstance(value, str) else value
@@ -176,18 +189,47 @@ class GameInput(BaseModel):
             raise ValueError("At most 20 tags are allowed.")
         return result
 
-    @model_validator(mode="after")
-    def generate_title(self):
-        if self.title is None:
+    def game_fields(self, previous: Game | None = None):
+        data = self.model_dump()
+        has_sides = bool({"home_team", "away_team"} & self.model_fields_set)
+        if previous:
+            if "season" not in self.model_fields_set:
+                data["season"] = previous.season
+            if previous.home_team and "session_type" not in self.model_fields_set:
+                data["session_type"] = previous.session_type
+            if previous.session_type == data["session_type"] and not has_sides:
+                # An older editor cannot round-trip structured short names.
+                data["home_team"], data["away_team"] = previous.home_team, previous.away_team
+                if previous.home_team and not self.title:
+                    data["title"] = previous.title
+
+        home, away = data["home_team"], data["away_team"]
+        matchup = data["session_type"] in {"match", "scout"}
+        if home or away:
+            if not matchup or not (home and away):
+                raise HTTPException(422, "Provide both teams for a Match or Scout session.")
+            data["title"] = data["title"] or f"{home} vs {away}"
+        elif (
+            matchup
+            and has_sides
+            and not (
+                previous
+                and previous.session_type == data["session_type"]
+                and not previous.home_team
+            )
+        ):
+            # Legacy title-only matchups can still be edited without inventing names.
+            raise HTTPException(422, "Provide both team names.")
+        if data["title"] is None:
             parts = [
                 self.event,
                 self.participants,
                 self.played_on.isoformat() if self.played_on else "",
             ]
-            self.title = (" · ".join(part for part in parts if part) or self.session_type.title())[
-                :120
-            ]
-        return self
+            data["title"] = (
+                " · ".join(part for part in parts if part) or self.session_type.title()
+            )[:120]
+        return data
 
 
 class GameOut(GameInput):
@@ -307,6 +349,7 @@ class PlaybookOptionInput(BaseModel):
         "alignment",
         "blitz",
         "assignment",
+        "season",
     ]
     value: str = Field(min_length=1, max_length=120)
 
@@ -325,32 +368,50 @@ class PlaybookOptionOut(PlaybookOptionInput):
 
 
 @api.get("/api/playbook-options", response_model=list[PlaybookOptionOut])
-def list_playbook_options(db: Session = Depends(get_db)):
+def list_playbook_options(field: Literal["season"] | None = None, db: Session = Depends(get_db)):
+    # Keep season choices out of play logging, including in older clients.
+    scope = PlaybookOption.field == "season" if field else PlaybookOption.field != "season"
     return db.scalars(
-        select(PlaybookOption).order_by(PlaybookOption.field, PlaybookOption.value)
+        select(PlaybookOption).where(scope).order_by(PlaybookOption.field, PlaybookOption.value)
     ).all()
+
+
+def ensure_choice(db: Session, field: str, value: str):
+    key = value.casefold() if field == "season" else None
+    lookup = select(PlaybookOption).where(
+        PlaybookOption.field == field,
+        PlaybookOption.season_key == key if key else PlaybookOption.value == value,
+    )
+    existing = db.scalar(lookup)
+    if existing:
+        return existing
+    option = PlaybookOption(id=str(uuid4()), field=field, value=value, season_key=key)
+    # SQLite's legacy transaction mode does not start a transaction for SELECT.
+    # An outer BEGIN keeps releasing the first savepoint from committing the choice
+    # (and its audit entry) independently of the session being saved.
+    connection = db.connection()
+    if (
+        connection.dialect.name == "sqlite"
+        and not connection.connection.driver_connection.in_transaction
+    ):
+        connection.exec_driver_sql("BEGIN")
+    try:
+        # A concurrent creator may win. Only roll back this insert, not the game.
+        with db.begin_nested():
+            db.add(option)
+            db.flush()
+    except IntegrityError:
+        existing = db.scalar(lookup)
+        if not existing:
+            raise
+        return existing
+    return option
 
 
 @api.post("/api/playbook-options", response_model=PlaybookOptionOut, dependencies=[Depends(coach)])
 def add_playbook_option(payload: PlaybookOptionInput, db: Session = Depends(get_db)):
-    existing = db.scalar(
-        select(PlaybookOption).where(
-            PlaybookOption.field == payload.field, PlaybookOption.value == payload.value
-        )
-    )
-    if existing:
-        return existing
-    option = PlaybookOption(id=str(uuid4()), **payload.model_dump())
-    db.add(option)
-    try:
-        db.commit()
-    except IntegrityError:
-        db.rollback()
-        return db.scalar(
-            select(PlaybookOption).where(
-                PlaybookOption.field == payload.field, PlaybookOption.value == payload.value
-            )
-        )
+    option = ensure_choice(db, payload.field, payload.value)
+    db.commit()
     db.refresh(option)
     return option
 
@@ -366,7 +427,10 @@ def delete_playbook_option(option_id: str, db: Session = Depends(get_db)):
 
 @api.post("/api/games", response_model=GameOut, status_code=201, dependencies=[Depends(coach)])
 def create_game(payload: GameInput, db: Session = Depends(get_db)):
-    game = Game(id=str(uuid4()), **payload.model_dump())
+    data = payload.game_fields()
+    if data["season"]:
+        data["season"] = ensure_choice(db, "season", data["season"]).value
+    game = Game(id=str(uuid4()), **data)
     db.add(game)
     db.commit()
     db.refresh(game)
@@ -378,9 +442,10 @@ def update_game(game_id: str, payload: GameInput, db: Session = Depends(get_db))
     game = db.get(Game, game_id)
     if game is None:
         raise HTTPException(404, "Game not found.")
-    for key, value in payload.model_dump().items():
-        if key == "season" and "season" not in payload.model_fields_set:
-            continue
+    data = payload.game_fields(game)
+    if data["season"] and data["season"] != game.season:
+        data["season"] = ensure_choice(db, "season", data["season"]).value
+    for key, value in data.items():
         setattr(game, key, value)
     db.commit()
     db.refresh(game)

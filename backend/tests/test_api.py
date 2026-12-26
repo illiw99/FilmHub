@@ -801,3 +801,60 @@ def test_duplicate_check_does_not_discard_replacement_for_damaged_source(client,
     repeat = submit()
     assert repeat.status_code == 200 and repeat.json()["id"] == replacement.json()["id"]
     assert len(client.get("/api/films").json()) == 2
+
+
+@pytest.mark.parametrize("kind", ["match", "scout"])
+def test_session_matchup_round_trip_and_legacy_updates(client, kind):
+    body = {"session_type": kind, "home_team": " SAI ", "away_team": "PAN  "}
+    created = client.post("/api/games", json=body)
+    assert created.status_code == 201
+    game = created.json()
+    assert (game["home_team"], game["away_team"], game["title"]) == ("SAI", "PAN", "SAI vs PAN")
+    assert game["participants"] == game["opponent"] == ""
+    url = "/api/games/" + game["id"]
+    edited = client.put(url, json={"title": "Final", "notes": "Weather"}).json()
+    assert (edited["home_team"], edited["away_team"], edited["session_type"]) == (
+        "SAI",
+        "PAN",
+        kind,
+    )
+    assert client.get("/api/games").json() == [edited]
+    assert client.put(url, json={"notes": "Weather"}).json() == edited
+    for invalid in (
+        {"home_team": " "},
+        {"away_team": " "},
+        {"home_team": "", "away_team": ""},
+        {"home_team": "A" * 59},
+        {"session_type": "training"},
+    ):
+        assert client.post("/api/games", json={**body, **invalid}).status_code == 422
+        assert client.put(url, json={**body, **invalid}).status_code == 422
+    assert client.get("/api/games").json() == [edited]
+    longest = {**body, "home_team": "A" * 58, "away_team": "B" * 58}
+    assert len(client.put(url, json=longest).json()["title"]) == 120
+    named = client.put(url, json={"session_type": "camp", "title": "Spring camp"}).json()
+    assert named["home_team"] == named["away_team"] == ""
+
+
+def test_session_seasons_save_once_and_deletion_does_not_change_history(client):
+    options = "/api/playbook-options"
+    seasons = options + "?field=season"
+    choice = {"field": "season", "value": "FLAM 26/27"}
+    first = client.post(options, json={**choice, "value": " FLAM 26/27 "}).json()
+    assert client.post(options, json={**choice, "value": "flam 26/27"}).json() == first
+    formation = client.post(options, json={**choice, "field": "formation"}).json()
+    assert client.get(options).json() == [formation]
+    for value in ("  ", "x" * 121):
+        assert client.post(options, json={**choice, "value": value}).status_code == 422
+    game = client.post("/api/games", json={"title": "Final", "season": "Flam 26/27"}).json()
+    assert game["season"] == choice["value"]
+    assert client.get(seasons).json() == [first]
+    assert client.delete(options + "/" + first["id"]).status_code == 204
+    assert client.get("/api/games").json() == [game]
+    url = "/api/games/" + game["id"]
+    assert client.put(url, json={**game, "notes": "Historical"}).json()["season"] == choice["value"]
+    assert client.get(seasons).json() == []
+    assert client.get(options).json() == [formation]
+    assert client.put(url, json={**game, "season": "League"}).status_code == 200
+    assert client.post("/api/games", json={"title": "Another", "season": "Cup"}).status_code == 201
+    assert [item["value"] for item in client.get(seasons).json()] == ["Cup", "League"]

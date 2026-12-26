@@ -909,26 +909,28 @@ def test_maintainer_manages_teams_memberships_and_invitations(accounts):
     assert client.get("/api/films/other-film/clips").status_code == 404
 
 
-def test_playbook_options_are_team_scoped_and_coach_managed(accounts):
+@pytest.mark.parametrize("field", ["motion", "season"])
+def test_playbook_options_are_team_scoped_and_coach_managed(accounts, field):
     client, _ = accounts
-    assert client.get("/api/playbook-options").status_code == 401
+    list_url = "/api/playbook-options" + ("?field=season" if field == "season" else "")
+    assert client.get(list_url).status_code == 401
     assert login(client, "admin").status_code == 200
     option = client.post(
-        "/api/playbook-options", json={"field": "motion", "value": "Orbit"}, headers=ORIGIN
+        "/api/playbook-options", json={"field": field, "value": "Orbit"}, headers=ORIGIN
     ).json()
     client.post("/auth/logout", headers=ORIGIN)
     login(client, "player")
-    assert client.get("/api/playbook-options").json() == [option]
+    assert client.get(list_url).json() == [option]
     assert (
         client.post(
-            "/api/playbook-options", json={"field": "motion", "value": "Shift"}, headers=ORIGIN
+            "/api/playbook-options", json={"field": field, "value": "Shift"}, headers=ORIGIN
         ).status_code
         == 403
     )
     assert client.delete("/api/playbook-options/" + option["id"], headers=ORIGIN).status_code == 403
     client.post("/auth/logout", headers=ORIGIN)
     login(client, "other")
-    assert client.get("/api/playbook-options").json() == []
+    assert client.get(list_url).json() == []
     assert client.delete("/api/playbook-options/" + option["id"], headers=ORIGIN).status_code == 404
 
 
@@ -1501,8 +1503,35 @@ def test_audit_captures_transactional_team_changes(accounts):
         )
 
 
+def test_session_season_canonicalization_records_only_the_final_values(accounts):
+    client, sessions = accounts
+    login(client)
+    for value in ("FLAM 26/27", "FLAM 27/28"):
+        response = client.post(
+            "/api/playbook-options", json={"field": "season", "value": value}, headers=ORIGIN
+        )
+        assert response.status_code == 200
+    game = client.post(
+        "/api/games", json={"title": "Final", "season": "flam 26/27"}, headers=ORIGIN
+    ).json()
+    assert game["season"] == "FLAM 26/27"
+    edited = client.put(
+        "/api/games/" + game["id"], json={**game, "season": "Flam 27/28"}, headers=ORIGIN
+    ).json()
+    assert edited["season"] == "FLAM 27/28"
+    with sessions() as db:
+        events = db.scalars(
+            select(Audit).where(Audit.target == game["id"]).order_by(Audit.action)
+        ).all()
+        assert [(event.action, event.details["changes"]["season"]) for event in events] == [
+            ("games.create", {"before": None, "after": "FLAM 26/27"}),
+            ("games.update", {"before": "FLAM 26/27", "after": "FLAM 27/28"}),
+        ]
+
+
 def test_audit_records_roll_back_with_changes(accounts):
     from app.accounts import Identity
+    from app.main import ensure_choice
 
     c, sessions = accounts
     with sessions() as db:
@@ -1510,10 +1539,13 @@ def test_audit_records_roll_back_with_changes(accounts):
             username="admin", role="coach", mode="accounts", user_id="admin", team_id=INITIAL_TEAM
         )
         db.info["team_id"] = INITIAL_TEAM
+        choice_id = ensure_choice(db, "season", "Discarded").id
         db.add(Game(id="rollback-test", title="Discarded"))
         db.flush()
         db.rollback()
     with sessions() as db:
+        assert db.get(PlaybookOption, choice_id) is None
+        assert db.scalar(select(Audit).where(Audit.target == choice_id)) is None
         assert db.get(Game, "rollback-test") is None
         assert db.scalar(select(Audit).where(Audit.target == "rollback-test")) is None
 

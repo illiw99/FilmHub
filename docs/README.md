@@ -47,9 +47,12 @@ import. The server downloads the selected files directly, one at a time.
 **Stop after current file** leaves the remaining queue ready to resume.
 Temporary pCloud errors are retried automatically. If a batch still pauses,
 choose **Retry and continue** to resume without uploading completed clips again.
-If the connection to Film Hub itself was lost, check the session before
-retrying: the server may already have saved the clip. If a link expires,
-open a fresh link and select only the missing files.
+After a refresh, reopen the same session in the same tab and choose the
+original files or reconnect the same pCloud link. Check the pending list
+and start the transfer again. Individual files restart from the beginning.
+For new uploads, identical content already saved in that session shows as
+**Already saved**. See [upload recovery and duplicate checks](upload-recovery.md)
+for older clips, expired links and browser storage limits.
 
 Film Hub keeps the uploaded source alongside its playback copy. The playback copy is H.264 video capped at 1080p with AAC audio and fast-start metadata; retaining the source supports recovery and future re-encoding. Deleting a play removes both copies.
 

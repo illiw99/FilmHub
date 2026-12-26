@@ -15,6 +15,7 @@ when moving responsibilities; read only the paths needed for a task.
 | Film session metadata, modal and tags and bulk organization | `frontend/features/library/session-form.tsx`, `frontend/features/library/session-dialog.tsx`, `frontend/features/library/organize-plays.tsx` |
 | Locale context and language preference | `frontend/lib/locale.tsx`, `frontend/components/locale-switch.tsx`, `frontend/app/layout.tsx` |
 | Coach video management, local/pCloud source selection, batch upload queue and pre-upload ordering | `backend/app/pcloud.py`, `frontend/features/film/pcloud-picker.tsx`, `frontend/features/film/shared-file-picker.tsx`, `frontend/features/film/video-manager.tsx`, `frontend/features/film/upload-plays.tsx`, `frontend/features/library/clip-actions.tsx` |
+| Upload recovery, matching pending entries, and duplicate handling | [Recovery guide](upload-recovery.md), `frontend/features/film/upload-recovery.ts`, `backend/app/main.py`, `backend/migrations/versions/0028_film_source_digest.py` |
 | Stored per-play, author-attributed team discussion shown in viewer | `frontend/features/film/play-comments.tsx`, `backend/app/main.py` |
 | Compact clip list, column visibility and selected-play information with in-memory drafts (team-specific edit permissions) | `frontend/app/page.tsx`, `frontend/features/film/play-metadata.tsx`, `backend/app/main.py` |
 | Durable team playbook presets, General, Offense and Defense logging tabs and dependent play choices | `frontend/features/playbook/playbook-manager.tsx`, `frontend/features/playbook/playbook-options.tsx`, `frontend/features/film/play-metadata.tsx`, `backend/app/main.py`, `backend/app/models.py`, `backend/app/team_access.py` |
@@ -22,7 +23,7 @@ when moving responsibilities; read only the paths needed for a task.
 | Compact session panels, playlist scroll, filter toolbar and stacked search | `frontend/features/library/session-navigation.tsx`, `frontend/features/library/session-review.css`, `frontend/features/library/use-playlist-position.ts`, `frontend/features/library/session-clip-filters.tsx`, `frontend/features/library/clip-search.tsx`, `frontend/features/library/active-filters.tsx` |
 | Shared session and cross-session Clips filter UI and matching, review stars (Review tag) | `frontend/features/library/play-filters.tsx`, `frontend/app/page.tsx`, `frontend/features/film/play-metadata.tsx` |
 | Frame-anchored video drawing and text annotation scenes, editor and API | `frontend/features/film/video-drawings.tsx`, `frontend/features/film/use-drawing-autosave.ts`, `backend/app/drawings.py` |
-| Player, keyboard controls and end-of-play callback | `frontend/features/film/film-review.tsx` |
+| Player, keyboard controls, end-of-play callback and iPhone fullscreen | `frontend/features/film/film-review.tsx`, `frontend/features/film/iphone-fullscreen.ts` |
 | Loading skeletons and empty results | `frontend/components/content-state.tsx`, `frontend/components/content-state.css` |
 | In-app confirmations, cancel behavior and focus | `frontend/components/confirmation.tsx`, `frontend/components/confirmation.css` |
 | Reusable UI primitives, styles and per-file audit | `frontend/components/ui.tsx`, `docs/style-guide.md`, `docs/ui-audit.md` |
@@ -52,6 +53,8 @@ when moving responsibilities; read only the paths needed for a task.
 | Schema history | `backend/migrations/versions/`, `backend/migrations/env.py` |
 | API and migration regression tests | `backend/tests/test_api.py`, `backend/tests/test_migrations.py` |
 | Durable transcoding queue and FFmpeg conversion | `backend/app/worker.py` |
+| Maintainer Operations, disk usage, worker heartbeat and optional notifications | [Operations guide](health.md), `backend/app/health.py`, `backend/app/health_alerts.py`, `frontend/features/accounts/system-health.tsx` |
+| Optional host backups, schedules, recovery drills and disposable CI smoke | [Recovery runbook](backups.md), `deploy/backup/`, `scripts/ci-registry-smoke.sh` |
 | Home-server deployment and Nginx | `compose.home.yaml`, `compose.nginx-network.yaml`, `deploy/nginx-filmhub.conf`, `docs/home-server.md` |
 | Local service wiring and storage | `compose.yaml`, `compose.accounts.yaml`, service Dockerfiles |
 | Local account activation and maintainer setup | `scripts/setup-local-accounts.sh` |

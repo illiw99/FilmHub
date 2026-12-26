@@ -49,6 +49,10 @@ Switch libraries beside **Film Hub** and set your sign-in team in **My profile â
 Preferences**. See [team roles and membership](docs/accounts.md#access-levels)
 and the [team film room guide](docs/README.md).
 
+After a refresh, [reconnect an unfinished upload batch](docs/upload-recovery.md)
+in the same tab. On iPhone, [choose between native portrait fullscreen and
+Film Hub controls](docs/film-room-recheck.md#iphone-fullscreen-rotation-and-seeking).
+
 ## Repository structure
 
 ```text
@@ -56,7 +60,7 @@ frontend/             Next.js application, UI components and browser API client
 backend/app/          FastAPI API, accounts, models and conversion worker
 backend/migrations/   Ordered Alembic schema history
 backend/tests/        Disposable API, account, migration and worker tests
-deploy/               Nginx configuration examples
+deploy/               Nginx examples and optional backup and recovery tools
 docs/                 Architecture, workflows and operational guides
 scripts/              Setup and validation commands
 .devcontainer/        Optional VS Code development environment
@@ -99,9 +103,13 @@ Home-server deployment uses a separate Compose stack and Nginx; follow the
 [hosting guide](docs/home-server.md) and [account setup](docs/accounts.md) before
 exposing an installation. For Portainer, use the
 [stack setup guide](docs/portainer.md) to pull GHCR images or build from Git.
-Back up both database and footage volumes.
+Before upgrading, back up both the database and footage.
+The [host backup guide](docs/backups.md) covers encrypted snapshots and
+isolated restore drills. **Deploying the stack does not enable backups.**
+Maintainers can check the worker, storage, processing queue and recorded
+backup results under [Operations](docs/health.md) and opt into failure emails.
 
-The application does not provide adaptive HLS, video export, automated backups or quotas.
+The application does not provide adaptive HLS, video export or storage quotas.
 
 ## License
 

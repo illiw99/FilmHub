@@ -91,3 +91,18 @@ Backend startup runs database migrations.
 For an image-based update, change `FILMHUB_IMAGE_TAG` in the stack environment
 and select **Update the stack**. Check container health, sign-in, and video
 playback after each update.
+
+## Production reliability
+
+- **Before updating:** keep a matching database and media backup. Revision
+  `0028` adds a nullable original-file digest for [duplicate checks](upload-recovery.md).
+  The API runs migrations at startup. Update the API and worker before serving
+  the new frontend; an older API can reject new pCloud requests.
+- **After updating:** open **Platform administration → Operations**. Confirm
+  that the worker is online and the media volume has enough space. To enable
+  [failure notifications](health.md), use the updated registry Compose file
+  and set `HEALTH_ALERT_EMAIL` to an operator mailbox alongside your existing
+  SMTP settings. It is not the SMTP username.
+- **On the Docker host:** configure [encrypted backups and recovery drills](backups.md)
+  separately. The app only reports their results. Changing the image tag does
+  not create a repository, start timers or restore production data.

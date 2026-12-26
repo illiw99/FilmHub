@@ -322,6 +322,32 @@ on the source can select any
 active destination in that club. Both actions are audited. To see the result,
 switch to the destination team if you are a member.
 
+## Removing and restoring sessions
+
+A coach or club manager with access to the active team can move a session
+to **Session Trash**. In the Sessions list choose the row’s pencil, or open
+the session and edit its details. Choose **Delete session**, check that the
+saved title and number of clips match, then confirm **Move to Trash**.
+Finish uploads and save any work you need first. If another editor has
+changed the session or its clip list, refresh and check it again.
+
+The session and its clips disappear from active lists, playback links,
+search, reports and editing. The team keeps its media, order, stats, notes,
+comments and drawings during retention. A separate copy in another team is
+not affected. Retained files still take up disk space.
+
+To undo this, open **Sessions → Session Trash**, find the session by name,
+week and clip count, and confirm **Restore session**. The server allows
+restoration for 30 days from the removal timestamp, not through the end
+of the displayed calendar day. Restoring a team does not automatically
+restore sessions that had already been moved to Session Trash.
+
+The worker permanently removes expired sessions, including their original
+and playback files. Worker downtime can delay cleanup, not extend the
+restore deadline. Trash is not a backup. Deleting individual videos from
+**Manage videos** is still permanent. Restore or finish purging retained
+sessions before downgrading below migration `0031`.
+
 ## Removing and restoring teams
 
 - Choose **Clubs → Teams → team settings icon → Move to Trash**.

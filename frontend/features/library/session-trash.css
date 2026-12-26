@@ -1,0 +1,57 @@
+.libraryFilters .libraryTrash {
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
+.sessionDialog .sessionFormActions button.trashSession {
+  flex: 0 0 44px;
+  width: 44px;
+  margin-right: auto;
+  color: var(--theme-danger);
+  border: 1px solid var(--theme-border);
+}
+.sessionDialog .sessionFormActions:has(.transferOpen) button.trashSession {
+  margin-right: 0;
+}
+.sessionDialog:has(.sessionTrash) {
+  width: min(620px, calc(100% - 24px));
+  overflow-wrap: anywhere;
+}
+.sessionTrash,
+.sessionTrash article div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+.sessionTrash p,
+.sessionTrash span {
+  font-size: 13px;
+  line-height: 1.45;
+  margin: 0;
+  color: var(--theme-muted);
+}
+.sessionTrash article {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  border-top: 1px solid var(--theme-border);
+  margin-top: 6px;
+  padding-top: 12px;
+}
+.sessionTrash article div {
+  flex: 1 1 224px;
+  min-width: 0;
+}
+.sessionTrash article button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: normal;
+  min-height: 44px;
+}

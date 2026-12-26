@@ -5053,6 +5053,178 @@ test('library and session tabs share the clip frame gutters', async t => {
   }
 });
 
+test('session deletion from the library pencil confirms saved details, retries, restores and keeps filters', async t=>{
+  const {page,identity,games,films}=await fixture(t);
+  identity.memberships=[{team_id:identity.team_id,team_name:identity.team_name,role:'coach'}];
+  const game=games[0];
+  Object.assign(game,{week:4,season:'Spring',played_on:'2026-03-01'});
+  const clips=films.slice(0,3);
+  const writes=[];
+  const path='**/mock-api/api/games/';
+  let release;
+  const submitted=new Promise(resolve=>{release=resolve;});
+  let attempts=0;
+  const deleted_at='2027-01-01T10:00:00.123456+00:00';
+  await page.route(path+'fixture-session/trash',async route=>{
+    const req=route.request();
+    assert.equal(req.method(),'POST');
+    assert.equal(req.headers()['x-filmhub-team'],identity.team_id);
+    writes.push(req.postDataJSON());
+    if(writes.length===1)return route.fulfill({status:409,json:{detail:'Session changed. Refresh and try again.'}});
+    await submitted;
+    games.shift(); films.splice(0,3);
+    return route.fulfill({json:{id:game.id,action:'trash'}});
+  });
+  await page.route(path+'trash',route=>{
+    if(!attempts++)return route.fulfill({status:503});
+    return route.fulfill({json:[{...game,deleted_at,purge_at:'2027-01-31T10:00:00+00:00',film_count:3,restorable:true}]});
+  });
+  await page.route(path+'fixture-session/restore',route=>{
+    assert.deepEqual(route.request().postDataJSON(),{deleted_at});
+    games.unshift(game); films.unshift(...clips);
+    return route.fulfill({json:{id:game.id,action:'restore'}});
+  });
+  await page.goto(base);
+  const search=page.locator('#library-search');
+  await search.fill('Practice');
+  await page.getByRole('button',{name:'Edit session details'}).click();
+  const dialog=page.locator('.sessionDialog');
+  const remove=dialog.getByRole('button',{name:'Delete session'});
+  await dialog.getByLabel('Training name').fill('Discarded title');
+  await remove.click();
+  const message=await answerConfirmation(page,'Move to Trash',false);
+  assert.match(message,/Practice Fixture[\s\S]*Spring.*Week 4.*3 Clips[\s\S]*notes, drawings and comments[\s\S]*30 days[\s\S]*Unsaved session changes/);
+  assert.doesNotMatch(message,/Discarded title/);
+  assert.ok(await remove.evaluate(el=>el===document.activeElement));
+  assert.equal(writes.length,0);
+  await remove.click();
+  await answerConfirmation(page,'Move to Trash');
+  await dialog.getByRole('alert').getByText('Session changed. Refresh and try again.').waitFor();
+  assert.equal(await dialog.getByLabel('Training name').inputValue(),'Discarded title');
+  await remove.click();
+  await answerConfirmation(page,'Move to Trash');
+  await page.waitForFunction(()=>document.querySelector('.trashSession')?.matches(':disabled'));
+  assert.ok(await dialog.getByRole('button',{name:'Close'}).isDisabled());
+  await page.keyboard.press('Escape');
+  assert.ok(await dialog.isVisible());
+  release();
+  await dialog.waitFor({state:'detached'});
+  assert.equal(writes.length,2);
+  assert.deepEqual(writes[1],{id:game.id,title:game.title,season:'Spring',week:4,played_on:game.played_on,film_ids:clips.map(f=>f.id)});
+  assert.equal(await search.inputValue(),'Practice');
+  await page.waitForFunction(()=>document.activeElement?.id==='library-search');
+  assert.equal(await page.locator('.gameRow').count(),0);
+  await page.getByRole('tab',{name:'Clips',exact:true}).click();
+  assert.equal(await page.locator('.allPlaysList li').count(),2);
+  await page.getByRole('tab',{name:'Sessions',exact:true}).click();
+  const trash=page.getByRole('button',{name:'Session Trash'});
+  await trash.click();
+  await dialog.getByRole('button',{name:'Retry'}).click();
+  const restore=dialog.getByRole('button',{name:'Restore session'});
+  await restore.waitFor();
+  assert.match(await dialog.textContent(),/Practice Fixture[\s\S]*3 Clips[\s\S]*Permanently deleted on/);
+  await restore.click();
+  await answerConfirmation(page,'Restore session',false);
+  assert.equal(games.length,1);
+  await restore.click();
+  await answerConfirmation(page,'Restore session');
+  await dialog.waitFor({state:'detached'});
+  await page.locator('.gameRow').filter({hasText:'Practice Fixture'}).waitFor();
+  assert.equal(await search.inputValue(),'Practice');
+  await page.getByRole('tab',{name:'Clips',exact:true}).click();
+  assert.equal(await page.locator('.allPlaysList li').count(),5);
+});
+
+test('session deletion inside an empty session returns to Sessions and shows expired entries without Restore',async t=>{
+  const {page,games,films}=await fixture(t,true,'manager');
+  const game=games[0];
+  games.splice(1);films.length=0;
+  Object.assign(game,{week:null,title:'Sommerferien'});
+  let writes=0;
+  await page.route('**/mock-api/api/games/fixture-session/trash',route=>{
+    assert.deepEqual(route.request().postDataJSON().film_ids,[]);
+    writes++; games.shift();
+    return route.fulfill({json:{id:game.id,action:'trash'}});
+  });
+  await page.route('**/mock-api/api/games/trash',route=>route.fulfill({json:[{
+    ...game, deleted_at:'2026-01-01T12:00:00Z',purge_at:'2026-01-31T12:00:00Z',film_count:0,restorable:false,
+  }]}));
+  await page.setViewportSize({width:320,height:660});
+  await page.goto(base+'/sessions/fixture-session');
+  await page.getByLabel('Language').selectOption('de');
+  await page.getByRole('button',{name:'Einheit bearbeiten'}).first().click();
+  const dialog=page.locator('.sessionDialog');
+  assert.ok(await dialog.getByRole('button',{name:'Verschieben oder kopieren'}).isVisible());
+  await dialog.getByRole('button',{name:'Einheit löschen'}).click();
+  assert.match(await answerConfirmation(page,'In den Papierkorb'),/Sommerferien[\s\S]*0 Clips[\s\S]*30 Tage/);
+  await page.waitForURL(base+'/');
+  await page.locator('#library-panel-games').getByText('Einheit in den Papierkorb verschoben · Sommerferien').waitFor();
+  assert.equal(writes,1);
+  await page.getByRole('button',{name:'Papierkorb für Einheiten'}).click();
+  await dialog.getByText('Frist abgelaufen').waitFor();
+  assert.equal(await dialog.getByRole('button',{name:'Einheit wiederherstellen'}).count(),0);
+  assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  await page.keyboard.press('Escape');
+  await page.getByRole('button',{name:'Neue Einheit',exact:true}).click();
+  assert.equal(await dialog.locator('.trashSession').count(),0);
+});
+
+test('session deletion protects active drafts and recovered uploads',async t=>{
+  const {page,identity}=await fixture(t);
+  await page.goto(base+'/sessions/fixture-session');
+  await page.locator('.reviewWorkspace').waitFor();
+  const owner=JSON.stringify([identity.mode,identity.username,identity.team_id]);
+  const key='filmhub:uploads:v1:'+JSON.stringify([owner,'fixture-session']);
+  await page.evaluate(key=>sessionStorage.setItem(key,JSON.stringify([{name:'test.mp4',size:10,modified:1}])),key);
+  await page.getByRole('button',{name:'Edit session details'}).first().click();
+  const dialog=page.locator('.sessionDialog');
+  await dialog.getByRole('button',{name:'Delete session'}).click();
+  await dialog.getByRole('alert').getByText(/Finish uploads/).waitFor();
+  assert.equal(await page.getByRole('alertdialog').count(),0);
+  await page.keyboard.press('Escape');
+  await page.evaluate(key=>sessionStorage.removeItem(key),key);
+  await page.getByRole('tab',{name:'Discussion',exact:true}).click();
+  await page.locator('.playComments textarea').fill('Keep this comment');
+  await page.getByRole('button',{name:'Edit session details'}).first().click();
+  await dialog.getByRole('button',{name:'Delete session'}).click();
+  await dialog.getByRole('alert').getByText(/Finish uploads/).waitFor();
+  assert.equal(await page.getByRole('alertdialog').count(),0);
+});
+
+test('session dialog fits populated legacy matchups, suppresses redundant labels and keeps full editing access',async t=>{
+  const {page,games}=await fixture(t,true,'manager');
+  Object.assign(games[0],{session_type:'match',title:'SAI vs PAN',home_team:'SAI',away_team:'PAN',participants:'SAI - PAN',opponent:'PAN',event:'Cup',week:4,season:'Spring',played_on:'2026-04-04',tags:Array.from({length:20},(_,i)=>'Youth team '+i),notes:'Notes'});
+  await page.goto(base+'/sessions/fixture-session');
+  const summary=page.locator('.watchSessionSummary');
+  await summary.waitFor();
+  assert.doesNotMatch(await summary.textContent(),/SAI - PAN|SAI vs PAN/);
+  for(const locale of ['en','de']){
+    await page.locator('.localeSwitch select').selectOption(locale);
+    for(const [width,height] of [[1280,720],[390,844],[320,660],[320,568],[844,390],[568,320],[561,611]]){
+      await page.setViewportSize({width,height});
+      await page.getByRole('button',{name:locale==='de'?'Einheit bearbeiten':'Edit session details'}).first().click();
+      const dialog=page.locator('.sessionDialog');
+      assert.equal(await dialog.locator('input[name=participants],input[name=opponent],input[name=event]').count(),0);
+      const fits=async()=>assert.ok(await dialog.evaluate(el=>{
+        const area=el.querySelector('.sessionFormScroll');
+        return [el,area].every(item=>item.scrollHeight<=item.clientHeight+1&&item.scrollWidth<=item.clientWidth+1)
+          && [...el.querySelectorAll('footer button')].every(button=>button.getBoundingClientRect().height>=44&&button.scrollWidth<=button.clientWidth+1);
+      }),locale+' '+width+'x'+height);
+      await fits();
+      await dialog.locator('.sessionAdditionalTrigger').click();
+      await fits();
+      await dialog.locator('.additionalHeading button').click();
+      await fits();
+      if(await dialog.locator('.sessionSections').isVisible()) await dialog.locator('.sessionSections button').last().click();
+      assert.equal(await dialog.locator('.sessionTag button').count(),20);
+      assert.equal(await dialog.locator('textarea').inputValue(),'Notes');
+      assert.ok(await dialog.locator('textarea').isVisible());
+      await fits();
+      await page.keyboard.press('Escape');
+    }
+  }
+});
+
 test('session row edit stays in the filtered library and returns focus in both languages', async t=>{
   for(const [role,locale,width] of [['coach','en',1440],['manager','de',320]]){
     const {page,games}=await fixture(t,true,role);
@@ -5128,6 +5300,7 @@ test('session row edit stays in the filtered library and returns focus in both l
     await pencil.click();
     await name.fill('Changed');
     await dialog.locator('input[name=season]').fill('New league');
+    if (await dialog.locator('.sessionSections').isVisible()) await dialog.locator('.sessionSections button').last().click();
     await dialog.locator('.sessionTag button').click();
     await save.click();
     await dialog.waitFor({state:'detached'});
@@ -5152,7 +5325,7 @@ test('session row edit is unavailable to players even with statistics access',as
   await page.goto(base);
   const open=page.getByRole('button',{name:/Practice Fixture/});
   await open.waitFor();
-  assert.equal(await page.locator('.gameRowEdit').count(),0);
+  assert.equal(await page.locator('.gameRowEdit, .libraryTrash').count(),0);
   await open.click();
   await page.waitForURL(base+'/sessions/fixture-session?play=fixture-play-1');
   assert.equal(await page.getByRole('button',{name:'Edit session details'}).count(),0);
@@ -5401,6 +5574,63 @@ test('session form separates all five drafts and creates a named camp from ungro
     tags:['Youth','camp'],notes:'Keep me',season:'Summer 2026',week:999,played_on:'2026-06-02',id:'camp',created_at:'2026-03-01'});
 });
 
+test('session editing can correct or clear existing event and opponent without reintroducing participants',async t=>{
+  for(const [locale,kind,width,height] of [['en','match',568,320],['de','scout',320,568]]){
+    const {page,games}=await fixture(t,true,'manager');
+    const de=locale==='de';
+    Object.assign(games[0],{session_type:kind,title:'Original',event:'Cup',opponent:'Guest',participants:'Old names'});
+    const writes=[];
+    await page.route('**/mock-api/api/games/fixture-session',route=>{
+      assert.equal(route.request().method(),'PUT');
+      const body=route.request().postDataJSON();
+      writes.push(body);
+      return route.fulfill({json:Object.assign(games[0],body)});
+    });
+    await page.setViewportSize({width,height});
+    await page.goto(base+'/sessions/fixture-session');
+    if(de) await page.getByLabel('Language').selectOption('de');
+    const dialog=page.locator('.sessionDialog');
+    const edit=page.getByRole('button',{name:de?'Einheit bearbeiten':'Edit session details'}).first();
+    const button=name=>dialog.getByRole('button',{name,exact:true});
+    const more=button(de?'Weitere Angaben':'Additional details');
+    const back=button(de?'Zurück zu den Einheitsdetails':'Back to session details');
+    const save=button(de?'Einheit speichern':'Save session');
+    const event=dialog.getByLabel(de?'Wettbewerb / Veranstaltung':'Competition / event',{exact:true});
+    const opponent=dialog.getByLabel(de?'Gegner':'Opponent',{exact:true});
+    await edit.click();
+    const bounds=await dialog.boundingBox();
+    await more.click();
+    assert.deepEqual(await dialog.boundingBox(),bounds);
+    assert.ok(await back.evaluate(el=>el===document.activeElement));
+    assert.equal(await dialog.locator('[name=participants]').count(),0);
+    assert.equal(await event.inputValue(),'Cup');
+    assert.equal(await opponent.inputValue(),'Guest');
+    await opponent.fill('Visitors');
+    await button(de?'Verschieben oder kopieren':'Move or copy').click();
+    await dialog.getByRole('alert').waitFor();
+    assert.equal(writes.length,0);
+    await event.fill('Final');
+    await back.click();
+    await page.waitForFunction(()=>document.activeElement?.classList.contains('sessionAdditionalTrigger'));
+    await more.click();
+    assert.equal(await opponent.inputValue(),'Visitors');
+    assert.equal(await event.inputValue(),'Final');
+    await save.click();
+    await dialog.waitFor({state:'detached'});
+    await edit.click();
+    await more.click();
+    await event.fill('');
+    await opponent.fill('');
+    await save.click();
+    await dialog.waitFor({state:'detached'});
+    assert.deepEqual(writes.map(r=>[r.session_type,r.title,r.participants,r.event,r.opponent]),[
+      [kind,'Original','Old names','Final','Visitors'],[kind,'Original','Old names','',''],
+    ]);
+    await edit.click();
+    assert.equal(await more.count(),0);
+  }
+});
+
 test('session editing preserves legacy fields, custom titles and transfer guards', async t => {
   const {page,games}=await fixture(t,true,'manager');
   Object.assign(games[0],{title:'Week 1',session_type:'match',opponent:'Opp',participants:'A - B',event:'Cup',season:'League'});
@@ -5420,6 +5650,7 @@ test('session editing preserves legacy fields, custom titles and transfer guards
     await dialog.waitFor({state:'detached'});
   };
   await edit.click();
+  assert.equal(await dialog.locator('input[name=participants], input[name=opponent], input[name=event]').count(),0);
   await field('Notes (optional)').fill('Added note');
   await save();
   assert.equal(writes,1);
@@ -5722,8 +5953,8 @@ test('session dialog keeps all common controls fixed across five kinds and respo
       const initial=await geometry();
       assert.equal(initial.overflow,false);
       assert.ok(initial.outer[0]>=0 && initial.outer[0]+initial.outer[2]<=width && initial.outer[1]+initial.outer[3]<=height);
-      if (width===1440 || width===390) assert.equal(initial.scrolls,false);
-      if (height<600) assert.equal(initial.scrolls,true);
+      assert.equal(initial.scrolls,false,locale+' '+width+' '+height);
+      assert.equal(await dialog.locator('.trashSession').count(),0);
       assert.equal(initial.date[1],initial.week[1]);
       assert.ok(initial.week[0]>=initial.date[0]+initial.date[2] && initial.week[2]>=80);
       if (width===1440) {
@@ -5731,7 +5962,9 @@ test('session dialog keeps all common controls fixed across five kinds and respo
         assert.equal(initial.notes[1],initial.tags[1]);
         assert.ok(initial.date[0]>initial.season[0] && initial.notes[0]>initial.tags[0]);
       } else if (width<=390) {
-        assert.ok(initial.season[1]<initial.date[1] && initial.date[1]<initial.tags[1] && initial.tags[1]<initial.notes[1]);
+        assert.ok(initial.season[1]<initial.date[1]);
+        if (height>=800) assert.ok(initial.date[1]<initial.tags[1] && initial.tags[1]<initial.notes[1]);
+        else assert.ok(await dialog.locator('.sessionSections').isVisible());
       }
       for(const type of ['training','camp','scout','other','match']) {
         await dialog.locator('.sessionKind').filter({has:page.locator('input[value='+type+']')}).click();
@@ -5739,11 +5972,15 @@ test('session dialog keeps all common controls fixed across five kinds and respo
         await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
         assert.deepEqual(await geometry(),initial,locale+' '+width+' '+type+' settled');
       }
+      if (await dialog.locator('.sessionSections').isVisible()) await dialog.locator('.sessionSections button').last().click();
       const tag=dialog.locator('.sessionTagsField input');
       await tag.fill('Youth'); await tag.press('Enter');
       await dialog.locator('.sessionTag').waitFor();
       const tagged=await geometry();
       assert.equal(tagged.overflow,false);
+      assert.equal(tagged.scrolls,false);
+      if (width<=390) assert.ok(tagged.tags[1]<tagged.notes[1]);
+      assert.ok(await dialog.locator('textarea').isVisible());
       assert.deepEqual(tagged.footer,initial.footer);
       assert.deepEqual(tagged.outer,initial.outer);
       await page.keyboard.press('Escape');

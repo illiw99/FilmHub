@@ -63,6 +63,12 @@ When editing an older session you can keep the original title and participants
 without having to reconstruct the matchup. When changing the kind, check any
 warning about details that will be replaced before saving.
 
+To remove a session, choose its **pencil → Delete session**. Check the
+saved title, week and clip count before confirming **Move to Trash**.
+Choose **Sessions → Session Trash → Restore session** to bring it back
+within 30 days. [Session Trash](accounts.md#removing-and-restoring-sessions)
+is separate from individual video deletion and Team Trash.
+
 Open a session and choose **Add clips** to upload. **Manage videos** is for filtering, selecting, moving and deleting existing videos, not for uploads. A coach can rename a clip, change game order or move a misplaced clip to another game on the same team. The clip carries its notes and breakdown. Existing unassigned uploads get an **Assign to game** action.
 
 In **Add clips → pCloud**, paste a shared file or folder link and select

@@ -18,7 +18,7 @@ from sqlalchemy.exc import IntegrityError
 from . import config, health, health_alerts
 from .db import get_db
 from .organization_memberships import ensure_affiliation, registration_scope
-from .models import Film, Game, PlayPreset, PlaybookOption, FilterPreset
+from .models import outside_session_trash, Film, Game, PlayPreset, PlaybookOption, FilterPreset
 from .account_models import (
     INITIAL_TEAM,
     ORGANIZATION_AUDIT_PREFIXES,
@@ -1808,7 +1808,7 @@ def diagnostics(
             for film_id, team_id in db.execute(
                 select(Film.id, Film.team_id)
                 .join(Team)
-                .where(Film.status == "failed", Team.deleted_at.is_(None))
+                .where(Film.status == "failed", Team.deleted_at.is_(None), outside_session_trash())
                 .order_by(Film.created_at.desc(), Film.id)
                 .limit(100)
             )

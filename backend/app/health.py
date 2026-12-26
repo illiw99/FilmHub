@@ -12,7 +12,7 @@ from sqlalchemy import func, select
 
 from . import config
 from .account_models import Organization, Team, now
-from .models import Film
+from .models import outside_session_trash, Film
 
 
 def safe_worker_lock(info):
@@ -96,7 +96,7 @@ def queue_status(db):
         db.execute(
             select(Film.status, func.count())
             .join(Team)
-            .where(Team.deleted_at.is_(None), Film.status.in_(counts))
+            .where(Team.deleted_at.is_(None), Film.status.in_(counts), outside_session_trash())
             .group_by(Film.status)
         ).all()
     )

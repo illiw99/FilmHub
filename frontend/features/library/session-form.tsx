@@ -1,10 +1,11 @@
 "use client";
+import { changeRetention, retentionError, sessionInfo, type TrashOptions } from "./session-trash";
 import SessionTransfer, { type TransferOptions } from "./session-transfer";
 import ActionIcon from "../../components/action-icon";
 import SessionSeason from "./session-season";
 import { useConfirm } from "../../components/confirmation";
 import { Button, IconButton } from "../../components/ui";
-import type { Choice } from "../../components/segmented-choice";
+import SegmentedChoice, { type Choice } from "../../components/segmented-choice";
 import { useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { apiJson } from "../../lib/api-client";
 import type { Game, SessionType } from "../../lib/types";
@@ -61,7 +62,9 @@ export default function SessionForm({
   onBusyChange,
   onCancel,
   transfer,
+  trash,
 }: {
+  trash?: TrashOptions;
   transfer?: TransferOptions;
   api: string;
   session?: Game;
@@ -74,6 +77,7 @@ export default function SessionForm({
   const { t, locale } = useLocale();
   const confirm = useConfirm(session?.id);
   const transferTrigger = useRef<HTMLButtonElement>(null);
+  const additionalTrigger = useRef<HTMLButtonElement>(null);
   const [transferring, setTransferring] = useState(false);
   const [tags, setTags] = useState<string[]>(session?.tags || []);
   const [draft, setDraft] = useState("");
@@ -86,8 +90,8 @@ export default function SessionForm({
   const weekError = t("Enter a whole week number from 1 to 999.");
   const [seasonPending, setSeasonPending] = useState(false);
   const [notes, setNotes] = useState(session?.notes || "");
-  const [participants, setParticipants] = useState(session?.participants || "");
   const [opponent, setOpponent] = useState(session?.opponent || "");
+  const [section, setSection] = useState("details");
   const [drafts, setDrafts] = useState<Partial<Record<SessionType, Details>>>({});
   const details = drafts[type] ?? initialDetails(type, session);
   const named = type === "match" || type === "scout" ? null : namedFields[type];
@@ -143,16 +147,20 @@ export default function SessionForm({
     if (saving || seasonPending) return;
     const weekValue = week.trim();
     if (weekValue && (!/^\d{1,3}$/.test(weekValue) || Number(weekValue) < 1)) {
+      setSection("details");
       setError(weekError);
-      weekInput.current?.focus();
+      if (weekInput.current?.offsetWidth) weekInput.current.focus();
+      else requestAnimationFrame(() => weekInput.current?.focus());
       return;
     }
     const title = details.title.trim() || automaticTitle;
     if (!named && !automaticTitle && (!legacy || home_team || away_team)) {
+      setSection("details");
       setError(t("Enter both team names."));
       return;
     }
     if (!title) {
+      setSection("details");
       setError(t("Enter a session name."));
       return;
     }
@@ -160,6 +168,7 @@ export default function SessionForm({
     try {
       nextTags = combinedTags();
     } catch (e) {
+      setSection("extras");
       setError((e as Error).message);
       return;
     }
@@ -187,8 +196,9 @@ export default function SessionForm({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...details,
+          // Preserve legacy context without asking for the same teams twice.
           opponent,
-          participants,
+          participants: session?.participants || "",
           title,
           home_team,
           away_team,
@@ -223,13 +233,11 @@ export default function SessionForm({
         }}
       />
     );
-  function openTransfer() {
-    if (!session) return;
-    if (
+  function hasChanges(session: Game) {
+    return (
       season !== (session.season || "") ||
       week !== String(session.week ?? "") ||
       notes !== (session.notes || "") ||
-      participants !== (session.participants || "") ||
       opponent !== (session.opponent || "") ||
       type !== session.session_type ||
       sessionTypes.some(
@@ -240,17 +248,121 @@ export default function SessionForm({
       date !== (session.played_on || "") ||
       draft.trim() ||
       JSON.stringify(tags) !== JSON.stringify(session.tags || [])
-    ) {
+    );
+  }
+  async function moveToTrash() {
+    if (!session || !trash || saving || disabled || seasonPending) return;
+    if (trash.blocked) {
+      setError(t("Finish uploads and save or discard pending edits before deleting this session."));
+      return;
+    }
+    const message = [
+      session.title,
+      sessionInfo(session, trash.filmIds.length, locale),
+      t(
+        "Move this session, its clips, notes, drawings and comments to Trash? You can restore them for 30 days before permanent deletion.",
+      ),
+      hasChanges(session) && t("Unsaved session changes will be discarded."),
+    ]
+      .filter(Boolean)
+      .join("\n");
+    if (!(await confirm("Move to Trash", message))) return;
+    setSaving(true);
+    setError("");
+    onBusyChange(true);
+    try {
+      await changeRetention(api, session, { film_ids: trash.filmIds });
+      trash.onComplete();
+    } catch (reason) {
+      setError(t(retentionError(reason)));
+    } finally {
+      setSaving(false);
+      onBusyChange(false);
+    }
+  }
+  function openTransfer() {
+    if (!session) return;
+    if (hasChanges(session)) {
       setError(t("Save your session changes before moving or copying."));
       return;
     }
     setError("");
     setTransferring(true);
   }
+  // Only surface metadata that already exists and has no field in this kind.
+  const additionalDetails = (session?.opponent || (!named && session?.event)) && (
+    <button
+      type="button"
+      ref={additionalTrigger}
+      className="uiIconButton sessionAdditionalTrigger"
+      aria-label={t("Additional details")}
+      title={t("Additional details")}
+      disabled={seasonPending}
+      onClick={() => setSection("additional")}
+    >
+      <ActionIcon name="more" />
+    </button>
+  );
   return (
     <form className="sessionForm" onSubmit={submit}>
       <fieldset disabled={disabled || saving || !api}>
-        <div className="sessionFormScroll">
+        {section === "additional" && session && (
+          <section className="sessionFormScroll" aria-label={t("Additional details")}>
+            <div className="additionalHeading">
+              <IconButton
+                label={t("Back to session details")}
+                autoFocus
+                onClick={() => {
+                  setSection("details");
+                  requestAnimationFrame(() => additionalTrigger.current?.focus());
+                }}
+              >
+                <ActionIcon name="back" />
+              </IconButton>
+              <strong>{t("Additional details")}</strong>
+            </div>
+            <div className="sessionFormColumns">
+              {!named && session.event && (
+                <label>
+                  {t("Competition / event")}
+                  <input
+                    name="event"
+                    maxLength={120}
+                    value={details.event}
+                    onChange={(e) => update({ event: e.target.value })}
+                  />
+                </label>
+              )}
+              {session.opponent && (
+                <label>
+                  {t("Opponent")}
+                  <input
+                    name="opponent"
+                    maxLength={120}
+                    value={opponent}
+                    onChange={(e) => {
+                      setOpponent(e.target.value);
+                      setError("");
+                    }}
+                  />
+                </label>
+              )}
+            </div>
+          </section>
+        )}
+        <div className="sessionFormScroll" data-section={section} hidden={section === "additional"}>
+          <SegmentedChoice
+            className="sessionSections"
+            label={t("Session details")}
+            value={section === "extras" ? "extras" : "details"}
+            onChange={setSection}
+            showLabel={false}
+            required
+            options={[
+              { value: "details", label: "Details" },
+              { value: "extras", label: "Tags & notes" },
+            ]}
+          />
           <div className="sessionKindPicker">
             <span className="sessionKindLabel" id={`session-kind-label-${id}`}>
               {t("Session kind")}
@@ -316,17 +428,20 @@ export default function SessionForm({
             </div>
             {named ? (
               <>
-                <label className="sessionTitleField">
-                  {t(named[0])}
-                  <input
-                    name="title"
-                    value={details.title}
-                    aria-required="true"
-                    maxLength={120}
-                    placeholder={t(named[1])}
-                    onChange={(e) => update({ title: e.target.value })}
-                  />
-                </label>
+                <div className="sessionTitleField">
+                  <label>
+                    {t(named[0])}
+                    <input
+                      name="title"
+                      value={details.title}
+                      aria-required="true"
+                      maxLength={120}
+                      placeholder={t(named[1])}
+                      onChange={(e) => update({ title: e.target.value })}
+                    />
+                  </label>
+                  {additionalDetails}
+                </div>
                 <label className="sessionEventField">
                   {t(named[2])} <span>{t("(optional)")}</span>
                   <input
@@ -374,17 +489,20 @@ export default function SessionForm({
                     />
                   </label>
                 </div>
-                <label className="sessionTitleField">
-                  {t("Custom title")}{" "}
-                  {(!legacy || automaticTitle) && <span>{t("(optional)")}</span>}
-                  <input
-                    name="title"
-                    value={details.title}
-                    maxLength={120}
-                    placeholder={automaticTitle || t("From team names")}
-                    onChange={(e) => update({ title: e.target.value })}
-                  />
-                </label>
+                <div className="sessionTitleField">
+                  <label>
+                    {t("Custom title")}{" "}
+                    {(!legacy || automaticTitle) && <span>{t("(optional)")}</span>}
+                    <input
+                      name="title"
+                      value={details.title}
+                      maxLength={120}
+                      placeholder={automaticTitle || t("From team names")}
+                      onChange={(e) => update({ title: e.target.value })}
+                    />
+                  </label>
+                  {additionalDetails}
+                </div>
               </>
             )}
             <div className="sessionTagsField">
@@ -438,43 +556,6 @@ export default function SessionForm({
                 rows={3}
               />
             </div>
-            {session && (
-              <>
-                {!named && session.event && (
-                  <label className="sessionLegacyField">
-                    {t("Competition / event")}
-                    <input
-                      name="event"
-                      maxLength={120}
-                      value={details.event}
-                      onChange={(e) => update({ event: e.target.value })}
-                    />
-                  </label>
-                )}
-                {session.participants && (
-                  <label className="sessionLegacyField">
-                    {t("Teams / participants")}
-                    <input
-                      name="participants"
-                      maxLength={240}
-                      value={participants}
-                      onChange={(e) => setParticipants(e.target.value)}
-                    />
-                  </label>
-                )}
-                {session.opponent && (
-                  <label className="sessionLegacyField">
-                    {t("Opponent")}
-                    <input
-                      name="opponent"
-                      maxLength={120}
-                      value={opponent}
-                      onChange={(e) => setOpponent(e.target.value)}
-                    />
-                  </label>
-                )}
-              </>
-            )}
           </div>
         </div>
         {error && (
@@ -483,16 +564,28 @@ export default function SessionForm({
           </p>
         )}
         <footer className="sessionFormActions">
+          {session && trash && (
+            <IconButton
+              className="trashSession"
+              label={t("Delete session")}
+              disabled={seasonPending}
+              onClick={() => void moveToTrash()}
+            >
+              <ActionIcon name="trash" />
+            </IconButton>
+          )}
           {session && transfer && (
             <button
               type="button"
               ref={transferTrigger}
+              aria-label={t("Move or copy")}
+              title={t("Move or copy")}
               className="secondary transferOpen"
               disabled={seasonPending}
               onClick={openTransfer}
             >
               <ActionIcon name="move" />
-              {t("Move or copy")}
+              <span>{t("Move or copy")}</span>
             </button>
           )}
           {onCancel && (
@@ -500,8 +593,22 @@ export default function SessionForm({
               {t("Cancel")}
             </Button>
           )}
-          <Button type="submit" disabled={seasonPending} variant="primary">
-            {t(saving ? "Saving…" : session ? "Save session" : "Create session")}
+          <Button
+            type="submit"
+            disabled={seasonPending}
+            variant="primary"
+            aria-label={t(saving ? "Saving…" : session ? "Save session" : "Create session")}
+          >
+            {saving ? (
+              t("Saving…")
+            ) : session ? (
+              <>
+                <span className="fullSave">{t("Save session")}</span>
+                <span className="shortSave">{t("Save")}</span>
+              </>
+            ) : (
+              t("Create session")
+            )}
           </Button>
         </footer>
       </fieldset>

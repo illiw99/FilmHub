@@ -895,3 +895,46 @@ def test_session_week_migration_preserves_existing_matchups_and_enforces_range(t
             "PAN",
         )
     engine.dispose()
+
+
+def test_session_trash_migration_never_exposes_retained_sessions(tmp_path):
+    import pytest
+
+    url = f"sqlite:///{tmp_path / 'session-trash.db'}"
+    backend = Path(__file__).resolve().parents[1]
+
+    def migrate(*args):
+        subprocess.run(
+            [sys.executable, "-m", "alembic", *args],
+            cwd=backend,
+            env={**os.environ, "DATABASE_URL": url},
+            check=True,
+        )
+
+    migrate("upgrade", "0030")
+    engine = create_engine(url)
+    with engine.begin() as db:
+        db.execute(
+            text(
+                "INSERT INTO games (id,title,opponent,created_at,week) "
+                "VALUES ('game','Legacy','','2026-01-01',6)"
+            )
+        )
+    migrate("upgrade", "0031")
+    with engine.begin() as db:
+        assert db.execute(text("SELECT week,deleted_at,purge_started_at FROM games")).one() == (
+            6,
+            None,
+            None,
+        )
+        db.execute(text("UPDATE games SET deleted_at='2026-01-01'"))
+    with pytest.raises(subprocess.CalledProcessError):
+        migrate("downgrade", "0030")
+    with engine.begin() as db:
+        assert db.scalar(text("SELECT deleted_at FROM games")) == "2026-01-01"
+        db.execute(text("UPDATE games SET deleted_at=NULL"))
+    migrate("downgrade", "0030")
+    with engine.connect() as db:
+        assert db.execute(text("SELECT title,week FROM games")).one() == ("Legacy", 6)
+        assert "deleted_at" not in {col["name"] for col in inspect(db).get_columns("games")}
+    engine.dispose()

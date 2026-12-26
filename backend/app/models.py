@@ -12,6 +12,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    select,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 from .db import Base
@@ -25,6 +26,8 @@ class Game(Base):
     )
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     title: Mapped[str] = mapped_column(String(120))
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
+    purge_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     opponent: Mapped[str] = mapped_column(String(120), default="")
     home_team: Mapped[str] = mapped_column(String(58), default="", server_default="")
     away_team: Mapped[str] = mapped_column(String(58), default="", server_default="")
@@ -79,6 +82,15 @@ class Film(Base):
     processing_error: Mapped[str] = mapped_column(String(200), default="", server_default="")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+
+
+def outside_session_trash():
+    # Use the Core table: the request's active-only Game criterion must not
+    # also be applied to this subquery for *trashed* IDs.
+    games = Game.__table__.c
+    return Film.game_id.is_(None) | Film.game_id.not_in(
+        select(games.id).where(games.deleted_at.is_not(None))
     )
 
 

@@ -38,6 +38,7 @@ import SessionForm, {
   sessionDate,
   sessionTypes,
 } from "../features/library/session-form";
+import SessionTrash from "../features/library/session-trash";
 import SessionDialog from "../features/library/session-dialog";
 import AllPlays from "../features/library/all-plays";
 import { emptyLibraryPlayFilters } from "../features/library/library-filters";
@@ -61,7 +62,7 @@ import BrandHome from "../components/brand-home";
 import PlaybookManager from "../features/playbook/playbook-manager";
 import PlayMetadata, { type PlayDraft } from "../features/film/play-metadata";
 import UploadPlays from "../features/film/upload-plays";
-import { savePending, uploadStorageKey } from "../features/film/upload-recovery";
+import { readPending, savePending, uploadStorageKey } from "../features/film/upload-recovery";
 import {
   accountOrigin,
   accountPath,
@@ -399,8 +400,7 @@ function FilmRoom({
         game.season,
         game.week != null ? `${t("Week")} ${game.week}` : "",
         game.event,
-        matchup !== game.title && matchup !== game.participants ? matchup : "",
-        game.participants !== game.title ? game.participants : "",
+        (matchup || game.participants) !== game.title ? matchup || game.participants : "",
         game.played_on ? sessionDate(game.played_on) : "",
         ...game.tags,
         game.notes,
@@ -1043,6 +1043,61 @@ function FilmRoom({
         ? items.map((item) => (item.id === session.id ? session : item))
         : [session, ...items],
     );
+  }
+  function removeSession(id: string) {
+    revision.current += 1;
+    setGames((items) => items.filter((item) => item.id !== id));
+    setFilms((items) => items.filter((film) => film.game_id !== id));
+    setLibraryPlayFilters((filters) => ({
+      ...filters,
+      sessions: filters.sessions.filter((sessionId) => sessionId !== id),
+    }));
+    if (films.some((film) => film.id === librarySelectedId && film.game_id === id))
+      setLibrarySelectedId(null);
+    setLibraryEditor(null);
+    if (latestGameId.current === id && !accountPath()) {
+      const home: FilmLocation = { screen: "library", gameId: "", selectedId: null };
+      writeFilmLocation(home, "replace");
+      applyLocation(home);
+      setLibraryTab("games");
+      window.scrollTo({ top: 0 });
+    }
+    setError("");
+  }
+  function sessionBlocked(id: string, clips: Film[]) {
+    return !!(
+      (gameId === id && pendingUploads) ||
+      readPending(uploadStorageKey(draftOwner, id)).length ||
+      scoutDraftStore.drafts[id] ||
+      clips.some(
+        (film) =>
+          scoutDraftStore.pending.has(film.id) ||
+          drafts[film.id] ||
+          drawingDrafts[film.id] ||
+          commentDrafts.has(film.id),
+      )
+    );
+  }
+  function trashOptions(session: Game) {
+    const clips = films.filter((film) => film.game_id === session.id);
+    return {
+      filmIds: clips.map((film) => film.id),
+      blocked: sessionBlocked(session.id, clips),
+      onComplete: () => {
+        removeSession(session.id);
+        setMessage(t("Session moved to Trash") + " · " + session.title);
+      },
+    };
+  }
+  async function sessionRestored(title: string) {
+    revision.current += 1;
+    setError("");
+    setMessage(t("Session restored") + " · " + title);
+    try {
+      await load();
+    } catch {
+      setError(t("Could not refresh the library. Please try again."));
+    }
   }
   function assignedPlays(moved: Film[]) {
     const byId = new Map(moved.map((film) => [film.id, film]));
@@ -1906,6 +1961,7 @@ function FilmRoom({
                           <SessionForm
                             key={librarySession?.id}
                             session={librarySession}
+                            trash={librarySession ? trashOptions(librarySession) : undefined}
                             api={api}
                             onCancel={() => setLibraryEditor(null)}
                             suggestions={tagSuggestions}
@@ -1966,6 +2022,14 @@ function FilmRoom({
                       <ActionIcon name="filter" />
                       <FilterCount count={sessionFilterCount} />
                     </button>
+                    {coach && (
+                      <SessionTrash
+                        api={api}
+                        disabled={busy || loading}
+                        onBusyChange={setBusy}
+                        onRestored={sessionRestored}
+                      />
+                    )}
                     {hasLibrary && createSession}
                   </div>
                   {libraryFiltersOpen && (
@@ -2230,6 +2294,7 @@ function FilmRoom({
                 title={t("Edit session")}
                 busy={busy}
                 returnFocus={sessionOpener.current}
+                fallbackFocusId="library-search"
                 onClose={() => setEditingGame(false)}
               >
                 <SessionForm
@@ -2237,6 +2302,7 @@ function FilmRoom({
                   api={api}
                   onCancel={() => setEditingGame(false)}
                   session={game}
+                  trash={trashOptions(game)}
                   transfer={
                     identity.mode === "accounts" &&
                     identity.team_id &&
@@ -2246,32 +2312,10 @@ function FilmRoom({
                             id: identity.team_id,
                             name: identity.team_name || t("Team library"),
                           },
-                          blocked: !!(
-                            pendingUploads ||
-                            scoutDraftStore.drafts[game.id] ||
-                            plays.some(
-                              (film) =>
-                                scoutDraftStore.pending.has(film.id) ||
-                                drafts[film.id] ||
-                                drawingDrafts[film.id] ||
-                                commentDrafts.has(film.id),
-                            )
-                          ),
+                          blocked: sessionBlocked(game.id, plays),
                           onComplete: (action, destination) => {
-                            if (action === "move") {
-                              revision.current += 1;
-                              setFilms((items) => items.filter((film) => film.game_id !== game.id));
-                              setGames((items) => items.filter((item) => item.id !== game.id));
-                              const home: FilmLocation = {
-                                screen: "library",
-                                gameId: "",
-                                selectedId: null,
-                              };
-                              writeFilmLocation(home, "replace");
-                              applyLocation(home);
-                              setLibraryTab("games");
-                              window.scrollTo({ top: 0 });
-                            } else setEditingGame(false);
+                            if (action === "move") removeSession(game.id);
+                            else setEditingGame(false);
                             setMessage(
                               t(action === "move" ? "Session moved" : "Session copied") +
                                 " · " +

@@ -56,7 +56,7 @@ def destinations(db, actor, club, maintainer):
 
 def source_game(db, game_id, team_id):
     game = (
-        db.execute(select(Game.__table__).filter_by(id=game_id, team_id=team_id))
+        db.execute(select(Game.__table__).filter_by(id=game_id, team_id=team_id, deleted_at=None))
         .mappings()
         .one_or_none()
     )

@@ -12,7 +12,7 @@ from .accounts import (
     lock_team_for_reference,
 )
 from .db import get_db as raw_db
-from .models import Film, Game, PlayPreset, PlaybookOption, FilterPreset
+from .models import Film, Game, PlayPreset, PlaybookOption, FilterPreset, outside_session_trash
 
 
 @event.listens_for(Session, "do_orm_execute")
@@ -22,6 +22,12 @@ def scope_reads(state):
         for model in (Film, Game, PlayPreset, PlaybookOption, FilterPreset):
             state.statement = state.statement.options(
                 with_loader_criteria(model, model.team_id == team, include_aliases=True)
+            )
+
+        if not state.session.info.get("session_trash"):
+            state.statement = state.statement.options(
+                with_loader_criteria(Game, Game.deleted_at.is_(None), include_aliases=True),
+                with_loader_criteria(Film, outside_session_trash(), include_aliases=True),
             )
 
 
@@ -41,16 +47,26 @@ def scope_writes(db, context, instances):
 
 
 def get_db(request: Request, user: Identity = Depends(identity), db: Session = Depends(raw_db)):
+    return scoped_db(request, user, db, session_trash=False)
+
+
+def scoped_db(request, user, db, *, session_trash):
     if not user.team_id:
         raise HTTPException(403, "Team membership required.")
-    if (user.mode != "accounts" or request.method in {"GET", "HEAD"}) and db.scalar(
-        select(Team.deleted_at).filter_by(id=user.team_id)
-    ) is not None:
-        raise HTTPException(403, "Team membership required.")
-    # Serialize account writes with team removal. Concurrent film writers share
-    # the lock; a waiting request rechecks its role before the mutation starts.
-    if user.mode == "accounts" and request.method not in {"GET", "HEAD", "OPTIONS"}:
+    writing = request.method not in {"GET", "HEAD", "OPTIONS"}
+    # Trash/restore serialize with transfers, team removal, worker claims and
+    # every library writer (including proxy uploads). Never upgrade a shared
+    # lock: acquire the required mode before inspecting any games or films.
+    if writing and not session_trash and user.mode == "accounts":
         team = lock_team_for_reference(db, user.team_id)
+    else:
+        query = select(Team).where(Team.id == user.team_id)
+        if writing:
+            query = query.with_for_update(read=not session_trash, key_share=not session_trash)
+        team = db.scalar(query)
+        if team and team.deleted_at is not None:
+            raise HTTPException(403, "Team membership required.")
+    if user.mode == "accounts" and writing:
         if not team:
             raise HTTPException(409, "Active team changed. Reload Film Hub.")
         if user.role == "manager":
@@ -62,6 +78,7 @@ def get_db(request: Request, user: Identity = Depends(identity), db: Session = D
             or can_edit_stats(current) != user.can_edit_stats
         ):
             raise HTTPException(409, "Active team changed. Reload Film Hub.")
+    db.info["session_trash"] = session_trash
     db.info["team_id"] = user.team_id
     db.info["audit_identity"] = user
     return db

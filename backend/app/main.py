@@ -1131,6 +1131,9 @@ def delete_film(film_id: str, db: Session = Depends(get_db), user: Identity = De
 from .filter_presets import router as filter_preset_router
 
 app.include_router(filter_preset_router)
+from .session_trash import router as session_trash_router
+
+app.include_router(session_trash_router)
 app.include_router(api)
 app.include_router(cloud)
 app.include_router(account_router)

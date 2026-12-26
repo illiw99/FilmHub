@@ -13,10 +13,10 @@ from sqlalchemy import case, delete, func, select
 from . import config
 from .db import SessionLocal
 from .health import safe_worker_lock
-from .models import Clip, Comment, DrawingScene, Film
+from .models import Clip, Comment, DrawingScene, Film, Game, outside_session_trash
 from .accounts import Identity, audit
 from .account_models import Team, now as utc_now
-from .team_trash import expired_team, finish_purge
+from .team_trash import RETENTION, expired_team, finish_purge, retention_dates
 from . import team_access  # noqa: F401 - register transactional audit hooks in worker processes.
 
 SYSTEM = Identity(username="worker", role="coach", mode="system", team_id=None)
@@ -285,6 +285,61 @@ def purge_next(db, cooldowns):
         return False
 
 
+def purge_session(db, cooldowns):
+    """Claim before unlinking, then remove at most one film per transaction."""
+    blocked = [key.removeprefix("game:") for key in cooldowns if key.startswith("game:")]
+    game = db.scalar(
+        select(Game)
+        .join(Team)
+        .where(
+            Game.deleted_at.is_not(None),
+            (Game.deleted_at <= utc_now() - RETENTION) | Game.purge_started_at.is_not(None),
+            Game.id.not_in(blocked),
+            ~select(Film.id).where(Film.game_id == Game.id, Film.status == "processing").exists(),
+        )
+        .order_by(Game.deleted_at, Game.id)
+        .limit(1)
+        .with_for_update(skip_locked=True)
+    )
+    if not game:
+        return None
+    game_id = game.id
+    try:
+        # Keep the original deadline even if the team later enters Team Trash.
+        # Commit separately, then reacquire both team and game next iteration:
+        # an administrative team merge may have changed ownership meanwhile.
+        if game.purge_started_at is None:
+            game.purge_started_at = utc_now()
+            db.commit()
+            return True
+        film = db.scalar(
+            select(Film).where(Film.game_id == game_id).order_by(Film.id).limit(1).with_for_update()
+        )
+        if film:
+            if film.team_id != game.team_id:
+                raise ValueError("Mismatched session media ownership")
+            cleanup_film(db, film)
+            db.flush()
+        if not db.scalar(select(Film.id).where(Film.game_id == game_id).limit(1)):
+            audit(
+                db,
+                "system:worker",
+                "games.purge",
+                game_id,
+                game.team_id,
+                actor_name="worker",
+                details={"title": game.title, **retention_dates(game)},
+            )
+            db.execute(delete(Game).where(Game.id == game_id))
+        db.commit()
+        return True
+    except Exception:
+        db.rollback()
+        cooldowns["game:" + game_id] = time.monotonic() + 30
+        logger.exception("Session purge failed; will retry for session %s", game_id)
+        return False
+
+
 def process_next(sessions=SessionLocal, deletion_cooldowns=None, heartbeat=None):
     cooldowns = deletion_cooldowns if deletion_cooldowns is not None else {}
     now = time.monotonic()
@@ -294,6 +349,8 @@ def process_next(sessions=SessionLocal, deletion_cooldowns=None, heartbeat=None)
     with sessions() as db:
         worker_session(db)
         purged = purge_next(db, cooldowns)
+        if purged is None:
+            purged = purge_session(db, cooldowns)
         if purged is not None:
             return purged
         # Lock the owning team and film together before starting work. A trash
@@ -303,6 +360,7 @@ def process_next(sessions=SessionLocal, deletion_cooldowns=None, heartbeat=None)
             .join(Team)
             .where(
                 Team.deleted_at.is_(None),
+                outside_session_trash(),
                 Film.status.in_(["queued", "deleting"]),
                 Film.id.not_in(list(cooldowns)),
             )

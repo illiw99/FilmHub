@@ -11,6 +11,31 @@ const german = {
     "Verschiebe zuerst alle Teams oder warte, bis die Aufbewahrungsfrist im Papierkorb endet.",
   "Restore and move them or wait for permanent deletion.":
     "Stelle sie wieder her und verschiebe sie oder warte auf die endgültige Löschung.",
+  "Tags & notes": "Tags & Notizen",
+  "Session Trash": "Papierkorb für Einheiten",
+  "Delete session": "Einheit löschen",
+  "Restore session": "Einheit wiederherstellen",
+  "Session moved to Trash": "Einheit in den Papierkorb verschoben",
+  "Session restored": "Einheit wiederhergestellt",
+  "Session permanently deleted": "Einheit endgültig gelöscht",
+  "Sessions and their clips stay in Trash for 30 days. Restore them before the deadline shown.":
+    "Einheiten und ihre Clips bleiben 30 Tage im Papierkorb. Stelle sie vor Ablauf der angezeigten Frist wieder her.",
+  "Loading Trash…": "Papierkorb wird geladen…",
+  "No sessions in Trash.": "Keine Einheiten im Papierkorb.",
+  "Move this session, its clips, notes, drawings and comments to Trash? You can restore them for 30 days before permanent deletion.":
+    "Diese Einheit mit Clips, Notizen, Zeichnungen und Kommentaren in den Papierkorb verschieben? Du kannst sie 30 Tage lang wiederherstellen. Danach werden sie endgültig gelöscht.",
+  "Unsaved session changes will be discarded.":
+    "Ungespeicherte Änderungen an der Einheit werden verworfen.",
+  "Restore this session and its clips to the team library?":
+    "Diese Einheit und ihre Clips in der Teambibliothek wiederherstellen?",
+  "Finish uploads and save or discard pending edits before deleting this session.":
+    "Schließe zuerst alle Uploads ab und speichere oder verwirf offene Änderungen.",
+  "Could not load Session Trash.": "Papierkorb für Einheiten konnte nicht geladen werden.",
+  "Could not confirm the change. Check Session Trash and try again.":
+    "Änderung nicht bestätigt. Prüfe den Papierkorb für Einheiten und versuche es erneut.",
+  "Wait until clip deletion is complete.": "Warte, bis das Löschen von Clips abgeschlossen ist.",
+  "Additional details": "Weitere Angaben",
+  "Back to session details": "Zurück zu den Einheitsdetails",
   "Session details": "Details zur Einheit",
   "Move or copy": "Verschieben oder kopieren",
   "Move or copy session": "Einheit verschieben oder kopieren",
@@ -839,7 +864,6 @@ const german = {
     "Bitte gib eine ganze Wochennummer von 1 bis 999 ein.",
   Season: "Saison",
   "Competition / event": "Wettbewerb / Veranstaltung",
-  "Teams / participants": "Teams / Teilnehmende",
   Tags: "Tags",
   "Add tag": "Tag hinzufügen",
   Notes: "Notizen",
@@ -847,6 +871,7 @@ const german = {
   "Choose a suggestion or enter any tag. Press Enter or separate tags with commas.":
     "Wähle einen Vorschlag oder gib Tags ein. Drücke Enter oder trenne Tags mit Kommas.",
   "Saving…": "Speichern…",
+  Save: "Speichern",
   "Save session": "Einheit speichern",
   "Create session": "Einheit erstellen",
   General: "Allgemein",

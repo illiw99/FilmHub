@@ -811,3 +811,100 @@ def test_concurrent_duplicate_uploads_create_one_file_row_and_audit(app_clients)
         record = db.scalars(select(Audit).filter_by(action="film.upload")).one()
         assert {result.json()["id"] for result in results} == {film.id} == {record.target}
         assert list(config.MEDIA_ROOT.iterdir()) == [config.MEDIA_ROOT / film.filename]
+
+
+def test_session_trash_serializes_upload_transfer_and_expiry(app_clients, monkeypatch):
+    from datetime import timedelta
+    from app import session_trash, worker
+    from app.account_models import now
+    from app.models import Film, Game
+
+    engine, sessions, admin, coach, _, _ = app_clients
+    game = coach.post("/api/games", headers=ORIGIN, json={"title": "Team practice"}).json()
+    path = "/api/games/" + game["id"]
+    payload = {field: game[field] for field in ("id", "title", "season", "week", "played_on")}
+    trashing = threading.Event()
+    upload_waiting = threading.Event()
+    move_waiting = threading.Event()
+
+    @event.listens_for(engine, "before_cursor_execute")
+    def pause_trash(conn, cursor, statement, params, context, many):
+        sql = " ".join(statement.lower().split())
+        if sql.startswith("update games set deleted_at"):
+            trashing.set()
+            assert upload_waiting.wait(5)
+            assert move_waiting.wait(5)
+        elif sql.startswith("select teams.") and "for key share" in sql:
+            upload_waiting.set()
+        elif (
+            sql.startswith("select teams.id ")
+            and "for update" in sql
+            and "order by teams.id" in sql
+        ):
+            move_waiting.set()
+
+    with ThreadPoolExecutor(3) as pool:
+        trash = pool.submit(
+            coach.post, path + "/trash", headers=ORIGIN, json={**payload, "film_ids": []}
+        )
+        assert trashing.wait(5)
+        upload = pool.submit(
+            admin.post,
+            "/api/films",
+            headers=ORIGIN,
+            data={"game_id": game["id"], "title": "New"},
+            files={"video": ("play.mp4", b"new", "video/mp4")},
+        )
+        move = pool.submit(
+            admin.post,
+            path + "/transfer",
+            headers=ORIGIN,
+            json={"destination_team_id": "other", "action": "move"},
+        )
+        assert trash.result(10).status_code == 200
+        assert upload.result(10).status_code == 404
+        assert move.result(10).status_code == 404
+    assert not list(config.MEDIA_ROOT.iterdir())
+    assert not admin.get("/api/games").json()
+    row = admin.get("/api/games/trash").json()[0]
+    assert (
+        admin.post(
+            path + "/restore", headers=ORIGIN, json={"deleted_at": row["deleted_at"]}
+        ).status_code
+        == 200
+    )
+    film = coach.post(
+        "/api/films",
+        headers=ORIGIN,
+        data={"game_id": game["id"], "title": "New"},
+        files={"video": ("play.mp4", b"new", "video/mp4")},
+    ).json()
+    assert (
+        coach.post(path + "/trash", headers=ORIGIN, json={**payload, "film_ids": []}).status_code
+        == 409
+    )
+    assert (
+        coach.post(
+            path + "/trash", headers=ORIGIN, json={**payload, "film_ids": [film["id"]]}
+        ).status_code
+        == 200
+    )
+    assert not coach.get("/api/films").json()
+    assert not worker.process_next(sessions)
+    row = admin.get("/api/games/trash").json()[0]
+    later = now() + timedelta(days=31)
+    monkeypatch.setattr(session_trash, "now", lambda: later)
+    monkeypatch.setattr(worker, "utc_now", lambda: later)
+    with ThreadPoolExecutor(2) as pool:
+        restore = pool.submit(
+            admin.post, path + "/restore", headers=ORIGIN, json={"deleted_at": row["deleted_at"]}
+        )
+        purge = pool.submit(worker.process_next, sessions)
+        assert restore.result(10).status_code == 410
+        if not purge.result(10):
+            assert worker.process_next(sessions)
+    assert worker.process_next(sessions)
+    with sessions() as db:
+        assert db.get(Game, game["id"]) is None
+        assert db.get(Film, film["id"]) is None
+    assert not list(config.MEDIA_ROOT.iterdir())

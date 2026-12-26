@@ -61,16 +61,22 @@
   padding-inline-start: 10px;
   font-size: 16px;
 }
-@media (max-width: 620px) {
+@media (max-width: 680px) {
   .sessionDialog .sessionFormActions:has(.transferOpen) {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .sessionDialog .sessionFormActions .transferOpen {
-    grid-column: 1 / -1;
+    gap: 6px;
+    align-items: stretch;
   }
   .sessionDialog .sessionFormActions:has(.transferOpen) button {
-    width: 100%;
+    padding-inline: 2px;
+    min-width: 0;
+    font-size: 13px;
     white-space: normal;
+  }
+  .sessionDialog .sessionFormActions button.transferOpen {
+    width: 44px;
+    flex: none;
+  }
+  .sessionDialog .sessionFormActions .transferOpen span {
+    display: none;
   }
 }

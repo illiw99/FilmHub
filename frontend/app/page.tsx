@@ -31,7 +31,7 @@ import TeamMembers from "../features/accounts/team-members";
 import { apiFetch, apiJson, bindTeam } from "../lib/api-client";
 import { validIdentity, validLibrary } from "../lib/library-response";
 import { normalizeApiUrl } from "../lib/api-url";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import SessionForm, {
   matchupName,
   matchesSessionWeek,
@@ -1291,6 +1291,7 @@ function FilmRoom({
     }
     return { sessionIssues, hasUngrouped };
   }, [films]);
+  const sortByWeek = librarySort === "week-asc" || librarySort === "week-desc";
   const entries = [
     ...games,
     {
@@ -1325,13 +1326,16 @@ function FilmRoom({
         item.tags.some((value) => value.toLowerCase() === tag.toLowerCase()),
       ),
     )
-    .sort((a, b) =>
-      librarySort === "title"
-        ? a.title.localeCompare(b.title)
-        : librarySort === "oldest"
-          ? (a.played_on || a.created_at).localeCompare(b.played_on || b.created_at)
-          : (b.played_on || b.created_at).localeCompare(a.played_on || a.created_at),
-    );
+    .sort((a, b) => {
+      if (librarySort === "title") return a.title.localeCompare(b.title);
+      if (sortByWeek && (a.week ?? null) !== (b.week ?? null)) {
+        if (a.week == null) return 1;
+        if (b.week == null) return -1;
+        return librarySort === "week-asc" ? a.week - b.week : b.week - a.week;
+      }
+      const dateOrder = (a.played_on || a.created_at).localeCompare(b.played_on || b.created_at);
+      return librarySort === "oldest" ? dateOrder : -dateOrder;
+    });
   const transport = (
     <div className="replayBar" aria-label={t("Step through plays")}>
       <button
@@ -2044,6 +2048,8 @@ function FilmRoom({
                           <option value="recent">{t("Recent")}</option>
                           <option value="oldest">{t("Oldest first")}</option>
                           <option value="title">{t("Title A–Z")}</option>
+                          <option value="week-asc">{t("Week ascending")}</option>
+                          <option value="week-desc">{t("Week descending")}</option>
                         </SessionSelect>
                       </label>
                       <label>
@@ -2118,17 +2124,22 @@ function FilmRoom({
                     <LoadingState label={t("Loading library…")} />
                   ) : (
                     <nav className="gameList" aria-label={t("Sessions")}>
-                      {entries.map((item) => {
+                      {entries.map((item, index) => {
+                        const week = item.week ?? null;
+                        const weekId = sortByWeek ? `session-week-${week ?? "none"}` : undefined;
+                        const startsWeek =
+                          index === 0 || week !== (entries[index - 1].week ?? null);
                         const issues = sessionIssues.get(item.id);
                         const teams = matchupName(item) || item.opponent;
                         const kindLabel = sessionTypes.find(
                           (t) => t.value === item.session_type,
                         )?.label;
-                        return (
-                          <div key={item.id || "ungrouped"} className="gameListEntry">
+                        const row = (
+                          <div className="gameListEntry">
                             <button
                               type="button"
                               className="gameRow"
+                              aria-describedby={weekId}
                               disabled={busy}
                               onClick={() => selectGame(item.id)}
                             >
@@ -2143,12 +2154,15 @@ function FilmRoom({
                                     : item.id
                                       ? t("Date not set")
                                       : t("Assign to a session")}
-                                  {item.week != null && (
+                                  {sortByWeek && !seasonFilter && item.season
+                                    ? ` · ${item.season}`
+                                    : ""}
+                                  {!sortByWeek && week != null && (
                                     <>
                                       {" "}
                                       ·{" "}
                                       <span className="gameRowWeek">
-                                        {t("Week")} {item.week}
+                                        {t("Week")} {week}
                                       </span>
                                     </>
                                   )}
@@ -2199,6 +2213,16 @@ function FilmRoom({
                               </IconButton>
                             )}
                           </div>
+                        );
+                        return (
+                          <Fragment key={item.id || "ungrouped"}>
+                            {weekId && startsWeek && (
+                              <h2 className="gameWeekHeading" id={weekId}>
+                                {week == null ? t("No week") : `${t("Week")} ${week}`}
+                              </h2>
+                            )}
+                            {row}
+                          </Fragment>
                         );
                       })}
                       {!entries.length &&

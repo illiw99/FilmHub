@@ -45,6 +45,12 @@ Choose **New session** and a kind. The date starts at today and can be changed.
 `Week 3` (or `Woche 3` in German) in the session list or the Clips session
 picker. Clear the number when a week no longer applies.
 
+Under **Sessions → Filters → Sort library**, choose **Week ascending** or
+**Week descending** to group the visible sessions under numbered dividers.
+Weeks sort numerically, not alphabetically. **No week** stays last in both
+directions. Use the season filter to limit the list to a single competition.
+The other sort orders keep their existing layout.
+
 Pick a season from the team’s list or type a new one such as `FLAM 26/27`.
 Press Enter to save a choice, or save the session with the new season.
 Use **×** beside a choice to remove it. With the keyboard, highlight it

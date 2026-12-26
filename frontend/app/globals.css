@@ -3537,6 +3537,13 @@ html[data-theme] .filmApp .sessionSelect select:hover:not(:disabled) {
     padding: var(--ui-space-3);
     gap: var(--ui-space-3);
   }
+  .sessionFilters .sessionSelect select {
+    padding-inline: var(--ui-space-2) 28px;
+    font-size: 13px;
+  }
+  .sessionFilters .sessionSelect .actionIcon {
+    right: var(--ui-space-2);
+  }
   .sessionFilters .segmentedField .segments {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -4562,12 +4569,22 @@ html[data-theme] .filmApp .reviewFilter[aria-pressed="true"] {
   border: 1px solid var(--theme-border);
   border-radius: var(--ui-radius-panel);
 }
+.gameWeekHeading {
+  margin: 0;
+  padding: var(--ui-space-2) var(--ui-space-3);
+  border-bottom: 1px solid var(--theme-border);
+  background: var(--theme-raised);
+  color: var(--theme-text);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
 .gameListEntry {
   --game-action-inset: 8px;
   display: flex;
   align-items: center;
   border-bottom: 1px solid var(--theme-border);
 }
+.gameWeekHeading:first-child,
 .gameListEntry:first-child,
 .gameListEntry:first-child .gameRow {
   border-top-left-radius: inherit;

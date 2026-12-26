@@ -6440,6 +6440,65 @@ test('session filters align sort, season and choice tracks without squeezing pho
   await page.getByRole('button', {name:/Comparison Game/}).waitFor();
 });
 
+test('session week sorting groups filtered rows numerically and keeps missing weeks last', async t => {
+  const { page, games } = await fixture(t);
+  Object.assign(games[0], {week:10, season:'Spring', played_on:'2026-03-08'});
+  Object.assign(games[1], {week:2, season:'Autumn', played_on:'2025-09-10'});
+  games.push(
+    {...games[0], id:'second', title:'Scrimmage', week:2, played_on:'2026-02-01'},
+    {...games[0], id:'other', title:'Week 1', week:null, played_on:'2026-04-04'},
+  );
+  await page.goto(base);
+  await page.getByRole('button', {name:'Filters', exact:true}).click();
+  const sort = page.getByRole('combobox', {name:'Sort library'});
+  const list = page.locator('.gameList');
+  const headings = list.getByRole('heading', {level:2});
+  const titles = list.locator('.gameRowTitle strong');
+  const unassigned = ['Week 1', 'Ungrouped uploads'];
+  assert.equal(await sort.inputValue(), 'recent');
+  assert.equal(await headings.count(), 0);
+  assert.equal(await titles.first().textContent(), 'Week 1');
+  await sort.selectOption({label:'Week ascending'});
+  assert.deepEqual(await headings.allTextContents(), ['Week 2','Week 10','No week']);
+  assert.deepEqual(await titles.allTextContents(), ['Scrimmage','Comparison Game','Practice Fixture',...unassigned]);
+  assert.equal(await list.locator('.gameRowWeek').count(), 0);
+  assert.match(await list.locator('.gameRow').nth(0).textContent(), /Spring/);
+  assert.match(await list.locator('.gameRow').nth(1).textContent(), /Autumn/);
+  assert.deepEqual(await list.locator('.gameRow').evaluateAll(rows => rows.map(row =>
+    document.getElementById(row.getAttribute('aria-describedby'))?.textContent)),
+    ['Week 2','Week 2','Week 10','No week','No week']);
+  await sort.selectOption({label:'Week descending'});
+  assert.deepEqual(await headings.allTextContents(), ['Week 10','Week 2','No week']);
+  assert.deepEqual(await titles.allTextContents(), ['Practice Fixture','Scrimmage','Comparison Game',...unassigned]);
+  await page.getByRole('combobox', {name:'Season',exact:true}).selectOption('Spring');
+  await page.locator('#library-search').fill('Woche 2');
+  assert.deepEqual(await headings.allTextContents(), ['Week 2']);
+  assert.deepEqual(await titles.allTextContents(), ['Scrimmage']);
+  await page.locator('#library-search').fill('No results');
+  assert.equal(await headings.count(), 0);
+  await list.getByRole('button', {name:'Clear filters'}).click();
+  await page.getByLabel('Language').selectOption('de');
+  assert.equal(await page.locator('#library-sort option:checked').textContent(), 'Woche absteigend');
+  assert.deepEqual(await headings.allTextContents(), ['Woche 10','Woche 2','Ohne Woche']);
+  for (const width of [320,401]) {
+    await page.setViewportSize({width,height:800});
+    assert.ok(await headings.evaluateAll(nodes => nodes.every(node =>
+      node.clientWidth === node.parentElement.clientWidth && node.scrollWidth <= node.clientWidth)));
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    assert.ok(await page.locator('#library-sort').evaluate(select => {
+      const style = getComputedStyle(select);
+      const canvas = document.createElement('canvas').getContext('2d');
+      canvas.font = style.font;
+      const available = select.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      return [...select.options].every(option => canvas.measureText(option.text).width <= available);
+    }), 'German sort labels should fit in the closed select');
+  }
+  await page.locator('#library-sort').selectOption('oldest');
+  assert.equal(await headings.count(), 0);
+  assert.equal(await list.locator('.gameRowWeek').count(), 3);
+  assert.equal(await titles.last().textContent(), 'Week 1');
+});
+
 test('session type filter includes Scout and filters rows by kind', async t => {
   const { page } = await fixture(t);
   const games = [

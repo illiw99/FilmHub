@@ -93,6 +93,8 @@ export function validLibrary(films: Film[], games: Game[]) {
         validItem(game) &&
         (game.played_on == null || typeof game.played_on === "string") &&
         (game.season == null || typeof game.season === "string") &&
+        (game.week == null ||
+          (Number.isInteger(game.week) && game.week >= 1 && game.week <= 999)) &&
         (game.home_team == null || typeof game.home_team === "string") &&
         (game.away_team == null || typeof game.away_team === "string") &&
         [game.session_type, game.event, game.participants].every(

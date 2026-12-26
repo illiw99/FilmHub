@@ -107,6 +107,7 @@ _FIELDS = {
         "event",
         "participants",
         "season",
+        "week",
         "played_on",
         "notes",
         "tags",

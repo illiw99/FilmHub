@@ -8,6 +8,7 @@ export type Game = {
   created_at: string;
   session_type: SessionType;
   season: string;
+  week: number | null;
   event: string;
   participants: string;
   played_on: string | null;

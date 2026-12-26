@@ -25,6 +25,11 @@ export function sessionDate(value: string) {
   });
 }
 
+export function matchesSessionWeek(week: number | null, query: string) {
+  const match = /^(?:week|woche)\s+(\d+)$/i.exec(query.trim());
+  return week != null && match !== null && week === Number(match[1]);
+}
+
 type Details = Pick<Game, "title" | "home_team" | "away_team" | "event">;
 
 export function matchupName({ home_team, away_team }: Pick<Game, "home_team" | "away_team">) {
@@ -76,6 +81,9 @@ export default function SessionForm({
   const [saving, setSaving] = useState(false);
   const [type, setType] = useState<SessionType>(session?.session_type || "match");
   const [season, setSeason] = useState(session?.season || "");
+  const [week, setWeek] = useState(String(session?.week ?? ""));
+  const weekInput = useRef<HTMLInputElement>(null);
+  const weekError = t("Enter a whole week number from 1 to 999.");
   const [seasonPending, setSeasonPending] = useState(false);
   const [notes, setNotes] = useState(session?.notes || "");
   const [participants, setParticipants] = useState(session?.participants || "");
@@ -133,6 +141,12 @@ export default function SessionForm({
     event.preventDefault();
     setError("");
     if (saving || seasonPending) return;
+    const weekValue = week.trim();
+    if (weekValue && (!/^\d{1,3}$/.test(weekValue) || Number(weekValue) < 1)) {
+      setError(weekError);
+      weekInput.current?.focus();
+      return;
+    }
     const title = details.title.trim() || automaticTitle;
     if (!named && !automaticTitle && (!legacy || home_team || away_team)) {
       setError(t("Enter both team names."));
@@ -180,6 +194,7 @@ export default function SessionForm({
           away_team,
           session_type: type,
           season: season.trim(),
+          week: weekValue ? Number(weekValue) : null,
           played_on: date || null,
           notes,
           tags: nextTags,
@@ -212,6 +227,7 @@ export default function SessionForm({
     if (!session) return;
     if (
       season !== (session.season || "") ||
+      week !== String(session.week ?? "") ||
       notes !== (session.notes || "") ||
       participants !== (session.participants || "") ||
       opponent !== (session.opponent || "") ||
@@ -262,22 +278,41 @@ export default function SessionForm({
             </div>
           </div>
           <div className="sessionFormColumns">
-            <SessionSeason
-              api={api}
-              initial={session?.season || ""}
-              value={season}
-              onChange={setSeason}
-              pending={seasonPending}
-              onPending={setSeasonPending}
-            />
-            <div className="sessionDateField">
-              <label htmlFor={`session-date-${id}`}>{t("Session date")}</label>
-              <input
-                id={`session-date-${id}`}
-                type="date"
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
+            <div className="sessionSchedule">
+              <SessionSeason
+                api={api}
+                initial={session?.season || ""}
+                value={season}
+                onChange={setSeason}
+                pending={seasonPending}
+                onPending={setSeasonPending}
               />
+              <div className="sessionDateField">
+                <label htmlFor={`session-date-${id}`}>{t("Session date")}</label>
+                <input
+                  id={`session-date-${id}`}
+                  type="date"
+                  value={date}
+                  onChange={(e) => setDate(e.target.value)}
+                />
+              </div>
+              <label className="sessionWeekField">
+                {t("Week")}
+                <input
+                  ref={weekInput}
+                  name="week"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  placeholder={t("e.g. 3")}
+                  value={week}
+                  aria-invalid={error === weekError}
+                  aria-describedby={error === weekError ? `session-error-${id}` : undefined}
+                  onChange={(e) => {
+                    setWeek(e.target.value);
+                    if (error === weekError) setError("");
+                  }}
+                />
+              </label>
             </div>
             {named ? (
               <>
@@ -361,7 +396,7 @@ export default function SessionForm({
                   onChange={(e) => setDraft(e.target.value)}
                   onKeyDown={tagKey}
                   list={`tag-suggestions-${id}`}
-                  placeholder={t("Week 3, Playoffs…")}
+                  placeholder={t("League, Playoffs…")}
                 />
                 <Button type="button" variant="secondary" onClick={addTag}>
                   {t("Add tag")}
@@ -443,7 +478,7 @@ export default function SessionForm({
           </div>
         </div>
         {error && (
-          <p className="notice error" role="alert">
+          <p className="notice error" role="alert" id={`session-error-${id}`}>
             {error}
           </p>
         )}

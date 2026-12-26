@@ -37,8 +37,13 @@ Use familiar symbols where the action is recognizable. **▶ / ⏸** controls pl
 
 Choose **New session** and a kind. The date starts at today and can be changed.
 
-- **Match** and **Scout:** enter both team short names in playing order. Neither side is prefilled. For example, enter `SAI` at home and `PAN` away for **SAI vs PAN**. Swap the teams if necessary. A custom title can identify a particular week or tournament. The short names belong to this session only, not a team directory.
+- **Match** and **Scout:** enter both team short names in playing order. Neither side is prefilled. For example, enter `SAI` at home and `PAN` away for **SAI vs PAN**. Swap the teams if necessary. Use a custom title if you want to highlight a particular event. The short names belong to this session only, not a team directory.
 - **Training**, **Camp** and **Other:** enter a descriptive name. Use the optional focus, location or event field when it helps identify the footage.
+
+**Week** is optional. Enter just the number, for example `3`. Film Hub shows
+**Week 3** beside the session details without changing its title. Search for
+`Week 3` (or `Woche 3` in German) in the session list or the Clips session
+picker. Clear the number when a week no longer applies.
 
 Pick a season from the team’s list or type a new one such as `FLAM 26/27`.
 Press Enter to save a choice, or save the session with the new season.

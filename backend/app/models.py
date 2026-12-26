@@ -32,6 +32,13 @@ class Game(Base):
     event: Mapped[str] = mapped_column(String(120), default="", server_default="")
     participants: Mapped[str] = mapped_column(String(240), default="", server_default="")
     season: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    week: Mapped[int | None] = mapped_column(
+        Integer,
+        CheckConstraint(
+            "week BETWEEN 1 AND 999 AND week = CAST(week AS INTEGER)", name="valid_session_week"
+        ),
+        nullable=True,
+    )
     played_on: Mapped[date | None] = mapped_column(Date, nullable=True)
     notes: Mapped[str] = mapped_column(Text, default="", server_default="")
     tags: Mapped[list[str]] = mapped_column(JSON, default=list, server_default="[]")

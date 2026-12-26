@@ -33,6 +33,7 @@ import { normalizeApiUrl } from "../lib/api-url";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import SessionForm, {
   matchupName,
+  matchesSessionWeek,
   sessionDate,
   sessionTypes,
 } from "../features/library/session-form";
@@ -392,6 +393,7 @@ function FilmRoom({
   const sessionSummary = game
     ? [
         game.season,
+        game.week != null ? `${t("Week")} ${game.week}` : "",
         game.event,
         matchup !== game.title && matchup !== game.participants ? matchup : "",
         game.participants !== game.title ? game.participants : "",
@@ -1223,6 +1225,7 @@ function FilmRoom({
       created_at: "",
       group: "Ungrouped",
       season: "",
+      week: null,
       count: films.filter((film) => !film.game_id).length,
       session_type: "other",
       event: "",
@@ -1233,10 +1236,12 @@ function FilmRoom({
     },
   ]
     .filter((item) => item.id || item.count)
-    .filter((item) =>
-      `${item.title} ${item.opponent} ${matchupName(item)} ${item.season || ""} ${item.event} ${item.participants} ${item.tags.join(" ")} ${item.notes}`
-        .toLowerCase()
-        .includes(libraryQuery.toLowerCase()),
+    .filter(
+      (item) =>
+        matchesSessionWeek(item.week, libraryQuery) ||
+        `${item.title} ${item.opponent} ${matchupName(item)} ${item.season || ""} ${item.event} ${item.participants} ${item.tags.join(" ")} ${item.notes}`
+          .toLowerCase()
+          .includes(libraryQuery.toLowerCase()),
     )
     .filter((item) => !seasonFilter || item.season === seasonFilter)
     .filter((item) => !typeFilter || (!!item.id && item.session_type === typeFilter))
@@ -2046,6 +2051,7 @@ function FilmRoom({
                                   : item.id
                                     ? t("Date not set")
                                     : t("Assign to a session")}
+                                {item.week != null ? ` · ${t("Week")} ${item.week}` : ""}
                                 {teams && teams !== item.title ? ` · ${teams}` : ""}
                               </small>
                             </span>

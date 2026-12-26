@@ -852,3 +852,46 @@ def test_matchup_migration_seeds_only_distinct_nonempty_team_seasons(tmp_path):
                 text("SELECT title,opponent,season FROM games WHERE id='1'")
             ).one() == ("Legacy", "Other", "league")
     engine.dispose()
+
+
+def test_session_week_migration_preserves_existing_matchups_and_enforces_range(tmp_path):
+    import pytest
+    from sqlalchemy.exc import IntegrityError
+
+    url = f"sqlite:///{tmp_path / 'session-week.db'}"
+    backend = Path(__file__).resolve().parents[1]
+
+    def migrate(*args):
+        subprocess.run(
+            [sys.executable, "-m", "alembic", *args],
+            cwd=backend,
+            env={**os.environ, "DATABASE_URL": url},
+            check=True,
+        )
+
+    migrate("upgrade", "0029")
+    engine = create_engine(url)
+    with engine.begin() as db:
+        db.execute(
+            text(
+                "INSERT INTO games (id,title,opponent,created_at,season,home_team,away_team) "
+                "VALUES ('g','Week 2','','2026-01-01','League','SAI','PAN')"
+            )
+        )
+    migrate("upgrade", "0030")
+    with engine.begin() as db:
+        assert db.scalar(text("SELECT week FROM games WHERE id='g'")) is None
+        for value in (0, 1.5, 1000):
+            with pytest.raises(IntegrityError):
+                db.execute(text("UPDATE games SET week=:value"), {"value": value})
+        db.execute(text("UPDATE games SET week=999"))
+    migrate("downgrade", "0029")
+    with engine.connect() as db:
+        assert "week" not in {col["name"] for col in inspect(db).get_columns("games")}
+        assert db.execute(text("SELECT title,season,home_team,away_team FROM games")).one() == (
+            "Week 2",
+            "League",
+            "SAI",
+            "PAN",
+        )
+    engine.dispose()

@@ -155,6 +155,7 @@ class GameInput(BaseModel):
     event: str = Field(default="", max_length=120)
     participants: str = Field(default="", max_length=240)
     season: str = Field(default="", max_length=120)
+    week: int | None = Field(default=None, ge=1, le=999, strict=True)
     played_on: date | None = None
     notes: str = Field(default="", max_length=4000)
     tags: list[str] = Field(default_factory=list)
@@ -195,6 +196,8 @@ class GameInput(BaseModel):
         if previous:
             if "season" not in self.model_fields_set:
                 data["season"] = previous.season
+            if "week" not in self.model_fields_set:
+                data["week"] = previous.week
             if previous.home_team and "session_type" not in self.model_fields_set:
                 data["session_type"] = previous.session_type
             if previous.session_type == data["session_type"] and not has_sides:

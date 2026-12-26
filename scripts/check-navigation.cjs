@@ -4734,12 +4734,14 @@ test('kind-first panel creates a Scout session; kind badges show on rows and wat
   await panel.getByLabel('Home team').fill('VIE');
   await panel.getByLabel('Away team').fill('GRA');
   await panel.getByLabel('Custom title').fill('U14 Scout Trip');
+  await panel.getByLabel('Week',{exact:true}).fill('8');
   assert.ok(await page.getByLabel('Session date', { exact: true }).inputValue());
   await page.getByRole('button', { name: 'Create session', exact: true }).click();
   await page.waitForURL(`${base}/sessions/created-1`);
   assert.equal(created.length, 1);
   assert.equal(created[0].session_type, 'scout');
   assert.equal(created[0].title, 'U14 Scout Trip');
+  assert.equal(created[0].week,8);
   assert.deepEqual([created[0].home_team,created[0].away_team],['VIE','GRA']);
   await page.locator('.watchSessionSummary').getByText(/VIE vs GRA/).waitFor();
   await page.getByRole('heading', { name: 'U14 Scout Trip', level: 1, exact: true }).waitFor();
@@ -5055,6 +5057,78 @@ test('session dialog closes with Escape and restores focus at narrow viewports',
   }
 });
 
+test('session week is optional, validated, searchable in both languages and independent of the title', async t=>{
+  const {page,games}=await fixture(t);
+  games[1].week=30;
+  const writes=[];
+  await page.route('**/mock-api/api/games**',route=>{
+    const req=route.request();
+    if(req.method()==='GET') return route.fulfill({json:games});
+    const body=req.postDataJSON();
+    writes.push(body);
+    if(req.method()==='POST') games.push({...body,id:'final',created_at:'2026-03-01'});
+    else Object.assign(games.at(-1),body);
+    return route.fulfill({json:games.at(-1)});
+  });
+  await page.goto(base);
+  await page.getByRole('button',{name:'New session',exact:true}).click();
+  const dialog=page.locator('.sessionDialog');
+  const week=dialog.getByLabel('Week',{exact:true});
+  const create=dialog.getByRole('button',{name:'Create session'});
+  assert.equal(await week.inputValue(),'');
+  assert.equal(await week.getAttribute('inputmode'),'numeric');
+  await dialog.getByLabel('Home team').fill('SAI');
+  await dialog.getByLabel('Away team').fill('PAN');
+  for(const invalid of ['0','-1','1.5','1e2','1000','not a number']){
+    await week.fill(invalid);
+    await create.click();
+    await dialog.getByRole('alert').getByText('Enter a whole week number from 1 to 999.').waitFor();
+    assert.equal(await week.getAttribute('aria-invalid'),'true');
+    assert.ok(await week.evaluate(el=>el===document.activeElement));
+    assert.equal(writes.length,0);
+  }
+  await week.fill('3');
+  await create.click();
+  await page.waitForURL(base+'/sessions/final');
+  assert.equal(writes[0].week,3);
+  assert.equal(writes[0].title,'SAI vs PAN');
+  await page.locator('.watchSessionSummary').getByText(/Week 3/).waitFor();
+  await page.getByRole('button',{name:'← Library',exact:true}).click();
+  const search=page.getByLabel('Search library');
+  for(const query of ['Week 3','wOCHe 3']){
+    await search.fill(query);
+    assert.equal(await page.locator('.gameRow').count(),1);
+    assert.match(await page.locator('.gameRow').textContent(),/SAI vs PAN.*Week 3/);
+  }
+  await page.getByRole('tab',{name:'Clips',exact:true}).click();
+  await showLibraryPanel(page,'Filters','Sessions');
+  const find=page.getByLabel('Find session');
+  for(const query of ['Woche 3','week 3']){
+    await find.fill(query);
+    assert.equal(await page.getByRole('checkbox',{name:/Comparison Game/}).count(),0);
+    assert.ok(await page.getByRole('checkbox',{name:/SAI vs PAN.*Week 3/}).isVisible());
+  }
+  await page.goto(base);
+  await page.getByLabel('Language').selectOption('de');
+  await page.getByLabel('Bibliothek durchsuchen').fill('Woche 3');
+  await page.getByRole('button',{name:/SAI vs PAN.*Woche 3/}).click();
+  await page.locator('.watchSessionSummary').getByText(/Woche 3/).waitFor();
+  await page.getByRole('button',{name:'Einheit bearbeiten'}).first().click();
+  const woche=dialog.getByLabel('Woche',{exact:true});
+  assert.equal(await woche.inputValue(),'3');
+  await woche.fill('1,5');
+  const save=dialog.getByRole('button',{name:'Einheit speichern'});
+  await save.click();
+  await dialog.getByRole('alert').getByText('Bitte gib eine ganze Wochennummer von 1 bis 999 ein.').waitFor();
+  assert.equal(writes.length,1);
+  await woche.fill('');
+  await save.click();
+  await dialog.waitFor({state:'detached'});
+  assert.equal(writes[1].week,null);
+  assert.equal(writes[1].title,'SAI vs PAN');
+  assert.doesNotMatch(await page.locator('.watchSessionSummary').textContent(),/Woche/);
+});
+
 test('session creation and editing preserve full payload and draft on save error', async t => {
   const { page } = await fixture(t);
   let saved;
@@ -5119,6 +5193,7 @@ test('session form separates all five drafts and creates a named camp from ungro
   await field('Home team').fill('SAI');
   await field('Away team').fill('PAN');
   await field('Session date').fill('2026-06-02');
+  await field('Week').fill('999');
   await field('Season').fill('Summer 2026');
   await field('Tags').fill('Youth, camp');
   await field('Notes (optional)').fill('Keep me');
@@ -5145,7 +5220,7 @@ test('session form separates all five drafts and creates a named camp from ungro
   assert.equal(await page.getByLabel('Destination session').inputValue(),'camp');
   assert.ok(await page.locator('.organizeList input').first().isChecked());
   assert.deepEqual(saved,{title:'Spring camp',session_type:'camp',event:'Graz',home_team:'',away_team:'',opponent:'',participants:'',
-    tags:['Youth','camp'],notes:'Keep me',season:'Summer 2026',played_on:'2026-06-02',id:'camp',created_at:'2026-03-01'});
+    tags:['Youth','camp'],notes:'Keep me',season:'Summer 2026',week:999,played_on:'2026-06-02',id:'camp',created_at:'2026-03-01'});
 });
 
 test('session editing preserves legacy fields, custom titles and transfer guards', async t => {
@@ -5380,6 +5455,10 @@ test('session transfer protects unsaved work, confirms the correct team and keep
   await dialog.getByRole('alert').waitFor();
   assert.equal(await title.inputValue(),'Unsaved edit');
   await title.fill('Practice Fixture');
+  await dialog.getByLabel('Week',{exact:true}).fill('1');
+  await button('Move or copy').click();
+  await dialog.getByRole('alert').getByText('Save your session changes before moving or copying.').waitFor();
+  await dialog.getByLabel('Week',{exact:true}).fill('');
   await button('Move or copy').click();
   const target=dialog.getByLabel('Destination team');
   await target.waitFor();
@@ -5456,7 +5535,7 @@ test('session dialog keeps all common controls fixed across five kinds and respo
         return {
           outer:box(el),header:box(el.querySelector('header')),footer:box(el.querySelector('footer')),
           kinds:box(el.querySelector('.sessionKindTiles')), season:box(el.querySelector('input[name=season]')),
-          date:box(el.querySelector('input[type=date]')), tags:box(el.querySelector('.sessionTagsField input')),
+          date:box(el.querySelector('input[type=date]')), week:box(el.querySelector('input[name=week]')), tags:box(el.querySelector('.sessionTagsField input')),
           notes:box(el.querySelector('textarea')),
           overflow:el.scrollWidth>el.clientWidth+1 || el.scrollHeight>el.clientHeight+1 || content.scrollWidth>content.clientWidth+1,
           scrolls:content.scrollHeight>content.clientHeight+1,
@@ -5467,6 +5546,8 @@ test('session dialog keeps all common controls fixed across five kinds and respo
       assert.ok(initial.outer[0]>=0 && initial.outer[0]+initial.outer[2]<=width && initial.outer[1]+initial.outer[3]<=height);
       if (width===1440 || width===390) assert.equal(initial.scrolls,false);
       if (height<600) assert.equal(initial.scrolls,true);
+      assert.equal(initial.date[1],initial.week[1]);
+      assert.ok(initial.week[0]>=initial.date[0]+initial.date[2] && initial.week[2]>=80);
       if (width===1440) {
         assert.equal(initial.date[1],initial.season[1]);
         assert.equal(initial.notes[1],initial.tags[1]);
@@ -5503,8 +5584,8 @@ test('session dialog keyboard order follows visible fields and German validation
   await season.focus();
   await page.keyboard.press('Tab');
   assert.equal(await dialog.getByLabel('Datum der Einheit').evaluate(el => el === document.activeElement), true);
-  await dialog.getByLabel('Heimteam').focus();
-  for (const name of ['Teams tauschen','Gastteam','Eigener Titel (optional)']) {
+  await dialog.getByLabel('Woche',{exact:true}).focus();
+  for (const name of ['Heimteam','Teams tauschen','Gastteam','Eigener Titel (optional)']) {
     await page.keyboard.press('Tab');
     assert.equal(await dialog.getByLabel(name).evaluate(el => el === document.activeElement),true);
   }

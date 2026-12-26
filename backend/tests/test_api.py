@@ -858,3 +858,25 @@ def test_session_seasons_save_once_and_deletion_does_not_change_history(client):
     assert client.put(url, json={**game, "season": "League"}).status_code == 200
     assert client.post("/api/games", json={"title": "Another", "season": "Cup"}).status_code == 201
     assert [item["value"] for item in client.get(seasons).json()] == ["Cup", "League"]
+
+
+def test_session_week_is_optional_strict_and_survives_older_editors(client):
+    assert client.post("/api/games", json={"title": "Week 3"}).json()["week"] is None
+    for week in (True, False, 0, -1, 1000, 3.5, 3.0, "4", "1e2", ""):
+        assert client.post("/api/games", json={"week": week}).status_code == 422
+    for kind in ("match", "scout", "training", "camp", "other"):
+        data = {"session_type": kind, "week": 1}
+        if kind in {"match", "scout"}:
+            data.update(home_team="SAI", away_team="PAN")
+        else:
+            data.update(title="Practice")
+        game = client.post("/api/games", json=data).json()
+        assert game["week"] == 1 and game["title"] == data.get("title", "SAI vs PAN")
+        url = "/api/games/" + game["id"]
+        assert client.put(url, json={**data, "week": 999}).json()["week"] == 999
+        assert client.put(url, json={**data, "week": -1}).status_code == 422
+        del data["week"]
+        edited = client.put(url, json={**data, "notes": "Updated"}).json()
+        assert edited["week"] == 999 and edited["title"] == game["title"]
+        assert edited in client.get("/api/games").json()
+        assert client.put(url, json={**data, "week": None}).json()["week"] is None

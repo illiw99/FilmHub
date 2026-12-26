@@ -3168,6 +3168,15 @@ body:has(.viewportFullscreen) {
   height: 44px;
   width: 44px;
 }
+.sessionSchedule {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: minmax(0, 1.3fr) minmax(172px, 1fr) minmax(86px, 0.48fr);
+  gap: 12px;
+}
+.sessionSchedule > * {
+  min-width: 0;
+}
 .sessionSeasonField {
   position: relative;
 }
@@ -3291,7 +3300,7 @@ body:has(.viewportFullscreen) {
 }
 @media (max-width: 560px) {
   .sessionDialog[open]:has(.sessionForm) {
-    height: min(714px, calc(100dvh - 16px));
+    height: min(792px, calc(100dvh - 16px));
     width: calc(100% - 16px);
     padding: 12px;
   }
@@ -3308,6 +3317,13 @@ body:has(.viewportFullscreen) {
   .sessionFormColumns {
     gap: 10px;
   }
+  .sessionSchedule {
+    grid-template-columns: minmax(0, 1fr) 86px;
+    gap: 10px;
+  }
+  .sessionSeasonField {
+    grid-column: 1 / -1;
+  }
   .sessionTagsField,
   .sessionNotesField,
   .sessionLegacyField {
@@ -3315,9 +3331,6 @@ body:has(.viewportFullscreen) {
   }
 }
 @media (max-width: 415px) {
-  .sessionDialog[open]:has(.sessionForm) {
-    height: min(792px, calc(100dvh - 16px));
-  }
   .sessionFormColumns {
     grid-template-columns: minmax(0, 1fr);
   }

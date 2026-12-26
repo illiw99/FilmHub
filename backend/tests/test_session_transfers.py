@@ -37,6 +37,7 @@ def seed(sessions):
                 title="Team film",
                 tags=["week 1"],
                 season="2026",
+                week=3,
                 home_team="SAI",
                 away_team="PAN",
             )
@@ -140,6 +141,7 @@ def test_whole_session_and_only_its_contents_retain_attribution_and_order(accoun
         assert (
             game["title"] == "Team film" and game["tags"] == ["week 1"] and game["season"] == "2026"
         )
+        assert game["week"] == 3
         assert (game["home_team"], game["away_team"]) == ("SAI", "PAN")
         films = [f for f in destination.get("/api/films").json() if f["game_id"] == target]
         assert [f["title"] for f in films] == ["first", "second"]

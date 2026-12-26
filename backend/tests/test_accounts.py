@@ -1476,9 +1476,11 @@ def test_manager_invites_never_cancel_other_teams_invites(accounts, monkeypatch)
 def test_audit_captures_transactional_team_changes(accounts):
     c, sessions = accounts
     assert login(c).status_code == 200
-    game = c.post("/api/games", json={"title": "First"}, headers=ORIGIN).json()
+    game = c.post("/api/games", json={"title": "First", "week": 2}, headers=ORIGIN).json()
     assert (
-        c.put("/api/games/" + game["id"], json={"title": "Second"}, headers=ORIGIN).status_code
+        c.put(
+            "/api/games/" + game["id"], json={"title": "Second", "week": 3}, headers=ORIGIN
+        ).status_code
         == 200
     )
     option = c.post(
@@ -1489,6 +1491,8 @@ def test_audit_captures_transactional_team_changes(accounts):
         events = db.scalars(select(Audit).where(Audit.target.in_([game["id"], option["id"]]))).all()
         by_action = {e.action: e for e in events}
         assert by_action["games.create"].target == game["id"]
+        assert by_action["games.create"].details["changes"]["week"] == {"before": None, "after": 2}
+        assert by_action["games.update"].details["changes"]["week"] == {"before": 2, "after": 3}
         assert by_action["games.update"].details["changes"]["title"] == {
             "before": "First",
             "after": "Second",

@@ -13,7 +13,7 @@ import {
   type FilterField,
   type LibraryGroup,
 } from "./play-filters";
-import { matchupName, sessionTypes } from "./session-form";
+import { matchupName, matchesSessionWeek, sessionTypes } from "./session-form";
 import SavedViews from "./saved-views";
 import { useFieldChips, ActiveFilters } from "./active-filters";
 
@@ -91,8 +91,10 @@ export default function LibraryFilters({
       current.includes(value) ? current.filter((item) => item !== value) : [...current, value],
     );
   const sessionQuery = sessionSearch.trim().toLocaleLowerCase();
-  const matchingGames = games.filter((game) =>
-    `${game.title} ${matchupName(game)}`.toLocaleLowerCase().includes(sessionQuery),
+  const matchingGames = games.filter(
+    (game) =>
+      matchesSessionWeek(game.week, sessionQuery) ||
+      `${game.title} ${matchupName(game)}`.toLocaleLowerCase().includes(sessionQuery),
   );
   const showUngrouped =
     films.some((film) => !film.game_id) &&
@@ -307,6 +309,7 @@ export default function LibraryFilters({
                               onChange={() => toggle("sessions", game.id)}
                             />{" "}
                             {game.title}
+                            {game.week != null ? ` · ${t("Week")} ${game.week}` : ""}
                           </label>
                         ))}
                         {f.sessions

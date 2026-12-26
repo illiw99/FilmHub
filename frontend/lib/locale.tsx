@@ -834,6 +834,9 @@ const german = {
   "Could not delete this play.": "Spielzug konnte nicht gelöscht werden.",
   "Remove from queue": "Aus Warteschlange entfernen",
   "Session date": "Datum der Einheit",
+  Week: "Woche",
+  "Enter a whole week number from 1 to 999.":
+    "Bitte gib eine ganze Wochennummer von 1 bis 999 ein.",
   Season: "Saison",
   "Competition / event": "Wettbewerb / Veranstaltung",
   "Teams / participants": "Teams / Teilnehmende",
@@ -1092,10 +1095,11 @@ const german = {
   "Use up to 20 tags, each no longer than 40 characters.":
     "Verwende höchstens 20 Tags, jedes maximal 40 Zeichen.",
   "Could not save session.": "Einheit konnte nicht gespeichert werden.",
+  "e.g. 3": "z. B. 3",
   "e.g. SAI": "z. B. SAI",
   "e.g. PAN": "z. B. PAN",
   "e.g. FLAM 26/27": "z. B. FLAM 26/27",
-  "Week 3, Playoffs…": "Woche 3, Playoffs…",
+  "League, Playoffs…": "Liga, Playoffs…",
   "APPLICATION ADMINISTRATION": "ANWENDUNGSVERWALTUNG",
   "Maintainer console": "Admin-Konsole",
   "Manage access and review application activity.":

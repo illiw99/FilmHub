@@ -88,6 +88,7 @@ export default function PCloudPicker({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<TranslationKey>();
   const passwordInput = useRef<HTMLInputElement>(null);
+  const linkInput = useRef<HTMLInputElement>(null);
 
   function reset(next: string) {
     setLink(next);
@@ -147,23 +148,30 @@ export default function PCloudPicker({
   }
   return (
     <form className="uploadSourcePanel pcloudImport" onSubmit={resolve} autoComplete="off">
-      <label htmlFor={id}>{t("pCloud file or folder link")}</label>
-      <div className="pcloudLinkRow">
-        <input
-          id={id}
-          type="url"
-          maxLength={2048}
-          disabled={disabled || busy}
-          value={link}
-          onChange={(event) => reset(event.target.value)}
-          placeholder="https://e.pcloud.link/publink/show?code=…"
-        />
-        {!protectedLink && (
-          <Button type="submit" variant="secondary" disabled={disabled || busy || !link.trim()}>
-            {t(busy ? "Checking link…" : "Open link")}
-          </Button>
-        )}
-      </div>
+      {!share?.files.length && (
+        <>
+          <label className="srOnly" htmlFor={id}>
+            {t("pCloud file or folder link")}
+          </label>
+          <div className="pcloudLinkRow">
+            <input
+              id={id}
+              ref={linkInput}
+              type="url"
+              maxLength={2048}
+              disabled={disabled || busy}
+              value={link}
+              onChange={(event) => reset(event.target.value)}
+              placeholder={t("pCloud link")}
+            />
+            {!protectedLink && (
+              <Button type="submit" variant="secondary" disabled={disabled || busy || !link.trim()}>
+                {t(busy ? "Checking link…" : "Open link")}
+              </Button>
+            )}
+          </div>
+        </>
+      )}
       {protectedLink && !share && (
         <>
           <label htmlFor={id + "-password"}>{t("pCloud link password")}</label>
@@ -192,6 +200,10 @@ export default function PCloudPicker({
       {share && (
         <SharedFilePicker
           share={share}
+          changeLink={() => {
+            reset("");
+            requestAnimationFrame(() => linkInput.current?.focus());
+          }}
           disabled={disabled || busy}
           queue={(files) => {
             const access = { link: link.trim(), password: password || undefined };

@@ -4,6 +4,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import ActionIcon from "../../components/action-icon";
 import { DefaultTeam, roleNames, type TeamProps } from "./team-switcher";
 import PalettePicker from "./palette-picker";
+import { isIphoneTab, prefersInlineControls, saveInlineControls } from "../film/iphone-fullscreen";
 import { Button, Feedback } from "../../components/ui";
 import { useLocale } from "../../lib/locale";
 import type { Identity } from "../../lib/types";
@@ -30,6 +31,31 @@ type Props = {
   onSignOut: () => void;
   error: string;
 };
+
+function IphoneFullscreenPreference() {
+  const { t } = useLocale();
+  const [inline, setInline] = useState<boolean | null>(null);
+  useLayoutEffect(() => {
+    if (isIphoneTab()) setInline(prefersInlineControls());
+  }, []);
+  if (inline === null) return null;
+  return (
+    <label className="iphoneFullscreenPreference">
+      {t("Portrait fullscreen on this iPhone")}
+      <select
+        value={inline ? "inline" : "native"}
+        onChange={(event) => {
+          const useInline = event.target.value === "inline";
+          setInline(useInline);
+          saveInlineControls(useInline);
+        }}
+      >
+        <option value="native">{t("iPhone · no address bar")}</option>
+        <option value="inline">{t("Film Hub · in browser")}</option>
+      </select>
+    </label>
+  );
+}
 
 export default function ProfilePage({
   identity,
@@ -280,6 +306,7 @@ export default function ProfilePage({
               onPendingChange={teamActions.onPendingChange}
             />
           )}
+          <IphoneFullscreenPreference />
           <PalettePicker />
         </div>
         {identity.mode === "accounts" && (

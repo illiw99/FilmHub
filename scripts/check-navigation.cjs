@@ -750,6 +750,15 @@ test('compact local upload queue keeps names, controls, progress and stop availa
     await page.setViewportSize({width, height:800});
     await page.evaluate(theme => document.documentElement.dataset.theme = theme, theme);
     await assertCompactQueue(queue, width);
+    for (const locale of ['de', 'en']) {
+      await page.locator('.localeSwitch select').selectOption(locale);
+      assert.ok(await panel.locator('.queueHeading').evaluate(row => {
+        const buttons = [...row.querySelectorAll('button')];
+        return row.getBoundingClientRect().height <= 42 && row.scrollWidth <= row.clientWidth + 1 &&
+          buttons.length === 2 && buttons.every(button => button.clientHeight >= 38 && button.scrollWidth <= button.clientWidth + 1) &&
+          buttons[1].getBoundingClientRect().bottom <= row.nextElementSibling.getBoundingClientRect().top;
+      }), 'wrap and upload share the queue header at ' + width);
+    }
   }
   const wrap = panel.getByRole('button', {name:'Wrap file names'});
   await wrap.tap();
@@ -955,20 +964,45 @@ test('pCloud flat and empty shares handle long names without a folder or passwor
       return {x, y, width, height};
     })
   );
-  for (const locale of ['en', 'de']) {
-    await page.locator('.localeSwitch select').selectOption(locale);
-    await first.check();
-    await panel.getByRole('button', {name:locale === 'de' ? 'Auswahl löschen' : 'Clear selection', exact:true}).waitFor();
-    const before = await geometry();
-    assert.equal(before.length, 3);
-    await first.uncheck();
-    await panel.getByRole('button', {name:locale === 'de' ? 'Alle auswählen' : 'Select all', exact:true}).waitFor();
-    assert.deepEqual(await geometry(), before, locale + ' selection controls must stay in place');
-    assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth));
+  for (const width of [1440, 768, 390, 320]) {
+    await page.setViewportSize({width,height:780});
+    let reference;
+    for (const locale of ['en', 'de']) {
+      await page.locator('.localeSwitch select').selectOption(locale);
+      await first.check();
+      const clear = panel.getByRole('button', {name:locale === 'de' ? 'Auswahl löschen' : 'Clear selection', exact:true});
+      await clear.waitFor();
+      const before = await geometry();
+      assert.equal(before.length, 4);
+      assert.ok(before.slice(0, 3).every(box => box.height >= 40 && box.width >= 40 && box.y === before[0].y));
+      assert.ok(await panel.locator('.sharedSelection').evaluate(row => {
+        const bounds = row.getBoundingClientRect();
+        const controls = [...row.children].map(el => el.getBoundingClientRect());
+        const action = row.querySelector('.primary');
+        return bounds.height <= 42 && controls.every((box, i) =>
+          box.left >= (i ? controls[i-1].right : bounds.left) && box.right <= bounds.right+1) &&
+          !action.innerText.includes('81') && action.scrollWidth <= action.clientWidth + 1;
+      }), 'one compact action row without duplicate counts at ' + width);
+      const positions = before.slice(0,3).map(({x,width,height}) => [x,width,height]);
+      if (reference) assert.deepEqual(positions, reference, 'translation keeps the toolbar aligned');
+      reference = positions;
+      await first.uncheck();
+      const select = panel.getByRole('button', {name:locale === 'de' ? 'Alle auswählen' : 'Select all', exact:true});
+      await select.waitFor();
+      assert.deepEqual(await geometry(), before, locale + ' selection controls must stay in place');
+      await select.press('Space');
+      await clear.press('Enter');
+      await panel.locator('.sharedSelection [role=status]').filter({hasText:'0/81'}).waitFor();
+      assert.deepEqual(await geometry(), before, 'zero selected must not move controls');
+      assert.ok(await panel.locator('.sharedSelection .primary').isDisabled());
+      await select.press('Space');
+      await first.uncheck();
+      assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth));
+    }
   }
   await panel.getByText('80/81 ausgewählt').waitFor();
   assert.ok(await panel.locator('.sharedVideos').evaluate(el=>el.scrollHeight>el.clientHeight&&el.scrollWidth<=el.clientWidth+1));
-  await panel.locator('.sharedPickerActions button').click();
+  await panel.locator('.sharedSelection .primary').click();
   const queue = panel.getByRole('list', {name:'Warteschlange'});
   assert.equal(await queue.locator('li').count(), 80);
   await assertCompactQueue(queue, 320);
@@ -988,6 +1022,12 @@ test('the upload panel exposes pCloud and retains its queue across clip changes'
   await panel.getByLabel('pCloud file or folder link').fill('https://u.pcloud.link/publink/show?code=test');
   await panel.getByRole('button', { name: 'Open link' }).click();
   await panel.getByRole('link', { name: 'Download video.mp4' }).waitFor();
+  const linkField = panel.getByLabel('pCloud file or folder link');
+  assert.equal(await linkField.count(), 0, 'resolved share does not expose the link or leave the keyboard open');
+  await panel.getByRole('button', {name:'Use another link'}).press('Enter');
+  await page.waitForFunction(() => document.activeElement?.type === 'url');
+  assert.equal(await linkField.inputValue(), '');
+  assert.equal(await panel.locator('.sharedResults').count(), 0);
   await panel.getByRole('button', { name: /Local files/ }).click();
   const chooser = page.waitForEvent('filechooser');
   await page.locator('#add-plays-panel .chooseFiles').click();
@@ -1956,6 +1996,136 @@ for (const mode of ['unavailable', 'rejected']) {
     assert.equal(await page.evaluate(() => document.querySelector('.appTopbar').inert), false);
   });
 }
+
+test('iPhone portrait fullscreen hands the current video to iOS once and respects Film Hub preferences', async t => {
+  const { page } = await fixture(t, true, 'coach', true);
+  await page.setViewportSize({width:390, height:844});
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'userAgent', {value:'Mobile Safari (iPhone)'});
+    Object.defineProperty(document, 'fullscreenEnabled', {value:false, configurable:true});
+    window.entries = [];
+    HTMLVideoElement.prototype.webkitEnterFullscreen = function () {
+      window.entries.push([navigator.userActivation.isActive, this.currentTime, this.paused]);
+    };
+  });
+  const open = async () => {
+    await page.goto(base + '/sessions/fixture-session?play=fixture-play-1');
+    await selected(page, 1);
+    await page.waitForFunction(() => document.querySelector('video')?.error != null);
+    await mockDrawingVideo(page, 8);
+  };
+  await open();
+  const tap = name => page.getByRole('button', {name, exact:true}).tap();
+  const video = await page.locator('video').elementHandle();
+  await video.evaluate(el => el.play());
+  await tap('Enter fullscreen');
+  await tap('Enter fullscreen');
+  assert.deepEqual(await page.evaluate(() => window.entries), [[true, 8, false]]);
+  await video.evaluate(el => {
+    el.dispatchEvent(new Event('webkitbeginfullscreen'));
+    el.currentTime = 17;
+    el.dispatchEvent(new Event('seeked'));
+    document.body.dispatchEvent(new KeyboardEvent('keydown', {key:'ArrowLeft', bubbles:true}));
+  });
+  assert.equal(await page.locator('.viewportFullscreen').count(), 0);
+  assert.ok(await video.evaluate(el => el === document.querySelector('video') && !el.paused && el.currentTime === 17));
+  await video.evaluate(el => {
+    el.pause();
+    el.dispatchEvent(new Event('webkitendfullscreen'));
+  });
+  await page.getByText('0:17', {exact:true}).waitFor();
+  await page.setViewportSize({width:844, height:390});
+  await tap('Enter fullscreen');
+  await tap('Exit fullscreen');
+  assert.equal(await page.evaluate(() => window.entries.length), 1, 'direct landscape keeps Film Hub controls');
+  await page.setViewportSize({width:390, height:844});
+  await page.evaluate(() => Object.defineProperty(navigator, 'standalone', {value:true}));
+  await tap('Enter fullscreen');
+  await tap('Exit fullscreen');
+  assert.equal(await page.evaluate(() => window.entries.length), 1, 'Home Screen keeps Film Hub controls');
+  await page.goto(base + '/profile');
+  await page.getByRole('tab', {name:'Preferences'}).tap();
+  const setting = page.getByLabel('Portrait fullscreen on this iPhone');
+  assert.equal(await setting.inputValue(), 'native');
+  await setting.selectOption('inline');
+  await open();
+  await tap('Enter fullscreen');
+  await tap('Exit fullscreen');
+  assert.deepEqual(await page.evaluate(() => window.entries), []);
+});
+
+test('iPhone portrait fullscreen prefers the whole player and falls back on rejected or ignored requests', async t => {
+  const { page } = await fixture(t, true, 'coach', true);
+  await page.setViewportSize({width:390, height:844});
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'userAgent', {value:'Mobile Safari (iPhone)'});
+    window.requests = [];
+    HTMLVideoElement.prototype.webkitEnterFullscreen = function () {
+      window.requests.push('native');
+      if (window.failure === 'throw') throw new Error('Unsupported');
+      if (window.failure === 'reject') return Promise.reject(new Error('Unsupported'));
+    };
+  });
+  await page.goto(base + '/sessions/fixture-session?play=fixture-play-1');
+  await selected(page, 1);
+  await page.waitForFunction(() => document.querySelector('video')?.error != null);
+  await mockDrawingVideo(page);
+  const tap = name => page.getByRole('button', {name, exact:true}).tap();
+  await tap('Enter fullscreen');
+  await page.waitForFunction(() => document.fullscreenElement?.classList.contains('cinemaPlayer'));
+  await tap('Exit fullscreen');
+  await page.waitForFunction(() => !document.fullscreenElement);
+  assert.deepEqual(await page.evaluate(() => window.requests), []);
+  await page.evaluate(() => {
+    HTMLElement.prototype.requestFullscreen = async () => {
+      window.requests.push('element');
+      throw new Error('Not available');
+    };
+  });
+  for (const failure of ['throw', 'reject', 'silent']) {
+    await page.evaluate(mode => { window.failure = mode; window.requests = []; }, failure);
+    await tap('Enter fullscreen');
+    await page.getByRole('dialog', {name:'Play preview'}).waitFor();
+    assert.deepEqual(await page.evaluate(() => window.requests), ['element', 'native']);
+    await tap('Exit fullscreen');
+  }
+});
+
+test('late iPhone fullscreen requests cannot take over a profile hiding the player', async t => {
+  const { page } = await fixture(t, true, 'coach', true);
+  await page.setViewportSize({width:390, height:844});
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'userAgent', {value:'Mobile Safari (iPhone)'});
+    HTMLElement.prototype.requestFullscreen = () => new Promise((_, reject) => {
+      window.rejectFullscreen = () => reject(new Error('Unavailable'));
+    });
+    HTMLVideoElement.prototype.webkitEnterFullscreen = () => { window.nativeRequested = true; };
+  });
+  const tap = name => page.getByRole('button', {name, exact:true}).tap();
+  for (const element of [false, true]) {
+    await page.goto(base + '/sessions/fixture-session?play=fixture-play-1');
+    await selected(page, 1);
+    await page.waitForFunction(() => document.querySelector('video')?.error != null);
+    await mockDrawingVideo(page);
+    await page.evaluate(enabled => Object.defineProperty(document, 'fullscreenEnabled', {value:enabled}), element);
+    await tap('Enter fullscreen');
+    await page.waitForFunction(() => window.nativeRequested || !!window.rejectFullscreen);
+    await tap('My profile');
+    await page.locator('.profilePage').waitFor();
+    assert.ok(await page.locator('video').evaluate(video => !!video.closest('[hidden]')));
+    if (element) {
+      await page.evaluate(() => window.rejectFullscreen());
+      assert.equal(await page.evaluate(() => window.nativeRequested), undefined);
+    } else {
+      // WebKit can silently ignore the void API; wait past its entry timeout.
+      await page.waitForTimeout(1750);
+    }
+    assert.equal(await page.locator('.viewportFullscreen').count(), 0);
+    assert.ok(await page.locator('.profilePage, .appTopbar').evaluateAll(nodes => nodes.every(el => !el.closest('[inert]'))));
+    await page.getByRole('tab', {name:'Preferences'}).tap();
+    await page.getByLabel('Portrait fullscreen on this iPhone').waitFor();
+  }
+});
 
 test('iPhone viewport fullscreen lets Safari pan in landscape and refits after rotation settles', async t => {
   const {page} = await fixture(t, true, 'coach', true);
@@ -7182,6 +7352,11 @@ test('session upload source panels match dimensions in both themes', async t => 
   await page.getByLabel(/^(Language|Sprache)$/).selectOption('de');
   await page.getByRole('button', { name: 'Clips hinzufügen', exact: true }).click();
   const germanPanel = page.locator('#add-plays-panel');
+  assert.ok(await germanPanel.locator('.uploadSource').evaluateAll(buttons => buttons.every(button => {
+    const range = document.createRange();
+    range.selectNodeContents(button);
+    return range.getBoundingClientRect().height <= 20 && button.scrollWidth <= button.clientWidth + 1;
+  })), 'German source names stay on one line at 320px');
   const localText = await germanPanel.getByText('Videos hier ablegen', { exact: true }).boundingBox();
   const chooser = await germanPanel.getByText('Dateien auswählen', { exact: true }).boundingBox();
   assert.ok(localText && chooser && localText.y < chooser.y + chooser.height && chooser.y < localText.y + localText.height, 'German local controls share a row');
@@ -7202,7 +7377,7 @@ test('session upload source panels match dimensions in both themes', async t => 
     const cloud = await container.locator('.pcloudImport').boundingBox();
     const cloudLabel = await container.locator('.pcloudImport > label').boundingBox();
     assert.ok(cloud && cloudLabel && cloudLabel.y - cloud.y <= 12, 'cloud link label is top aligned');
-    assert.ok(cloud.height <= 120, 'empty source panel is compact');
+    assert.ok(cloud.height <= 54, 'empty source panel is compact');
     const linkInput = await container.getByLabel('pCloud file or folder link').boundingBox();
     const linkButton = await container.getByRole('button', { name: 'Open link' }).boundingBox();
     assert.ok(linkInput && linkButton && linkButton.x >= linkInput.x + linkInput.width - 1 && Math.abs(linkInput.y - linkButton.y) < 1, 'download action is beside the link');

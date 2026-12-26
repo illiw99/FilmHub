@@ -1,6 +1,7 @@
 "use client";
 import ActionIcon from "../../components/action-icon";
 import "./player-viewport.css";
+import { isIphoneTab, prefersInlineControls } from "./iphone-fullscreen";
 import type { DrawingUpdate } from "./use-drawing-autosave";
 import VideoDrawings, { type DrawingDrafts, type DrawingDraft } from "./video-drawings";
 
@@ -14,6 +15,12 @@ import {
   type CSSProperties,
 } from "react";
 import { useLocale } from "../../lib/locale";
+
+type WebKitVideo = HTMLVideoElement & {
+  webkitDisplayingFullscreen?: boolean;
+  webkitEnterFullscreen?: () => void | Promise<void>;
+};
+
 type Props = {
   playerHeader?: ReactNode;
   playNumber?: number;
@@ -52,10 +59,7 @@ type Props = {
 function fitVisibleViewport(viewer: HTMLElement) {
   const viewport = window.visualViewport;
   if (!viewport) return;
-  const iphoneTab =
-    /iPhone|iPod/.test(navigator.userAgent) &&
-    !(navigator as Navigator & { standalone?: boolean }).standalone &&
-    !window.matchMedia("(display-mode: standalone)").matches;
+  const iphoneTab = isIphoneTab();
   const landscape = window.matchMedia("(orientation: landscape)");
   let frame = 0;
   let settling: number[] = [];
@@ -293,12 +297,17 @@ export default function FilmReview({
   const resumeAfterScrub = useRef(false);
   const pendingSeek = useRef<number | null>(null);
   const nativeFullscreen = useRef(false);
+  const enteringFullscreen = useRef<{ timer?: number } | null>(null);
+  function finishEntry() {
+    window.clearTimeout(enteringFullscreen.current?.timer);
+    enteringFullscreen.current = null;
+  }
   useEffect(() => {
-    const video = player.current as
-      | (HTMLVideoElement & { webkitDisplayingFullscreen?: boolean })
-      | null;
+    const video = player.current as WebKitVideo | null;
     if (!video) return;
     const entered = () => {
+      finishEntry();
+      setInlineHeight(null);
       nativeFullscreen.current = true;
       pendingSeek.current = null;
       scrubbing.current = false;
@@ -307,13 +316,16 @@ export default function FilmReview({
       setDrawingStopped(false);
     };
     const exited = () => {
+      finishEntry();
       nativeFullscreen.current = false;
+      setPaused(video.paused);
       setCurrentTime(video.currentTime);
     };
     video.addEventListener("webkitbeginfullscreen", entered);
     video.addEventListener("webkitendfullscreen", exited);
     if (video.webkitDisplayingFullscreen) entered();
     return () => {
+      finishEntry();
       video.removeEventListener("webkitbeginfullscreen", entered);
       video.removeEventListener("webkitendfullscreen", exited);
     };
@@ -483,19 +495,60 @@ export default function FilmReview({
       }
       return;
     }
+    const video = player.current as WebKitVideo | null;
+    if (!video || enteringFullscreen.current || nativeFullscreen.current) return;
+    const entry: { timer?: number } = {};
+    enteringFullscreen.current = entry;
     if (document.fullscreenEnabled && container.requestFullscreen) {
       try {
         await container.requestFullscreen({ navigationUI: "hide" });
+        if (enteringFullscreen.current === entry) finishEntry();
         return;
       } catch {
         // Some WebKit hosts expose the API but reject non-video elements.
       }
     }
-    // Video-only fullscreen replaces Film Hub's timeline and clip navigation.
-    if (viewer.isConnected && !document.fullscreenElement) {
+    const canContinue = () => {
+      if (enteringFullscreen.current !== entry) return false;
+      // Navigation can keep this player mounted but hidden. A late handoff
+      // must not open it or make the newly active screen inert.
+      if (
+        viewer.closest("[hidden], [inert]") ||
+        !viewer.getClientRects().length ||
+        document.fullscreenElement ||
+        video.webkitDisplayingFullscreen
+      ) {
+        finishEntry();
+        return false;
+      }
+      return true;
+    };
+    if (!canContinue()) return;
+    const fallback = () => {
+      if (!canContinue()) return;
+      finishEntry();
       inlineScrollY.current = window.scrollY;
       setInlineHeight(viewer.getBoundingClientRect().height);
+    };
+    // A fixed overlay cannot remove Safari's address bar. Hand the same video
+    // to iOS during the tap, without starting playback, reloading or seeking.
+    if (
+      video.webkitEnterFullscreen &&
+      isIphoneTab() &&
+      window.matchMedia("(orientation: portrait)").matches &&
+      !prefersInlineControls()
+    ) {
+      // WebKit's void API can silently ignore requests. The begin/end events
+      // cancel this fallback, even if the user dismisses the player right away.
+      entry.timer = window.setTimeout(fallback, 1500);
+      try {
+        await video.webkitEnterFullscreen();
+        return;
+      } catch {
+        // A web view or expired user activation can disallow native playback.
+      }
     }
+    fallback();
   }
 
   // Preserve the video element across play changes, including native iOS fullscreen.
@@ -603,6 +656,7 @@ export default function FilmReview({
     function keyboard(event: KeyboardEvent) {
       const target = event.target instanceof Element ? event.target : null;
       if (
+        nativeFullscreen.current ||
         typeof event.key !== "string" ||
         event.defaultPrevented ||
         event.isComposing ||

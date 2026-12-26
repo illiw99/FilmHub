@@ -12,7 +12,7 @@
   align-items: center;
   justify-content: center;
   text-align: center;
-  padding: clamp(18px, 3vw, 34px);
+  padding: clamp(12px, 2.5vw, 20px);
   gap: 10px;
   color: var(--theme-muted);
   font-size: 13px;
@@ -54,17 +54,17 @@
 .adminConsole .identityPreview p {
   max-width: 35ch;
   margin-block: auto 0;
-  padding-top: 20px;
+  padding-top: 12px;
 }
 .identityFields {
   display: grid;
   min-width: 0;
-  gap: 20px;
-  padding: clamp(16px, 3vw, 28px);
+  gap: var(--ui-space-3);
+  padding: clamp(12px, 2.5vw, 18px);
 }
 .adminConsole .identityFields fieldset {
   display: grid;
-  gap: 18px;
+  gap: var(--ui-space-3);
 }
 .adminConsole .identityFields fieldset > label,
 .identityLogo,
@@ -138,7 +138,7 @@
 .clubSaveRow {
   justify-content: flex-end;
   border-top: 1px solid var(--theme-border);
-  padding-top: 16px;
+  padding-top: 12px;
 }
 .clubSaveRow small {
   margin-right: auto;
@@ -153,7 +153,7 @@
     align-content: center;
     gap: 4px 14px;
     text-align: left;
-    padding-block: 16px;
+    padding-block: 12px;
     border-right: none;
     border-bottom: 1px solid var(--theme-border);
   }
@@ -175,12 +175,6 @@
   }
   .identityPreview p {
     display: none;
-  }
-  .identityFields {
-    gap: 14px;
-  }
-  .adminConsole .identityFields fieldset {
-    gap: 14px;
   }
   .adminConsole .identityFields input[type="text"],
   .adminConsole .identityFields input[name="name"] {

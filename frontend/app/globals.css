@@ -518,14 +518,66 @@ select {
   flex-direction: column;
   justify-content: center;
 }
+.uploadQueue {
+  container: upload / inline-size;
+}
 .queueHeading {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  margin-top: 6px;
+  gap: 4px;
+  margin-block: 4px;
   color: var(--theme-muted);
   font-size: 13px;
   font-weight: 600;
+}
+.queueHeading > span {
+  margin-right: auto;
+}
+.filmApp .queueHeading :is(.primary, .secondary),
+.filmApp .sharedResults .primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  min-height: var(--ui-icon-target);
+  gap: 4px;
+  margin: 0;
+  padding: 5px 10px;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  border-radius: var(--ui-radius-control);
+}
+.filmApp .queueHeading .primary {
+  min-width: 184px;
+}
+.queueShortTitle {
+  display: none;
+}
+@container upload (max-width: 520px) {
+  .queueHeading:is([data-busy="true"], [data-resume="true"]) > span {
+    display: none;
+  }
+  .queueHeading .wrapFileNames {
+    margin-left: auto;
+  }
+  .filmApp .queueHeading :is(.primary, .secondary) {
+    padding-inline: 6px;
+    font-size: 12px;
+    min-width: 0;
+  }
+  .filmApp .queueHeading:not([data-resume="true"]) .primary {
+    width: 178px;
+    flex: none;
+  }
+}
+@container upload (max-width: 345px) {
+  .queueTitle {
+    display: none;
+  }
+  .queueShortTitle {
+    display: inline;
+  }
 }
 .uploadItems {
   margin: 0;
@@ -656,12 +708,6 @@ html[data-theme] .filmApp .queueTools .queueRemove:enabled:is(:hover, :focus-vis
   .queueFile small span + span::before {
     content: "· ";
   }
-}
-.queueActions {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin-top: 10px;
 }
 progress {
   width: 100%;
@@ -5897,68 +5943,65 @@ html[data-theme] .filmApp .appearanceControls select {
 
 .uploadSources {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  margin: 8px 0;
-}
-.uploadSources:has(.uploadClose) {
-  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+  grid-template-columns: repeat(2, minmax(0, 164px)) 1fr;
+  gap: 4px;
+  margin-bottom: 6px;
 }
 .filmApp .uploadClose {
-  align-self: stretch;
-  width: 44px;
-  min-width: 44px;
+  justify-self: end;
+  width: var(--ui-icon-target);
+  min-width: var(--ui-icon-target);
   padding: 0;
-  font-size: 24px;
 }
 .filmApp .uploadSource {
   display: flex;
   align-items: center;
-  text-align: left;
-  gap: 8px;
+  justify-content: center;
+  gap: 6px;
   min-width: 0;
-  min-height: 48px;
-  padding: 8px 10px;
-  border: 1px solid var(--theme-border);
-  border-radius: 10px;
-  color: var(--theme-text);
-  background: var(--theme-surface);
+  min-height: var(--ui-icon-target);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 4px;
+  border: 1px solid transparent;
+  border-radius: var(--ui-radius-control);
+  color: var(--theme-muted);
+  background: transparent;
+}
+.filmApp .uploadSource:is(:hover, [aria-pressed="true"]) {
+  color: var(--theme-accent);
+  background: var(--theme-selected);
 }
 .filmApp .uploadSource[aria-pressed="true"] {
   border-color: var(--theme-accent);
-  background: var(--theme-selected);
 }
 .uploadSource svg {
-  width: 25px;
-  height: 25px;
+  width: 18px;
+  height: 18px;
   flex: none;
-  color: var(--theme-accent);
 }
-.uploadSource strong,
-.uploadSource small {
-  display: block;
-}
-.uploadSource small {
-  color: var(--theme-muted);
-  margin-top: 3px;
-  font-size: 12px;
+@container upload (max-width: 345px) {
+  .uploadSource svg {
+    display: none;
+  }
+  .filmApp .uploadSource {
+    font-size: 12px;
+    padding-inline: 2px;
+    white-space: nowrap;
+  }
 }
 .uploadSourcePanel {
-  box-sizing: border-box;
   width: 100%;
-  min-height: 90px;
-  padding: 10px 12px;
-  border: 1px solid var(--theme-border);
-  border-radius: 10px;
-  background: var(--theme-raised);
+  min-height: 48px;
 }
 .dropClips {
   display: flex;
   justify-content: center;
   align-items: center;
-  flex-wrap: nowrap;
   gap: 10px;
-  border-style: dashed;
+  padding-inline: 4px;
+  border: 1px dashed var(--theme-border);
+  border-radius: var(--ui-radius-control);
 }
 .dropClips > span {
   min-width: 0;
@@ -5972,10 +6015,9 @@ html[data-theme] .filmApp .appearanceControls select {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 42px;
-  padding: 8px 14px;
-  border: 1px solid var(--theme-accent);
-  border-radius: 8px;
+  min-height: var(--ui-icon-target);
+  padding: 4px 10px;
+  border-radius: var(--ui-radius-control);
   background: var(--theme-selected);
   color: var(--theme-text);
   font-weight: 600;
@@ -6007,7 +6049,7 @@ html[data-theme] .filmApp .appearanceControls select {
   justify-content: flex-start;
   align-items: flex-start;
 }
-.pcloudImport label {
+.pcloudImport label:not(.srOnly) {
   width: 100%;
   font-weight: 600;
   margin-top: 0;
@@ -6017,7 +6059,7 @@ html[data-theme] .filmApp .appearanceControls select {
   align-items: stretch;
   gap: 8px;
   width: 100%;
-  margin-top: 6px;
+  margin-top: 4px;
 }
 .pcloudLinkRow input {
   flex: 1 1 0;
@@ -6053,16 +6095,6 @@ html[data-theme] .filmApp .appearanceControls select {
     padding-inline: 8px;
     font-size: 13px;
   }
-  .uploadSource small {
-    display: none;
-  }
-  .filmApp .uploadSource {
-    padding: 8px;
-  }
-  .uploadSource svg {
-    width: 20px;
-    height: 20px;
-  }
 }
 .columnSort {
   font: inherit;
@@ -6089,8 +6121,8 @@ html[data-theme] .filmApp .appearanceControls select {
 }
 
 .watchUpload {
-  margin: 0 0 var(--ui-space-3);
-  padding: 10px;
+  margin: 0 0 var(--ui-space-2);
+  padding: var(--ui-space-2);
 }
 .watchUpload .dialogHeading {
   justify-content: flex-end;

@@ -196,28 +196,17 @@ export default function UploadPlays({
         <button
           type="button"
           className="uploadSource"
+          title={t("Choose videos from this device")}
           aria-pressed={source === "local"}
           onClick={() => setSource("local")}
         >
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.7"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M12 16V3m-5 5 5-5 5 5M4 16v4h16v-4" />
-          </svg>
-          <span>
-            <strong>{t("Local files")}</strong>
-            <small>{t("Choose videos from this device")}</small>
-          </span>
+          <ActionIcon name="upload" />
+          {t("Local files")}
         </button>
         <button
           type="button"
           className="uploadSource"
+          title={t("Choose a shared file or folder")}
           aria-pressed={source === "pcloud"}
           onClick={() => setSource("pcloud")}
         >
@@ -233,10 +222,7 @@ export default function UploadPlays({
             <path d="M7 18h10.5a3.5 3.5 0 0 0 .4-7A6.2 6.2 0 0 0 6 9.5 4.3 4.3 0 0 0 7 18Z" />
             <path d="M12 17v-6m-2.5 2.5L12 11l2.5 2.5" />
           </svg>
-          <span>
-            <strong>pCloud</strong>
-            <small>{t("Choose a shared file or folder")}</small>
-          </span>
+          pCloud
         </button>
         {onClose && (
           <button
@@ -267,17 +253,7 @@ export default function UploadPlays({
           className={`chooseFiles${busy || disabled ? " isDisabled" : ""}`}
           htmlFor={fileInputId}
         >
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M12 16V4m-5 5 5-5 5 5M4 17v3h16v-3" />
-          </svg>
+          <ActionIcon name="add" />
           {t("Choose files")}
         </label>
         <input
@@ -297,11 +273,48 @@ export default function UploadPlays({
       </div>
       {items.length > 0 && (
         <>
-          <div className="queueHeading">
+          <div className="queueHeading" data-busy={busy} data-resume={resumeQueue}>
             <span>
-              {t("Upload queue")} · {items.length}
+              <span className="queueTitle">{t("Upload queue")}</span>
+              <span className="queueShortTitle">{t("Clips")}</span>
             </span>
             <WrapFileNames wrap={wrap} toggle={() => setWrap(!wrap)} />
+            {(busy || pendingCount > 0) && (
+              <>
+                <Button
+                  variant="primary"
+                  disabled={busy || disabled || !pendingCount}
+                  onClick={() => upload()}
+                >
+                  {busy
+                    ? hasRemote
+                      ? t("Importing…") + " " + (items.length - pendingCount) + "/" + items.length
+                      : t("Uploading…")
+                    : resumeQueue
+                      ? t("Retry and continue") + " (" + pendingCount + ")"
+                      : hasRemote
+                        ? locale === "de"
+                          ? `${pendingCount} ${pendingCount === 1 ? "Clip" : "Clips"} importieren`
+                          : `Import ${pendingCount} ${pendingCount === 1 ? "clip" : "clips"}`
+                        : locale === "de"
+                          ? `${pendingCount} ${pendingCount === 1 ? "Clip" : "Clips"} hochladen`
+                          : `Upload ${pendingCount} ${pendingCount === 1 ? "clip" : "clips"}`}
+                </Button>
+                {busy && (
+                  <Button
+                    variant="secondary"
+                    aria-label={t("Stop after current file")}
+                    title={t("Stop after current file")}
+                    onClick={() => {
+                      stop.current = true;
+                      setMessage(t("Will stop after the current file finishes."));
+                    }}
+                  >
+                    {t("Stop")}
+                  </Button>
+                )}
+              </>
+            )}
           </div>
           <ol className="uploadItems" role="list" aria-label={t("Upload queue")} data-wrap={wrap}>
             {items.map((item, index) => (
@@ -395,40 +408,6 @@ export default function UploadPlays({
             ? `${t("Import paused.")} ${items.length - pendingCount}/${items.length} ${t("uploaded").toLocaleLowerCase(locale)}`
             : message}
         </p>
-      )}
-      {(busy || pendingCount > 0) && (
-        <div className="queueActions">
-          <Button
-            variant="secondary"
-            disabled={busy || disabled || !pendingCount}
-            onClick={() => upload()}
-          >
-            {busy
-              ? hasRemote
-                ? t("Importing…") + " " + (items.length - pendingCount) + "/" + items.length
-                : t("Uploading…")
-              : resumeQueue
-                ? t("Retry and continue") + " (" + pendingCount + ")"
-                : hasRemote
-                  ? locale === "de"
-                    ? `${pendingCount} ${pendingCount === 1 ? "Clip" : "Clips"} importieren`
-                    : `Import ${pendingCount} ${pendingCount === 1 ? "clip" : "clips"}`
-                  : locale === "de"
-                    ? `${pendingCount} ${pendingCount === 1 ? "Clip" : "Clips"} hochladen`
-                    : `Upload ${pendingCount} ${pendingCount === 1 ? "clip" : "clips"}`}
-          </Button>
-          {busy && (
-            <Button
-              variant="secondary"
-              onClick={() => {
-                stop.current = true;
-                setMessage(t("Will stop after the current file finishes."));
-              }}
-            >
-              {t("Stop after current file")}
-            </Button>
-          )}
-        </div>
       )}
     </section>
   );

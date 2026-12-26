@@ -1,7 +1,7 @@
 "use client";
 import { Fragment, useMemo, useState } from "react";
 import ActionIcon from "../../components/action-icon";
-import { Button } from "../../components/ui";
+import { Button, IconButton } from "../../components/ui";
 import { useLocale, type TranslationKey } from "../../lib/locale";
 import type { Film } from "../../lib/types";
 import "./shared-file-picker.css";
@@ -51,11 +51,9 @@ export function UploadFileName({ name }: { name: string }) {
 export function WrapFileNames({ wrap, toggle }: { wrap: boolean; toggle: () => void }) {
   const { t } = useLocale();
   return (
-    <button
-      type="button"
+    <IconButton
       className="wrapFileNames"
-      title={t("Wrap file names")}
-      aria-label={t("Wrap file names")}
+      label={t("Wrap file names")}
       aria-pressed={wrap}
       onClick={toggle}
     >
@@ -72,16 +70,18 @@ export function WrapFileNames({ wrap, toggle }: { wrap: boolean; toggle: () => v
       >
         <path d="M3 5h18M3 11h14a4 4 0 0 1 0 8h-4m3-3-3 3 3 3M3 18h5" />
       </svg>
-    </button>
+    </IconButton>
   );
 }
 
 export default function SharedFilePicker({
   share,
+  changeLink,
   disabled,
   queue,
 }: {
   share: SharedFiles;
+  changeLink: () => void;
   disabled: boolean;
   queue: (files: SharedVideo[]) => void;
 }) {
@@ -113,13 +113,38 @@ export default function SharedFilePicker({
   const selected = visible.filter((file) => !excluded.has(file.fileid));
 
   if (!files.length) return <p role="status">{t("No MP4 or WebM videos found.")}</p>;
+  const allSelected = selected.length === visible.length;
+  const hasFolders = folders.some((path) => path !== "/");
+  const showList = hasFolders || files.length > 1 || files[0].name !== share.name;
+  const queueButton = (
+    <Button
+      type="button"
+      variant="primary"
+      aria-label={`${t("Add to queue")} (${selected.length})`}
+      title={t("Add to queue")}
+      disabled={disabled || !selected.length}
+      onClick={() => queue(selected)}
+    >
+      <ActionIcon name="add" />
+      {locale === "de" ? t("Queue clips") : t("Add to queue")}
+    </Button>
+  );
   return (
     <div className="sharedResults">
-      <strong>{share.name}</strong>
-      {folders.some((path) => path !== "/") && (
-        <label>
-          {t("Folder (includes subfolders)")}
+      <div className="sharedHeading">
+        <IconButton
+          className="changeShareLink"
+          label={t("Use another link")}
+          disabled={disabled}
+          onClick={changeLink}
+        >
+          <ActionIcon name="back" />
+        </IconButton>
+        <strong title={share.name}>{share.name}</strong>
+        {hasFolders && (
           <select
+            aria-label={t("Folder (includes subfolders)")}
+            title={t("Folder (includes subfolders)")}
             disabled={disabled}
             value={folder}
             onChange={(event) => {
@@ -134,30 +159,42 @@ export default function SharedFilePicker({
               </option>
             ))}
           </select>
-        </label>
-      )}
-      {(files.length > 1 || files[0].name !== share.name) && (
+        )}
+        {!showList && queueButton}
+      </div>
+      {showList && (
         <>
           <div className="sharedSelection">
-            <span role="status">
-              {selected.length}/{visible.length} {t("selected")}
+            <IconButton
+              className="toggleSelection"
+              label={t(allSelected ? "Clear selection" : "Select all")}
+              disabled={disabled}
+              onClick={() =>
+                setExcluded(new Set(allSelected ? visible.map((file) => file.fileid) : []))
+              }
+            >
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 20 20"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.7"
+                aria-hidden="true"
+              >
+                <rect x="2" y="2" width="16" height="16" rx="3" />
+                {allSelected ? (
+                  <path d="m5 10 3 3 7-7" />
+                ) : (
+                  selected.length > 0 && <path d="M5 10h10" />
+                )}
+              </svg>
+            </IconButton>
+            <span role="status" data-long={visible.length >= 1000}>
+              {selected.length}/{visible.length} <span>{t("selected")}</span>
             </span>
             <WrapFileNames wrap={wrap} toggle={() => setWrap(!wrap)} />
-            <button
-              type="button"
-              className="secondary"
-              disabled={disabled}
-              onClick={() => {
-                setExcluded(
-                  new Set(
-                    selected.length === visible.length ? visible.map((file) => file.fileid) : [],
-                  ),
-                );
-              }}
-            >
-              <span aria-hidden={selected.length !== visible.length}>{t("Clear selection")}</span>
-              <span aria-hidden={selected.length === visible.length}>{t("Select all")}</span>
-            </button>
+            {queueButton}
           </div>
           <div
             className="sharedVideos"
@@ -202,21 +239,11 @@ export default function SharedFilePicker({
           {t("Skipped unsupported or empty files")}: {share.skipped}
         </small>
       )}
-      <div className="sharedPickerActions">
-        <Button
-          type="button"
-          variant="primary"
-          disabled={disabled || !selected.length}
-          onClick={() => queue(selected)}
-        >
-          <ActionIcon name="add" /> {t("Add to queue")} ({selected.length})
-        </Button>
-        {share.url && share.filename && (
-          <a href={share.url} download={share.filename} rel="noreferrer">
-            {t("Download")} {share.filename}
-          </a>
-        )}
-      </div>
+      {share.url && share.filename && (
+        <a href={share.url} download={share.filename} rel="noreferrer">
+          {t("Download")} {share.filename}
+        </a>
+      )}
     </div>
   );
 }

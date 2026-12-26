@@ -1065,6 +1065,7 @@ const german = {
   "Week ascending": "Woche aufsteigend",
   "Week descending": "Woche absteigend",
   "No week": "Ohne Woche",
+  "No season": "Ohne Saison",
   "All seasons": "Alle Saisons",
   "No tags yet": "Noch keine Tags",
   "Loading library…": "Bibliothek wird geladen…",

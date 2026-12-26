@@ -40,6 +40,11 @@ import SessionForm, {
 } from "../features/library/session-form";
 import SessionTrash from "../features/library/session-trash";
 import SessionDialog from "../features/library/session-dialog";
+import {
+  compareWeeklySessions,
+  indexSessionSeasons,
+  normalizeSeasonName,
+} from "../features/library/session-order";
 import AllPlays from "../features/library/all-plays";
 import { emptyLibraryPlayFilters } from "../features/library/library-filters";
 import VideoManager from "../features/film/video-manager";
@@ -1292,18 +1297,23 @@ function FilmRoom({
     return { sessionIssues, hasUngrouped };
   }, [films]);
   const sortByWeek = librarySort === "week-asc" || librarySort === "week-desc";
+  const { byGame: seasonByGame, options: seasonOptions } = useMemo(
+    () => indexSessionSeasons(games, seasonFilter),
+    [games, seasonFilter],
+  );
+  const seasonQuery = normalizeSeasonName(libraryQuery).toLowerCase();
   const entries = [
     ...games,
     {
       id: "",
-      title: locale === "de" ? "Nicht zugeordnete Uploads" : "Ungrouped uploads",
+      title: t("Ungrouped uploads"),
       opponent: "",
       home_team: "",
       away_team: "",
       created_at: "",
       season: "",
       week: null,
-      session_type: "other",
+      session_type: "other" as const,
       event: "",
       participants: "",
       played_on: null,
@@ -1315,11 +1325,12 @@ function FilmRoom({
     .filter(
       (item) =>
         matchesSessionWeek(item.week, libraryQuery) ||
+        (seasonQuery && seasonByGame.get(item.id)?.name.toLowerCase().includes(seasonQuery)) ||
         `${item.title} ${item.opponent} ${matchupName(item)} ${item.season || ""} ${item.event} ${item.participants} ${item.tags.join(" ")} ${item.notes}`
           .toLowerCase()
           .includes(libraryQuery.toLowerCase()),
     )
-    .filter((item) => !seasonFilter || item.season === seasonFilter)
+    .filter((item) => !seasonFilter || seasonByGame.get(item.id)?.name === seasonFilter)
     .filter((item) => !typeFilter || (!!item.id && item.session_type === typeFilter))
     .filter((item) =>
       tagFilters.every((tag) =>
@@ -1328,11 +1339,7 @@ function FilmRoom({
     )
     .sort((a, b) => {
       if (librarySort === "title") return a.title.localeCompare(b.title);
-      if (sortByWeek && (a.week ?? null) !== (b.week ?? null)) {
-        if (a.week == null) return 1;
-        if (b.week == null) return -1;
-        return librarySort === "week-asc" ? a.week - b.week : b.week - a.week;
-      }
+      if (sortByWeek) return compareWeeklySessions(a, b, seasonByGame, librarySort === "week-asc");
       const dateOrder = (a.played_on || a.created_at).localeCompare(b.played_on || b.created_at);
       return librarySort === "oldest" ? dateOrder : -dateOrder;
     });
@@ -2059,15 +2066,9 @@ function FilmRoom({
                           onChange={(e) => setSeasonFilter(e.target.value)}
                         >
                           <option value="">{t("All seasons")}</option>
-                          {[
-                            ...new Set(
-                              [...games.map((game) => game.season), seasonFilter].filter(Boolean),
-                            ),
-                          ]
-                            .sort()
-                            .map((season) => (
-                              <option key={season}>{season}</option>
-                            ))}
+                          {seasonOptions.map((season) => (
+                            <option key={season.id}>{season.name}</option>
+                          ))}
                         </SessionSelect>
                       </label>
                       <SegmentedChoice
@@ -2126,20 +2127,29 @@ function FilmRoom({
                     <nav className="gameList" aria-label={t("Sessions")}>
                       {entries.map((item, index) => {
                         const week = item.week ?? null;
-                        const weekId = sortByWeek ? `session-week-${week ?? "none"}` : undefined;
-                        const startsWeek =
-                          index === 0 || week !== (entries[index - 1].week ?? null);
+                        const season = sortByWeek ? seasonByGame.get(item.id) : undefined;
+                        const previous = entries[index - 1];
+                        const startsSeason =
+                          season && (!previous || season !== seasonByGame.get(previous.id));
+                        const startsWeek = startsSeason || week !== (previous?.week ?? null);
+                        const weekId = season && `${season.id}-week-${week ?? "none"}`;
                         const issues = sessionIssues.get(item.id);
                         const teams = matchupName(item) || item.opponent;
                         const kindLabel = sessionTypes.find(
                           (t) => t.value === item.session_type,
                         )?.label;
                         const row = (
-                          <div className="gameListEntry">
+                          <div
+                            className={
+                              sortByWeek && !item.id
+                                ? "gameListEntry standaloneUploads"
+                                : "gameListEntry"
+                            }
+                          >
                             <button
                               type="button"
                               className="gameRow"
-                              aria-describedby={weekId}
+                              aria-describedby={season ? `${season.id} ${weekId}` : undefined}
                               disabled={busy}
                               onClick={() => selectGame(item.id)}
                             >
@@ -2154,9 +2164,6 @@ function FilmRoom({
                                     : item.id
                                       ? t("Date not set")
                                       : t("Assign to a session")}
-                                  {sortByWeek && !seasonFilter && item.season
-                                    ? ` · ${item.season}`
-                                    : ""}
                                   {!sortByWeek && week != null && (
                                     <>
                                       {" "}
@@ -2216,10 +2223,15 @@ function FilmRoom({
                         );
                         return (
                           <Fragment key={item.id || "ungrouped"}>
-                            {weekId && startsWeek && (
-                              <h2 className="gameWeekHeading" id={weekId}>
-                                {week == null ? t("No week") : `${t("Week")} ${week}`}
+                            {startsSeason && (
+                              <h2 className="gameSeasonHeading" id={season.id}>
+                                {season.name || t("No season")}
                               </h2>
+                            )}
+                            {weekId && startsWeek && (
+                              <h3 className="gameWeekHeading" id={weekId}>
+                                {week == null ? t("No week") : `${t("Week")} ${week}`}
+                              </h3>
                             )}
                             {row}
                           </Fragment>

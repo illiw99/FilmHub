@@ -4569,14 +4569,28 @@ html[data-theme] .filmApp .reviewFilter[aria-pressed="true"] {
   border: 1px solid var(--theme-border);
   border-radius: var(--ui-radius-panel);
 }
+.gameSeasonHeading,
 .gameWeekHeading {
   margin: 0;
   padding: var(--ui-space-2) var(--ui-space-3);
   border-bottom: 1px solid var(--theme-border);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.gameSeasonHeading {
+  background: var(--theme-selected);
+  color: var(--theme-accent);
+  font-size: 15px;
+}
+.gameWeekHeading {
+  padding-block: 6px;
   background: var(--theme-raised);
   color: var(--theme-text);
   font-size: 13px;
-  font-variant-numeric: tabular-nums;
+}
+.gameListEntry.standaloneUploads:not(:first-child) {
+  border-top: var(--ui-space-2) solid var(--theme-bg);
+  box-shadow: inset 0 1px var(--theme-border);
 }
 .gameListEntry {
   --game-action-inset: 8px;
@@ -4584,7 +4598,7 @@ html[data-theme] .filmApp .reviewFilter[aria-pressed="true"] {
   align-items: center;
   border-bottom: 1px solid var(--theme-border);
 }
-.gameWeekHeading:first-child,
+.gameSeasonHeading:first-child,
 .gameListEntry:first-child,
 .gameListEntry:first-child .gameRow {
   border-top-left-radius: inherit;

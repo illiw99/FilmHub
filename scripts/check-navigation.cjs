@@ -6440,46 +6440,58 @@ test('session filters align sort, season and choice tracks without squeezing pho
   await page.getByRole('button', {name:/Comparison Game/}).waitFor();
 });
 
-test('session week sorting groups filtered rows numerically and keeps missing weeks last', async t => {
+test('session week sorting restarts in each season and keeps missing metadata and uploads separate', async t => {
   const { page, games } = await fixture(t);
-  Object.assign(games[0], {week:10, season:'Spring', played_on:'2026-03-08'});
-  Object.assign(games[1], {week:2, season:'Autumn', played_on:'2025-09-10'});
+  const latest = 'FLAM 27/28', previous = 'FLAM 26/27';
+  Object.assign(games[0], {week:10, season:latest, played_on:'2026-03-08'});
+  Object.assign(games[1], {week:2, season:previous, played_on:'2025-09-10'});
   games.push(
-    {...games[0], id:'second', title:'Scrimmage', week:2, played_on:'2026-02-01'},
+    {...games[0], id:'second', title:'Scrimmage', season:'  flam  27 / 28 ', week:2, played_on:'2026-02-01'},
     {...games[0], id:'other', title:'Week 1', week:null, played_on:'2026-04-04'},
+    {...games[1], id:'old', title:'Old practice', week:10},
+    {...games[0], id:'none', title:'No league', season:' ', week:2},
+    {...games[0], id:'legacy', title:'Legacy', season:undefined, week:undefined},
   );
   await page.goto(base);
   await page.getByRole('button', {name:'Filters', exact:true}).click();
   const sort = page.getByRole('combobox', {name:'Sort library'});
+  const season = page.getByRole('combobox', {name:'Season',exact:true});
   const list = page.locator('.gameList');
-  const headings = list.getByRole('heading', {level:2});
+  const headings = list.getByRole('heading');
   const titles = list.locator('.gameRowTitle strong');
-  const unassigned = ['Week 1', 'Ungrouped uploads'];
+  const unassigned = ['No league','Legacy','Ungrouped uploads'];
   assert.equal(await sort.inputValue(), 'recent');
   assert.equal(await headings.count(), 0);
   assert.equal(await titles.first().textContent(), 'Week 1');
   await sort.selectOption({label:'Week ascending'});
-  assert.deepEqual(await headings.allTextContents(), ['Week 2','Week 10','No week']);
-  assert.deepEqual(await titles.allTextContents(), ['Scrimmage','Comparison Game','Practice Fixture',...unassigned]);
+  assert.deepEqual(await season.locator('option').allTextContents(), ['All seasons',latest,previous]);
+  assert.deepEqual(await list.getByRole('heading', {level:2}).allTextContents(), [latest,previous,'No season']);
+  assert.deepEqual(await headings.allTextContents(),
+    [latest,'Week 2','Week 10','No week',previous,'Week 2','Week 10','No season','Week 2','No week']);
+  assert.deepEqual(await titles.allTextContents(),
+    ['Scrimmage','Practice Fixture','Week 1','Comparison Game','Old practice',...unassigned]);
   assert.equal(await list.locator('.gameRowWeek').count(), 0);
-  assert.match(await list.locator('.gameRow').nth(0).textContent(), /Spring/);
-  assert.match(await list.locator('.gameRow').nth(1).textContent(), /Autumn/);
+  assert.doesNotMatch((await list.locator('.gameRow').allTextContents()).join(' '), /flam/i);
   assert.deepEqual(await list.locator('.gameRow').evaluateAll(rows => rows.map(row =>
-    document.getElementById(row.getAttribute('aria-describedby'))?.textContent)),
-    ['Week 2','Week 2','Week 10','No week','No week']);
+    row.getAttribute('aria-describedby')?.split(' ').map(id => document.getElementById(id)?.textContent) ?? null)),
+    [[latest,'Week 2'],[latest,'Week 10'],[latest,'No week'],[previous,'Week 2'],[previous,'Week 10'],
+      ['No season','Week 2'],['No season','No week'],null]);
   await sort.selectOption({label:'Week descending'});
-  assert.deepEqual(await headings.allTextContents(), ['Week 10','Week 2','No week']);
-  assert.deepEqual(await titles.allTextContents(), ['Practice Fixture','Scrimmage','Comparison Game',...unassigned]);
-  await page.getByRole('combobox', {name:'Season',exact:true}).selectOption('Spring');
+  assert.deepEqual(await titles.allTextContents(),
+    ['Practice Fixture','Scrimmage','Week 1','Old practice','Comparison Game',...unassigned]);
+  await page.locator('#library-search').fill('FLAM 27/28');
+  assert.deepEqual(await titles.allTextContents(), ['Practice Fixture','Scrimmage','Week 1']);
+  await season.selectOption(latest);
   await page.locator('#library-search').fill('Woche 2');
-  assert.deepEqual(await headings.allTextContents(), ['Week 2']);
+  assert.deepEqual(await headings.allTextContents(), [latest,'Week 2']);
   assert.deepEqual(await titles.allTextContents(), ['Scrimmage']);
   await page.locator('#library-search').fill('No results');
   assert.equal(await headings.count(), 0);
   await list.getByRole('button', {name:'Clear filters'}).click();
   await page.getByLabel('Language').selectOption('de');
   assert.equal(await page.locator('#library-sort option:checked').textContent(), 'Woche absteigend');
-  assert.deepEqual(await headings.allTextContents(), ['Woche 10','Woche 2','Ohne Woche']);
+  assert.deepEqual(await headings.allTextContents(),
+    [latest,'Woche 10','Woche 2','Ohne Woche',previous,'Woche 10','Woche 2','Ohne Saison','Woche 2','Ohne Woche']);
   for (const width of [320,401]) {
     await page.setViewportSize({width,height:800});
     assert.ok(await headings.evaluateAll(nodes => nodes.every(node =>
@@ -6495,8 +6507,61 @@ test('session week sorting groups filtered rows numerically and keeps missing we
   }
   await page.locator('#library-sort').selectOption('oldest');
   assert.equal(await headings.count(), 0);
-  assert.equal(await list.locator('.gameRowWeek').count(), 3);
+  assert.equal(await list.locator('.gameRowWeek').count(), 5);
   assert.equal(await titles.last().textContent(), 'Week 1');
+});
+
+test('session week order supports compact and international season names, free text and stable ties', async t => {
+  const {page,games} = await fixture(t,true,'player');
+  const long = 'Long'.repeat(20);
+  const seasons = [
+    'FLAM 27/28','FLAM 27/28 U17/18','Team 16-19 FLAM 27/28','U16-19 FLAM 27/28','U17/18 FLAM 27/28',
+    'ALFA 2026/27','FLAM 2627','FLAM2627','FLAM 2025–26','Fall 2','Fall 10',long,'U17/18',
+  ];
+  Object.assign(games[0], {season:seasons[0],week:1,title:'Zulu',played_on:'2026-03-01'});
+  Object.assign(games[1], {season:seasons[0],week:1,title:'Alpha',played_on:'2026-03-01'});
+  games.push(
+    ...seasons.slice(1).reverse().map((season,i) => ({...games[0],id:'season'+i,season,title:season})),
+    {...games[0], id:'newer', title:'Newer', played_on:null, created_at:'2026-03-02'},
+  );
+  await page.setViewportSize({width:320,height:800});
+  await page.goto(base);
+  await page.locator('.libraryFilterButton').click();
+  await page.locator('#library-sort').selectOption('week-desc');
+  const list = page.locator('.gameList');
+  assert.deepEqual(await list.getByRole('heading',{level:2}).allTextContents(), seasons);
+  assert.deepEqual(await list.locator('.gameRowTitle strong').allTextContents(),
+    ['Newer','Alpha','Zulu',...seasons.slice(1),'Ungrouped uploads']);
+  assert.equal(await list.locator('.gameRowEdit').count(), 0);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.locator('#library-search').fill('Ungrouped uploads');
+  assert.equal(await list.getByRole('heading').count(), 0);
+  await list.getByRole('button',{name:/Ungrouped uploads/}).click();
+  await page.getByRole('heading',{name:'Ungrouped uploads'}).waitFor();
+});
+
+test('editing a session season and week regroups the visible rows without losing pencil focus', async t => {
+  const {page,games} = await fixture(t);
+  Object.assign(games[0], {season:'FLAM 26/27',week:8});
+  Object.assign(games[1], {season:'FLAM 27/28',week:2});
+  await page.route('**/mock-api/api/games/fixture-session', route =>
+    route.fulfill({json:Object.assign(games[0],route.request().postDataJSON())}));
+  await page.goto(base);
+  await page.locator('.libraryFilterButton').click();
+  await page.locator('#library-sort').selectOption('week-asc');
+  const list = page.locator('.gameList');
+  const pencil = list.locator('.gameListEntry').filter({hasText:'Practice Fixture'}).locator('.gameRowEdit');
+  await pencil.press('Enter');
+  const dialog = page.getByRole('dialog',{name:'Edit session'});
+  await dialog.locator('input[name=season]').fill('FLAM 27/28');
+  await dialog.getByLabel('Week',{exact:true}).fill('1');
+  await dialog.getByRole('button',{name:'Save session'}).click();
+  await dialog.waitFor({state:'detached'});
+  await page.waitForFunction(() => document.activeElement?.classList.contains('gameRowEdit'));
+  assert.ok(await pencil.evaluate(button => button === document.activeElement));
+  assert.deepEqual(await list.getByRole('heading').allTextContents(), ['FLAM 27/28','Week 1','Week 2']);
+  assert.equal(await list.locator('.gameRowTitle strong').first().textContent(),'Practice Fixture');
+  assert.equal(await page.locator('#library-sort').inputValue(), 'week-asc');
 });
 
 test('session type filter includes Scout and filters rows by kind', async t => {

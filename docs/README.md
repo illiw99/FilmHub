@@ -46,10 +46,14 @@ Choose **New session** and a kind. The date starts at today and can be changed.
 picker. Clear the number when a week no longer applies.
 
 Under **Sessions → Filters → Sort library**, choose **Week ascending** or
-**Week descending** to group the visible sessions under numbered dividers.
-Weeks sort numerically, not alphabetically. **No week** stays last in both
-directions. Use the season filter to limit the list to a single competition.
-The other sort orders keep their existing layout.
+**Week descending**. The list groups sessions by season first. For example,
+Week 1 of FLAM 27/28 stays separate from Week 1 of FLAM 26/27. Seasons
+with recognizable years appear newest first, followed by named seasons
+without a year, then **No season**. Within each season the selected order
+applies to the week numbers. **No week** comes last in both directions.
+Film Hub does not infer a week from a title or date. Ungrouped uploads are
+separate from sessions and remain at the end. Use the season filter to
+show only one competition. Other sort orders keep their existing layout.
 
 Pick a season from the team’s list or type a new one such as `FLAM 26/27`.
 Press Enter to save a choice, or save the session with the new season.

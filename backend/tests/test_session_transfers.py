@@ -189,16 +189,16 @@ def test_transfer_permissions_discovery_and_stale_selection(accounts, monkeypatc
     login(client, "other")
     assert client.get(TARGETS).status_code == 403
     with sessions.begin() as db:
-        db.get(Membership, "player").role = "manager"
+        db.get(Membership, "player").role = "coach"
         db.add(Team(id="hidden", name="Hidden", deleted_at=now()))
         db.add(Organization(id="foreign", name="Another club"))
         db.flush()
         db.add(Team(id="away", name="Away", organization_id="foreign"))
     login(client, "player")
-    assert client.get(TARGETS).json() == []
-    assert client.post(TRANSFER, headers=ORIGIN, json=MOVE).status_code == 404
+    assert client.get(TARGETS).status_code == 403
+    assert client.post(TRANSFER, headers=ORIGIN, json=MOVE).status_code == 403
     with sessions.begin() as db:
-        db.add(Membership(id="both", team_id="other", user_id="player", role="manager"))
+        db.add(OrganizationAdmin(organization_id=INITIAL_ORGANIZATION, user_id="player"))
     assert client.get(TARGETS).json() == [{"id": "other", "name": "Other"}]
     assert client.get("/api/games/other-game/transfer-targets").status_code == 404
     assert (
@@ -211,8 +211,8 @@ def test_transfer_permissions_discovery_and_stale_selection(accounts, monkeypatc
     )
     assert client.post(TRANSFER, headers=ORIGIN, json=COPY).status_code == 200
     with sessions.begin() as db:
-        db.get(Membership, "both").role = "coach"
-    assert client.post(TRANSFER, headers=ORIGIN, json=MOVE).status_code == 404
+        db.delete(db.get(OrganizationAdmin, (INITIAL_ORGANIZATION, "player")))
+    assert client.post(TRANSFER, headers=ORIGIN, json=MOVE).status_code == 403
     login(client)
     for target in ["hidden", "away", "missing"]:
         assert (
@@ -229,7 +229,7 @@ def test_transfer_permissions_discovery_and_stale_selection(accounts, monkeypatc
         assert client.post(TRANSFER, json=body, headers=ORIGIN).status_code == 422
     with sessions.begin() as db:
         assert db.get(Game, "match").team_id == INITIAL_TEAM
-        db.get(Membership, "player").role = "coach"
+        db.delete(db.get(Membership, "player"))
         db.add(OrganizationAdmin(organization_id=INITIAL_ORGANIZATION, user_id="player"))
     login(client, "player")
     assert client.get(TARGETS).json() == [{"id": "other", "name": "Other"}]

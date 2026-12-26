@@ -113,18 +113,15 @@ export function MemberRow({
   mutate,
   busy,
   self,
-  platform,
 }: {
   member: Member;
   teams: ClubTeam[];
   mutate: Mutation;
   busy: boolean;
   self: boolean;
-  platform: boolean;
 }) {
   const { t, locale } = useLocale();
   const confirm = useConfirm(member.id);
-  const ownAccess = self && !platform;
   const available = teams.filter(
     (team) => !member.memberships.some((ms) => ms.team_id === team.id),
   );
@@ -137,22 +134,15 @@ export function MemberRow({
             {member.name}
             {self && " (" + t("You") + ")"}
           </strong>
-          {member.is_admin && <span className="adminStatus">{t("Club admin")}</span>}
+          {member.is_admin && <span className="adminStatus">{t("Club manager")}</span>}
           <small>
             {member.memberships
               .map((ms) => teamName(ms.team_id) + " · " + t(roleNames[ms.role]))
-              .join(" / ") || t("No team membership")}
+              .join(" / ") || t(member.is_admin ? "All teams in this club" : "No team membership")}
           </small>
         </span>
         <ActionIcon name="chevron" />
       </summary>
-      {ownAccess && (
-        <p>
-          {t(
-            "You can assign yourself as a player or coach. Only another administrator can change your manager role.",
-          )}
-        </p>
-      )}
       {!member.memberships.length && !member.is_admin && (
         <div className="orgDelete">
           <button
@@ -175,13 +165,6 @@ export function MemberRow({
       )}
       {member.memberships.map((ms) => {
         const name = teamName(ms.team_id);
-        if (ownAccess && ms.role === "manager")
-          return (
-            <div key={ms.membership_id} className="clubItem">
-              <strong>{name}</strong>
-              <span>{t("Manager")}</span>
-            </div>
-          );
         const path = "/teams/" + ms.team_id + "/memberships/" + ms.membership_id;
         return (
           <div key={ms.membership_id} className="clubItem">
@@ -204,7 +187,7 @@ export function MemberRow({
                   if (await confirm("Change role", message)) await mutate(path, "PATCH", { role });
                 }}
               >
-                <TeamRoleOptions allowManager={!ownAccess} />
+                <TeamRoleOptions />
               </select>
               <IconButton
                 className="secondary adminDanger"
@@ -267,7 +250,7 @@ export function MemberRow({
           <label>
             {t("Team role")}
             <select name="role">
-              <TeamRoleOptions allowManager={!ownAccess} />
+              <TeamRoleOptions />
             </select>
           </label>
           <button className="secondary" disabled={busy}>
@@ -285,7 +268,6 @@ export function AssignMember({
   members,
   team,
   actor,
-  platform,
   busy,
   mutate,
 }: {
@@ -293,7 +275,6 @@ export function AssignMember({
   members: Member[];
   team: ClubTeam;
   actor?: string | null;
-  platform: boolean;
   busy: boolean;
   mutate: Mutation;
 }) {
@@ -362,7 +343,7 @@ export function AssignMember({
       <label>
         {t("Team role")}
         <select name="role" key={member?.id || ""} disabled={!member || busy}>
-          <TeamRoleOptions allowManager={platform || actor !== member?.id} />
+          <TeamRoleOptions />
         </select>
       </label>
       <button className="primary" type="submit" disabled={!member || busy}>

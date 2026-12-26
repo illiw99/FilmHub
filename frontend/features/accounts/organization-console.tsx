@@ -97,6 +97,7 @@ export default function OrganizationConsole({
   const [revision, setRevision] = useState(0);
   const platform = identity.is_maintainer;
   const current = identity.memberships?.find((m) => m.team_id === identity.team_id);
+  // Older servers only expose management of the active team.
   const managedClub = current?.role === "manager" ? current.organization_id : undefined;
   useEffect(() => {
     if (!platform) {
@@ -227,7 +228,7 @@ export default function OrganizationConsole({
           !identity.organizations?.some((org) => org.id === active.id && org.is_admin) ? (
             <section className="ownTeam">
               <div className="teamSettingsBar">
-                <p>{t("You manage this team. Club-wide settings are managed by a club admin.")}</p>
+                <p>{t("Manage this team’s branding and members.")}</p>
                 <button className="secondary" type="button" disabled={updating} onClick={onRoster}>
                   <ActionIcon name="person" />
                   {t("Team members")}
@@ -716,11 +717,6 @@ function OrganizationWorkspace({
                   const members = data.members.filter((m) =>
                     m.memberships.some((ms) => ms.team_id === team.id),
                   );
-                  const managed = members.some(
-                    (m) =>
-                      !m.disabled &&
-                      m.memberships.some((ms) => ms.team_id === team.id && ms.role === "manager"),
-                  );
                   const path = root + "/teams/" + team.id;
                   return (
                     <section className="clubRow" key={team.id}>
@@ -737,7 +733,6 @@ function OrganizationWorkspace({
                           <h3>{team.name}</h3>
                           <small>
                             {t("Members")}: {members.length}
-                            {!managed && <> · {t("No active manager")}</>}
                           </small>
                         </div>
                         <div className="teamActions">
@@ -787,7 +782,6 @@ function OrganizationWorkspace({
                           members={data.members}
                           team={team}
                           actor={identity.user_id}
-                          platform={platform}
                           busy={saving}
                           mutate={mutate}
                         />
@@ -874,7 +868,6 @@ function OrganizationWorkspace({
                     members={data.members}
                     team={selectedTeam}
                     actor={identity.user_id}
-                    platform={platform}
                     busy={saving}
                     mutate={mutate}
                   />
@@ -904,7 +897,6 @@ function OrganizationWorkspace({
                     busy={saving}
                     mutate={mutate}
                     self={member.id === identity.user_id}
-                    platform={platform}
                   />
                 ))}
               </div>

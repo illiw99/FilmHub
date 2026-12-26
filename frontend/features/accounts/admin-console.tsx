@@ -86,6 +86,7 @@ export default function AdminConsole({
   api,
   onClose,
   onChanged,
+  onActiveChanged,
   onTagDraftsChange,
   onOrganizations,
 }: {
@@ -94,6 +95,7 @@ export default function AdminConsole({
   onClose: () => void;
   onChanged: () => void;
   onOrganizations?: (id?: string, invitations?: boolean) => void;
+  onActiveChanged: () => void;
   onTagDraftsChange: (dirty: boolean) => void;
 }) {
   const { t, locale } = useLocale();
@@ -102,7 +104,7 @@ export default function AdminConsole({
   );
   const confirm = useConfirm();
   const roleLabel = (role: string) =>
-    t(role === "manager" ? "Manager" : role === "coach" ? "Coach" : "Player");
+    t(role === "manager" ? "Manager" : role === "coach" ? "Coach" : "Member");
   const [rosterEditor, setRosterEditor] = useState<{
     user: User;
     opener: HTMLButtonElement;
@@ -327,6 +329,10 @@ export default function AdminConsole({
           ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }
           : {}),
       });
+      if ("active_team_id" in result) {
+        onActiveChanged();
+        return true;
+      }
       if (result.link && result.expires_at)
         setLink({ link: result.link, expires_at: result.expires_at });
       setMessage(
@@ -970,7 +976,7 @@ export default function AdminConsole({
                                   "Change role",
                                   locale === "de"
                                     ? `${user.email} bei ${teams.find((team) => team.id === user.team_id)?.name} auf ${roleLabel(role)} ändern?`
-                                    : `Change ${user.email} to ${role} on ${teams.find((team) => team.id === user.team_id)?.name}?`,
+                                    : `Change ${user.email} to ${roleLabel(role)} on ${teams.find((team) => team.id === user.team_id)?.name}?`,
                                   false,
                                 )
                               )

@@ -5,7 +5,7 @@ from datetime import timedelta, timezone
 from fastapi import HTTPException
 from sqlalchemy import delete, select, update
 
-from .account_models import AccountToken, Membership, Team, TeamJoinCode, User, now
+from .account_models import AccountToken, LoginSession, Membership, Team, TeamJoinCode, User, now
 from .accounts import audit
 from .team_memberships import repair_team_selections
 from .models import Film, Game, PlayPreset, PlaybookOption
@@ -52,11 +52,7 @@ def change_retention(db, actor, org_id, team_id, *, restore):
             )
             .values(used=True)
         )
-        db.execute(
-            delete(TeamJoinCode).where(
-                TeamJoinCode.issuer_id.in_(select(Membership.id).filter_by(team_id=team.id))
-            )
-        )
+        db.execute(delete(TeamJoinCode).where(TeamJoinCode.team_id == team.id))
     audit(
         db,
         actor.user_id,
@@ -76,6 +72,7 @@ def detach_members(db, team_id):
         select(User)
         .where(
             (User.default_team_id == team_id)
+            | User.id.in_(select(LoginSession.user_id).filter_by(active_team_id=team_id))
             | User.id.in_(select(Membership.user_id).filter_by(team_id=team_id))
         )
         .order_by(User.id)
@@ -83,9 +80,7 @@ def detach_members(db, team_id):
         .execution_options(populate_existing=True)
     ).all()
     members = db.scalars(select(Membership).filter_by(team_id=team_id).with_for_update()).all()
-    db.execute(
-        delete(TeamJoinCode).where(TeamJoinCode.issuer_id.in_([member.id for member in members]))
-    )
+    db.execute(delete(TeamJoinCode).where(TeamJoinCode.team_id == team_id))
     db.execute(
         delete(AccountToken).where(AccountToken.team_id == team_id, AccountToken.kind == "invite")
     )
@@ -93,7 +88,7 @@ def detach_members(db, team_id):
     for member in members:
         db.delete(member)
     db.flush()
-    repair_team_selections(db, users, team_id)
+    repair_team_selections(db, users, team_id, deleting_team=True)
 
 
 def expired_team(db, blocked):

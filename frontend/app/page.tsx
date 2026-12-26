@@ -1662,6 +1662,7 @@ function FilmRoom({
                   ? (id, invitations) => void openManagement("/clubs", id, invitations)
                   : undefined
               }
+              onActiveChanged={teamActions.onSwitch}
               onTagDraftsChange={setHasTagDrafts}
               api={api}
               onClose={closeAccountPage}
@@ -1705,8 +1706,8 @@ function FilmRoom({
               {t(
                 supportsTeams
                   ? identity.organizations?.length
-                    ? "Your club admin can assign a team, or you can join using a team code."
-                    : "Join with a private code from your team manager."
+                    ? "Your club manager can assign a team, or you can join using a team code."
+                    : "Join with a private code from your club manager."
                   : "You don’t have a team membership yet. Contact your maintainer for access to the library.",
               )}
             </p>

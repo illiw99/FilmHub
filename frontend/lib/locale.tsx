@@ -2,8 +2,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
 const german = {
-  "Restore the team from Trash and assign another active manager before disabling this account.":
-    "Stelle das Team aus dem Papierkorb wieder her und weise zuerst eine weitere aktive Teamleitung zu.",
   "The 30-day restore period has expired.":
     "Die Wiederherstellungsfrist von 30 Tagen ist abgelaufen.",
   "This team is already in Trash.": "Dieses Team ist bereits im Papierkorb.",
@@ -45,6 +43,14 @@ const german = {
     "Die Einheit wurde geändert. Aktualisiere die Seite und versuche es erneut.",
   "Could not confirm the transfer. Check the destination before trying again.":
     "Übertragung nicht bestätigt. Prüfe vor einem erneuten Versuch das Zielteam.",
+  "Club role": "Vereinsrolle",
+  "All teams in this club": "Alle Teams im Verein",
+  "This grants access to every team in this club.":
+    "Dies gewährt Zugriff auf alle Teams dieses Vereins.",
+  "Member permissions": "Mitgliederrechte",
+  "Allow members to edit statistics": "Mitglieder dürfen Statistiken bearbeiten",
+  "Everyone can view the breakdown. Coaches and club managers can always edit.":
+    "Alle können die Analyse ansehen. Coaches und Vereinsmanager dürfen sie immer bearbeiten.",
   "Team logo": "Teamlogo",
   "Team color": "Teamfarbe",
   "Use club color": "Vereinsfarbe übernehmen",
@@ -99,16 +105,14 @@ const german = {
   "All active members already belong to this team.":
     "Alle aktiven Mitglieder gehören bereits zu diesem Team.",
   "No active club members.": "Keine aktiven Vereinsmitglieder.",
-  "You can assign yourself as a player or coach. Only another administrator can change your manager role.":
-    "Du kannst dich selbst als Spieler oder Coach zuweisen. Nur ein anderer Admin kann deine Rolle als Teamleitung ändern.",
   "Open team settings": "Teameinstellungen öffnen",
   "Teams to move or delete": "Zu verschiebende oder zu löschende Teams",
   "Open club": "Verein öffnen",
-  "Admin access": "Adminrechte",
+  "Manager access": "Managerrechte",
   "Club workspace": "Vereinsbereich",
   "Team transfers": "Teamübertragungen",
-  "Select a club to manage its administrators and transfer teams. Use the team huddle to manage its roster, branding and invitations.":
-    "Verwalte Adminrechte und Teamübertragungen. Über das Gruppensymbol gelangst du zu Mitgliedern, Vereinsdesign und Einladungen.",
+  "Assign club managers and transfer teams here. Use the team huddle to manage its roster, branding and invitations.":
+    "Verwalte Vereinsmanager und Teamübertragungen. Über das Gruppensymbol gelangst du zu Mitgliedern, Vereinsdesign und Einladungen.",
   "Choose a club and assign a team now or later.":
     "Wähle einen Verein und weise das Team jetzt oder später zu.",
   "Open invitations": "Einladungen öffnen",
@@ -121,7 +125,7 @@ const german = {
   "This team still has data. Transfer its contents before deleting it.":
     "Dieses Team enthält noch Daten. Übertrage sie vor dem Löschen auf ein anderes Team.",
   "Remove team memberships and club admin access first.":
-    "Entferne zuerst Teammitgliedschaften und Vereinsadminrechte.",
+    "Entferne zuerst Teammitgliedschaften und Vereinsmanagerrechte.",
   "Club member": "Vereinsmitglied",
   "No club": "Kein Verein",
   "Add to club": "Zum Verein hinzufügen",
@@ -132,8 +136,8 @@ const german = {
   "No team assigned yet.": "Noch keinem Team zugewiesen.",
   "Club membership does not grant film access. Choose a team and role separately.":
     "Die Mitgliedschaft im Verein gewährt keinen Videozugriff. Wähle Team und Rolle separat.",
-  "Your club admin can assign a team, or you can join using a team code.":
-    "Dein Vereinsadmin kann dir ein Team zuweisen. Alternativ kannst du mit einem Teamcode beitreten.",
+  "Your club manager can assign a team, or you can join using a team code.":
+    "Dein Vereinsmanager kann dir ein Team zuweisen. Alternativ kannst du mit einem Teamcode beitreten.",
   "Delete club": "Verein löschen",
   "Delete empty team": "Leeres Team löschen",
   "Move or delete all teams before deleting this club.":
@@ -145,8 +149,7 @@ const german = {
   "Removed club member": "Vereinsmitglied entfernt",
   "Club access": "Vereinszugriff",
   "Your team": "Dein Team",
-  "You manage this team. Club-wide settings are managed by a club admin.":
-    "Du verwaltest dieses Team. Die Einstellungen des gesamten Vereins verwaltet ein Vereinsadmin.",
+  "Manage this team’s branding and members.": "Verwalte das Teamdesign und die Mitglieder.",
   "Assign team later": "Team später zuweisen",
   "No team": "Kein Team",
   "Add a team after assigning a club.": "Weise zuerst einen Verein und danach ein Team zu.",
@@ -168,8 +171,8 @@ const german = {
   "Comment deleted": "Kommentar gelöscht",
   Club: "Verein",
   Clubs: "Vereine",
-  "Club admin": "Vereinsadmin",
-  "Club admins": "Vereinsadmins",
+  "Club manager": "Vereinsmanager",
+  "Club managers": "Vereinsmanager",
   "Club settings": "Vereinseinstellungen",
   "Club name": "Vereinsname",
   "Club management": "Vereinsverwaltung",
@@ -195,8 +198,8 @@ const german = {
   "Only the latest 500 events are shown.": "Angezeigt werden die letzten 500 Ereignisse.",
   "Created club": "Verein erstellt",
   "Updated club": "Verein geändert",
-  "Club admin added": "Vereinsadmin hinzugefügt",
-  "Club admin removed": "Vereinsadmin entfernt",
+  "Club manager added": "Vereinsmanager hinzugefügt",
+  "Club manager removed": "Vereinsmanager entfernt",
   "Moved team": "Team verschoben",
   "Team created": "Team erstellt",
   "Team updated": "Team geändert",
@@ -218,11 +221,11 @@ const german = {
   "Save settings": "Speichern",
   Settings: "Einstellungen",
   "Choose account": "Konto auswählen",
-  "Add administrator": "Admin hinzufügen",
-  "Remove administrator": "Admin entfernen",
-  "Club admins manage teams and members. Film access requires a separate team membership.":
-    "Vereinsadmins verwalten Teams und Mitglieder. Für Videozugriff ist eine eigene Teammitgliedschaft erforderlich.",
-  "No club admins yet.": "Noch keine Vereinsadmins.",
+  "Add manager": "Manager hinzufügen",
+  "Remove manager": "Manager entfernen",
+  "Club managers manage members and can view and edit film and statistics for every team in the club.":
+    "Vereinsmanager verwalten Mitglieder und können Videos und Statistiken aller Teams im Verein ansehen und bearbeiten.",
+  "No club managers yet.": "Noch keine Vereinsmanager.",
   Members: "Mitglieder",
   "Manage memberships": "Mitgliedschaften verwalten",
   "Search members": "Mitglieder suchen",
@@ -235,21 +238,17 @@ const german = {
     "Lade neue Konten per E-Mail ein. Bestehende Mitglieder kannst du unter „Mitglieder“ weiteren Teams zuweisen.",
   "Move to club": "In anderen Verein verschieben",
   "Move team": "Team verschieben",
-  "No active manager": "Keine aktive Teamleitung",
-  "Assign a manager": "Teamleitung zuweisen",
   "No team membership": "Keine Teammitgliedschaft",
-  "Join with a private code from your team manager.":
-    "Tritt mit einem persönlichen Code deiner Teamleitung bei.",
+  "Join with a private code from your club manager.":
+    "Tritt mit einem persönlichen Code deiner Vereinsleitung bei.",
   "Ask another administrator to change your own team permissions.":
     "Bitte einen anderen Admin, deine eigenen Teamrechte zu ändern.",
   "The current team has changed. Reload Film Hub.":
     "Das aktive Team hat sich geändert. Lade Film Hub neu.",
-  "Assign another active manager before removing the last manager.":
-    "Weise zuerst eine weitere aktive Teamleitung zu.",
   "Unable to load this club.": "Dieser Verein konnte nicht geladen werden.",
   Code: "Code",
   Create: "Erstellen",
-  Manager: "Teamleitung",
+  Manager: "Vereinsmanager",
   "Add team": "Team hinzufügen",
   "Remove from team": "Aus Team entfernen",
   Memberships: "Mitgliedschaften",
@@ -274,8 +273,8 @@ const german = {
   "Default team saved.": "Standardteam gespeichert.",
   "You’ll manage the new team. Your other memberships won’t change.":
     "Du leitest das neue Team. Deine anderen Mitgliedschaften bleiben bestehen.",
-  "Enter the one-time code from your team manager.":
-    "Gib den einmaligen Code deiner Teamleitung ein.",
+  "Enter the one-time code from your club manager.":
+    "Gib den einmaligen Code deiner Vereinsleitung ein.",
   "This code is invalid or expired. Ask for a new code.":
     "Dieser Code ist ungültig oder abgelaufen. Bitte fordere einen neuen an.",
   "You already belong to this team.": "Du gehörst bereits zu diesem Team.",
@@ -286,8 +285,8 @@ const german = {
   "Reload Film Hub": "Film Hub neu laden",
   "Discard unsaved edits and pending uploads and change teams?":
     "Ungespeicherte Eingaben und ausstehende Uploads verwerfen und das Team wechseln?",
-  "Create a team or join one with a code from your team manager.":
-    "Erstelle ein Team oder tritt mit einem Code deiner Teamleitung bei.",
+  "Create a team or join one with a code from your club manager.":
+    "Erstelle ein Team oder tritt mit einem Code deiner Vereinsleitung bei.",
   "Edit user": "Konto bearbeiten",
   "Display name": "Anzeigename",
   "Login email": "E-Mail für die Anmeldung",
@@ -918,7 +917,6 @@ const german = {
     "Das Eingabefenster wurde blockiert. Erlaube Pop-ups für Film Hub und versuche es erneut.",
   "Team library": "Team-Bibliothek",
   Coach: "Coach",
-  Player: "Spieler",
   "Admin console": "Admin-Konsole",
   Console: "Konsole",
   "Back to film": "Zurück zum Film",

@@ -12,7 +12,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
 from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
-from sqlalchemy import delete, or_, select, text, update
+from sqlalchemy import case, delete, or_, select, text, update
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 from . import config
@@ -141,7 +141,10 @@ def personal_details(user: User):
     return {key: getattr(user, key) for key in PersonalDetails.model_fields}
 
 
-TeamRole = Literal["manager", "coach", "player"]
+TeamRole = Literal["coach", "player"]
+# Only the effective identity can carry a club manager grant. All assignment
+# and invitation schemas use TeamRole, never EffectiveRole.
+EffectiveRole = Literal["manager", "coach", "player"]
 
 
 class Club(BaseModel):
@@ -159,12 +162,14 @@ class TeamMembership(BaseModel):
     logo_version: str | None
     team_id: str
     team_name: str
-    role: TeamRole
+    role: EffectiveRole
+    members_can_edit_stats: bool
 
 
 class Identity(PersonalDetails):
     username: str
-    role: TeamRole | None
+    role: EffectiveRole | None
+    can_edit_stats: bool = False
     mode: str
     email: str = ""
     is_maintainer: bool = False
@@ -202,25 +207,36 @@ def profile_identity(user: Identity, db: Session):
             else None
         )
         return user.model_copy(
-            update={"team_name": team.name if team else None, "avatar_version": version}
+            update={
+                "team_name": team.name if team else None,
+                "avatar_version": version,
+                "can_edit_stats": user.can_coach,
+            }
         )
+    access = db.execute(
+        effective_teams(user.user_id)
+        .add_columns(
+            Team.name,
+            Team.organization_id,
+            Organization.name.label("organization_name"),
+            Team.color,
+            Team.logo_version,
+        )
+        .join(Organization, Organization.id == Team.organization_id)
+        .order_by(Organization.name, Organization.id, Team.name, Team.id)
+    ).all()
     memberships = [
         TeamMembership(
-            team_id=team.id,
-            team_name=team.name,
-            role=role,
-            organization_id=team.organization_id,
-            organization_name=org_name,
-            color=team.color,
-            logo_version=team.logo_version,
+            team_id=row.team_id,
+            team_name=row.name,
+            role=row.role,
+            members_can_edit_stats=row.members_can_edit_stats,
+            organization_id=row.organization_id,
+            organization_name=row.organization_name,
+            color=row.color,
+            logo_version=row.logo_version,
         )
-        for team, org_name, role in db.execute(
-            select(Team, Organization.name, Membership.role)
-            .join(Organization, Organization.id == Team.organization_id)
-            .join(Membership, Membership.team_id == Team.id)
-            .where(Membership.user_id == user.user_id, Team.deleted_at.is_(None))
-            .order_by(Organization.name, Organization.id, Team.name, Team.id)
-        )
+        for row in access
     ]
     clubs = [
         Club(
@@ -244,7 +260,11 @@ def profile_identity(user: Identity, db: Session):
     ]
     by_team = {item.team_id: item for item in memberships}
     default = (
-        user.default_team_id if user.default_team_id in by_team else min(by_team, default=None)
+        user.default_team_id
+        if user.default_team_id in by_team
+        else min(
+            (row.team_id for row in access if row.assigned), default=min(by_team, default=None)
+        )
     )
     selected = by_team.get(user.team_id) or by_team.get(default)
     return user.model_copy(
@@ -255,6 +275,7 @@ def profile_identity(user: Identity, db: Session):
             "team_id": selected.team_id if selected else None,
             "team_name": selected.team_name if selected else None,
             "role": selected.role if selected else None,
+            "can_edit_stats": can_edit_stats(selected) if selected else False,
             "avatar_version": version,
         }
     )
@@ -292,18 +313,46 @@ def visible_memberships():
     return select(Membership).join(Team).where(Team.deleted_at.is_(None))
 
 
+def effective_teams(user_id, *, include_hidden=False):
+    """Roster assignments and club grants are independent paths to a team."""
+    manager = OrganizationAdmin.user_id.is_not(None)
+    assigned = Membership.id.is_not(None)
+    query = (
+        select(
+            Team.id.label("team_id"),
+            case((manager, "manager"), else_=Membership.role).label("role"),
+            Team.members_can_edit_stats,
+            assigned.label("assigned"),
+        )
+        .select_from(Team)
+        .outerjoin(Membership, (Membership.team_id == Team.id) & (Membership.user_id == user_id))
+        .outerjoin(
+            OrganizationAdmin,
+            (OrganizationAdmin.organization_id == Team.organization_id)
+            & (OrganizationAdmin.user_id == user_id),
+        )
+        .where(assigned | manager)
+    )
+    return query if include_hidden else query.where(Team.deleted_at.is_(None))
+
+
+def can_edit_stats(access):
+    return access.role in ("coach", "manager") or access.members_can_edit_stats
+
+
 def preferred_membership(db, user, active_team_id=None):
-    # Preferences never confer access. Resolve the current role on every request.
-    return db.scalar(
-        visible_memberships()
-        .where(Membership.user_id == user.id)
+    # Preserve the user's explicit team, then their default, then prefer an
+    # assigned team to a club-wide fallback when no preference has been set.
+    return db.execute(
+        effective_teams(user.id)
         .order_by(
-            (Membership.team_id == active_team_id).desc(),
-            (Membership.team_id == user.default_team_id).desc(),
-            Membership.team_id,
+            (Team.id == active_team_id).desc(),
+            (Team.id == user.default_team_id).desc(),
+            Membership.id.is_not(None).desc(),
+            Team.id,
         )
         .limit(1)
-    )
+    ).first()
 
 
 def signed_in_identity(db, user, active_team_id=None):
@@ -312,6 +361,7 @@ def signed_in_identity(db, user, active_team_id=None):
         username=user.name,
         **personal_details(user),
         role=membership.role if membership else None,
+        can_edit_stats=can_edit_stats(membership) if membership else False,
         mode="accounts",
         email=user.email,
         is_maintainer=user.is_maintainer,
@@ -889,9 +939,7 @@ def delete_team(
             .values(team_id=payload.destination_team_id)
         )
         # A merge never elevates an existing destination membership or replaces its tags.
-        db.execute(
-            delete(TeamJoinCode).where(TeamJoinCode.issuer_id.in_([m.id for m in source_members]))
-        )
+        db.execute(delete(TeamJoinCode).where(TeamJoinCode.team_id == team_id))
         for member in source_members:
             if member.user_id in destination_members:
                 db.delete(member)
@@ -1367,30 +1415,6 @@ def update_membership_tags(
     return {"tags": previous, "tags_version": payload.version}
 
 
-def protect_last_manager(db, member, user):
-    """Call after locking the team, before removing an active manager."""
-    if member.role != "manager" or user.disabled:
-        return
-    other = db.scalar(
-        select(Membership.id)
-        .join(User)
-        .where(
-            Membership.team_id == member.team_id,
-            Membership.user_id != member.user_id,
-            Membership.role == "manager",
-            User.disabled.is_(False),
-        )
-        .limit(1)
-    )
-    if not other:
-        if db.get(Team, member.team_id).deleted_at is not None:
-            raise HTTPException(
-                409,
-                "Restore the team from Trash and assign another active manager before disabling this account.",
-            )
-        raise HTTPException(409, "Assign another active manager before removing the last manager.")
-
-
 @router.patch("/admin/users/{user_id}")
 def change_user(
     user_id: str,
@@ -1437,22 +1461,9 @@ def change_user(
         raise HTTPException(
             409, "This account has multiple memberships and cannot be transferred here."
         )
-    for member in memberships:
-        if (
-            disabled
-            or (payload.team_id is not None and payload.team_id != member.team_id)
-            or (payload.role and payload.role != "manager")
-        ):
-            protect_last_manager(db, member, user)
     if disabled != user.disabled:
         if disabled:
-            db.execute(
-                delete(TeamJoinCode).where(
-                    TeamJoinCode.issuer_id.in_(
-                        select(Membership.id).where(Membership.user_id == user_id)
-                    )
-                )
-            )
+            db.execute(delete(TeamJoinCode).where(TeamJoinCode.issuer_user_id == user_id))
         audit(db, actor.user_id, "user.disable" if disabled else "user.enable", user.id)
     if maintaining != user.is_maintainer:
         audit(
@@ -1490,8 +1501,6 @@ def change_user(
             )
         if membership:
             membership.role = role
-            if old_team != team_id or role != "manager":
-                db.execute(delete(TeamJoinCode).where(TeamJoinCode.issuer_id == membership.id))
             if old_team != team_id:
                 membership.tags = []
                 membership.tags_version += 1
@@ -1591,31 +1600,27 @@ def invite(
     }
 
 
-def team_manager(actor: Identity = Depends(identity), db: Session = Depends(get_db)):
-    if (
-        actor.mode != "accounts"
-        or actor.role != "manager"
-        or not actor.team_id
-        or not actor.user_id
+def lock_club_grant(db, actor, team):
+    # A team lock fixes the club; hold the grant against concurrent revocation.
+    if not db.scalar(
+        select(OrganizationAdmin.user_id)
+        .where(
+            OrganizationAdmin.user_id == actor.user_id,
+            OrganizationAdmin.organization_id == team.organization_id,
+        )
+        .with_for_update(read=True)
     ):
-        raise HTTPException(403, "Team manager access required.")
-    # Team deletion locks teams before memberships. Take a compatible team lock
-    # first so an in-flight transfer cannot deadlock the membership and FK locks.
+        raise HTTPException(403, "Club manager access required.")
+
+
+def team_manager(actor: Identity = Depends(identity), db: Session = Depends(get_db)):
+    if actor.mode != "accounts" or actor.role != "manager" or not actor.team_id:
+        raise HTTPException(403, "Club manager access required.")
     team = lock_team_for_reference(db, actor.team_id)
     if not team:
-        raise HTTPException(403, "Team manager access required.")
+        raise HTTPException(403, "Club manager access required.")
+    lock_club_grant(db, actor, team)
     return actor
-
-
-def lock_manager_membership(db, actor):
-    membership = db.scalar(
-        select(Membership)
-        .where(Membership.user_id == actor.user_id, Membership.team_id == actor.team_id)
-        .with_for_update()
-        .execution_options(populate_existing=True)
-    )
-    if not membership or membership.role != "manager":
-        raise HTTPException(403, "Team manager access required.")
 
 
 def prevent_cross_team_invite(db, email, team_id):
@@ -1637,10 +1642,9 @@ def prevent_cross_team_invite(db, email, team_id):
 def create_team_member(
     payload: DirectMember, actor: Identity = Depends(team_manager), db: Session = Depends(get_db)
 ):
-    if payload.team_id != actor.team_id or payload.role == "manager":
-        raise HTTPException(403, "Team manager access required.")
+    if payload.team_id != actor.team_id:
+        raise HTTPException(403, "Club manager access required.")
     lock_registration_emails(db, payload.email)
-    lock_manager_membership(db, actor)
     prevent_cross_team_invite(db, payload.email, actor.team_id)
     try:
         return create_member_for_team(payload, actor, db, scoped_invites=True)
@@ -1654,10 +1658,9 @@ def create_team_member(
 def invite_team_member(
     payload: Invite, actor: Identity = Depends(team_manager), db: Session = Depends(get_db)
 ):
-    if payload.team_id != actor.team_id or payload.role == "manager":
-        raise HTTPException(403, "Team manager access required.")
+    if payload.team_id != actor.team_id:
+        raise HTTPException(403, "Club manager access required.")
     lock_registration_emails(db, payload.email)
-    lock_manager_membership(db, actor)
     if db.scalar(select(User).where(User.email == payload.email)):
         raise HTTPException(409, "Unable to issue invitation. Contact a maintainer.")
     token, link = token_link(
@@ -1764,7 +1767,11 @@ def safe_organization_details(event):
         changes = event.details.get("changes", {})
         if event.action == "memberships.update" and "team_id" in changes:
             return {}
-        allowed = {key: changes[key] for key in ("name", "color", "role") if key in changes}
+        allowed = {
+            key: changes[key]
+            for key in ("name", "color", "role", "members_can_edit_stats")
+            if key in changes
+        }
         if allowed:
             return {"changes": allowed}
     return {}

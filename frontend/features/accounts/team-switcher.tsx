@@ -10,9 +10,9 @@ import { BrandMark } from "./branding";
 import "./team-switcher.css";
 
 export const roleNames = {
-  manager: "Manager",
+  manager: "Club manager",
   coach: "Coach",
-  player: "Player",
+  player: "Member",
 } as const satisfies Record<TeamRole, TranslationKey>;
 
 export type TeamProps = {
@@ -462,7 +462,7 @@ export function TeamsPage({
               <div>
                 <strong>{org.name}</strong>
                 <small>
-                  {t(org.is_admin ? "Club admin" : "Club member")} · {t("No team assigned yet.")}
+                  {t(org.is_admin ? "Club manager" : "Club member")} · {t("No team assigned yet.")}
                 </small>
               </div>
             </div>
@@ -479,7 +479,7 @@ export function TeamsPage({
             />
           </div>
         ) : (
-          !form && <p>{t("Join with a private code from your team manager.")}</p>
+          !form && <p>{t("Join with a private code from your club manager.")}</p>
         )}
         {!form ? (
           <div className="teamsActions">
@@ -519,7 +519,7 @@ export function TeamsPage({
             }}
           >
             <label htmlFor={id}>{t("Join code")}</label>
-            <p id={id + "-hint"}>{t("Enter the one-time code from your team manager.")}</p>
+            <p id={id + "-hint"}>{t("Enter the one-time code from your club manager.")}</p>
             <input
               ref={input}
               id={id}

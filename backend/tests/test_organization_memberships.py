@@ -220,12 +220,7 @@ def test_platform_creation_and_legacy_assignments_add_club_before_team(accounts)
         org,
         INITIAL_ORGANIZATION,
     }
-    assert (
-        admin.patch(
-            "/admin/teams/other/memberships/other", headers=ORIGIN, json={"role": "manager"}
-        ).status_code
-        == 200
-    )
+    delegate(admin, "other")
     with TestClient(app) as manager, TestClient(app) as joining:
         login(manager, "other")
         code = manager.post("/api/team/codes", headers=ORIGIN, json={"role": "player"}).json()[
@@ -280,7 +275,7 @@ def test_delete_team_and_organization_preserves_accounts_and_other_sessions(acco
         path = root + "/teams/" + team
         assert (
             admin.post(
-                f"/admin/teams/{team}/members/other", headers=ORIGIN, json={"role": "manager"}
+                f"/admin/teams/{team}/members/other", headers=ORIGIN, json={"role": "coach"}
             ).status_code
             == 201
         )
@@ -294,9 +289,11 @@ def test_delete_team_and_organization_preserves_accounts_and_other_sessions(acco
             manager.put("/api/me/default-team", headers=ORIGIN, json={"team_id": team}).status_code
             == 200
         )
-        code = manager.post("/api/team/codes", headers=ORIGIN, json={"role": "coach"}).json()[
-            "token"
-        ]
+        assert (
+            club.put("/api/me/active-team", headers=ORIGIN, json={"team_id": team}).status_code
+            == 200
+        )
+        code = club.post("/api/team/codes", headers=ORIGIN, json={"role": "coach"}).json()["token"]
         invited = club.post(
             root + "/invitations",
             headers=ORIGIN,
@@ -447,8 +444,8 @@ def test_club_admin_can_explicitly_join_as_player_or_coach_without_self_granting
     ).json()["id"]
     with TestClient(app) as club:
         me = login(club, "club").json()
-        assert me["team_id"] is None and me["role"] is None and not me["is_maintainer"]
-        assert club.get("/api/films").status_code == 403
+        assert me["team_id"] == INITIAL_TEAM and me["role"] == "manager" and not me["is_maintainer"]
+        assert club.get("/api/films").json() == []
         assert (
             club.post(
                 ROOT + f"/teams/{foreign_team}/members/{account}",
@@ -467,24 +464,32 @@ def test_club_admin_can_explicitly_join_as_player_or_coach_without_self_granting
         )
         path = ROOT + "/teams/other"
         add = path + "/members/" + account
-        assert club.post(add, headers=ORIGIN, json={"role": "manager"}).status_code == 403
-        assert club.get("/api/films").status_code == 403
+        assert club.post(add, headers=ORIGIN, json={"role": "manager"}).status_code == 422
+        assert (
+            club.put("/api/me/active-team", headers=ORIGIN, json={"team_id": "other"}).status_code
+            == 200
+        )
         result = club.post(add, headers=ORIGIN, json={"role": role})
         assert result.status_code == 201
         key = result.json()["membership_id"]
         change = path + "/memberships/" + key
-        assert club.get("/api/me").json()["role"] == role
+        assert club.get("/api/me").json()["role"] == "manager"
+        assert (
+            next(m for m in club.get("/api/team/members").json() if m["membership_id"] == key)[
+                "role"
+            ]
+            == role
+        )
         assert club.get("/api/films").json()[0]["id"] == "other-film"
-        assert club.patch(change, headers=ORIGIN, json={"role": "manager"}).status_code == 403
-        for to_role, expected in [("player", 403), ("coach", 201)]:
+        assert club.patch(change, headers=ORIGIN, json={"role": "manager"}).status_code == 422
+        for to_role in ("player", "coach"):
             assert club.patch(change, headers=ORIGIN, json={"role": to_role}).status_code == 200
             assert (
-                club.post("/api/games", headers=ORIGIN, json={"title": "Test"}).status_code
-                == expected
+                club.post("/api/games", headers=ORIGIN, json={"title": "Test"}).status_code == 201
             )
         assert club.delete(change, headers=ORIGIN).status_code == 200
-        assert club.get("/api/me").json()["role"] is None
-        assert club.get("/api/films").status_code == 403
+        assert club.get("/api/me").json()["role"] == "manager"
+        assert club.get("/api/films").json()[0]["id"] == "other-film"
         assert club.get("/api/me").json()["organizations"][0]["is_admin"]
         history = club.get(ROOT + "/audit").json()
         own = [e for e in history if e["actor"] == account and e["team_id"] == "other"]
@@ -501,28 +506,23 @@ def test_club_admin_can_explicitly_join_as_player_or_coach_without_self_granting
         )
 
 
-def test_self_manager_protection_is_distinct_from_the_last_manager_guard(accounts):
+def test_only_platform_can_grant_or_revoke_club_management(accounts):
     admin, _ = accounts
     login(admin)
-    delegate(admin)
-    member = ROOT + f"/teams/{INITIAL_TEAM}/memberships/"
-    assert (
-        admin.patch(member + "player", headers=ORIGIN, json={"role": "manager"}).status_code == 200
-    )
-    assert (
-        admin.patch(member + "admin", headers=ORIGIN, json={"role": "manager"}).status_code == 200
-    )
+    path = delegate(admin)
+    member = ROOT + f"/teams/{INITIAL_TEAM}/memberships/player"
     with TestClient(app) as club:
         login(club, "player")
-        for role in ["player", "coach", "manager"]:
-            assert (
-                club.patch(member + "player", headers=ORIGIN, json={"role": role}).status_code
-                == 403
-            )
-        assert club.delete(member + "player", headers=ORIGIN).status_code == 403
-        assert club.get("/api/me").json()["role"] == "manager"
-    assert admin.patch(member + "admin", headers=ORIGIN, json={"role": "coach"}).status_code == 200
-    assert admin.delete(member + "player", headers=ORIGIN).status_code == 409
+        assert club.put(path, headers=ORIGIN).status_code == 403
+        assert club.delete(path, headers=ORIGIN).status_code == 403
+        assert club.patch(member, headers=ORIGIN, json={"role": "manager"}).status_code == 422
+        assert admin.delete(path, headers=ORIGIN).status_code == 200
+        assert club.get("/api/me").json()["role"] == "player"
+        assert club.get(ROOT).status_code == 403
+        assert (
+            club.post("/api/games", headers=ORIGIN, json={"title": "Not allowed"}).status_code
+            == 403
+        )
 
 
 def test_standalone_accounts_have_no_implicit_player_role_or_film_rights(accounts):

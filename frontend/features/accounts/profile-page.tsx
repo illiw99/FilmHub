@@ -76,7 +76,7 @@ export default function ProfilePage({
     ...(activeRole
       ? [
           {
-            label: t("Team role"),
+            label: t(activeRole === "manager" ? "Club role" : "Team role"),
             icon: "person",
             value: t(roleNames[activeRole]),
           } as const,

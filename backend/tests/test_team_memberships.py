@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 import pytest
 from sqlalchemy import select
 from test_accounts import ORIGIN, login
+from test_organizations import delegate, provision
 
 from app.account_models import (
     INITIAL_TEAM,
@@ -28,19 +29,17 @@ def choose(client, team_id, *, default=False, headers=ORIGIN):
 
 
 def create(client, name="Women"):
-    # Provision through the platform, then explicitly assign the test account.
+    # Manage a second club without changing the existing team role in the first.
     uid = client.get("/api/me").json()["user_id"]
     with TestClient(app) as admin:
         login(admin)
-        result = admin.post("/admin/teams", json={"name": name}, headers=ORIGIN)
+        org = provision(admin)
+        result = admin.post(
+            "/admin/teams", json={"name": name, "organization_id": org}, headers=ORIGIN
+        )
         assert result.status_code == 201
         team_id = result.json()["id"]
-        assert (
-            admin.post(
-                f"/admin/teams/{team_id}/members/{uid}", headers=ORIGIN, json={"role": "manager"}
-            ).status_code
-            == 201
-        )
+        delegate(admin, uid, org)
     return choose(client, team_id).json()
 
 
@@ -114,9 +113,10 @@ def test_assignment_is_additive_and_role_removal_is_scoped(accounts):
         assert admin.post(path, headers=ORIGIN, json={"role": "maintainer"}).status_code == 422
         result = admin.post(path, headers=ORIGIN, json={"role": "coach"})
         assert result.status_code == 201
-        assert admin.post(path, headers=ORIGIN, json={"role": "manager"}).status_code == 409
+        assert admin.post(path, headers=ORIGIN, json={"role": "manager"}).status_code == 422
+        assert admin.post(path, headers=ORIGIN, json={"role": "coach"}).status_code == 409
         assert (
-            admin.patch("/admin/users/player", headers=ORIGIN, json={"role": "manager"}).status_code
+            admin.patch("/admin/users/player", headers=ORIGIN, json={"role": "coach"}).status_code
             == 409
         )
         member_id = result.json()["membership_id"]
@@ -165,7 +165,7 @@ def test_manager_code_is_private_single_use_and_cannot_promote_existing_members(
             "email": "manager@example.com",
             "password": "correct password",
         }
-        assert manager.post(f"/api/team/{route}", headers=ORIGIN, json=payload).status_code == 403
+        assert manager.post(f"/api/team/{route}", headers=ORIGIN, json=payload).status_code == 422
     code = issue(manager)
     with sessions() as db:
         assert db.get(TeamJoinCode, digest(code))
@@ -197,9 +197,10 @@ def test_manager_code_is_private_single_use_and_cannot_promote_existing_members(
             == 403
         )
         roster = manager.get("/api/team/members").json()
-        assert len(roster) == 2 and all(set(m) == {"membership_id", "name", "role"} for m in roster)
+        # A manager need not appear in the roster.
+        assert len(roster) == 1 and all(set(m) == {"membership_id", "name", "role"} for m in roster)
         paths = {m["role"]: "/api/team/members/" + m["membership_id"] for m in roster}
-        assert manager.delete(paths["manager"], headers=ORIGIN).status_code == 403
+        assert set(paths) == {"coach"}
         assert (
             manager.patch(paths["coach"], headers=ORIGIN, json={"role": "manager"}).status_code
             == 422
@@ -222,20 +223,13 @@ def test_manager_code_is_private_single_use_and_cannot_promote_existing_members(
 def test_unused_codes_never_follow_or_outlive_manager_authority(accounts, event):
     admin, sessions = accounts
     login(admin)
-    path = "/admin/teams/other/memberships/other"
-    assert admin.patch(path, headers=ORIGIN, json={"role": "manager"}).status_code == 200
-    assert (
-        admin.post(
-            "/admin/teams/other/members/admin", json={"role": "manager"}, headers=ORIGIN
-        ).status_code
-        == 201
-    )
+    path = delegate(admin, "other")
     with TestClient(app) as other:
         login(other, "other")
         code = issue(other)
     if event == "demotion":
-        for role in ["coach", "manager"]:
-            assert admin.patch(path, headers=ORIGIN, json={"role": role}).status_code == 200
+        assert admin.delete(path, headers=ORIGIN).status_code == 200
+        assert admin.put(path, headers=ORIGIN).status_code == 200
     elif event == "disable":
         for disabled in [True, False]:
             assert (
@@ -245,9 +239,10 @@ def test_unused_codes_never_follow_or_outlive_manager_authority(accounts, event)
                 == 200
             )
     elif event == "transfer":
+        org = provision(admin)
         assert (
             admin.patch(
-                "/admin/users/other", headers=ORIGIN, json={"team_id": INITIAL_TEAM}
+                "/admin/teams/other", headers=ORIGIN, json={"organization_id": org}
             ).status_code
             == 200
         )

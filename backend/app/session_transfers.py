@@ -38,20 +38,19 @@ def source_club(db, actor):
 
 
 def destinations(db, actor, club, maintainer):
-    # A club/platform administrator still needs film access in the source.
-    role = db.scalar(
-        select(Membership.role).filter_by(user_id=actor.user_id, team_id=actor.team_id)
-    )
-    admin = maintainer or db.get(OrganizationAdmin, (club, actor.user_id)) is not None
-    if role != "manager" and not (admin and role == "coach"):
+    # Maintainer status alone does not grant film access. Club managers
+    # already have film permissions across all active teams of their club.
+    if not db.get(OrganizationAdmin, (club, actor.user_id)) and not (
+        maintainer
+        and db.scalar(
+            select(Membership.role).filter_by(user_id=actor.user_id, team_id=actor.team_id)
+        )
+        == "coach"
+    ):
         raise HTTPException(403, "Session transfer access required.")
     query = select(Team.id, Team.name).where(
         Team.organization_id == club, Team.id != actor.team_id, Team.deleted_at.is_(None)
     )
-    if not admin:
-        query = query.join(Membership).where(
-            Membership.user_id == actor.user_id, Membership.role == "manager"
-        )
     return query
 
 

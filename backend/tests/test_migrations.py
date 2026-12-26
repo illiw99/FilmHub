@@ -547,11 +547,15 @@ def test_multi_team_upgrade_pins_previous_selection_and_preserves_memberships(tm
                 "INSERT INTO login_sessions (digest,user_id,expires_at,idle_expires_at) VALUES ('d','u','2099-01-01','2099-01-01')"
             )
         )
-    migrate("upgrade", "head")
+    migrate("upgrade", "0025")
     with engine.begin() as db:
         assert db.execute(text("SELECT default_team_id FROM users")).scalar() == "a"
         assert db.execute(text("SELECT active_team_id FROM login_sessions")).scalar() == "a"
         db.execute(text("UPDATE memberships SET role='manager' WHERE team_id='b'"))
+    migrate("upgrade", "0026")
+    with engine.connect() as db:
+        assert db.scalar(text("SELECT role FROM memberships WHERE team_id='b'")) == "coach"
+        assert not db.scalar(text("SELECT count(*) FROM organization_admins"))
     migrate("downgrade", "0021")
     with engine.connect() as db:
         assert db.execute(text("SELECT team_id,role FROM memberships ORDER BY team_id")).all() == [
@@ -729,6 +733,52 @@ def verify_organization_migration(url):
                     assert db.execute(
                         text("SELECT id FROM account_tokens ORDER BY id")
                     ).scalars().all() == ["invite", "reset"]
+        # A former team manager cannot silently acquire any club-wide authority.
+        with engine.begin() as db:
+            db.execute(text("DELETE FROM organization_admins WHERE user_id='u'"))
+            db.execute(
+                text(
+                    "INSERT INTO team_join_codes(digest,issuer_id,role,expires_at) VALUES ('old','m1','coach','2099-01-01')"
+                )
+            )
+            db.execute(
+                text(
+                    "INSERT INTO account_tokens(id,digest,kind,email,team_id,role,expires_at,used) VALUES ('mgr','mgr','invite','pending@example.test','one','manager','2099-01-01',false)"
+                )
+            )
+        migrate("upgrade", "0026")
+        with engine.begin() as db:
+            assert db.execute(text("SELECT role FROM memberships ORDER BY id")).scalars().all() == [
+                "coach",
+                "coach",
+            ]
+            assert db.execute(text("SELECT user_id FROM organization_admins")).scalars().all() == [
+                "admin"
+            ]
+            assert db.scalar(text("SELECT count(*) FROM team_join_codes")) == 0
+            assert db.scalar(text("SELECT count(*) FROM teams WHERE members_can_edit_stats")) == 0
+            assert db.execute(
+                text("SELECT role, used FROM account_tokens WHERE id='mgr'")
+            ).one() == ("coach", True)
+            assert not db.scalar(text("SELECT used FROM account_tokens WHERE id='invite'"))
+            assert db.scalar(text("SELECT filename FROM films WHERE id='f'")) == "f.mp4"
+            assert (
+                db.scalar(text("SELECT active_team_id FROM login_sessions WHERE digest='d'"))
+                == "one"
+            )
+            db.execute(
+                text(
+                    "INSERT INTO team_join_codes(digest,issuer_user_id,team_id,role,expires_at) VALUES ('club','admin','one','coach','2099-01-01')"
+                )
+            )
+        migrate("downgrade", "0025")
+        with engine.connect() as db:
+            assert "members_can_edit_stats" not in {
+                col["name"] for col in inspect(db).get_columns("teams")
+            }
+            assert db.scalar(text("SELECT count(*) FROM team_join_codes")) == 0
+            assert db.scalar(text("SELECT role FROM memberships WHERE id='m1'")) == "coach"
+        migrate("upgrade", "0026")
     finally:
         engine.dispose()
 

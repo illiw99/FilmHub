@@ -40,18 +40,12 @@ def test_archive_hides_every_team_surface_without_erasing_film_roles_or_club(acc
     delegate(platform)
     set_time(monkeypatch, CLOCK)
     (config.MEDIA_ROOT / "other.mp4").write_bytes(b"video")
-    assert (
-        platform.patch(
-            "/admin/teams/other/memberships/other", headers=ORIGIN, json={"role": "manager"}
-        ).status_code
-        == 200
-    )
-    with TestClient(app) as manager, TestClient(app) as club:
-        login(manager, "other")
+    with TestClient(app) as coach, TestClient(app) as club:
+        login(coach, "other")
         login(club, "player")
-        assert manager.get("/api/films/other-film/video").content == b"video"
+        assert coach.get("/api/films/other-film/video").content == b"video"
         for action in ["trash", "restore"]:
-            assert manager.post(OTHER + "/" + action, headers=ORIGIN).status_code == 403
+            assert coach.post(OTHER + "/" + action, headers=ORIGIN).status_code == 403
             assert (
                 club.post(
                     f"/api/organizations/{foreign}/teams/other/{action}", headers=ORIGIN
@@ -66,13 +60,21 @@ def test_archive_hides_every_team_surface_without_erasing_film_roles_or_club(acc
             )
         assert platform.post(OTHER + "/trash").status_code == 403
         assert club.post(OTHER + "/restore", headers=ORIGIN).status_code == 409
-        code = manager.post("/api/team/codes", headers=ORIGIN, json={"role": "player"}).json()[
-            "token"
-        ]
-        pending = manager.post(
+        assert (
+            club.put("/api/me/active-team", headers=ORIGIN, json={"team_id": "other"}).status_code
+            == 200
+        )
+        code = club.post("/api/team/codes", headers=ORIGIN, json={"role": "player"}).json()["token"]
+        pending = club.post(
             "/api/team/invitations",
             headers=ORIGIN,
             json={"team_id": "other", "email": "new@example.com"},
+        )
+        assert (
+            club.put(
+                "/api/me/active-team", headers=ORIGIN, json={"team_id": INITIAL_TEAM}
+            ).status_code
+            == 200
         )
         org_invite = club.post(
             ROOT + "/invitations", headers=ORIGIN, json={"email": "independent@example.com"}
@@ -85,11 +87,11 @@ def test_archive_hides_every_team_surface_without_erasing_film_roles_or_club(acc
         assert datetime.fromisoformat(archived["deleted_at"]) == CLOCK
         assert datetime.fromisoformat(archived["purge_at"]) == DEADLINE
         assert platform.post(OTHER + "/trash", headers=ORIGIN).status_code == 409
-        assert manager.get("/api/me", headers={"X-Filmhub-Team": "other"}).status_code == 409
-        me = manager.get("/api/me").json()
+        assert coach.get("/api/me", headers={"X-Filmhub-Team": "other"}).status_code == 409
+        me = coach.get("/api/me").json()
         assert me["team_id"] is None and me["role"] is None and me["default_team_id"] is None
         assert not me["memberships"] and len(me["organizations"]) == 1
-        assert login(manager, "other").json()["role"] is None
+        assert login(coach, "other").json()["role"] is None
         for path in [
             "/api/games",
             "/api/team/members",
@@ -99,24 +101,20 @@ def test_archive_hides_every_team_surface_without_erasing_film_roles_or_club(acc
             "/api/films/other-film/comments",
             "/api/films/other-film/drawings",
         ]:
-            assert manager.get(path).status_code == 403, path
+            assert coach.get(path).status_code == 403, path
         assert (
-            manager.post("/api/games", headers=ORIGIN, json={"title": "Failure"}).status_code == 403
+            coach.post("/api/games", headers=ORIGIN, json={"title": "Failure"}).status_code == 403
         )
         assert (
-            manager.patch("/api/team/settings", headers=ORIGIN, json={"name": "No"}).status_code
+            coach.patch("/api/team/settings", headers=ORIGIN, json={"name": "No"}).status_code
             == 403
         )
         assert (
-            manager.put(
-                "/api/me/active-team", headers=ORIGIN, json={"team_id": "other"}
-            ).status_code
+            coach.put("/api/me/active-team", headers=ORIGIN, json={"team_id": "other"}).status_code
             == 403
         )
         assert (
-            manager.put(
-                "/api/me/default-team", headers=ORIGIN, json={"team_id": "other"}
-            ).status_code
+            coach.put("/api/me/default-team", headers=ORIGIN, json={"team_id": "other"}).status_code
             == 403
         )
         assert club.get("/api/films/other-film/video").status_code == 404
@@ -214,8 +212,8 @@ def test_archive_hides_every_team_surface_without_erasing_film_roles_or_club(acc
         assert not worker.process_next(sessions)
         restored = club.post(OTHER + "/restore", headers=ORIGIN)
         assert restored.status_code == 200 and restored.json()["active_team_id"] == INITIAL_TEAM
-        assert manager.get("/api/me").json()["role"] == "manager"
-        assert manager.get("/api/films/other-film/video").content == b"video"
+        assert coach.get("/api/me").json()["role"] == "coach"
+        assert coach.get("/api/films/other-film/video").content == b"video"
         assert accept(platform, pending).status_code == 400
         assert (
             platform.post("/api/me/join-team", headers=ORIGIN, json={"token": code}).status_code
@@ -230,7 +228,7 @@ def test_archive_hides_every_team_surface_without_erasing_film_roles_or_club(acc
         assert events["team.trash"]["actor"] == "player"
         with sessions() as db:
             assert db.get(Team, "other").deleted_at is None
-            assert db.get(Membership, "other").role == "manager"
+            assert db.get(Membership, "other").role == "coach"
             assert db.get(Film, "other-film").game_id == "other-game"
 
 
@@ -537,18 +535,18 @@ def test_removed_unrelated_membership_does_not_replace_a_retained_default(
     assert login(admin).json()["team_id"] == "other"
 
 
-def test_disabling_last_retained_manager_explains_how_to_proceed(accounts):
+def test_retention_does_not_prevent_club_manager_revocation_or_deactivation(accounts):
     admin, sessions = accounts
     login(admin)
+    path = delegate(admin, "other")
     endpoint = "/admin/teams/other/memberships/other"
-    assert admin.patch(endpoint, headers=ORIGIN, json={"role": "manager"}).status_code == 200
     assert admin.post(OTHER + "/trash", headers=ORIGIN).status_code == 200
-    result = admin.patch("/admin/users/other", headers=ORIGIN, json={"disabled": True})
-    assert result.status_code == 409
+    assert admin.delete(path, headers=ORIGIN).status_code == 200
     assert (
-        "Restore the team from Trash and assign another active manager" in result.json()["detail"]
+        admin.patch("/admin/users/other", headers=ORIGIN, json={"disabled": True}).status_code
+        == 200
     )
     assert admin.patch(endpoint, headers=ORIGIN, json={"role": "player"}).status_code == 404
     with sessions() as db:
-        assert not db.get(User, "other").disabled
-        assert db.get(Membership, "other").role == "manager"
+        assert db.get(User, "other").disabled
+        assert db.get(Membership, "other").role == "coach"

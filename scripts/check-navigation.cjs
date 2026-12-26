@@ -7620,7 +7620,7 @@ test('an account with no team can join by code but cannot provision a team', asy
   assert.equal(await button('New session').count(),0);
   await menu.click();
   assert.equal(await button('Team members').count(),0);
-  assert.match(await page.locator('.teamChoice').first().innerText(),/Player · Default team/);
+  assert.match(await page.locator('.teamChoice').first().innerText(),/Member · Default team/);
 });
 
 test('cancelling a team switch preserves unsaved membership tags', async t => {
@@ -7684,7 +7684,7 @@ test('My teams page keeps the default separate, opens the roster and switches in
   assert.match(await panel.locator('[aria-current=true]').innerText(),/Coach/);
   assert.match(await panel.locator('.teamChoice').first().innerText(),/Aktuelles Team/);
   const choice = panel.getByRole('button',{name:/Damen/});
-  assert.match(await choice.innerText(),/Spieler · Standardteam/);
+  assert.match(await choice.innerText(),/Mitglied · Standardteam/);
   const join = panel.getByRole('button', {name:'Team beitreten'});
   await join.click();
   await panel.getByLabel('Beitrittscode').press('Escape');
@@ -7859,7 +7859,7 @@ test('teamless maintainer can provision an organization and filter the platform 
   assert.equal(counts.films+counts.games,0);
 });
 
-test('club admin manages only the chosen organization and its audit without a team or global calls', async t => {
+test('club manager manages only the chosen organization and its audit without a team or global calls', async t => {
   const {page,identity,counts}=await fixture(t);
   const orgs=[{id:'a',name:'Saints',is_admin:true},{id:'b',name:'Wildcats',is_admin:true},{id:'c',name:'Not managed',is_admin:false}];
   Object.assign(identity,{user_id:'club',team_id:null,team_name:null,memberships:[],organizations:orgs});
@@ -7879,8 +7879,8 @@ test('club admin manages only the chosen organization and its audit without a te
     }
     if(path==='teams/new/members/coach'){
       assert.equal(req.method(),'POST');
-      assert.deepEqual(req.postDataJSON(),{role:'manager'});
-      member.memberships.push({team_id:'new',membership_id:'new-link',role:'manager'});
+      assert.deepEqual(req.postDataJSON(),{role:'player'});
+      member.memberships.push({team_id:'new',membership_id:'new-link',role:'player'});
       return route.fulfill({status:201,json:{membership_id:'new-link'}});
     }
     assert.equal(path,'');
@@ -7900,10 +7900,11 @@ test('club admin manages only the chosen organization and its audit without a te
   const person=page.locator('details.clubRow').filter({hasText:'Dana Coach'});
   await person.locator('summary').click();
   await person.locator('form select').first().selectOption('new');
-  await person.locator('form select').last().selectOption('manager');
+  assert.equal(await person.locator('form option[value=manager]').count(),0);
+  await person.locator('form select').last().selectOption('player');
   await person.locator('form button').click();
   await answerConfirmation(page,'Assign team');
-  await person.locator('summary').filter({hasText:'Damen · Manager'}).waitFor();
+  await person.locator('summary').filter({hasText:'Damen · Member'}).waitFor();
   assert.match(await person.locator('summary').innerText(),/Herren · Coach/);
   await section(3);
   await page.locator('.adminAudit').getByText('Saints manager').waitFor();
@@ -8101,7 +8102,7 @@ test('platform onboarding chooses the organization before a team and never carri
   await org.waitFor();assert.equal(await team.count(),0);assert.equal(await role.count(),0);
   await org.selectOption('one');
   assert.equal(await team.locator('option[value="team-two"]').count(),0);
-  await team.selectOption('team-one');await role.selectOption('manager');
+  await team.selectOption('team-one');assert.deepEqual(await role.locator('option').allTextContents(),['Member','Coach']);await role.selectOption('coach');
   await org.selectOption('two');assert.equal(await team.inputValue(),'');assert.equal(await role.count(),0);
   assert.equal(await team.locator('option[value="team-one"]').count(),0);
   await page.locator('#member-email').fill('pending@example.com');
@@ -8342,7 +8343,7 @@ test('standalone account has no automatic club or player role, and profile has n
   const profile=page.locator('.profilePage');
   await profile.getByText('No club',{exact:true}).waitFor();
   await profile.getByText('No team assigned',{exact:true}).waitFor();
-  assert.equal(await profile.getByText('Player',{exact:true}).count(),0);
+  assert.equal(await profile.getByText('Member',{exact:true}).count(),0);
   assert.equal(await profile.getByRole('button',{name:'Admin console'}).count(),0);
   await page.locator('.platformButton').waitFor();
   assert.equal(counts.films+counts.games,0);
@@ -8376,6 +8377,48 @@ test('club settings show a live preview and save only intentional branding chang
     assert.ok(await form.evaluate(el=>document.documentElement.scrollWidth<=innerWidth &&
       [...el.querySelectorAll('button,label,input')].filter(n=>n.offsetWidth).every(n=>n.getBoundingClientRect().right<=innerWidth+1&&n.scrollWidth<=n.clientWidth+1)), 'settings fit at '+width);
   }
+});
+
+test('club managers configure statistics per team; team assignments never grant club access',async t=>{
+  const {page,identity}=await fixture(t,true,'manager');
+  const club={id:'a',name:'Saints',is_admin:true};
+  const teams=['Herren','Damen'].map((name,i)=>({id:i?'women':identity.team_id,name,organization_id:club.id,members_can_edit_stats:false}));
+  const members=[{id:'p',name:'Existing Member',memberships:[],is_admin:false,disabled:false}];
+  Object.assign(identity,{user_id:'manager',organizations:[club],memberships:teams.map(team=>({
+    team_id:team.id,team_name:team.name,organization_id:club.id,organization_name:club.name,role:'manager'
+  }))});
+  const changes=[];
+  await page.route('**/mock-api/api/organizations/a',r=>r.fulfill({json:{...club,teams,members,invitations:[]}}));
+  await page.route('**/mock-api/api/organizations/a/teams/*',route=>{
+    assert.equal(route.request().method(),'PATCH');
+    const id=route.request().url().split('/').pop();
+    const team=teams.find(item=>item.id===id);
+    const payload=route.request().postDataJSON();changes.push([id,payload]);
+    Object.assign(team,payload);
+    return route.fulfill({json:team});
+  });
+  const button=name=>page.getByRole('button',{name,exact:true});
+  await page.goto(base+'/clubs');
+  await button('Team settings: Herren').click();
+  const flag=page.getByLabel('Allow members to edit statistics');
+  assert.equal(await flag.isChecked(),false);
+  await flag.check();await button('Back to teams').click();
+  await answerConfirmation(page,'Discard',false);
+  assert.ok(await flag.isChecked());await button('Cancel').click();
+  assert.equal(await flag.isChecked(),false);assert.deepEqual(changes,[]);
+  await flag.check();await button('Save settings').click();await page.getByText('Changes saved.').waitFor();
+  assert.deepEqual(changes,[[identity.team_id,{members_can_edit_stats:true}]]);
+  await button('Back to teams').click();await button('Team settings: Damen').click();
+  assert.equal(await flag.isChecked(),false);
+  await button('Back to teams').click();await button('Team settings: Herren').click();
+  assert.ok(await flag.isChecked());
+  await page.locator('.orgSections').getByRole('button',{name:'Invitations'}).click();
+  await page.locator('.clubPanel [name=team_id]').selectOption('women');
+  assert.deepEqual(await page.locator('.clubPanel [name=role] option').allTextContents(),['Member','Coach']);
+  await page.locator('.orgSections').getByRole('button',{name:'Teams',exact:true}).click();
+  await page.locator('.clubRow').first().getByRole('button',{name:'Add member'}).click();
+  await page.locator('.addTeamMember select[name=person]').selectOption('p');
+  assert.deepEqual(await page.locator('.addTeamMember select[name=role] option').allTextContents(),['Member','Coach']);
 });
 
 test('team settings replace the list, protect drafts, preview inherited branding and target the selected team',async t=>{
@@ -8457,7 +8500,7 @@ test('team settings replace the list, protect drafts, preview inherited branding
   assert.ok(await opener.evaluate(el=>document.activeElement===el));
 });
 
-test('team settings for managers use the same editor without club administration or Trash and preserve the roster form',async t=>{
+test('legacy manager sessions retain the team editor without club administration and preserve the roster form',async t=>{
   const {page,identity}=await fixture(t,true,'manager');
   const club={id:'a',name:'DeLaSalle Saints',is_admin:false,color:'#123456'};
   const team={team_id:identity.team_id,team_name:'Herren',role:'manager',organization_id:club.id,organization_name:club.name};
@@ -8512,8 +8555,8 @@ test('one club has a static identity and compact, responsive team, member and in
   const club={id:'a',name:'DeLaSalle Saints',is_admin:true};
   Object.assign(identity,{role:null,team_id:null,team_name:null,memberships:[],organizations:[club]});
   const teams=['Herren','Damen','Junior team with a very long name'].map((name,i)=>({name,id:'team'+i,organization_id:club.id}));
-  const members=teams.map((team,i)=>({id:'m'+i,name:'Team manager '+i,is_admin:i===0,
-    memberships:[{team_id:team.id,role:'manager',membership_id:'ms'+i}]}));
+  const members=teams.map((team,i)=>({id:'m'+i,name:'Team coach '+i,is_admin:i===0,
+    memberships:[{team_id:team.id,role:'coach',membership_id:'ms'+i}]}));
   const invitations=teams.map((team,i)=>({id:'invite'+i,email:'name'+i+'@example.test',team_id:team.id,role:'coach',expires_at:'2099-01-01'}));
   await page.route('**/mock-api/api/organizations/a',r=>r.fulfill({json:{...club,teams,members,invitations}}));
   await page.goto(base+'/clubs');

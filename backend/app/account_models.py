@@ -4,6 +4,7 @@ from sqlalchemy import (
     LargeBinary,
     Boolean,
     DateTime,
+    false,
     ForeignKey,
     ForeignKeyConstraint,
     Integer,
@@ -56,6 +57,9 @@ class OrganizationAdmin(Base):
 
 class Team(Branding, Base):
     __tablename__ = "teams"
+    members_can_edit_stats: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false()
+    )
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
     purge_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     organization_id: Mapped[str] = mapped_column(
@@ -95,7 +99,10 @@ class ProfileAvatar(Base):
 
 class Membership(Base):
     __tablename__ = "memberships"
-    __table_args__ = (UniqueConstraint("user_id", "team_id"),)
+    __table_args__ = (
+        UniqueConstraint("user_id", "team_id"),
+        CheckConstraint("role IN ('coach', 'player')", name="ck_memberships_team_role"),
+    )
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
     team_id: Mapped[str] = mapped_column(ForeignKey("teams.id"))
@@ -116,15 +123,19 @@ class LoginSession(Base):
 class TeamJoinCode(Base):
     __tablename__ = "team_join_codes"
     digest: Mapped[str] = mapped_column(String(64), primary_key=True)
-    issuer_id: Mapped[str] = mapped_column(
-        ForeignKey("memberships.id", ondelete="CASCADE"), index=True
+    issuer_user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
     )
+    team_id: Mapped[str] = mapped_column(ForeignKey("teams.id", ondelete="CASCADE"), index=True)
     role: Mapped[str] = mapped_column(String(10))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class AccountToken(Base):
     __tablename__ = "account_tokens"
+    __table_args__ = (
+        CheckConstraint("role IN ('coach', 'player')", name="ck_account_tokens_team_role"),
+    )
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     digest: Mapped[str] = mapped_column(String(64), unique=True)
     kind: Mapped[str] = mapped_column(String(12))

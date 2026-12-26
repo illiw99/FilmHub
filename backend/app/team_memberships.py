@@ -11,11 +11,20 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from .account_models import LoginSession, Membership, Team, TeamJoinCode, User, now
+from .account_models import (
+    LoginSession,
+    Membership,
+    OrganizationAdmin,
+    Team,
+    TeamJoinCode,
+    User,
+    now,
+)
 from .accounts import (
     Identity,
     PrivateValidationRoute,
-    protect_last_manager,
+    effective_teams,
+    lock_club_grant,
     TeamRole,
     account_mode,
     audit,
@@ -105,7 +114,7 @@ def add_membership(db, user, team_id, role):
     # A preference for a team in Trash remains valid on restoration. Avoid
     # overwriting it as a side effect of assigning another active team.
     if not user.default_team_id or not db.scalar(
-        select(Membership.id).filter_by(user_id=user.id, team_id=user.default_team_id)
+        effective_teams(user.id, include_hidden=True).where(Team.id == user.default_team_id)
     ):
         user.default_team_id = existing.team_id if existing else team_id
     pin_unset_sessions(db, user.id, existing.team_id if existing else team_id)
@@ -124,7 +133,7 @@ def select_team(db, request, actor, team_id, *, default):
     if not lock_team_for_reference(db, team_id):
         raise HTTPException(403, "Team membership required.")
     user, session = lock_selection(db, request, actor)
-    if not db.scalar(select(Membership.id).filter_by(user_id=user.id, team_id=team_id)):
+    if not db.scalar(effective_teams(user.id).where(Team.id == team_id)):
         raise HTTPException(403, "Team membership required.")
     if default:
         # Repair any legacy unpinned sessions using the *old* default, not
@@ -161,46 +170,43 @@ def change_default(
 
 def manager(actor: Identity = Depends(identity), db: Session = Depends(get_db)):
     if actor.role != "manager" or not actor.team_id:
-        raise HTTPException(403, "Team manager access required.")
-    lock_team(db, actor.team_id)
+        raise HTTPException(403, "Club manager access required.")
+    team = lock_team(db, actor.team_id)
     if lock_user(db, actor.user_id).disabled:
-        raise HTTPException(403, "Team manager access required.")
-    membership = db.scalar(
-        select(Membership)
-        .filter_by(team_id=actor.team_id, user_id=actor.user_id, role="manager")
-        .with_for_update()
-        .execution_options(populate_existing=True)
-    )
-    if not membership:
-        raise HTTPException(403, "Team manager access required.")
-    return membership
+        raise HTTPException(403, "Club manager access required.")
+    lock_club_grant(db, actor, team)
+    return actor
 
 
 @router.post("/api/team/codes", status_code=201)
 def create_join_code(
     payload: CodeRole,
     response: Response,
-    issuer: Membership = Depends(manager),
+    issuer: Identity = Depends(manager),
     db: Session = Depends(get_db),
 ):
     rate_limit(("team-codes", issuer.user_id), 100)
     db.execute(
         delete(TeamJoinCode).where(
-            TeamJoinCode.issuer_id == issuer.id, TeamJoinCode.expires_at <= now()
+            TeamJoinCode.issuer_user_id == issuer.user_id, TeamJoinCode.expires_at <= now()
         )
     )
     token = secrets.token_urlsafe(24)
     expires_at = now() + timedelta(hours=24)
     db.add(
         TeamJoinCode(
-            digest=digest(token), issuer_id=issuer.id, role=payload.role, expires_at=expires_at
+            digest=digest(token),
+            issuer_user_id=issuer.user_id,
+            team_id=issuer.team_id,
+            role=payload.role,
+            expires_at=expires_at,
         )
     )
     audit(
         db,
         issuer.user_id,
         "team.code.issue",
-        issuer.id,
+        issuer.team_id,
         issuer.team_id,
         details={"role": payload.role},
     )
@@ -219,27 +225,30 @@ def join_team(
     rate_limit(("team-join", actor.user_id), 50)
     key = digest(payload.token.strip())
     invalid = HTTPException(400, "This team code is invalid or expired.")
-    team_id = db.scalar(
-        select(Membership.team_id).join(TeamJoinCode).where(TeamJoinCode.digest == key)
-    )
+    team_id = db.scalar(select(TeamJoinCode.team_id).where(TeamJoinCode.digest == key))
     if not team_id:
         raise invalid
-    lock_team(db, team_id)
+    team = lock_team(db, team_id)
     user, session = lock_selection(db, request, actor)
     code = db.scalar(
         select(TeamJoinCode)
-        .join(Membership)
-        .join(User)
+        .join(User, User.id == TeamJoinCode.issuer_user_id)
+        .join(
+            OrganizationAdmin,
+            (OrganizationAdmin.user_id == User.id)
+            & (OrganizationAdmin.organization_id == team.organization_id),
+        )
         .where(
             TeamJoinCode.digest == key,
-            Membership.team_id == team_id,
-            Membership.role == "manager",
+            TeamJoinCode.team_id == team_id,
             User.disabled.is_(False),
         )
         .with_for_update(of=TeamJoinCode)
     )
     if not code or not unexpired(code.expires_at):
         raise invalid
+    if code.issuer_user_id == actor.user_id:
+        raise HTTPException(409, "You cannot redeem your own team code.")
     role = code.role
     if db.execute(delete(TeamJoinCode).where(TeamJoinCode.digest == key)).rowcount != 1:
         raise invalid
@@ -281,7 +290,7 @@ def assign(
     return result
 
 
-def repair_team_selections(db, users, removed_team_id):
+def repair_team_selections(db, users, removed_team_id, *, deleting_team=False):
     """Repair affected sessions without discarding a default waiting in Trash.
 
     Call after flushing the membership removals, with the affected users locked.
@@ -293,17 +302,29 @@ def repair_team_selections(db, users, removed_team_id):
         return
     valid_defaults = set()
     fallback = {}
-    for user_id, team_id, deleted_at in db.execute(
+    assigned = (
         select(Membership.user_id, Membership.team_id, Team.deleted_at)
         .join(Team)
         .where(Membership.user_id.in_(accounts))
         .order_by(Membership.team_id)
-    ):
-        preferred = team_id == accounts[user_id].default_team_id
-        if preferred:
-            valid_defaults.add(user_id)
-        if deleted_at is None and (preferred or user_id not in fallback):
-            fallback[user_id] = team_id
+    )
+    managed = (
+        select(OrganizationAdmin.user_id, Team.id, Team.deleted_at)
+        .join(Team, Team.organization_id == OrganizationAdmin.organization_id)
+        .where(OrganizationAdmin.user_id.in_(accounts))
+        .order_by(Team.id)
+    )
+    if deleting_team:
+        # Cleanup runs while the Team row still exists. Do not select the
+        # soon-to-be-deleted team via a club grant.
+        managed = managed.where(Team.id != removed_team_id)
+    for grants in (assigned, managed):
+        for user_id, team_id, deleted_at in db.execute(grants):
+            preferred = team_id == accounts[user_id].default_team_id
+            if preferred:
+                valid_defaults.add(user_id)
+            if deleted_at is None and (preferred or user_id not in fallback):
+                fallback[user_id] = team_id
     by_destination = {}
     for user_id, user in accounts.items():
         next_team = fallback.get(user_id)
@@ -320,7 +341,7 @@ def repair_team_selections(db, users, removed_team_id):
         )
 
 
-def edit_membership(db, team_id, membership_id, role, *, is_manager=False, restricted_actor=None):
+def edit_membership(db, team_id, membership_id, role):
     user_id = db.scalar(select(Membership.user_id).filter_by(id=membership_id, team_id=team_id))
     if not user_id:
         raise HTTPException(404, "Membership not found.")
@@ -333,21 +354,14 @@ def edit_membership(db, team_id, membership_id, role, *, is_manager=False, restr
     )
     if not member:
         raise HTTPException(404, "Membership not found.")
-    # Club administration alone does not grant film access. Admins may
-    # explicitly opt into coaching/playing, but not change their own manager grant.
-    if member.user_id == restricted_actor and (member.role == "manager" or role == "manager"):
-        raise HTTPException(403, "Ask another administrator to change your manager role.")
-    if is_manager and (member.role == "manager" or role == "manager"):
-        raise HTTPException(403, "Team managers require a club administrator or maintainer.")
-    if member.role == "manager" and role != "manager":
-        protect_last_manager(db, member, user)
-        db.execute(delete(TeamJoinCode).where(TeamJoinCode.issuer_id == member.id))
     if role:
         member.role = role
     else:
         db.delete(member)
         db.flush()
-        repair_team_selections(db, [user], team_id)
+        # A roster change does not revoke a club manager's film access.
+        if not db.scalar(effective_teams(user.id).where(Team.id == team_id)):
+            repair_team_selections(db, [user], team_id)
     db.commit()
     return {"ok": True}
 
@@ -379,14 +393,14 @@ def admin_remove(
 def team_role(
     membership_id: str,
     payload: CodeRole,
-    issuer: Membership = Depends(manager),
+    issuer: Identity = Depends(manager),
     db: Session = Depends(get_db),
 ):
-    return edit_membership(db, issuer.team_id, membership_id, payload.role, is_manager=True)
+    return edit_membership(db, issuer.team_id, membership_id, payload.role)
 
 
 @router.delete("/api/team/members/{membership_id}")
 def team_remove(
-    membership_id: str, issuer: Membership = Depends(manager), db: Session = Depends(get_db)
+    membership_id: str, issuer: Identity = Depends(manager), db: Session = Depends(get_db)
 ):
-    return edit_membership(db, issuer.team_id, membership_id, None, is_manager=True)
+    return edit_membership(db, issuer.team_id, membership_id, None)

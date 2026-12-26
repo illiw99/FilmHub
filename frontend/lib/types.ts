@@ -66,8 +66,9 @@ export const teamRoles = ["player", "coach", "manager"] as const;
 export type TeamRole = (typeof teamRoles)[number];
 export type Branding = { color?: string | null; logo_version?: string | null };
 export type Organization = Branding & { id: string; name: string };
-export type ClubTeam = Organization & { organization_id: string };
+export type ClubTeam = Organization & { organization_id: string; members_can_edit_stats?: boolean };
 export type TeamMembership = Branding & {
+  members_can_edit_stats?: boolean;
   team_id: string;
   team_name: string;
   role: TeamRole;

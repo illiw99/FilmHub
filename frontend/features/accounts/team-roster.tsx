@@ -47,7 +47,7 @@ export function JoinCode({ api }: { api: string }) {
         <fieldset disabled={pending || !!code}>
           <label htmlFor="code-role">{t("Team role")}</label>
           <select id="code-role" name="role">
-            <option value="player">{t("Player")}</option>
+            <option value="player">{t("Member")}</option>
             <option value="coach">{t("Coach")}</option>
           </select>
           {!code && <Button variant="primary">{t("Create code")}</Button>}
@@ -130,8 +130,8 @@ export default function TeamRoster({
   async function edit(member: Member, role?: string) {
     const message = role
       ? locale === "de"
-        ? `${member.name} bei ${teamName} auf ${t(role === "coach" ? "Coach" : "Player")} ändern?`
-        : `Change ${member.name} to ${role} on ${teamName}?`
+        ? `${member.name} bei ${teamName} auf ${t(role === "coach" ? "Coach" : "Member")} ändern?`
+        : `Change ${member.name} to ${t(role === "coach" ? "Coach" : "Member")} on ${teamName}?`
       : locale === "de"
         ? `${member.name} aus ${teamName} entfernen? Das Konto und andere Mitgliedschaften bleiben bestehen.`
         : `Remove ${member.name} from ${teamName}? Their account and other memberships will not change.`;
@@ -185,7 +185,7 @@ export default function TeamRoster({
                   ? "Manager"
                   : member.role === "coach"
                     ? "Coach"
-                    : "Player",
+                    : "Member",
               )}
             </span>
           ) : (
@@ -196,7 +196,7 @@ export default function TeamRoster({
                 disabled={pending}
                 onChange={(event) => void edit(member, event.target.value)}
               >
-                <option value="player">{t("Player")}</option>
+                <option value="player">{t("Member")}</option>
                 <option value="coach">{t("Coach")}</option>
               </select>
               <IconButton

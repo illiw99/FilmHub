@@ -1,11 +1,11 @@
-"""Platform provisioning and club administration, separate from film access."""
+"""Platform provisioning and club-wide manager administration."""
 
 from collections import defaultdict
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field, field_validator, model_validator
-from sqlalchemy import delete, select, func
+from sqlalchemy import delete, select, func, update
 from sqlalchemy.orm import Session
 
 from .account_models import (
@@ -36,6 +36,7 @@ from .accounts import (
     lock_registration_emails,
     maintainer,
     member_label,
+    preferred_membership,
     token_link,
 )
 from .avatars import read_logo
@@ -50,6 +51,8 @@ from .team_memberships import (
     lock_team,
     lock_user,
     manager,
+    pin_unset_sessions,
+    repair_team_selections,
 )
 
 router = APIRouter(dependencies=[Depends(account_mode)], route_class=PrivateValidationRoute)
@@ -82,7 +85,11 @@ class PlatformTeam(NewBrand):
     organization_id: str | None = Field(default=None, min_length=1, max_length=36)
 
 
-class TeamChange(BrandFields):
+class TeamSettings(BrandFields):
+    members_can_edit_stats: bool = Field(default=False, strict=True)
+
+
+class TeamChange(TeamSettings):
     organization_id: str | None = Field(default=None, min_length=1, max_length=36)
 
     @field_validator("organization_id")
@@ -101,6 +108,7 @@ def brand(item):
     result = dict(id=item.id, name=item.name, color=item.color, logo_version=item.logo_version)
     if isinstance(item, Team):
         result["organization_id"] = item.organization_id
+        result["members_can_edit_stats"] = bool(item.members_can_edit_stats)
     return result
 
 
@@ -142,7 +150,7 @@ def creation_details(item):
     return {"changes": changes}
 
 
-def save_brand(db, actor, item, payload):
+def save_brand(db, actor, item, payload, *, request=None):
     fields = payload.model_dump(exclude_unset=True, exclude={"organization_id"})
     changes = {}
     for key, value in fields.items():
@@ -171,6 +179,8 @@ def save_brand(db, actor, item, payload):
                 details={"changes": changes},
             )
     result = brand(item)
+    if request:
+        report_selection(db, actor, request, result)
     db.commit()
     return result
 
@@ -212,32 +222,88 @@ def create_organization(
     return result
 
 
+def lock_delegation(db, org_id):
+    # FOR NO KEY UPDATE serializes delegation changes with other club admins
+    # (FOR SHARE) without blocking a foreign-key check on the parent. A
+    # manager already holding the grant may still be enrolling a new member
+    # or issuing an invitation when a maintainer starts revoking that grant.
+    if not db.scalar(
+        select(Organization.id).where(Organization.id == org_id).with_for_update(key_share=True)
+    ):
+        raise HTTPException(404, "Club not found.")
+
+
 @router.put("/admin/organizations/{org_id}/admins/{user_id}")
 def grant(
-    org_id: str, user_id: str, actor: Identity = Depends(maintainer), db: Session = Depends(get_db)
+    org_id: str,
+    user_id: str,
+    request: Request,
+    actor: Identity = Depends(maintainer),
+    db: Session = Depends(get_db),
 ):
-    organization(db, org_id, write=True)
-    if lock_user(db, user_id).disabled:
+    lock_delegation(db, org_id)
+    user = lock_user(db, user_id)
+    if user.disabled:
         raise HTTPException(409, "Enable the account before granting access.")
     ensure_affiliation(db, org_id, [user_id])
     if not db.get(OrganizationAdmin, (org_id, user_id)):
         db.add(OrganizationAdmin(organization_id=org_id, user_id=user_id))
+        db.flush()
+        selected = preferred_membership(db, user)
+        if selected:
+            pin_unset_sessions(db, user_id, selected.team_id)
         audit(db, actor.user_id, "organization.admin.grant", user_id, organization_id=org_id)
+    result = {"ok": True}
+    if user_id == actor.user_id:
+        report_selection(db, actor, request, result)
     db.commit()
-    return {"ok": True}
+    return result
 
 
 @router.delete("/admin/organizations/{org_id}/admins/{user_id}")
 def revoke(
-    org_id: str, user_id: str, actor: Identity = Depends(maintainer), db: Session = Depends(get_db)
+    org_id: str,
+    user_id: str,
+    request: Request,
+    actor: Identity = Depends(maintainer),
+    db: Session = Depends(get_db),
 ):
-    organization(db, org_id, write=True)
+    lock_delegation(db, org_id)
     grant = db.get(OrganizationAdmin, (org_id, user_id))
     if grant:
+        user = lock_user(db, user_id)
         db.delete(grant)
+        db.flush()
+        club_teams = select(Team.id).where(Team.organization_id == org_id)
+        db.execute(
+            delete(TeamJoinCode).where(
+                TeamJoinCode.issuer_user_id == user_id, TeamJoinCode.team_id.in_(club_teams)
+            )
+        )
+        # Only reset sessions and preferences that relied on this grant.
+        lost = set(
+            db.scalars(
+                club_teams.where(
+                    ~Team.id.in_(select(Membership.team_id).filter_by(user_id=user_id))
+                )
+            )
+        )
+        if lost:
+            fallback = preferred_membership(db, user)
+            next_id = fallback.team_id if fallback else None
+            if user.default_team_id in lost:
+                user.default_team_id = next_id
+            db.execute(
+                update(LoginSession)
+                .where(LoginSession.user_id == user_id, LoginSession.active_team_id.in_(lost))
+                .values(active_team_id=next_id)
+            )
         audit(db, actor.user_id, "organization.admin.revoke", user_id, organization_id=org_id)
+    result = {"ok": True}
+    if user_id == actor.user_id:
+        report_selection(db, actor, request, result)
     db.commit()
-    return {"ok": True}
+    return result
 
 
 @router.get("/admin/teams")
@@ -250,7 +316,7 @@ def list_teams(actor: Identity = Depends(maintainer), db: Session = Depends(get_
     ]
 
 
-def create_team(db, actor, org_id, payload):
+def create_team(db, actor, org_id, payload, request):
     team = Team(id=str(uuid4()), name=payload.name, color=payload.color, organization_id=org_id)
     db.add(team)
     audit(
@@ -263,13 +329,20 @@ def create_team(db, actor, org_id, payload):
         details=creation_details(team),
     )
     result = brand(team)
+    if not actor.team_id:
+        report_selection(db, actor, request, result)
+        if result.get("active_team_id"):
+            pin_unset_sessions(db, actor.user_id, result["active_team_id"])
     db.commit()
     return result
 
 
 @router.post("/admin/teams", status_code=201)
 def provision_team(
-    payload: PlatformTeam, actor: Identity = Depends(maintainer), db: Session = Depends(get_db)
+    payload: PlatformTeam,
+    request: Request,
+    actor: Identity = Depends(maintainer),
+    db: Session = Depends(get_db),
 ):
     org_id = payload.organization_id
     if org_id is None:
@@ -279,13 +352,14 @@ def provision_team(
             raise HTTPException(422, "Choose a club.")
         org_id = ids[0]
     organization(db, org_id)
-    return create_team(db, actor, org_id, payload)
+    return create_team(db, actor, org_id, payload, request)
 
 
 @router.patch("/admin/teams/{team_id}")
 def change_team(
     team_id: str,
     payload: TeamChange,
+    request: Request,
     actor: Identity = Depends(maintainer),
     db: Session = Depends(get_db),
 ):
@@ -300,11 +374,7 @@ def change_team(
                 AccountToken.team_id == team_id, AccountToken.kind == "invite"
             )
         )
-        db.execute(
-            delete(TeamJoinCode).where(
-                TeamJoinCode.issuer_id.in_(select(Membership.id).filter_by(team_id=team_id))
-            )
-        )
+        db.execute(delete(TeamJoinCode).where(TeamJoinCode.team_id == team_id))
         audit(
             db,
             actor.user_id,
@@ -315,15 +385,31 @@ def change_team(
         )
         # Leaving this team does not automatically erase membership of the
         # previous club. The new club only gets affiliations, never admin grants.
-        members = db.scalars(
-            select(User.id)
-            .join(Membership)
-            .where(Membership.team_id == team_id)
-            .order_by(User.id)
-            .with_for_update(of=User)
+        members = set(db.scalars(select(Membership.user_id).where(Membership.team_id == team_id)))
+        former = (
+            set(
+                db.scalars(
+                    select(OrganizationAdmin.user_id).filter_by(
+                        organization_id=team.organization_id
+                    )
+                )
+            )
+            - members
+        )
+        users = db.scalars(
+            select(User).where(User.id.in_(members | former)).order_by(User.id).with_for_update()
         ).all()
         ensure_affiliation(db, payload.organization_id, members)
         team.organization_id = payload.organization_id
+        db.flush()
+        # A non-rostered manager loses virtual access unless they also
+        # manage the destination club.
+        managing = set(
+            db.scalars(
+                select(OrganizationAdmin.user_id).filter_by(organization_id=team.organization_id)
+            )
+        )
+        repair_team_selections(db, [u for u in users if u.id in former - managing], team.id)
         audit(
             db,
             actor.user_id,
@@ -332,13 +418,15 @@ def change_team(
             team.id,
             organization_id=team.organization_id,
         )
-    return save_brand(db, actor, team, payload)
+    return save_brand(
+        db, actor, team, payload, request=request if payload.organization_id else None
+    )
 
 
 @router.patch("/api/team/settings")
 def manager_settings(
-    payload: BrandFields,
-    issuer: Membership = Depends(manager),
+    payload: TeamSettings,
+    issuer: Identity = Depends(manager),
     actor: Identity = Depends(identity),
     db: Session = Depends(get_db),
 ):
@@ -421,17 +509,18 @@ def update_organization(
 def create_club_team(
     org_id: str,
     payload: NewBrand,
+    request: Request,
     actor: Identity = Depends(club_admin),
     db: Session = Depends(get_db),
 ):
-    return create_team(db, actor, org_id, payload)
+    return create_team(db, actor, org_id, payload, request)
 
 
 @clubs.patch("/teams/{team_id}")
 def update_team(
     org_id: str,
     team_id: str,
-    payload: BrandFields,
+    payload: TeamSettings,
     actor: Identity = Depends(club_admin),
     db: Session = Depends(get_db),
 ):
@@ -452,8 +541,6 @@ def assign(
     user = db.get(User, user_id, populate_existing=True, with_for_update=True)
     if not user:
         raise HTTPException(404, "Member not found in this club.")
-    if not actor.is_maintainer and actor.user_id == user_id and payload.role == "manager":
-        raise HTTPException(403, "Ask another administrator to assign your manager role.")
     if not db.get(OrganizationMembership, (org_id, user_id)):
         raise HTTPException(404, "Member not found in this club.")
     member = add_membership(db, user, team_id, payload.role)
@@ -478,7 +565,6 @@ def role(
         team_id,
         membership_id,
         payload.role,
-        restricted_actor=None if actor.is_maintainer else actor.user_id,
     )
 
 
@@ -496,7 +582,6 @@ def remove(
         team_id,
         membership_id,
         None,
-        restricted_actor=None if actor.is_maintainer else actor.user_id,
     )
 
 
@@ -566,7 +651,7 @@ def logo_access(db, actor, org_id, request, *, write=False):
         if not item or item.organization_id != org_id or item.deleted_at is not None:
             raise HTTPException(404, "Team not found.")
         role = db.scalar(select(Membership.role).filter_by(team_id=team_id, user_id=actor.user_id))
-        if admin or (role == "manager" and actor.team_id == team_id) or (not write and role):
+        if admin or (not write and role):
             return item
     elif admin or (not write and db.get(OrganizationMembership, (org_id, actor.user_id))):
         return org
@@ -673,6 +758,13 @@ def unenroll(
     return {"ok": True}
 
 
+def report_selection(db, actor, request, result):
+    """Tell the current tab to rebind only when its effective team changed."""
+    selected = effective_team(db, actor, request)
+    if selected != actor.team_id:
+        result["active_team_id"] = selected
+
+
 def effective_team(db, actor, request):
     db.flush()
     session = db.get(LoginSession, digest(request.cookies.get(COOKIE, "")))
@@ -715,7 +807,11 @@ def restore_team(
 
 @clubs.delete("/teams/{team_id}")
 def delete_empty_team(
-    org_id: str, team_id: str, actor: Identity = Depends(club_admin), db: Session = Depends(get_db)
+    org_id: str,
+    team_id: str,
+    request: Request,
+    actor: Identity = Depends(club_admin),
+    db: Session = Depends(get_db),
 ):
     team = scoped_team(db, org_id, team_id)
     for model in (Game, Film, PlayPreset, PlaybookOption):
@@ -734,8 +830,11 @@ def delete_empty_team(
         details={"changes": {"name": {"before": team.name, "after": None}}},
     )
     db.delete(team)
+    result = {"ok": True}
+    if actor.team_id == team_id:
+        report_selection(db, actor, request, result)
     db.commit()
-    return {"ok": True}
+    return result
 
 
 @router.delete("/admin/organizations/{org_id}")

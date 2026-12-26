@@ -106,7 +106,7 @@ export default function PlatformOrganizations(props: Props) {
         </h2>
         <p>
           {t(
-            "Select a club to manage its administrators and transfer teams. Use the team huddle to manage its roster, branding and invitations.",
+            "Assign club managers and transfer teams here. Use the team huddle to manage its roster, branding and invitations.",
           )}
         </p>
       </div>
@@ -165,7 +165,7 @@ function PlatformClub({
         <div>
           <h3>{org.name}</h3>
           <small>
-            {t("Teams")}: {local.length} · {t("Members")}: {roster.length} · {t("Club admins")}:{" "}
+            {t("Teams")}: {local.length} · {t("Members")}: {roster.length} · {t("Club managers")}:{" "}
             {admins.length}
           </small>
         </div>
@@ -177,12 +177,12 @@ function PlatformClub({
       <details>
         <summary>
           <ActionIcon name="shield" />
-          {t("Admin access")}
+          {t("Manager access")}
           <ActionIcon name="chevron" />
         </summary>
         <p>
           {t(
-            "Club admins manage teams and members. Film access requires a separate team membership.",
+            "Club managers manage members and can view and edit film and statistics for every team in the club.",
           )}
         </p>
         {available.length ? (
@@ -192,7 +192,15 @@ function PlatformClub({
               event.preventDefault();
               if (
                 user &&
-                (await confirm("Add administrator", user.email + " · " + org.name, false)) &&
+                (await confirm(
+                  "Add manager",
+                  user.email +
+                    " · " +
+                    org.name +
+                    "\n" +
+                    t("This grants access to every team in this club."),
+                  false,
+                )) &&
                 (await mutate(path + "/admins/" + user.id, "PUT"))
               )
                 setSelected("");
@@ -217,7 +225,7 @@ function PlatformClub({
             </label>
             <button className="secondary" disabled={busy || !user}>
               <ActionIcon name="shield" />
-              {t("Add administrator")}
+              {t("Add manager")}
             </button>
           </form>
         ) : (
@@ -229,20 +237,20 @@ function PlatformClub({
             <IconButton
               className="secondary adminDanger"
               disabled={busy}
-              label={t("Remove administrator") + ": " + person.name}
+              label={t("Remove manager") + ": " + person.name}
               onClick={async () => {
                 const message =
                   locale === "de"
                     ? person.name +
-                      " als Admin von " +
+                      " als Manager von " +
                       org.name +
                       " entfernen? Die Teamrollen bleiben erhalten."
                     : "Remove " +
                       person.name +
-                      " as an administrator of " +
+                      " as a manager of " +
                       org.name +
                       "? Team roles are unchanged.";
-                if (await confirm("Remove administrator", message))
+                if (await confirm("Remove manager", message))
                   await mutate(path + "/admins/" + person.id, "DELETE");
               }}
             >
@@ -370,7 +378,7 @@ function PlatformClub({
                 locale === "de"
                   ? "Verein „" +
                     org.name +
-                    "“ löschen? Mitgliedschaften, Adminrechte und Einladungen des Vereins werden entfernt. Konten und Audit-Verlauf bleiben bestehen."
+                    "“ löschen? Mitgliedschaften, Managerrechte und Einladungen des Vereins werden entfernt. Konten und Audit-Verlauf bleiben bestehen."
                   : "Delete " +
                     org.name +
                     "? This removes its memberships, admin grants and invitations. User accounts and audit history are retained.";

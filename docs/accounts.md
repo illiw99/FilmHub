@@ -9,7 +9,7 @@ has been performed.
 
 One account can belong to several teams. Its name, login, photo and personal
 details are shared; roles, member tags, sessions, videos, discussions, playbooks
-and saved views are team-specific. A player on **Herren** can be a coach on
+and saved views are team-specific. A member on **Herren** can be a coach on
 **Damen** without getting coach controls on Herren. The server checks membership
 and role on each request, including video playback.
 
@@ -31,7 +31,7 @@ and role on each request, including video playback.
   on the home screen to get started.
 - Use **My teams → Join team** for a private, single-use code issued by a manager.
   Joining opens that team without replacing an existing default. Creating a
-  team requires a club admin or platform maintainer.
+  team requires a club manager or platform maintainer.
 
 ## Clubs
 
@@ -44,20 +44,24 @@ filter, report and video remains scoped to **one** active team.
 
 | Scope | Role | Permissions |
 | --- | --- | --- |
-| Team | Player | Watch, filter, review stats and join discussions. |
-| Team | Coach | Player capabilities plus session and video management, scouting, drawings, moderation and a read-only roster. |
-| Team | Manager | Coach capabilities plus team branding, invitations, account creation and single-use codes for players/coaches; edit and remove those memberships. |
-| Club | Club admin | Create, configure, trash and restore teams, invite new accounts to the club, assign club members to teams (including managers), view the club directory and club audit. Can explicitly join as a player or coach, but cannot grant or alter their own manager role. |
-| Platform | Maintainer | Manage global accounts, clubs, administrators, invitations, team transfers, membership and platform history. |
+| Team | Member | Watch film, filter clips, see Breakdown and Stats, and join discussions. Edit play data only if the team allows it. |
+| Team | Coach | Member capabilities plus editing statistics, managing sessions and videos, drawings, moderation and team filters. |
+| Club | Manager | Coach capabilities on **every active team in this club**, plus team setup, roster assignments, invitations, join codes and club history. |
+| Platform | Maintainer | Manage global accounts, clubs, manager grants, invitations, team transfers and platform history. This does not grant film access by itself. |
 
-Platform and club privileges are independent of team roles. A maintainer
-may also be a manager of one team and a player on another. Neither admin role
-automatically grants film access. Platform administrators can explicitly assign
-memberships, including to themselves; assignments are audited. A team manager
-cannot promote another manager. Before disabling, demoting, transferring or
-removing a team's last active manager, appoint another active manager first.
-Legacy teams without managers remain accessible to their members.
-Development and proxy modes keep their single-library behavior.
+Use **Shield → Clubs → Manager access** to appoint a club member as a
+manager. Only maintainers can grant or revoke this access. No individual team
+assignment is needed. A manager can switch to and choose a default from all
+their club's teams. Explicit Member or Coach assignments remain in effect if
+the manager grant is removed. Another club’s teams are unaffected.
+
+To allow all members of **one team** to edit play statistics, open
+**Clubs → Teams → Team settings → Member permissions**, enable
+**Allow members to edit statistics** and save. This is off by default. It
+does not grant video management, drawing, moderation or team administration.
+Coaches and club managers can always edit. The API retains the value
+`player` for Member; `manager` describes effective club access, not an
+assignable team role. Development and proxy modes keep their single-library behavior.
 
 ### Setup and upgrade
 
@@ -73,9 +77,14 @@ Development and proxy modes keep their single-library behavior.
    Migration `0025` adds team retention and renames the untouched
    **Default organization** seed to **Default club**. The API still uses
    `/api/organizations`; the UI uses `/clubs` (`/organizations` links also work).
+   Migration `0026` gives existing club administrators manager rights to
+   **all teams of their clubs**, including their film. Review grants before
+   upgrading. Old team managers become coaches, not automatic club managers.
+   Pending manager invitations and outstanding join codes expire; issue new
+   codes as needed. Downgrading does not recover old grants or credentials.
 2. Sign in as a maintainer. A freshly bootstrapped maintainer has no team
    membership. A teamless maintainer lands in **Admin console**, a teamless
-   club admin in **Clubs**. With both, the platform takes
+   club manager in **Clubs**. With both, the platform takes
    precedence. Accounts with teams still land in their chosen team's film room.
 3. Use the **team huddle icon** to open the club workspace (`/clubs`).
    When you manage one club, its name and crest appear directly. With more
@@ -106,23 +115,17 @@ Development and proxy modes keep their single-library behavior.
    a team. **No club** is for a platform-only account.
 6. Use **Clubs → Teams → Herren → Add member**. Pick a member and role,
    then **Assign member**. Repeat for **Damen**. To join as a coach yourself,
-   select your name marked **(You)** and **Coach**. Existing players can be
-   changed to coaches under **Members**. A club admin cannot give
-   themselves manager privileges or change their own manager role.
+   select your name marked **(You)** and **Coach**. Existing team roles
+   can be changed under **Members**.
 7. **Clubs → Members** shows everyone in the club, including people
    with no team. Expand a person to add a team or edit a role. If you entered
    through a specific team, **All members** clears the team filter.
-   A maintainer can delegate administration to an existing club member under
-   **Shield → Clubs → Admin access**, without granting them film access.
-8. Appoint a manager for each team. A manager uses the huddle icon to edit their
-   active team's name, logo and color, and open **Team members**. A manager
-   cannot change the whole club or inspect other teams. The **shield** opens
-   platform administration for maintainers only. If you hold both roles,
-   you have both shortcuts. A regular coach or player has neither shortcut.
+8. The huddle opens club management and the shield opens platform
+   administration. If you hold both roles, you have both shortcuts.
 
 The directory includes club-only members. Removing their final team does not
 remove their affiliation. To remove someone from the club, first
-remove their team assignments and revoke club admin access, then
+remove their team assignments and revoke club manager access, then
 choose **Remove from club**. Their account and other clubs are retained.
 Accepting a team invitation or join code also enrolls that person in the club.
 Team transfers add the destination affiliation but retain the original one.
@@ -208,7 +211,7 @@ Development and proxy identities are managed outside Film Hub.
 From the shield, maintainers can open **Admin console** to invite people, change team roles,
 grant/revoke maintainer access, disable accounts, revoke sessions and issue reset
 links. The last active maintainer cannot be disabled or demoted. Only maintainers
-can manage accounts globally. Managers in account mode can invite or create players and coaches using **My profile → My teams → Team members**. A coach without other administrative roles can view the roster but cannot onboard or edit people.
+can manage accounts globally. Managers in account mode can invite or create members and coaches using **My profile → My teams → Team members**. A coach without other administrative roles can view the roster but cannot onboard or edit people.
 
 The maintainer console has its own address, `/profile/admin`. The team’s
 **Team members** page is at `/profile/team`. Reloading the page stays in
@@ -220,7 +223,7 @@ A direct link does not grant access: you still need the corresponding role.
 ## Working in the console
 
 The **shield** is for platform accounts, security, club lifecycle,
-admin grants, team transfers, invitation oversight, platform history and
+manager grants, team transfers, invitation oversight, platform history and
 system operations. The **team huddle icon** is for team creation, club branding,
 membership, assignments, sending invitations and club history.
 Both workspaces check permissions separately on the server. Refreshing or
@@ -293,7 +296,7 @@ began, even when the roster refreshes. If another maintainer edits those tags,
 reload to compare the saved tags with the preserved draft, then explicitly choose
 whether to replace them. Another intervening edit is rejected again. A draft for
 a transferred or removed membership is kept for reference but cannot be applied
-to another membership. Coaches and players cannot read the admin roster or edit tags.
+to another membership. Coaches and members cannot read the admin roster or edit tags.
 Migration `0018` initializes existing memberships with an empty tag list.
 
 ## Moving or copying a session
@@ -312,15 +315,15 @@ deleting. This does not change memberships, sign-in defaults or team playbooks.
   either copy does not remove the other. If storage cannot link the files,
   copying fails instead of silently duplicating the footage.
 
-In account mode, managers can transfer between teams they manage. Club admins
-and maintainers with coach or manager access on the source can select any
+In account mode, club managers and maintainers with coach or manager access
+on the source can select any
 active destination in that club. Both actions are audited. To see the result,
 switch to the destination team if you are a member.
 
 ## Removing and restoring teams
 
 - Choose **Clubs → Teams → team settings icon → Move to Trash**.
-  Only club admins and maintainers may do this. Check the team name and
+  Only club managers and maintainers may do this. Check the team name and
   deadline in the confirmation. The team immediately disappears from active
   libraries, and its film, records and team permissions become inaccessible.
   Sessions, videos, discussions, team branding and assignments are retained.
@@ -343,7 +346,7 @@ switch to the destination team if you are a member.
 **Shield → Clubs → Delete club** is a maintainer-only action. Active teams
 (including **Initial team**) and teams still in Trash block it. Move the teams
 to another club, or restore and move them, or wait for cleanup to finish. A
-club deletion removes its branding, directory links, admin grants and
+club deletion removes its branding, directory links, manager grants and
 invitations, not the user accounts or platform audit. To keep the current club
 and its film, just rename it under **Clubs → Settings** instead.
 
@@ -359,8 +362,8 @@ Matching playbook choices are combined. The transfer and deletion are recorded i
 
 The first maintainer is bootstrapped with a configured email and prompted password.
 An invited member chooses their own name and password using their single-use link;
-a directly created member receives the chosen password privately. Team managers may create
-players or coaches for their own team only. Existing accounts cannot be moved
+a directly created member receives the chosen password privately. Club managers can create
+members and coaches on the active team. Existing accounts cannot be moved
 or attached by a coach; ask a manager for a join code or a maintainer for an assignment.
 
 ## Invitations and email delivery
@@ -422,7 +425,7 @@ Nginx installation, use the existing network override and substitute the upstrea
 names as described in [home-server.md](home-server.md).
 
 Validate Nginx configuration before reload. Test sign-in, sign-out, invite
-acceptance, player/coach permissions, video seeking, uploads and session revocation
+acceptance, member/coach permissions, video seeking, uploads and session revocation
 on the actual HTTPS hostname and iOS Safari before sharing links.
 
 ## Local Docker setup (no Nginx or SMTP needed)
@@ -503,7 +506,7 @@ including calls, down/distance, tags and the play comment. Unchanged saves and
 rejected operations create no film audit entry. Each event commits in the same
 database transaction as its operation and survives removal of the film record.
 Maintainers can search names, play titles, actions and details under **Audit
-history**, including after a play is removed. Players and regular coaches cannot
+history**, including after a play is removed. Members and regular coaches cannot
 read this application-wide history.
 
 Migration `0010` adds actor-name snapshots and structured audit details without
@@ -538,7 +541,7 @@ are expired by the migration and require a new sign-in.
 ### Comment deletion
 
 Coaches and managers can remove comments in their own team. In
-accounts mode, a player can also remove their own new comments: ownership is
+accounts mode, a member can also remove their own new comments: ownership is
 bound to their immutable account ID, not their displayed name. Comments created
 before migration 0019 have no verified account owner and can be removed only by
 a coach or manager. In proxy mode player identities do not provide an

@@ -549,13 +549,15 @@ class FilmMetadataInput(BaseModel):
         return GameInput.normalize_tags(values)
 
 
-@api.patch("/api/films/{film_id}", response_model=FilmOut, dependencies=[Depends(coach)])
+@api.patch("/api/films/{film_id}", response_model=FilmOut)
 def update_film_metadata(
     film_id: str,
     payload: FilmMetadataInput,
     db: Session = Depends(get_db),
-    user: Identity = Depends(coach),
+    user: Identity = Depends(identity),
 ):
+    if not user.can_coach and (not user.can_edit_stats or "title" in payload.model_fields_set):
+        raise HTTPException(403, "Play editing access required.")
     film = db.scalar(
         select(Film)
         .where(Film.id == film_id)

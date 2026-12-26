@@ -4,7 +4,7 @@ import ActionIcon from "../../components/action-icon";
 import { useConfirm } from "../../components/confirmation";
 import { Button, IconButton } from "../../components/ui";
 import { useLocale } from "../../lib/locale";
-import { teamRoles, type Organization, type TeamRole } from "../../lib/types";
+import type { Organization, TeamRole } from "../../lib/types";
 
 export type Membership = {
   role: TeamRole;
@@ -14,15 +14,14 @@ export type Membership = {
   membership_id: string;
 };
 
-export function TeamRoleOptions({ allowManager = true }: { allowManager?: boolean } = {}) {
+export function TeamRoleOptions() {
   const { t } = useLocale();
-  return teamRoles
-    .filter((role) => allowManager || role !== "manager")
-    .map((role) => (
-      <option value={role} key={role}>
-        {t(role === "manager" ? "Manager" : role === "coach" ? "Coach" : "Player")}
-      </option>
-    ));
+  return (
+    <>
+      <option value="player">{t("Member")}</option>
+      <option value="coach">{t("Coach")}</option>
+    </>
+  );
 }
 
 type Props = {
@@ -194,7 +193,7 @@ export default function AdminMemberships({
                     ? "Manager"
                     : member.role === "coach"
                       ? "Coach"
-                      : "Player",
+                      : "Member",
                 )}
               </span>
               <IconButton

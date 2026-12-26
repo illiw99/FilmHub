@@ -17,7 +17,6 @@ from app.account_models import (
     Team,
     User,
 )
-from app.accounts import password_hash
 from app.main import app
 
 pytest_plugins = ("test_accounts",)
@@ -87,21 +86,23 @@ def test_platform_owner_can_operate_without_any_team_and_provision_teamless_admi
             and team["name"] == "Herren"
             and team["color"] == "#0123aB"
         )
-        assert club.get("/api/me").json()["team_id"] is None
-        assert club.get("/api/films").status_code == 403
+        assert team["active_team_id"] == team["id"]
+        assert club.get("/api/me").json()["team_id"] == team["id"]
+        assert club.get("/api/me").json()["role"] == "manager"
+        assert club.get("/api/films").json() == []
         assert (
             club.post(
                 root + f"/teams/{team['id']}/members/{user['id']}",
                 headers=ORIGIN,
                 json={"role": "manager"},
             ).status_code
-            == 403
+            == 422
         )
         assert (
             club.post(
                 root + f"/teams/{team['id']}/members/other",
                 headers=ORIGIN,
-                json={"role": "manager"},
+                json={"role": "coach"},
             ).status_code
             == 404
         )
@@ -134,7 +135,8 @@ def test_club_membership_and_invitation_admin_never_grants_global_rights(account
         login(club, "player")
         assert club.get("/api/films/other-film/clips").status_code == 404
         assert (
-            club.post("/api/games", headers=ORIGIN, json={"title": "not coach"}).status_code == 403
+            club.post("/api/games", headers=ORIGIN, json={"title": "Manager access"}).status_code
+            == 201
         )
         assert club.get("/admin/users").status_code == 403
         assert (
@@ -143,7 +145,7 @@ def test_club_membership_and_invitation_admin_never_grants_global_rights(account
                 headers=ORIGIN,
                 json={"role": "manager"},
             ).status_code
-            == 403
+            == 422
         )
         second = club.post(ROOT + "/teams", headers=ORIGIN, json={"name": "Damen"}).json()["id"]
         target = ROOT + f"/teams/{second}"
@@ -163,10 +165,10 @@ def test_club_membership_and_invitation_admin_never_grants_global_rights(account
         }
         assert club.delete(member, headers=ORIGIN).status_code == 200
         assert (
-            club.post(target + "/members/ops", headers=ORIGIN, json={"role": "manager"}).status_code
+            club.post(target + "/members/ops", headers=ORIGIN, json={"role": "coach"}).status_code
             == 404
         )
-        for role in ["maintainer", "organization_admin"]:
+        for role in ["maintainer", "organization_admin", "manager"]:
             assert (
                 club.post(
                     ROOT + "/invitations",
@@ -178,18 +180,18 @@ def test_club_membership_and_invitation_admin_never_grants_global_rights(account
         invite = club.post(
             ROOT + "/invitations",
             headers=ORIGIN,
-            json={"team_id": second, "email": "new@example.com", "role": "manager"},
+            json={"team_id": second, "email": "new@example.com", "role": "coach"},
         )
-        assert invite.status_code == 201 and invite.json()["role"] == "manager"
+        assert invite.status_code == 201 and invite.json()["role"] == "coach"
         assert token(invite) not in club.get(ROOT).text
         assert token(invite) not in club.get(ROOT + "/audit").text
         result = manager.post(
             "/auth/accept-invite",
             headers=ORIGIN,
-            json={"token": token(invite), "name": "Manager", "password": "correct password"},
+            json={"token": token(invite), "name": "Coach", "password": "correct password"},
         )
         assert result.status_code == 200
-        assert result.json()["role"] == "manager" and not result.json()["is_maintainer"]
+        assert result.json()["role"] == "coach" and not result.json()["is_maintainer"]
         assert not result.json()["organizations"][0]["is_admin"]
         assert manager.get(ROOT).status_code == 403
         assert manager.get(ROOT + "/audit").status_code == 403
@@ -198,19 +200,27 @@ def test_club_membership_and_invitation_admin_never_grants_global_rights(account
         assert manager.post(ROOT + "/teams", headers=ORIGIN, json={"name": "No"}).status_code == 403
         assert manager.post("/admin/teams", headers=ORIGIN, json={"name": "No"}).status_code == 403
         assert (
-            manager.patch(
+            manager.patch("/api/team/settings", headers=ORIGIN, json={"name": "No"}).status_code
+            == 403
+        )
+        assert (
+            club.put("/api/me/active-team", headers=ORIGIN, json={"team_id": second}).status_code
+            == 200
+        )
+        assert (
+            club.patch(
                 "/api/team/settings", headers=ORIGIN, json={"name": "Women", "color": "#cc0011"}
             ).status_code
             == 200
         )
         assert (
-            manager.patch(
+            club.patch(
                 "/api/team/settings", headers=ORIGIN, json={"organization_id": "foreign"}
             ).status_code
             == 422
         )
         assert (
-            manager.patch("/api/team/settings", headers=ORIGIN, json={"color": "red"}).status_code
+            club.patch("/api/team/settings", headers=ORIGIN, json={"color": "red"}).status_code
             == 422
         )
         assert manager.get("/api/me").json()["memberships"][0]["color"] == "#cc0011"
@@ -278,13 +288,12 @@ def test_club_transfer_keeps_old_history_private_and_rejects_stale_credentials(a
     with TestClient(app) as club, TestClient(app) as other:
         login(club, "player")
         login(other, "other")
+        # Issue on behalf of the old club, without assigning a manager to a team.
         assert (
-            admin.patch(
-                "/admin/teams/other/memberships/other", headers=ORIGIN, json={"role": "manager"}
-            ).status_code
+            club.put("/api/me/active-team", headers=ORIGIN, json={"team_id": "other"}).status_code
             == 200
         )
-        code = other.post("/api/team/codes", headers=ORIGIN, json={"role": "coach"}).json()["token"]
+        code = club.post("/api/team/codes", headers=ORIGIN, json={"role": "coach"}).json()["token"]
         pending = club.post(
             ROOT + "/invitations",
             headers=ORIGIN,
@@ -363,32 +372,20 @@ def test_club_transfer_keeps_old_history_private_and_rejects_stale_credentials(a
 @pytest.mark.parametrize(
     "operation", ["remove", "demote", "disable", "transfer", "legacy_role", "org_remove"]
 )
-def test_last_active_manager_cannot_be_lost(accounts, operation):
+def test_team_membership_changes_are_independent_of_club_management(accounts, operation):
     admin, sessions = accounts
     login(admin)
+    path = delegate(admin, "other")
     endpoint = "/admin/teams/other/memberships/other"
-    assert admin.patch(endpoint, headers=ORIGIN, json={"role": "manager"}).status_code == 200
-    with sessions.begin() as db:
-        db.add(
-            User(
-                id="inactive",
-                email="inactive@example.com",
-                name="Disabled",
-                password_hash=password_hash("dummy password"),
-                disabled=True,
-            )
-        )
-        db.flush()
-        db.add(Membership(id="inactive", team_id="other", user_id="inactive", role="manager"))
-
-    def drop():
-        if operation == "remove":
-            return admin.delete(endpoint, headers=ORIGIN)
-        if operation == "org_remove":
-            return admin.delete(ROOT + "/teams/other/memberships/other", headers=ORIGIN)
-        if operation == "demote":
-            return admin.patch(endpoint, headers=ORIGIN, json={"role": "coach"})
-        return admin.patch(
+    assert admin.patch(endpoint, headers=ORIGIN, json={"role": "manager"}).status_code == 422
+    if operation == "remove":
+        response = admin.delete(endpoint, headers=ORIGIN)
+    elif operation == "org_remove":
+        response = admin.delete(ROOT + "/teams/other/memberships/other", headers=ORIGIN)
+    elif operation == "demote":
+        response = admin.patch(endpoint, headers=ORIGIN, json={"role": "player"})
+    else:
+        response = admin.patch(
             "/admin/users/other",
             headers=ORIGIN,
             json={
@@ -397,21 +394,22 @@ def test_last_active_manager_cannot_be_lost(accounts, operation):
                 "legacy_role": {"role": "player"},
             }[operation],
         )
-
-    result = drop()
-    assert result.status_code == 409 and "another active manager" in result.text
-    assert (
-        admin.post(
-            "/admin/teams/other/members/player", headers=ORIGIN, json={"role": "manager"}
-        ).status_code
-        == 201
-    )
-    assert drop().status_code == 200
+    assert response.status_code == 200
     with sessions() as db:
-        assert (
-            db.scalar(select(Membership).filter_by(user_id="player", team_id="other")).role
-            == "manager"
-        )
+        assert db.get(OrganizationAdmin, (INITIAL_ORGANIZATION, "other"))
+    with TestClient(app) as club:
+        if operation == "disable":
+            assert login(club, "other").status_code == 401
+            assert (
+                admin.patch(
+                    "/admin/users/other", headers=ORIGIN, json={"disabled": False}
+                ).status_code
+                == 200
+            )
+        assert login(club, "other").json()["role"] == "manager"
+        assert admin.delete(path, headers=ORIGIN).status_code == 200
+        assert club.get("/api/me").json()["role"] != "manager"
+        assert club.get(ROOT).status_code == 403
 
 
 def test_logos_are_private_normalized_and_scoped(accounts):
@@ -423,12 +421,7 @@ def test_logos_are_private_normalized_and_scoped(accounts):
         admin.patch("/admin/teams/other", headers=ORIGIN, json={"organization_id": org}).status_code
         == 200
     )
-    assert (
-        admin.patch(
-            "/admin/teams/other/memberships/other", headers=ORIGIN, json={"role": "manager"}
-        ).status_code
-        == 200
-    )
+    delegate(admin, "other", org)
     output = BytesIO()
     Image.new("RGB", (20, 30), "green").save(output, format="PNG")
     data = output.getvalue()
@@ -449,7 +442,7 @@ def test_logos_are_private_normalized_and_scoped(accounts):
         assert manager.get(ROOT + "/logo").status_code == 200
         assert admin.delete(ROOT + "/members/other", headers=ORIGIN).status_code == 200
         assert manager.get(ROOT + "/logo").status_code == 403
-        assert manager.put(other_root + "/logo", headers=headers, content=data).status_code == 403
+        assert manager.put(other_root + "/logo", headers=headers, content=data).status_code == 200
         team_logo = other_root + "/teams/other/logo"
         assert manager.put(team_logo, headers=headers, content=data).status_code == 200
         assert member.get(team_logo).status_code == 403

@@ -255,7 +255,7 @@ export default function TeamMembers({
                     )}
                     <label htmlFor="team-member-role">{t("Team role")}</label>
                     <select id="team-member-role" name="role">
-                      <option value="player">{t("Player")}</option>
+                      <option value="player">{t("Member")}</option>
                       <option value="coach">{t("Coach")}</option>
                     </select>
                     <Button variant="primary">

@@ -84,7 +84,7 @@ def app_clients(monkeypatch, tmp_path):
             )
             db.flush()
             db.add(OrganizationMembership(organization_id=INITIAL_ORGANIZATION, user_id=uid))
-            db.add(Membership(id=uid, user_id=uid, team_id=team, role="manager"))
+            db.add(Membership(id=uid, user_id=uid, team_id=team, role="coach"))
     try:
         with (
             TestClient(app, raise_server_exceptions=False) as admin,
@@ -108,6 +108,12 @@ def app_clients(monkeypatch, tmp_path):
         with admin_engine.begin() as conn:
             conn.execute(text(f'DROP SCHEMA "{schema}" CASCADE'))
         admin_engine.dispose()
+
+
+def appoint(admin, *user_ids):
+    for uid in user_ids:
+        path = f"/admin/organizations/{INITIAL_ORGANIZATION}/admins/{uid}"
+        assert admin.put(path, headers=ORIGIN).status_code == 200
 
 
 def test_direct_creation_concurrent_with_invite_acceptance(app_clients):
@@ -151,6 +157,7 @@ def test_direct_creation_concurrent_with_invite_acceptance(app_clients):
 
 def test_concurrent_same_email_invite_acceptance(app_clients, monkeypatch):
     engine, sessions, admin, coach1, coach2, invitee = app_clients
+    appoint(admin, "coach1", "coach2")
     email = "shared@example.test"
     invitations = [
         client.post("/api/team/invitations", json={"email": email, "team_id": team}, headers=ORIGIN)
@@ -245,6 +252,7 @@ def test_concurrent_reset_and_legacy_conversion(app_clients):
 
 def test_concurrent_coach_onboarding_and_team_transfer(app_clients):
     engine, sessions, admin, coach1, coach2, invitee = app_clients
+    appoint(admin, "coach2")
     membership_locked = threading.Event()
     teams_locked = threading.Event()
 
@@ -252,9 +260,9 @@ def test_concurrent_coach_onboarding_and_team_transfer(app_clients):
     def synchronize(conn, cursor, statement, params, context, many):
         normalized = " ".join(statement.lower().split())
         if (
-            normalized.startswith("select memberships.")
-            and "memberships.user_id =" in normalized
-            and "for update" in normalized
+            normalized.startswith("select organization_admins.")
+            and "organization_admins.user_id =" in normalized
+            and "for share" in normalized
         ):
             membership_locked.set()
             teams_locked.wait(2)
@@ -357,6 +365,7 @@ def test_maintainer_onboarding_and_invite_acceptance_do_not_deadlock_team_transf
 
 def test_foreign_pending_invite_and_direct_creation_are_consistent(app_clients, monkeypatch):
     engine, sessions, admin, coach1, coach2, invitee = app_clients
+    appoint(admin, "coach1", "coach2")
     email = "shared-concurrent@example.test"
     passed_initial_checks = threading.Event()
     invitation_finished = threading.Event()
@@ -469,12 +478,7 @@ def test_maintainer_photo_create_and_stale_writes_use_returned_version(app_clien
 def test_one_team_code_can_only_be_redeemed_by_one_account(app_clients):
     _, sessions, admin, coach1, coach2, _ = app_clients
     team_id = admin.post("/admin/teams", json={"name": "New"}, headers=ORIGIN).json()["id"]
-    assert (
-        admin.post(
-            f"/admin/teams/{team_id}/members/owner", json={"role": "manager"}, headers=ORIGIN
-        ).status_code
-        == 201
-    )
+    appoint(admin, "owner")
     assert (
         admin.put("/api/me/active-team", json={"team_id": team_id}, headers=ORIGIN).status_code
         == 200
@@ -512,38 +516,37 @@ def test_organization_migration_postgresql():
         sandbox.dispose()
 
 
-def test_concurrent_manager_disable_and_removal_keep_one_active_manager(app_clients):
-    _, sessions, admin, _, _, _ = app_clients
-    # Owner and coach1 are both active managers of the initial team. Concurrent
-    # administrative operations must agree about who is still available.
-    barrier = threading.Barrier(2)
+def test_manager_revocation_while_film_write_waits_revalidates_grant(app_clients):
+    engine, sessions, admin, member, _, _ = app_clients
+    appoint(admin, "coach1")
+    assert (
+        member.put("/api/me/active-team", headers=ORIGIN, json={"team_id": "other"}).status_code
+        == 200
+    )
+    waiting = threading.Event()
+    proceed = threading.Event()
 
-    def disable():
-        barrier.wait(5)
-        return admin.patch("/admin/users/coach1", headers=ORIGIN, json={"disabled": True})
+    @event.listens_for(engine, "before_cursor_execute")
+    def pause_writer(conn, cursor, statement, params, context, many):
+        sql = " ".join(statement.lower().split())
+        if sql.startswith("select teams.") and "for key share" in sql:
+            waiting.set()
+            proceed.wait(5)
 
-    def demote():
-        barrier.wait(5)
-        return admin.patch(
-            f"/admin/teams/{INITIAL_TEAM}/memberships/owner",
-            headers=ORIGIN,
-            json={"role": "player"},
-        )
+    with ThreadPoolExecutor(1) as pool:
+        write = pool.submit(member.post, "/api/games", headers=ORIGIN, json={"title": "Blocked"})
+        try:
+            assert waiting.wait(5)
+            path = f"/admin/organizations/{INITIAL_ORGANIZATION}/admins/coach1"
+            assert admin.delete(path, headers=ORIGIN).status_code == 200
+        finally:
+            proceed.set()
+        assert write.result(10).status_code == 403
+    from app.models import Game
 
-    with ThreadPoolExecutor(2) as pool:
-        results = [pool.submit(disable), pool.submit(demote)]
-        assert sorted(f.result(10).status_code for f in results) == [200, 409]
     with sessions() as db:
-        active = db.scalars(
-            select(Membership)
-            .join(User)
-            .where(
-                Membership.team_id == INITIAL_TEAM,
-                Membership.role == "manager",
-                User.disabled.is_(False),
-            )
-        ).all()
-        assert len(active) == 1
+        assert not db.scalar(select(Game.id))
+    assert member.get("/api/me").json()["role"] == "coach"
 
 
 def test_club_member_assignment_and_removal_are_serialized(app_clients):
@@ -749,3 +752,32 @@ def test_session_move_serializes_with_source_writes_and_copies_children(app_clie
         assert write.result(10).status_code == 404
     assert [row["body"] for row in destination.get("/api/films/play/comments").json()] == ["Before"]
     assert admin.post(path, headers=ORIGIN, json=request).status_code == 404
+
+
+def test_manager_enrollment_and_concurrent_revocation_do_not_deadlock(app_clients):
+    engine, _, admin, manager, _, _ = app_clients
+    appoint(admin, "coach1")
+    grant_held = threading.Event()
+    revoking = threading.Event()
+
+    @event.listens_for(engine, "after_cursor_execute")
+    def pause_enrollment(conn, cursor, statement, params, context, many):
+        sql = " ".join(statement.lower().split())
+        if sql.startswith("select organization_admins.") and "for share" in sql:
+            grant_held.set()
+            assert revoking.wait(5)
+
+    @event.listens_for(engine, "before_cursor_execute")
+    def observe_revoke(conn, cursor, statement, params, context, many):
+        if statement.lower().startswith("delete from organization_admins"):
+            revoking.set()
+
+    with ThreadPoolExecutor(2) as pool:
+        payload = {"team_id": INITIAL_TEAM, "email": "new@example.test", "password": TEST_PASSWORD}
+        enrollment = pool.submit(manager.post, "/api/team/members", headers=ORIGIN, json=payload)
+        assert grant_held.wait(5)
+        path = f"/admin/organizations/{INITIAL_ORGANIZATION}/admins/coach1"
+        removal = pool.submit(admin.delete, path, headers=ORIGIN)
+        assert enrollment.result(10).status_code == 201
+        assert removal.result(10).status_code == 200
+    assert manager.post("/api/team/members", headers=ORIGIN, json=payload).status_code == 403

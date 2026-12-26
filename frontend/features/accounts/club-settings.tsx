@@ -19,7 +19,7 @@ import "./club-settings.css";
 
 // Scoped to a single signed-in account and active team by FilmRoom. Never put
 // unsaved names, colors or file data in session storage or browser history.
-export type SettingsDraft = { id: string; title: string; color: string };
+export type SettingsDraft = { id: string; title: string; color: string; memberEdits?: boolean };
 export type SettingsStore = {
   saved: Map<string, SettingsDraft>;
   current?: { scope: string; workspace: "/clubs" | "/profile/team"; value: SettingsDraft };
@@ -39,7 +39,7 @@ const colors = [
 
 type SettingsProps = {
   club: Organization;
-  /** Club URL. Team logo endpoints are nested here even for team managers. */
+  /** Club URL. Team logo endpoints are nested here including for club managers. */
   base: string;
   roster?: boolean;
   onSaved: () => Promise<void>;
@@ -78,13 +78,17 @@ export default function IdentitySettings({
   const restored = previous?.id === record.id ? previous : undefined;
   const [title, setTitle] = useState(restored?.title ?? record.name);
   const [color, setColor] = useState(restored?.color ?? record.color ?? "");
+  const [memberEdits, setMemberEdits] = useState(
+    restored?.memberEdits ?? team?.members_can_edit_stats ?? false,
+  );
+  const permissionsChanged = !!team && memberEdits !== !!team.members_can_edit_stats;
   const previewColor = color || (team && club.color);
   const inheritLogo = !!team && !team.logo_version;
   const previewName = title.trim() || record.name;
   const [status, setStatus] = useState<TranslationKey>();
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
-  const dirty = title !== record.name || color !== (record.color || "");
+  const dirty = permissionsChanged || title !== record.name || color !== (record.color || "");
   // Keep the latest editable fields available to the history handler without
   // re-rendering the entire film room on each keystroke.
   useLayoutEffect(() => {
@@ -94,12 +98,12 @@ export default function IdentitySettings({
     drafts.current = {
       scope,
       workspace: roster ? "/profile/team" : "/clubs",
-      value: { id: record.id, title, color },
+      value: { id: record.id, title, color, memberEdits },
     };
     return () => {
       drafts.current = undefined;
     };
-  }, [drafts, scope, dirty, roster, record.id, title, color]);
+  }, [drafts, scope, dirty, roster, record.id, title, color, memberEdits]);
   const locked = disabled || pending;
   function update(name: string, accent: string) {
     setTitle(name);
@@ -130,7 +134,13 @@ export default function IdentitySettings({
         const result = await apiJson<Organization>(settingsUrl ?? endpoint, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ name: title.trim(), color: color || null }),
+          body: JSON.stringify({
+            ...(!permissionsChanged || title.trim() !== record.name ? { name: title.trim() } : {}),
+            ...(!permissionsChanged || color !== (record.color || "")
+              ? { color: color || null }
+              : {}),
+            ...(permissionsChanged ? { members_can_edit_stats: memberEdits } : {}),
+          }),
         });
         setTitle(result.name);
         setColor(result.color || "");
@@ -301,6 +311,26 @@ export default function IdentitySettings({
               </button>
             </div>
           </div>
+          {team && (
+            <div className="memberPermissions">
+              <strong>{t("Member permissions")}</strong>
+              <label>
+                {t("Allow members to edit statistics")}
+                <input
+                  type="checkbox"
+                  checked={memberEdits}
+                  onChange={(event) => {
+                    setMemberEdits(event.target.checked);
+                    setStatus(undefined);
+                    setError("");
+                  }}
+                />
+              </label>
+              <small>
+                {t("Everyone can view the breakdown. Coaches and club managers can always edit.")}
+              </small>
+            </div>
+          )}
         </fieldset>
         {error && (
           <p className="notice error" role="alert">
@@ -314,7 +344,10 @@ export default function IdentitySettings({
               type="button"
               className="secondary"
               disabled={locked}
-              onClick={() => update(record.name, record.color || "")}
+              onClick={() => {
+                setMemberEdits(!!team?.members_can_edit_stats);
+                update(record.name, record.color || "");
+              }}
             >
               {t("Cancel")}
             </button>

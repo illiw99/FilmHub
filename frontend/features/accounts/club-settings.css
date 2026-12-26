@@ -237,3 +237,58 @@
   font-size: 12px;
   font-weight: 500;
 }
+
+.memberPermissions {
+  border-top: 1px solid var(--theme-border);
+  padding-top: 14px;
+  font-size: 13px;
+}
+.memberPermissions label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 9px;
+  min-height: 40px;
+  cursor: pointer;
+}
+.adminConsole .memberPermissions input[type="checkbox"] {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  margin: 0;
+  accent-color: var(--theme-accent);
+}
+.memberPermissions small {
+  display: block;
+  line-height: 1.45;
+  color: var(--theme-muted);
+  font-size: 12px;
+}
+
+@media not (forced-colors: active) {
+  html[data-theme] .filmApp .memberPermissions input[type="checkbox"] {
+    appearance: none;
+    cursor: pointer;
+    width: 36px;
+    height: 21px;
+    padding: 2px;
+    border-radius: 20px;
+    background: var(--theme-muted);
+    border: 0;
+  }
+  html[data-theme] .filmApp .memberPermissions input[type="checkbox"]:checked {
+    background: var(--theme-accent);
+  }
+  .memberPermissions input[type="checkbox"]::before {
+    content: "";
+    display: block;
+    width: 17px;
+    height: 17px;
+    border-radius: 50%;
+    background: var(--theme-surface);
+  }
+  .memberPermissions input[type="checkbox"]:checked::before {
+    transform: translateX(15px);
+  }
+}

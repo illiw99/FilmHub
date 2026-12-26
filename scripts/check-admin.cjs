@@ -936,9 +936,10 @@ test("maintainers add a second team and scope role, tags, filters and removal to
   await filters.getByRole("combobox",{name:"Member tag",exact:true}).selectOption("Defense");
   await page.getByText("No matching accounts.").waitFor();
   await page.locator(".adminClear").click();
-  await role.selectOption("manager");
+  assert.equal(await role.locator('option[value="manager"]').count(),0);
+  await role.selectOption("player");
   await page.locator(".confirmAction").click();
-  await page.waitForFunction(() => document.querySelector(".adminRoster td:nth-child(3) select")?.value === "manager");
+  await page.waitForFunction(() => document.querySelector(".adminRoster td:nth-child(3) select")?.value === "player");
   await tags.fill("QB");
   await page.getByRole("button", {name:"Save tags"}).click();
   await open.click();
@@ -947,7 +948,7 @@ test("maintainers add a second team and scope role, tags, filters and removal to
   await page.waitForFunction(() => document.querySelector(".adminTeamPicker select")?.value === "one");
   assert.deepEqual(calls, [
     ["/admin/teams/two/members/user","POST",{role:"coach"}],
-    ["/admin/teams/two/memberships/m2","PATCH",{role:"manager"}],
+    ["/admin/teams/two/memberships/m2","PATCH",{role:"player"}],
     ["/admin/teams/two/members/user/tags","PUT",{tags:["QB"],version:0,membership_id:"m2"}],
     ["/admin/teams/two/memberships/m2","DELETE",null],
   ]);

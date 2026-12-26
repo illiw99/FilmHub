@@ -3,7 +3,14 @@
 from fastapi import Depends, HTTPException, Request
 from sqlalchemy import event, select
 from sqlalchemy.orm import Session, configure_mappers, with_loader_criteria
-from .accounts import Identity, identity, lock_team_for_reference
+from .accounts import (
+    Identity,
+    can_edit_stats,
+    effective_teams,
+    identity,
+    lock_club_grant,
+    lock_team_for_reference,
+)
 from .db import get_db as raw_db
 from .models import Film, Game, PlayPreset, PlaybookOption
 
@@ -40,12 +47,16 @@ def get_db(request: Request, user: Identity = Depends(identity), db: Session = D
     # Serialize account writes with team removal. Concurrent film writers share
     # the lock; a waiting request rechecks its role before the mutation starts.
     if user.mode == "accounts" and request.method not in {"GET", "HEAD", "OPTIONS"}:
+        team = lock_team_for_reference(db, user.team_id)
+        if not team:
+            raise HTTPException(409, "Active team changed. Reload Film Hub.")
+        if user.role == "manager":
+            lock_club_grant(db, user, team)
+        current = db.execute(effective_teams(user.user_id).where(Team.id == user.team_id)).first()
         if (
-            not lock_team_for_reference(db, user.team_id)
-            or db.scalar(
-                select(Membership.role).filter_by(user_id=user.user_id, team_id=user.team_id)
-            )
-            != user.role
+            not current
+            or current.role != user.role
+            or can_edit_stats(current) != user.can_edit_stats
         ):
             raise HTTPException(409, "Active team changed. Reload Film Hub.")
     db.info["team_id"] = user.team_id

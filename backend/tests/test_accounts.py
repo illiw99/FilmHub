@@ -11,6 +11,7 @@ from app.account_models import (
     INITIAL_TEAM,
     INITIAL_ORGANIZATION,
     Organization,
+    OrganizationAdmin,
     OrganizationMembership,
     AccountToken,
     Audit,
@@ -1302,7 +1303,7 @@ def test_initial_team_can_transfer_and_default_account_operations_continue(accou
 def test_manager_team_account_creation_and_invitation_are_team_scoped(accounts, monkeypatch):
     client, sessions = accounts
     with sessions.begin() as db:
-        db.get(Membership, "other").role = "manager"
+        db.add(OrganizationAdmin(organization_id=INITIAL_ORGANIZATION, user_id="other"))
     monkeypatch.setattr("app.accounts.deliver", lambda *args: False)
     login(client, "other")
     payload = {
@@ -1395,7 +1396,7 @@ def test_manager_team_account_creation_and_invitation_are_team_scoped(accounts, 
 def test_manager_invites_never_cancel_other_teams_invites(accounts, monkeypatch):
     client, sessions = accounts
     with sessions.begin() as db:
-        db.get(Membership, "other").role = "manager"
+        db.add(OrganizationAdmin(organization_id=INITIAL_ORGANIZATION, user_id="other"))
     monkeypatch.setattr("app.accounts.deliver", lambda *args: False)
     login(client)
     first = client.post(

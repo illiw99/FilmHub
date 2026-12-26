@@ -8,7 +8,7 @@ import { EmptyState } from "../../components/content-state";
 import { apiJson } from "../../lib/api-client";
 import { memberLabel } from "./profile-avatar";
 import { scoutLabels } from "../library/game-stats";
-type AuditValue = string | number | string[] | null;
+type AuditValue = string | number | boolean | string[] | null;
 export type Audit = {
   id: string;
   actor?: string;
@@ -35,8 +35,8 @@ const auditActions: Record<string, TranslationKey> = {
   "organization.delete": "Club deleted",
   "organization.create": "Created club",
   "organization.update": "Updated club",
-  "organization.admin.grant": "Club admin added",
-  "organization.admin.revoke": "Club admin removed",
+  "organization.admin.grant": "Club manager added",
+  "organization.admin.revoke": "Club manager removed",
   "organization.team.depart": "Team moved out",
   "organization.team.arrive": "Team moved in",
   "organization.logo.update": "Changed logo",
@@ -87,6 +87,7 @@ const auditActions: Record<string, TranslationKey> = {
 };
 const auditFields: Record<string, string> = {
   role: "Team role",
+  members_can_edit_stats: "Allow members to edit statistics",
   color: "Color",
   organization_id: "Club",
   name: "Display name",
@@ -107,7 +108,9 @@ const auditFields: Record<string, string> = {
   tags: "Tags",
   comment: "Comment",
 };
-function auditValue(field: string, value: AuditValue) {
+function auditValue(field: string, value: AuditValue, locale: string) {
+  if (typeof value === "boolean")
+    return locale === "de" ? (value ? "Ja" : "Nein") : value ? "Yes" : "No";
   if (field === "down" && value === 0) return "PAT";
   return (Array.isArray(value) ? value.join(", ") : value === null ? "" : String(value)) || "—";
 }
@@ -349,7 +352,8 @@ export default function AuditHistory({
                         {Object.entries(item.details.changes).map(([field, change]) => (
                           <li key={field}>
                             <strong>{t(auditFields[field] as TranslationKey) || field}:</strong>{" "}
-                            {auditValue(field, change.before)} → {auditValue(field, change.after)}
+                            {auditValue(field, change.before, locale)} →{" "}
+                            {auditValue(field, change.after, locale)}
                           </li>
                         ))}
                       </ul>

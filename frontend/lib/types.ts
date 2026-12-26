@@ -3,6 +3,8 @@ export type Game = {
   id: string;
   title: string;
   opponent: string;
+  home_team: string;
+  away_team: string;
   created_at: string;
   session_type: SessionType;
   season: string;

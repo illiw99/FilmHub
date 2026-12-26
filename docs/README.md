@@ -35,7 +35,23 @@ Use familiar symbols where the action is recognizable. **▶ / ⏸** controls pl
 
 ## 2. Create a game and put clips straight into it
 
-Choose a session kind — **Match**, **Training**, **Camp**, **Scout** or **Other** — first, then ask for the opponent or session name and show an editable date defaulted to today. Save directly into the new game with **Add clips** ready. Season, competition, tags and notes can be filled in later. Let a coach choose several files at once, see which ones are ready, and retry an individual failed upload. Keep the destination game visible during upload.
+Choose **New session** and a kind. The date starts at today and can be changed.
+
+- **Match** and **Scout:** enter both team short names in playing order. Neither side is prefilled. For example, enter `SAI` at home and `PAN` away for **SAI vs PAN**. Swap the teams if necessary. A custom title can identify a particular week or tournament. The short names belong to this session only, not a team directory.
+- **Training**, **Camp** and **Other:** enter a descriptive name. Use the optional focus, location or event field when it helps identify the footage.
+
+Pick a season from the team’s list or type a new one such as `FLAM 26/27`.
+Press Enter to save a choice, or save the session with the new season.
+Use **×** beside a choice to remove it. With the keyboard, highlight it
+with the arrow keys and press Delete. Confirm the removal. Tab moves directly
+from the season to the date.
+Removing a season from the choices does not rename past sessions or remove
+their videos. Those sessions still appear in season filters. Add tags and
+notes as needed. Creating a session from the library opens **Add clips**.
+
+When editing an older session you can keep the original title and participants
+without having to reconstruct the matchup. When changing the kind, check any
+warning about details that will be replaced before saving.
 
 Open a session and choose **Add clips** to upload. **Manage videos** is for filtering, selecting, moving and deleting existing videos, not for uploads. A coach can rename a clip, change game order or move a misplaced clip to another game on the same team. The clip carries its notes and breakdown. Existing unassigned uploads get an **Assign to game** action.
 

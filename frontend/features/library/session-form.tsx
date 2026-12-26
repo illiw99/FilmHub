@@ -1,7 +1,9 @@
 "use client";
 import SessionTransfer, { type TransferOptions } from "./session-transfer";
 import ActionIcon from "../../components/action-icon";
-import { Button } from "../../components/ui";
+import SessionSeason from "./session-season";
+import { useConfirm } from "../../components/confirmation";
+import { Button, IconButton } from "../../components/ui";
 import type { Choice } from "../../components/segmented-choice";
 import { useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { apiJson } from "../../lib/api-client";
@@ -23,6 +25,28 @@ export function sessionDate(value: string) {
   });
 }
 
+type Details = Pick<Game, "title" | "home_team" | "away_team" | "event">;
+
+export function matchupName({ home_team, away_team }: Pick<Game, "home_team" | "away_team">) {
+  return home_team && away_team ? `${home_team} vs ${away_team}` : "";
+}
+
+function initialDetails(type: SessionType, session?: Game): Details {
+  const current = session?.session_type === type ? session : undefined;
+  return {
+    title: current && current.title !== matchupName(current) ? current.title : "",
+    home_team: current?.home_team || "",
+    away_team: current?.away_team || "",
+    event: session?.event || "",
+  };
+}
+
+const namedFields = {
+  training: ["Training name", "Tuesday practice", "Training focus", "Red zone defense"],
+  camp: ["Camp name", "Summer camp", "Location", "Vienna"],
+  other: ["Session name", "Film study", "Event", ""],
+} as const;
+
 export default function SessionForm({
   api,
   session,
@@ -43,6 +67,7 @@ export default function SessionForm({
   onCancel?: () => void;
 }) {
   const { t, locale } = useLocale();
+  const confirm = useConfirm(session?.id);
   const transferTrigger = useRef<HTMLButtonElement>(null);
   const [transferring, setTransferring] = useState(false);
   const [tags, setTags] = useState<string[]>(session?.tags || []);
@@ -50,10 +75,23 @@ export default function SessionForm({
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [type, setType] = useState<SessionType>(session?.session_type || "match");
-  const [event, setEvent] = useState(session?.event || "");
-  const [participants, setParticipants] = useState(
-    session?.participants || session?.opponent || "",
-  );
+  const [season, setSeason] = useState(session?.season || "");
+  const [seasonPending, setSeasonPending] = useState(false);
+  const [notes, setNotes] = useState(session?.notes || "");
+  const [participants, setParticipants] = useState(session?.participants || "");
+  const [opponent, setOpponent] = useState(session?.opponent || "");
+  const [drafts, setDrafts] = useState<Partial<Record<SessionType, Details>>>({});
+  const details = drafts[type] ?? initialDetails(type, session);
+  const named = type === "match" || type === "scout" ? null : namedFields[type];
+  // Legacy matchups can keep their original title without inventing team names.
+  const legacy = session?.session_type === type && !session.home_team && !session.away_team;
+  const home_team = details.home_team.trim();
+  const away_team = details.away_team.trim();
+  const automaticTitle = matchupName({ home_team, away_team });
+  function update(change: Partial<Details>) {
+    setDrafts((current) => ({ ...current, [type]: { ...details, ...change } }));
+    setError("");
+  }
   const [date, setDate] = useState(() => {
     if (session) return session.played_on || "";
     const today = new Date();
@@ -94,11 +132,14 @@ export default function SessionForm({
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
-    const form = event.currentTarget,
-      data = new FormData(form);
-    const title = String(data.get("title") || "").trim();
+    if (saving || seasonPending) return;
+    const title = details.title.trim() || automaticTitle;
+    if (!named && !automaticTitle && (!legacy || home_team || away_team)) {
+      setError(t("Enter both team names."));
+      return;
+    }
     if (!title) {
-      setError(t("Enter an opponent or session name."));
+      setError(t("Enter a session name."));
       return;
     }
     let nextTags: string[];
@@ -108,6 +149,22 @@ export default function SessionForm({
       setError((e as Error).message);
       return;
     }
+    if (session && type !== session.session_type) {
+      const replaced = [];
+      const previousMatchup = matchupName(session);
+      if (previousMatchup && previousMatchup !== automaticTitle) replaced.push(previousMatchup);
+      if (session.event && session.event !== details.event.trim()) replaced.push(session.event);
+      if (
+        replaced.length &&
+        !(await confirm(
+          "Change session kind",
+          [t("Changing the session kind will remove these previous details:"), ...replaced].join(
+            "\n",
+          ),
+        ))
+      )
+        return;
+    }
     setSaving(true);
     onBusyChange(true);
     try {
@@ -115,14 +172,16 @@ export default function SessionForm({
         method: session ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          ...details,
+          opponent,
+          participants,
           title,
-          opponent: session?.opponent || "",
+          home_team,
+          away_team,
           session_type: type,
-          event: String(data.get("event") || ""),
-          season: String(data.get("season") || "").trim(),
-          participants: String(data.get("participants") || ""),
+          season: season.trim(),
           played_on: date || null,
-          notes: String(data.get("notes") || ""),
+          notes,
           tags: nextTags,
         }),
       });
@@ -149,16 +208,19 @@ export default function SessionForm({
         }}
       />
     );
-  function openTransfer(form: HTMLFormElement) {
+  function openTransfer() {
     if (!session) return;
-    const fields = new FormData(form);
     if (
-      fields.get("title") !== session.title ||
-      fields.get("season") !== (session.season || "") ||
-      fields.get("notes") !== (session.notes || "").replace(/\r\n?/g, "\n") ||
-      type !== (session.session_type || "match") ||
-      event !== (session.event || "") ||
-      participants !== (session.participants || session.opponent || "") ||
+      season !== (session.season || "") ||
+      notes !== (session.notes || "") ||
+      participants !== (session.participants || "") ||
+      opponent !== (session.opponent || "") ||
+      type !== session.session_type ||
+      sessionTypes.some(
+        ({ value }) =>
+          drafts[value] &&
+          JSON.stringify(drafts[value]) !== JSON.stringify(initialDetails(value, session)),
+      ) ||
       date !== (session.played_on || "") ||
       draft.trim() ||
       JSON.stringify(tags) !== JSON.stringify(session.tags || [])
@@ -172,118 +234,212 @@ export default function SessionForm({
   return (
     <form className="sessionForm" onSubmit={submit}>
       <fieldset disabled={disabled || saving || !api}>
-        <div className="sessionKindPicker">
-          <span className="sessionKindLabel" id={`session-kind-label-${id}`}>
-            {t("Session kind")}
-          </span>
-          <div
-            className="sessionKindTiles"
-            role="radiogroup"
-            aria-labelledby={`session-kind-label-${id}`}
-          >
-            {sessionTypes.map((item) => (
-              <label key={item.value} className="sessionKind">
-                <input
-                  type="radio"
-                  name={`session-kind-${id}`}
-                  value={item.value}
-                  checked={type === item.value}
-                  onChange={() => setType(item.value)}
-                />
-                <span>{t(item.label as TranslationKey)}</span>
-              </label>
-            ))}
-          </div>
-        </div>
-        <div className="sessionFormColumns">
-          <label className="sessionTitleField">
-            {t("Opponent or session name")}
-            <input name="title" required maxLength={120} defaultValue={session?.title || ""} />
-          </label>
-          <div className="sessionParticipantsField">
-            <label htmlFor={`session-participants-${id}`}>{t("Teams / participants")}</label>
-            <input
-              id={`session-participants-${id}`}
-              name="participants"
-              value={participants}
-              onChange={(e) => setParticipants(e.target.value)}
-              maxLength={240}
-              placeholder={t("Vienna vs Graz, or your team")}
-            />
-          </div>
-          <div className="sessionDateField">
-            <label htmlFor={`session-date-${id}`}>{t("Session date")}</label>
-            <input
-              id={`session-date-${id}`}
-              type="date"
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-            />
-          </div>
-          <div className="sessionTagsField">
-            <label htmlFor={`session-tags-${id}`}>{t("Tags")}</label>
-            <div className="tagEntry">
-              <input
-                id={`session-tags-${id}`}
-                value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-                onKeyDown={tagKey}
-                list={`tag-suggestions-${id}`}
-                placeholder={t("Women, Men, U16…")}
-              />
-              <Button type="button" variant="secondary" onClick={addTag}>
-                {t("Add tag")}
-              </Button>
-            </div>
-            <div className="sessionTags">
-              {tags.map((tag) => (
-                <span className="sessionTag" key={tag.toLowerCase()}>
-                  {tag}
-                  <button
-                    type="button"
-                    aria-label={locale === "de" ? `Tag ${tag} entfernen` : `Remove tag ${tag}`}
-                    title={locale === "de" ? `Tag ${tag} entfernen` : `Remove tag ${tag}`}
-                    onClick={() => setTags((items) => items.filter((item) => item !== tag))}
-                  >
-                    <ActionIcon name="close" />
-                  </button>
-                </span>
+        <div className="sessionFormScroll">
+          <div className="sessionKindPicker">
+            <span className="sessionKindLabel" id={`session-kind-label-${id}`}>
+              {t("Session kind")}
+            </span>
+            <div
+              className="sessionKindTiles"
+              role="radiogroup"
+              aria-labelledby={`session-kind-label-${id}`}
+            >
+              {sessionTypes.map((item) => (
+                <label key={item.value} className="sessionKind">
+                  <input
+                    type="radio"
+                    name={`session-kind-${id}`}
+                    value={item.value}
+                    checked={type === item.value}
+                    onChange={() => {
+                      setType(item.value);
+                      setError("");
+                    }}
+                  />
+                  <span>{t(item.label as TranslationKey)}</span>
+                </label>
               ))}
             </div>
-            <datalist id={`tag-suggestions-${id}`}>
-              {suggestions
-                .filter((tag) => !tags.some((item) => item.toLowerCase() === tag.toLowerCase()))
-                .map((tag) => (
-                  <option key={tag.toLowerCase()} value={tag} />
+          </div>
+          <div className="sessionFormColumns">
+            <SessionSeason
+              api={api}
+              initial={session?.season || ""}
+              value={season}
+              onChange={setSeason}
+              pending={seasonPending}
+              onPending={setSeasonPending}
+            />
+            <div className="sessionDateField">
+              <label htmlFor={`session-date-${id}`}>{t("Session date")}</label>
+              <input
+                id={`session-date-${id}`}
+                type="date"
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+              />
+            </div>
+            {named ? (
+              <>
+                <label className="sessionTitleField">
+                  {t(named[0])}
+                  <input
+                    name="title"
+                    value={details.title}
+                    aria-required="true"
+                    maxLength={120}
+                    placeholder={t(named[1])}
+                    onChange={(e) => update({ title: e.target.value })}
+                  />
+                </label>
+                <label className="sessionEventField">
+                  {t(named[2])} <span>{t("(optional)")}</span>
+                  <input
+                    name="event"
+                    value={details.event}
+                    maxLength={120}
+                    placeholder={named[3] ? t(named[3]) : undefined}
+                    onChange={(e) => update({ event: e.target.value })}
+                  />
+                </label>
+              </>
+            ) : (
+              <>
+                <div className="sessionMatchup">
+                  <label>
+                    {t("Home team")}
+                    <input
+                      name="home_team"
+                      value={details.home_team}
+                      placeholder={t("e.g. SAI")}
+                      maxLength={58}
+                      autoComplete="off"
+                      aria-required={!legacy || !!away_team}
+                      onChange={(e) => update({ home_team: e.target.value })}
+                    />
+                  </label>
+                  <IconButton
+                    label={t("Swap teams")}
+                    onClick={() =>
+                      update({ home_team: details.away_team, away_team: details.home_team })
+                    }
+                  >
+                    <ActionIcon name="swap" />
+                  </IconButton>
+                  <label>
+                    {t("Away team")}
+                    <input
+                      name="away_team"
+                      value={details.away_team}
+                      placeholder={t("e.g. PAN")}
+                      maxLength={58}
+                      autoComplete="off"
+                      aria-required={!legacy || !!home_team}
+                      onChange={(e) => update({ away_team: e.target.value })}
+                    />
+                  </label>
+                </div>
+                <label className="sessionTitleField">
+                  {t("Custom title")}{" "}
+                  {(!legacy || automaticTitle) && <span>{t("(optional)")}</span>}
+                  <input
+                    name="title"
+                    value={details.title}
+                    maxLength={120}
+                    placeholder={automaticTitle || t("From team names")}
+                    onChange={(e) => update({ title: e.target.value })}
+                  />
+                </label>
+              </>
+            )}
+            <div className="sessionTagsField">
+              <label htmlFor={`session-tags-${id}`}>{t("Tags")}</label>
+              <div className="tagEntry">
+                <input
+                  id={`session-tags-${id}`}
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                  onKeyDown={tagKey}
+                  list={`tag-suggestions-${id}`}
+                  placeholder={t("Week 3, Playoffs…")}
+                />
+                <Button type="button" variant="secondary" onClick={addTag}>
+                  {t("Add tag")}
+                </Button>
+              </div>
+              <div className="sessionTags">
+                {tags.map((tag) => (
+                  <span className="sessionTag" key={tag.toLowerCase()}>
+                    {tag}
+                    <button
+                      type="button"
+                      aria-label={locale === "de" ? `Tag ${tag} entfernen` : `Remove tag ${tag}`}
+                      title={locale === "de" ? `Tag ${tag} entfernen` : `Remove tag ${tag}`}
+                      onClick={() => setTags((items) => items.filter((item) => item !== tag))}
+                    >
+                      <ActionIcon name="close" />
+                    </button>
+                  </span>
                 ))}
-            </datalist>
-          </div>
-          <label className="sessionSeasonField">
-            {t("Season")}
-            <input name="season" maxLength={120} defaultValue={session?.season || ""} />
-          </label>
-          <div className="sessionEventField">
-            <label htmlFor={`session-event-${id}`}>{t("Competition / event")}</label>
-            <input
-              id={`session-event-${id}`}
-              name="event"
-              value={event}
-              onChange={(e) => setEvent(e.target.value)}
-              maxLength={120}
-              placeholder={t("FLA2026 or Summer Camp")}
-            />
-          </div>
-          <div className="sessionNotesField">
-            <label htmlFor={`session-notes-${id}`}>
-              {t("Notes")} <span>{t("(optional)")}</span>
-            </label>
-            <textarea
-              id={`session-notes-${id}`}
-              name="notes"
-              maxLength={4000}
-              defaultValue={session?.notes || ""}
-              rows={3}
-            />
+              </div>
+              <datalist id={`tag-suggestions-${id}`}>
+                {suggestions
+                  .filter((tag) => !tags.some((item) => item.toLowerCase() === tag.toLowerCase()))
+                  .map((tag) => (
+                    <option key={tag.toLowerCase()} value={tag} />
+                  ))}
+              </datalist>
+            </div>
+            <div className="sessionNotesField">
+              <label htmlFor={`session-notes-${id}`}>
+                {t("Notes")} <span>{t("(optional)")}</span>
+              </label>
+              <textarea
+                id={`session-notes-${id}`}
+                name="notes"
+                maxLength={4000}
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                rows={3}
+              />
+            </div>
+            {session && (
+              <>
+                {!named && session.event && (
+                  <label className="sessionLegacyField">
+                    {t("Competition / event")}
+                    <input
+                      name="event"
+                      maxLength={120}
+                      value={details.event}
+                      onChange={(e) => update({ event: e.target.value })}
+                    />
+                  </label>
+                )}
+                {session.participants && (
+                  <label className="sessionLegacyField">
+                    {t("Teams / participants")}
+                    <input
+                      name="participants"
+                      maxLength={240}
+                      value={participants}
+                      onChange={(e) => setParticipants(e.target.value)}
+                    />
+                  </label>
+                )}
+                {session.opponent && (
+                  <label className="sessionLegacyField">
+                    {t("Opponent")}
+                    <input
+                      name="opponent"
+                      maxLength={120}
+                      value={opponent}
+                      onChange={(e) => setOpponent(e.target.value)}
+                    />
+                  </label>
+                )}
+              </>
+            )}
           </div>
         </div>
         {error && (
@@ -297,7 +453,8 @@ export default function SessionForm({
               type="button"
               ref={transferTrigger}
               className="secondary transferOpen"
-              onClick={(event) => openTransfer(event.currentTarget.form!)}
+              disabled={seasonPending}
+              onClick={openTransfer}
             >
               <ActionIcon name="move" />
               {t("Move or copy")}
@@ -308,7 +465,7 @@ export default function SessionForm({
               {t("Cancel")}
             </Button>
           )}
-          <Button type="submit" variant="primary">
+          <Button type="submit" disabled={seasonPending} variant="primary">
             {t(saving ? "Saving…" : session ? "Save session" : "Create session")}
           </Button>
         </footer>

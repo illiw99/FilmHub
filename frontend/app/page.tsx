@@ -31,7 +31,11 @@ import { apiFetch, apiJson, bindTeam } from "../lib/api-client";
 import { validIdentity, validLibrary } from "../lib/library-response";
 import { normalizeApiUrl } from "../lib/api-url";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import SessionForm, { sessionDate, sessionTypes } from "../features/library/session-form";
+import SessionForm, {
+  matchupName,
+  sessionDate,
+  sessionTypes,
+} from "../features/library/session-form";
 import SessionDialog from "../features/library/session-dialog";
 import AllPlays from "../features/library/all-plays";
 import { emptyLibraryPlayFilters } from "../features/library/library-filters";
@@ -384,11 +388,13 @@ function FilmRoom({
 
   const game = games.find((item) => item.id === gameId);
   const gameKind = game ? sessionTypes.find((item) => item.value === game.session_type)?.label : "";
+  const matchup = game && matchupName(game);
   const sessionSummary = game
     ? [
         game.season,
         game.event,
-        game.participants,
+        matchup !== game.title && matchup !== game.participants ? matchup : "",
+        game.participants !== game.title ? game.participants : "",
         game.played_on ? sessionDate(game.played_on) : "",
         ...game.tags,
         game.notes,
@@ -1212,6 +1218,8 @@ function FilmRoom({
       id: "",
       title: locale === "de" ? "Nicht zugeordnete Uploads" : "Ungrouped uploads",
       opponent: "",
+      home_team: "",
+      away_team: "",
       created_at: "",
       group: "Ungrouped",
       season: "",
@@ -1226,7 +1234,7 @@ function FilmRoom({
   ]
     .filter((item) => item.id || item.count)
     .filter((item) =>
-      `${item.title} ${item.opponent} ${item.season || ""} ${item.event} ${item.participants} ${item.tags.join(" ")} ${item.notes}`
+      `${item.title} ${item.opponent} ${matchupName(item)} ${item.season || ""} ${item.event} ${item.participants} ${item.tags.join(" ")} ${item.notes}`
         .toLowerCase()
         .includes(libraryQuery.toLowerCase()),
     )
@@ -2016,6 +2024,7 @@ function FilmRoom({
                         const pending = clips.filter((film) =>
                           ["queued", "processing"].includes(film.status),
                         ).length;
+                        const teams = matchupName(item) || item.opponent;
                         const kindLabel = sessionTypes.find(
                           (t) => t.value === item.session_type,
                         )?.label;
@@ -2037,9 +2046,7 @@ function FilmRoom({
                                   : item.id
                                     ? t("Date not set")
                                     : t("Assign to a session")}
-                                {item.opponent && item.opponent !== item.title
-                                  ? ` · ${item.opponent}`
-                                  : ""}
+                                {teams && teams !== item.title ? ` · ${teams}` : ""}
                               </small>
                             </span>
                             <span className="gameRowKindSlot">

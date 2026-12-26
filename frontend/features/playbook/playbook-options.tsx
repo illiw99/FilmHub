@@ -18,7 +18,7 @@ export const optionFields = [
   ["assignment", "Assignment"],
 ] as const;
 export type OptionField = (typeof optionFields)[number][0];
-export type PlaybookOption = { id: string; field: OptionField; value: string };
+export type PlaybookOption = { id: string; field: OptionField | "season"; value: string };
 type ChoiceError =
   | { kind: "http"; error: ApiResponseFallbackError }
   | { kind: "detail"; message: string }
@@ -48,15 +48,20 @@ export function formatChoiceError(
     : error.error.message;
 }
 
-export function usePlaybookOptions(api: string) {
+export function usePlaybookOptions(api: string, scope?: "season") {
   const [options, setOptions] = useState<PlaybookOption[]>([]);
   const [error, setError] = useState<ChoiceError | null>(null);
   useEffect(() => {
     let active = true;
     setError(null);
-    apiJson<PlaybookOption[]>(`${api}/api/playbook-options`)
+    setOptions([]);
+    apiJson<PlaybookOption[]>(`${api}/api/playbook-options${scope ? "?field=season" : ""}`)
       .then((items) => {
-        if (active) setOptions(items);
+        if (active)
+          setOptions((current) => [
+            ...items,
+            ...current.filter((added) => !items.some((item) => item.id === added.id)),
+          ]);
       })
       .catch((e) => {
         if (active) setError(choiceError(e, "Could not load choices."));
@@ -64,8 +69,8 @@ export function usePlaybookOptions(api: string) {
     return () => {
       active = false;
     };
-  }, [api]);
-  async function add(field: OptionField, value: string) {
+  }, [api, scope]);
+  async function add(field: PlaybookOption["field"], value: string) {
     const trimmed = value.trim();
     if (!trimmed) return false;
     setError(null);
@@ -77,7 +82,7 @@ export function usePlaybookOptions(api: string) {
       });
       setOptions((current) => [...current.filter((option) => option.id !== item.id), item]);
       setError(null);
-      return true;
+      return item;
     } catch (e) {
       setError(choiceError(e, "Could not save choice."));
       return false;
@@ -89,8 +94,10 @@ export function usePlaybookOptions(api: string) {
       await apiJson(`${api}/api/playbook-options/${id}`, { method: "DELETE" });
       setOptions((current) => current.filter((option) => option.id !== id));
       setError(null);
+      return true;
     } catch (e) {
       setError(choiceError(e, "Could not remove choice."));
+      return false;
     }
   }
   return { options, add, remove, error };

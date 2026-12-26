@@ -4730,19 +4730,31 @@ test('kind-first panel creates a Scout session; kind badges show on rows and wat
   assert.equal(await kinds.getByRole('radio', { name: 'Camp', exact: true }).isChecked(), true);
   await page.keyboard.press('ArrowRight');
   assert.equal(await scoutRadio.isChecked(), true);
-  await page.getByLabel('Opponent or session name', { exact: true }).fill('U14 Scout Trip');
+  for (const name of ['Home team','Away team']) assert.equal(await panel.getByLabel(name).inputValue(),'');
+  await panel.getByLabel('Home team').fill('VIE');
+  await panel.getByLabel('Away team').fill('GRA');
+  await panel.getByLabel('Custom title').fill('U14 Scout Trip');
   assert.ok(await page.getByLabel('Session date', { exact: true }).inputValue());
   await page.getByRole('button', { name: 'Create session', exact: true }).click();
   await page.waitForURL(`${base}/sessions/created-1`);
   assert.equal(created.length, 1);
   assert.equal(created[0].session_type, 'scout');
   assert.equal(created[0].title, 'U14 Scout Trip');
+  assert.deepEqual([created[0].home_team,created[0].away_team],['VIE','GRA']);
+  await page.locator('.watchSessionSummary').getByText(/VIE vs GRA/).waitFor();
   await page.getByRole('heading', { name: 'U14 Scout Trip', level: 1, exact: true }).waitFor();
   assert.equal(await page.locator('.watchKindBadge').textContent(), 'Scout');
   await page.getByRole('button', { name: '← Library', exact: true }).click();
   await page.locator('.libraryScreen').waitFor();
   const createdRow = page.getByRole('button', { name: /U14 Scout Trip/ });
   assert.equal(await createdRow.locator('.gameRowKind').textContent(), 'Scout');
+  await page.getByLabel('Search library').fill('GRA');
+  assert.equal(await createdRow.count(),1);
+  assert.match(await createdRow.textContent(), /VIE vs GRA/);
+  await page.getByRole('tab',{name:'Clips',exact:true}).click();
+  await showLibraryPanel(page,'Filters','Sessions');
+  await page.getByLabel('Find session').fill('gra');
+  await page.getByRole('checkbox',{name:/U14 Scout Trip/}).waitFor();
 });
 
 test('locale persists while session names remain user content', async t => {
@@ -4757,7 +4769,8 @@ test('locale persists while session names remain user content', async t => {
   await page.getByRole('tab', { name: 'Einheiten', exact: true }).waitFor();
   assert.equal(await page.getByLabel(/^(Language|Sprache)$/).inputValue(), 'de');
   await page.getByRole('button', { name: 'Neue Einheit' }).click();
-  await page.getByRole('dialog', { name: 'Neue Einheit' }).getByLabel('Gegner oder Name der Einheit').waitFor();
+  const dialog=page.getByRole('dialog', {name:'Neue Einheit'});
+  for(const name of ['Heimteam','Gastteam']) assert.equal(await dialog.getByLabel(name).inputValue(),'');
 });
 
 test('cross-session Clips tab combines seasons, exact play choices and comments with removable filters', async t => {
@@ -5042,7 +5055,7 @@ test('session dialog closes with Escape and restores focus at narrow viewports',
   }
 });
 
-test('session create and edit preserve full payload and draft on save error', async t => {
+test('session creation and editing preserve full payload and draft on save error', async t => {
   const { page } = await fixture(t);
   let saved;
   let fail = true;
@@ -5059,25 +5072,282 @@ test('session create and edit preserve full payload and draft on save error', as
   await page.goto(base);
   await page.getByRole('button', {name:'New session', exact:true}).click();
   const dialog = page.getByRole('dialog', {name:'New session'});
-  await dialog.getByLabel('Opponent or session name').fill('Full payload');
+  await dialog.getByLabel('Home team').fill('SAI');
+  await dialog.getByLabel('Away team').fill('PAN');
   await dialog.getByLabel('Session date').fill('2026-02-03');
-  await dialog.getByLabel('Season').fill('2026');
-  await dialog.getByLabel('Competition / event').fill('Cup');
-  await dialog.getByLabel('Teams / participants').fill('A vs B');
+  await dialog.getByRole('combobox',{name:'Season',exact:true}).fill('2026');
   await dialog.getByLabel('Tags', {exact:true}).fill('Youth');
   await dialog.getByLabel('Notes (optional)').fill('Private note');
   await dialog.getByRole('button', {name:'Create session'}).click();
   await dialog.getByRole('alert').waitFor();
-  assert.equal(await dialog.getByLabel('Opponent or session name').inputValue(), 'Full payload');
+  assert.equal(await dialog.getByLabel('Home team').inputValue(), 'SAI');
+  assert.equal(await dialog.getByLabel('Away team').inputValue(), 'PAN');
   assert.equal(await dialog.getByLabel('Tags', {exact:true}).inputValue(), 'Youth');
   await dialog.getByRole('button', {name:'Create session'}).click();
   await page.waitForURL(`${base}/sessions/saved`);
-  assert.deepEqual({title:saved.title, season:saved.season, event:saved.event, participants:saved.participants, played_on:saved.played_on, tags:saved.tags, notes:saved.notes}, {title:'Full payload', season:'2026', event:'Cup', participants:'A vs B', played_on:'2026-02-03', tags:['Youth'], notes:'Private note'});
+  assert.deepEqual({title:saved.title, season:saved.season, event:saved.event, participants:saved.participants, played_on:saved.played_on, tags:saved.tags, notes:saved.notes}, {title:'SAI vs PAN', season:'2026', event:'', participants:'', played_on:'2026-02-03', tags:['Youth'], notes:'Private note'});
   await page.getByRole('button', {name:'Edit session details'}).click();
   const edit = page.getByRole('dialog', {name:'Edit session'});
-  assert.equal(await edit.getByLabel('Season').inputValue(), '2026');
+  assert.equal(await edit.getByRole('combobox',{name:'Season',exact:true}).inputValue(), '2026');
+  assert.equal(await edit.getByLabel('Home team').inputValue(),'SAI');
+  await edit.getByRole('button',{name:'Swap teams'}).click();
+  await edit.getByRole('button',{name:'Save session'}).click();
+  await edit.waitFor({state:'detached'});
+  assert.equal(saved.title,'PAN vs SAI');
+  await page.getByRole('button', {name:'Edit session details'}).click();
   await edit.getByRole('button', {name:'Cancel'}).click();
   assert.equal(await edit.count(), 0);
+});
+
+test('session form separates all five drafts and creates a named camp from ungrouped uploads', async t => {
+  const { page, games } = await fixture(t);
+  let saved;
+  await page.route('**/mock-api/api/games', route => {
+    if(route.request().method()==='GET') return route.fulfill({json:games});
+    saved={...route.request().postDataJSON(),id:'camp',created_at:'2026-03-01'};
+    games.push(saved);
+    return route.fulfill({status:201,json:saved});
+  });
+  await page.goto(base);
+  await page.locator('.organizePlays summary').click();
+  await page.locator('.organizeList input').first().check();
+  await page.getByRole('button',{name:'Create a new session'}).click();
+  const dialog=page.locator('.sessionDialog');
+  const kind=name=>dialog.locator('.sessionKind').filter({hasText:name}).click();
+  const field=name=>dialog.getByLabel(name,{exact:true});
+  for(const name of ['Home team','Away team']) assert.equal(await field(name).inputValue(),'');
+  await field('Home team').fill('SAI');
+  await field('Away team').fill('PAN');
+  await field('Session date').fill('2026-06-02');
+  await field('Season').fill('Summer 2026');
+  await field('Tags').fill('Youth, camp');
+  await field('Notes (optional)').fill('Keep me');
+  await kind('Training');
+  await field('Training name').fill('Tuesday');
+  await field('Training focus (optional)').fill('Blocking');
+  await kind('Camp');
+  await field('Camp name').fill('Spring camp');
+  await field('Location (optional)').fill('Graz');
+  await kind('Scout');
+  for(const name of ['Home team','Away team']) assert.equal(await field(name).inputValue(),'');
+  await field('Home team').fill('VIE');
+  await kind('Other');
+  await field('Session name').fill('Film study');
+  await field('Event (optional)').fill('Review');
+  await kind('Match');
+  assert.equal(await field('Home team').inputValue(),'SAI');
+  assert.equal(await field('Away team').inputValue(),'PAN');
+  await kind('Training');
+  assert.equal(await field('Training focus (optional)').inputValue(),'Blocking');
+  await kind('Camp');
+  await dialog.getByRole('button',{name:'Create session'}).click();
+  await dialog.waitFor({state:'detached'});
+  assert.equal(await page.getByLabel('Destination session').inputValue(),'camp');
+  assert.ok(await page.locator('.organizeList input').first().isChecked());
+  assert.deepEqual(saved,{title:'Spring camp',session_type:'camp',event:'Graz',home_team:'',away_team:'',opponent:'',participants:'',
+    tags:['Youth','camp'],notes:'Keep me',season:'Summer 2026',played_on:'2026-06-02',id:'camp',created_at:'2026-03-01'});
+});
+
+test('session editing preserves legacy fields, custom titles and transfer guards', async t => {
+  const {page,games}=await fixture(t,true,'manager');
+  Object.assign(games[0],{title:'Week 1',session_type:'match',opponent:'Opp',participants:'A - B',event:'Cup',season:'League'});
+  let writes=0;
+  await page.route('**/mock-api/api/games/fixture-session',route=>{
+    assert.equal(route.request().method(),'PUT');
+    Object.assign(games[0],route.request().postDataJSON());
+    writes++;
+    return route.fulfill({json:games[0]});
+  });
+  await page.goto(base+'/sessions/fixture-session');
+  const edit=page.getByRole('button',{name:'Edit session details'});
+  const dialog=page.locator('.sessionDialog');
+  const field=name=>dialog.getByLabel(name,{exact:true});
+  const save=async()=>{
+    await dialog.getByRole('button',{name:'Save session'}).click();
+    await dialog.waitFor({state:'detached'});
+  };
+  await edit.click();
+  await field('Notes (optional)').fill('Added note');
+  await save();
+  assert.equal(writes,1);
+  assert.deepEqual([games[0].title,games[0].event,games[0].participants,games[0].opponent,games[0].notes],['Week 1','Cup','A - B','Opp','Added note']);
+  await edit.click();
+  await field('Home team').fill('SAI');
+  await field('Away team').fill('PAN');
+  await dialog.getByRole('button',{name:'Move or copy'}).click();
+  await dialog.getByRole('alert').getByText('Save your session changes before moving or copying.').waitFor();
+  await save();
+  assert.equal(games[0].title,'Week 1');
+  await edit.click();
+  await dialog.getByRole('button',{name:'Swap teams'}).click();
+  await save();
+  assert.deepEqual([games[0].title,games[0].home_team,games[0].away_team],['Week 1','PAN','SAI']);
+  await edit.click();
+  await dialog.locator('.sessionKind').filter({hasText:'Training'}).click();
+  await field('Training name').fill('Practice');
+  assert.equal(await page.getByRole('alertdialog').count(),0);
+  await dialog.getByRole('button',{name:'Save session'}).click();
+  assert.match(await answerConfirmation(page,'Change session kind',false),/PAN vs SAI/);
+  assert.equal(writes,3);
+  assert.equal(await field('Training name').inputValue(),'Practice');
+  await dialog.getByRole('button',{name:'Save session'}).click();
+  await answerConfirmation(page,'Change session kind');
+  await dialog.waitFor({state:'detached'});
+  assert.equal(writes,4);
+  assert.deepEqual([games[0].title,games[0].home_team,games[0].away_team],['Practice','','']);
+  assert.deepEqual([games[0].event,games[0].participants,games[0].opponent],['Cup','A - B','Opp']);
+});
+
+test('session editing preserves stored legacy metadata across kind changes', async t=>{
+  const {page,games}=await fixture(t);
+  Object.assign(games[0],{title:'Week 1',session_type:'match',opponent:'Opp',participants:'A - B',event:'Cup'});
+  const writes=[];
+  await page.route('**/mock-api/api/games/fixture-session',route=>{
+    const body=route.request().postDataJSON();
+    writes.push(body);
+    return route.fulfill({json:Object.assign(games[0],body)});
+  });
+  await page.goto(base+'/sessions/fixture-session');
+  const dialog=page.locator('.sessionDialog');
+  const edit=page.getByRole('button',{name:'Edit session details'});
+  const save=dialog.getByRole('button',{name:'Save session'});
+  await edit.click();
+  await dialog.locator('.sessionKind').filter({hasText:'Training'}).click();
+  assert.equal(await page.getByRole('alertdialog').count(),0);
+  await dialog.getByLabel('Training name').fill('Training');
+  assert.equal(await dialog.getByLabel('Training focus').inputValue(),'Cup');
+  await save.click();
+  await dialog.waitFor({state:'detached'});
+  assert.equal(writes.length,1);
+  assert.deepEqual([writes[0].event,writes[0].participants,writes[0].opponent],['Cup','A - B','Opp']);
+  await edit.click();
+  await dialog.locator('.sessionKind').filter({hasText:'Camp'}).click();
+  await dialog.getByLabel('Camp name').fill('Summer camp');
+  await dialog.getByLabel('Location').fill('Graz');
+  await save.click();
+  assert.match(await answerConfirmation(page,'Change session kind',false),/Cup/);
+  assert.equal(writes.length,1);
+  assert.equal(await dialog.getByLabel('Location').inputValue(),'Graz');
+  await save.click();
+  await answerConfirmation(page,'Change session kind');
+  await dialog.waitFor({state:'detached'});
+  assert.deepEqual([writes[1].event,writes[1].participants,writes[1].opponent],['Graz','A - B','Opp']);
+});
+
+test('season choices skip removal buttons on Tab and reserve Delete for an explicit arrow selection', async t=>{
+  const {page}=await fixture(t);
+  const items=Array.from({length:17},(_,index)=>({id:String(index),field:'season',value:'Season '+String(index).padStart(2,'0')}));
+  const removed=[];
+  await page.route('**/mock-api/api/playbook-options**',route=>{
+    const req=route.request();
+    if(req.method()==='GET') return route.fulfill({json:items});
+    assert.equal(req.method(),'DELETE');
+    removed.push(req.url().split('/').pop());
+    return route.fulfill({status:204});
+  });
+  await page.goto(base);
+  await page.getByRole('button',{name:'New session',exact:true}).click();
+  const dialog=page.locator('.sessionDialog');
+  const season=dialog.getByRole('combobox',{name:'Season',exact:true});
+  await season.focus();
+  await dialog.getByRole('option',{name:'Season 16'}).waitFor();
+  await season.press('Tab');
+  assert.ok(await dialog.getByLabel('Session date').evaluate(el=>el===document.activeElement));
+  await season.fill('Season 00');
+  await season.press('Home');
+  await season.press('Delete');
+  assert.equal(await season.inputValue(),'eason 00');
+  assert.equal(await page.getByRole('alertdialog').count(),0);
+  await season.fill('');
+  await season.press('ArrowDown');
+  await season.press('ArrowDown');
+  await season.press('Delete');
+  assert.match(await answerConfirmation(page,'Delete',false),/Season 01/);
+  assert.deepEqual(removed,[]);
+  await season.press('ArrowDown');
+  await season.press('Delete');
+  assert.match(await answerConfirmation(page,'Delete'),/Season 00/);
+  await dialog.getByText('Season removed',{exact:true}).waitFor();
+  assert.deepEqual(removed,['0']);
+  assert.ok(await season.evaluate(el=>el===document.activeElement));
+});
+
+test('season choices support exact typed Enter, delayed loading, selection, deletion and recovery', async t => {
+  const {page,identity}=await fixture(t);
+  identity.memberships=[{team_id:identity.team_id,team_name:identity.team_name,role:identity.role}];
+  const items=[{id:'original',field:'season',value:'FLAM 26/27'}];
+  let failDelete=true, firstLoad=true, releaseLoad, releaseSave;
+  const delayedLoad=new Promise(resolve=>{releaseLoad=resolve;});
+  const delayedSave=new Promise(resolve=>{releaseSave=resolve;});
+  await page.route('**/mock-api/api/playbook-options**',async route=>{
+    const req=route.request();
+    assert.equal(req.headers()['x-filmhub-team'],identity.team_id);
+    if(req.method()==='GET'){
+      assert.equal(new URL(req.url()).searchParams.get('field'),'season');
+      const snapshot=[...items];
+      if(firstLoad){firstLoad=false;await delayedLoad;}
+      return route.fulfill({json:snapshot});
+    }
+    if(req.method()==='POST'){
+      const body=req.postDataJSON();
+      assert.equal(body.field,'season');
+      const saved={...body,id:'saved-'+items.length};
+      items.push(saved);
+      if(body.value==='Second') await delayedSave;
+      return route.fulfill({json:saved});
+    }
+    assert.equal(req.method(),'DELETE');
+    if(failDelete){failDelete=false;return route.fulfill({status:500,json:{detail:'Deletion failed'}});}
+    const index=items.findIndex(i=>req.url().endsWith('/'+i.id));
+    assert.notEqual(index,-1);
+    items.splice(index,1);
+    return route.fulfill({status:204});
+  });
+  await page.goto(base);
+  const open=page.getByRole('button',{name:'New session',exact:true});
+  await open.click();
+  const dialog=page.locator('.sessionDialog');
+  const season=dialog.getByRole('combobox',{name:'Season',exact:true});
+  const option=value=>dialog.getByRole('option',{name:value,exact:true});
+  const button=name=>dialog.getByRole('button',{name,exact:true});
+  await season.fill('Extra');
+  await season.press('Enter');
+  await dialog.getByText('Season saved',{exact:true}).waitFor();
+  releaseLoad();
+  await season.click();
+  await option('FLAM 26/27').waitFor();
+  await option('Extra').waitFor();
+  await season.press('Escape');
+  assert.equal(await dialog.count(),1);
+  assert.equal(await season.getAttribute('aria-expanded'),'false');
+  await season.fill('FLAM 26');
+  await season.press('Enter');
+  await dialog.getByText('Season saved',{exact:true}).waitFor();
+  assert.deepEqual(items.map(i=>i.value),['FLAM 26/27','Extra','FLAM 26']);
+  await button('Cancel').click();
+  await open.click();
+  await button('Show Season choices').click();
+  await option('FLAM 26/27').click();
+  assert.equal(await season.inputValue(),'FLAM 26/27');
+  const remove=async accept=>{
+    await season.click();
+    await button('Delete FLAM 26/27').click();
+    assert.match(await answerConfirmation(page,'Delete',accept),/Existing sessions will not change/);
+  };
+  await remove(false); assert.equal(items.length,3);
+  await remove(true); await dialog.getByRole('alert').getByText('Deletion failed').waitFor();
+  assert.equal(await season.inputValue(),'FLAM 26/27');
+  await remove(true); await dialog.getByText('Season removed',{exact:true}).waitFor();
+  assert.equal(await season.inputValue(),'');
+  await season.click();
+  assert.equal(await option('FLAM 26/27').count(),0);
+  await season.fill('Second');
+  await season.press('Enter');
+  await season.fill('Newer draft');
+  releaseSave();
+  await page.waitForFunction(()=>!document.querySelector('.sessionDialog button[type=submit]').disabled);
+  assert.equal(await season.inputValue(),'Newer draft');
+  assert.equal(await dialog.getByText('Season saved',{exact:true}).count(),0);
 });
 
 test('session transfer protects unsaved work, confirms the correct team and keeps copies independent', async t=>{
@@ -5168,36 +5438,55 @@ test('session transfer recovers from missing destinations and respects team auth
   assert.equal(await dialog.locator('input[name=title]').inputValue(),'Practice Fixture');
 });
 
-test('session dialog fields share desktop rows and stack without overflow in both locales', async t => {
+test('session dialog keeps all common controls fixed across five kinds and responsive layouts', async t => {
   const { page } = await fixture(t);
   await page.goto(base);
-  await page.getByRole('button', {name:'New session', exact:true}).waitFor();
   for (const locale of ['en', 'de']) {
     await page.getByLabel(/^(Language|Sprache)$/).selectOption(locale);
-    for (const width of [1440, 390, 320]) {
-      await page.setViewportSize({width, height:800});
+    for (const [width, height] of [[1440,900], [768,620], [390,844], [320,568], [844,390]]) {
+      await page.setViewportSize({width,height});
       await page.getByRole('button', {name: locale === 'en' ? 'New session' : 'Neue Einheit', exact:true}).click();
-      const dialog = page.getByRole('dialog');
+      const dialog = page.locator('.sessionDialog');
       const geometry = () => dialog.evaluate(el => {
-        const box = selector => {
-          const r = el.querySelector(selector).getBoundingClientRect();
-          return {x:r.x, y:r.y, bottom:r.bottom, width:r.width};
+        const box = target => {
+          const r = target.getBoundingClientRect();
+          return [r.x, r.y, r.width, r.height];
         };
-        return { date:box('.sessionDateField input'), tags:box('.sessionTagsField input'), season:box('.sessionSeasonField input'), event:box('.sessionEventField input'), notes:box('.sessionNotesField textarea'), dialog:box('.sessionFormColumns') };
+        const content = el.querySelector('.sessionFormScroll');
+        return {
+          outer:box(el),header:box(el.querySelector('header')),footer:box(el.querySelector('footer')),
+          kinds:box(el.querySelector('.sessionKindTiles')), season:box(el.querySelector('input[name=season]')),
+          date:box(el.querySelector('input[type=date]')), tags:box(el.querySelector('.sessionTagsField input')),
+          notes:box(el.querySelector('textarea')),
+          overflow:el.scrollWidth>el.clientWidth+1 || el.scrollHeight>el.clientHeight+1 || content.scrollWidth>content.clientWidth+1,
+          scrolls:content.scrollHeight>content.clientHeight+1,
+        };
       });
-      let g = await geometry();
-      if (width === 1440) {
-        assert.ok(Math.abs(g.date.y - g.tags.y) < 2);
-        assert.ok(g.notes.x > g.season.x && Math.abs(g.notes.y - g.season.y) < 2);
-        assert.ok(g.notes.bottom >= g.event.bottom - 2);
-      } else {
-        assert.ok(g.tags.y > g.date.y);
-        assert.ok(g.dialog.width <= width);
+      const initial=await geometry();
+      assert.equal(initial.overflow,false);
+      assert.ok(initial.outer[0]>=0 && initial.outer[0]+initial.outer[2]<=width && initial.outer[1]+initial.outer[3]<=height);
+      if (width===1440 || width===390) assert.equal(initial.scrolls,false);
+      if (height<600) assert.equal(initial.scrolls,true);
+      if (width===1440) {
+        assert.equal(initial.date[1],initial.season[1]);
+        assert.equal(initial.notes[1],initial.tags[1]);
+        assert.ok(initial.date[0]>initial.season[0] && initial.notes[0]>initial.tags[0]);
+      } else if (width<=390) {
+        assert.ok(initial.season[1]<initial.date[1] && initial.date[1]<initial.tags[1] && initial.tags[1]<initial.notes[1]);
       }
-      await dialog.locator('.sessionTagsField input').fill('Youth');
-      await dialog.locator('.sessionTagsField input').press('Enter');
-      g = await geometry();
-      if (width === 1440) assert.ok(Math.abs(g.date.y - g.tags.y) < 2);
+      for(const type of ['training','camp','scout','other','match']) {
+        await dialog.locator('.sessionKind').filter({has:page.locator('input[value='+type+']')}).click();
+        assert.deepEqual(await geometry(),initial,locale+' '+width+' '+type+' immediate');
+        await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+        assert.deepEqual(await geometry(),initial,locale+' '+width+' '+type+' settled');
+      }
+      const tag=dialog.locator('.sessionTagsField input');
+      await tag.fill('Youth'); await tag.press('Enter');
+      await dialog.locator('.sessionTag').waitFor();
+      const tagged=await geometry();
+      assert.equal(tagged.overflow,false);
+      assert.deepEqual(tagged.footer,initial.footer);
+      assert.deepEqual(tagged.outer,initial.outer);
       await page.keyboard.press('Escape');
     }
   }
@@ -5210,19 +5499,27 @@ test('session dialog keyboard order follows visible fields and German validation
   await page.getByLabel(/^(Language|Sprache)$/).selectOption('de');
   await page.getByRole('button', {name:'Neue Einheit', exact:true}).click();
   const dialog = page.getByRole('dialog', {name:'Neue Einheit'});
-  const title = dialog.getByLabel('Gegner oder Name der Einheit');
-  await title.focus();
-  await page.keyboard.press('Tab');
-  assert.equal(await dialog.getByLabel('Teams / Teilnehmende').evaluate(el => el === document.activeElement), true);
+  const season = dialog.getByRole('combobox', {name:'Saison',exact:true});
+  await season.focus();
   await page.keyboard.press('Tab');
   assert.equal(await dialog.getByLabel('Datum der Einheit').evaluate(el => el === document.activeElement), true);
-  await title.fill('   ');
+  await dialog.getByLabel('Heimteam').focus();
+  for (const name of ['Teams tauschen','Gastteam','Eigener Titel (optional)']) {
+    await page.keyboard.press('Tab');
+    assert.equal(await dialog.getByLabel(name).evaluate(el => el === document.activeElement),true);
+  }
+  await dialog.getByLabel('Gastteam').fill('   ');
   await dialog.getByRole('button', {name:'Einheit erstellen'}).click();
-  await dialog.getByRole('alert').getByText('Bitte gib einen Gegner oder Namen der Einheit ein.').waitFor();
+  await dialog.getByRole('alert').getByText('Bitte gib beide Teamnamen ein.').waitFor();
+  await dialog.locator('.sessionKind').filter({hasText:'Training'}).click();
+  await dialog.getByLabel('Trainingsname').fill('   ');
+  await dialog.getByRole('button', {name:'Einheit erstellen'}).click();
+  await dialog.getByRole('alert').getByText('Bitte gib einen Namen für die Einheit ein.').waitFor();
   await dialog.getByRole('button', {name:'Schließen'}).click();
   await page.locator('.organizePlays summary').click();
   await page.getByRole('button', {name:'Neue Einheit erstellen'}).click();
   await page.getByRole('dialog', {name:'Neue Einheit'}).waitFor();
+  assert.equal(await dialog.getByLabel('Heimteam').inputValue(),'');
 });
 
 async function recordFixtureVideo(page, width = 64, height = 64) {

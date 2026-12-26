@@ -2969,10 +2969,6 @@ body:has(.viewportFullscreen) {
   padding-block: 2px;
 }
 
-.sessionForm {
-  max-width: 780px;
-  padding: 8px 0 0;
-}
 .sessionDialog {
   width: min(800px, calc(100% - 32px));
   max-height: calc(100dvh - 32px);
@@ -3092,70 +3088,145 @@ body:has(.viewportFullscreen) {
   border: 0;
   min-width: 0;
 }
-.sessionFormGrid {
+.sessionDialog[open]:has(.sessionForm) {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0 18px;
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  width: min(660px, calc(100% - 24px));
+  height: min(604px, calc(100dvh - 24px));
+  max-width: none;
+  max-height: none;
+  overflow: hidden;
+}
+.sessionForm,
+.sessionForm fieldset {
+  min-height: 0;
+  height: 100%;
+}
+.sessionForm fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.sessionFormScroll {
+  flex: 1;
+  min-height: 0;
+  padding: 4px;
+  margin: -4px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
 }
 .sessionFormColumns {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-areas: "title participants" "date tags" "season notes" "event notes";
-  gap: 10px 18px;
+  gap: 14px 16px;
 }
-.sessionFormColumns > * {
+.sessionFormColumns > *,
+.sessionFormColumns label,
+.sessionFormColumns input {
   min-width: 0;
 }
-.sessionTitleField {
-  grid-area: title;
+.sessionFormColumns label,
+.sessionForm .sessionKindLabel {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+  margin: 0;
 }
-.sessionParticipantsField {
-  grid-area: participants;
-}
-.sessionDateField {
-  grid-area: date;
-}
-.sessionTagsField {
-  grid-area: tags;
-}
-.sessionSeasonField {
-  grid-area: season;
-}
-.sessionEventField {
-  grid-area: event;
-}
-.sessionNotesField {
-  grid-area: notes;
-  display: flex;
-  flex-direction: column;
-}
-.sessionNotesField textarea {
-  flex: 1;
-  min-height: 100px;
-}
-.sessionFormColumns input {
-  width: 100%;
-}
-.sessionFormColumns label {
-  margin-top: 0;
+.sessionFormColumns label > span {
+  color: var(--theme-muted);
+  font-weight: 400;
 }
 .sessionFormColumns input,
 .sessionFormColumns textarea {
-  margin: 7px 0 0;
+  display: block;
+  width: 100%;
+  margin: 6px 0 0;
+  height: 44px;
+  font-size: 16px;
+  font-weight: 400;
+  padding: 8px 11px;
+}
+.sessionFormColumns textarea {
+  min-height: 90px;
+  resize: vertical;
+}
+.sessionMatchup,
+.sessionTitleField,
+.sessionEventField {
+  grid-column: 1 / -1;
+}
+.sessionMatchup {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: end;
+  gap: 8px;
+}
+.sessionMatchup .uiIconButton {
+  height: 44px;
+  width: 44px;
+}
+.sessionSeasonField {
+  position: relative;
+}
+.sessionSeasonField .searchableChoiceControl input {
+  margin: 0;
+  padding-right: 40px;
+}
+.sessionSeasonField .searchableChoiceControl {
+  margin-top: 6px;
+}
+.sessionSeasonField .searchableChoiceControl > button {
+  width: 40px;
+  height: 40px;
+}
+.sessionSeasonField .searchableChoiceList {
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  max-height: min(200px, 40dvh);
+  pointer-events: auto;
+}
+.sessionSeasonField .searchableChoiceRow {
+  min-height: 42px;
+}
+.sessionSeasonField [role="option"] {
+  align-content: center;
+}
+.sessionSeasonField [role="status"] {
+  position: absolute;
+  top: 0;
+  right: 0;
+  color: var(--theme-muted);
+  font-size: 12px;
+  max-width: calc(100% - 60px);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.sessionSeasonField [role="alert"] {
+  display: block;
+  font-size: 13px;
+  overflow-wrap: anywhere;
 }
 .sessionFormColumns .sessionTags:empty {
   display: none;
 }
+.sessionForm .notice {
+  margin: 0;
+  max-height: 25%;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
 .sessionFormActions {
   display: flex;
+  margin: 0;
   justify-content: flex-end;
   gap: 8px;
-  position: sticky;
-  bottom: -16px;
-  padding: var(--ui-space-2) 0;
-  background: var(--theme-bg, #0c1515);
+  border-top: 1px solid var(--theme-border);
+  padding-top: 12px;
 }
-.sessionForm select,
 .organizePlays select {
   font: inherit;
   padding: 11px;
@@ -3165,17 +3236,12 @@ body:has(.viewportFullscreen) {
   color: var(--theme-text, #eef6f1);
   max-width: 100%;
 }
-.sessionForm select {
-  width: 100%;
-  margin: 7px 0 18px;
-}
 .sessionKindPicker {
-  margin: 0 0 var(--ui-space-3);
+  margin-bottom: 14px;
 }
 .sessionKindLabel {
   display: block;
-  margin: 8px 0;
-  font-size: 14px;
+  padding-bottom: 6px;
 }
 .sessionKindTiles {
   display: grid;
@@ -3205,6 +3271,7 @@ body:has(.viewportFullscreen) {
   background: var(--theme-input, #0d1a17);
   color: var(--theme-text, #eef6f1);
   font-size: 13px;
+  font-weight: 600;
   text-align: center;
   cursor: pointer;
   overflow-wrap: anywhere;
@@ -3222,14 +3289,37 @@ body:has(.viewportFullscreen) {
   cursor: default;
   opacity: 0.6;
 }
-@media (max-width: 760px) {
+@media (max-width: 560px) {
+  .sessionDialog[open]:has(.sessionForm) {
+    height: min(714px, calc(100dvh - 16px));
+    width: calc(100% - 16px);
+    padding: 12px;
+  }
   .sessionKindTiles {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .sessionKind {
+    grid-column: span 2;
+  }
+  .sessionKind:nth-child(n + 4) {
+    grid-column: span 3;
+  }
+  .sessionFormColumns {
+    gap: 10px;
+  }
+  .sessionTagsField,
+  .sessionNotesField,
+  .sessionLegacyField {
+    grid-column: 1 / -1;
   }
 }
-@media (max-width: 420px) {
-  .sessionKindTiles {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+@media (max-width: 415px) {
+  .sessionDialog[open]:has(.sessionForm) {
+    height: min(792px, calc(100dvh - 16px));
+  }
+  .sessionFormColumns {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 .sessionTags {
@@ -3272,13 +3362,14 @@ body:has(.viewportFullscreen) {
 .tagEntry {
   display: flex;
   gap: 8px;
-  align-items: baseline;
+  align-items: end;
 }
 .tagEntry input {
   flex: 1;
   min-width: 0;
 }
 .tagEntry button {
+  min-height: 44px;
   white-space: nowrap;
 }
 /* Keep native pickers, with the same inset and disclosure on every session control. */
@@ -3469,18 +3560,8 @@ html[data-theme] .filmApp .sessionSelect select:hover:not(:disabled) {
   margin-bottom: 14px;
 }
 @media (max-width: 600px) {
-  .sessionFormColumns {
-    grid-template-columns: 1fr;
-    grid-template-areas: "title" "participants" "date" "tags" "season" "event" "notes";
-  }
-  .sessionFormGrid {
-    grid-template-columns: 1fr;
-  }
   .sessionDetails {
     margin: 12px;
-  }
-  .tagEntry {
-    align-items: center;
   }
 }
 
@@ -5043,12 +5124,6 @@ html[data-theme] .filmApp .themeToggle {
   padding: 0;
   border: 0;
 }
-.sessionDialog .sessionForm {
-  padding: 0;
-}
-.sessionDialog .sessionKindLabel {
-  margin-top: 0;
-}
 .sessionDialog .sessionFormActions {
   align-items: center;
 }
@@ -5411,9 +5486,6 @@ html[data-theme] .filmApp .libraryFilterBar button[aria-expanded="true"] {
   }
 }
 @media (max-width: 420px) {
-  .sessionDialog {
-    padding: 16px;
-  }
   .gameRow {
     grid-template-columns: 28px minmax(0, 1fr) 112px 10px;
     gap: 6px 10px;
@@ -5435,7 +5507,7 @@ html[data-theme] .filmApp .libraryFilterBar button[aria-expanded="true"] {
   }
   .sessionDialog .sessionFormActions button {
     padding-inline: 4px;
-    white-space: nowrap;
+    white-space: normal;
   }
 }
 

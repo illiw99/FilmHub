@@ -13,7 +13,7 @@ import {
   type FilterField,
   type LibraryGroup,
 } from "./play-filters";
-import { sessionTypes } from "./session-form";
+import { matchupName, sessionTypes } from "./session-form";
 import SavedViews from "./saved-views";
 import { useFieldChips, ActiveFilters } from "./active-filters";
 
@@ -92,7 +92,7 @@ export default function LibraryFilters({
     );
   const sessionQuery = sessionSearch.trim().toLocaleLowerCase();
   const matchingGames = games.filter((game) =>
-    game.title.toLocaleLowerCase().includes(sessionQuery),
+    `${game.title} ${matchupName(game)}`.toLocaleLowerCase().includes(sessionQuery),
   );
   const showUngrouped =
     films.some((film) => !film.game_id) &&

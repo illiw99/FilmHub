@@ -14,6 +14,10 @@ export default function SearchableChoice({
   onSelect,
   onRemove,
   removableOptions,
+  allowNewText = false,
+  keyboardRemoval = false,
+  placeholder,
+  hint,
 }: {
   label: string;
   name?: string;
@@ -24,6 +28,10 @@ export default function SearchableChoice({
   onSelect?: (value: string, viaEnter: boolean) => void;
   onRemove?: (value: string) => void;
   removableOptions?: string[];
+  allowNewText?: boolean;
+  keyboardRemoval?: boolean;
+  placeholder?: string;
+  hint?: string;
 }) {
   const { t, locale } = useLocale();
   const id = useId();
@@ -45,7 +53,7 @@ export default function SearchableChoice({
   const highlighted =
     active !== null && matches.includes(active)
       ? matches.indexOf(active)
-      : !showAll && query && matches.length
+      : !showAll && query && matches.length && (!allowNewText || rank(matches[0]) === 0)
         ? 0
         : -1;
   useEffect(() => {
@@ -75,6 +83,14 @@ export default function SearchableChoice({
       <span
         className="searchableChoiceControl"
         ref={controlRef}
+        onKeyDown={(event) => {
+          if (open && allowNewText && event.key === "Escape") {
+            event.preventDefault();
+            inputRef.current?.focus();
+            setOpen(false);
+            setActive(null);
+          }
+        }}
         onBlur={(event) => {
           if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
             setOpen(false);
@@ -86,6 +102,8 @@ export default function SearchableChoice({
           ref={inputRef}
           id={`${id}-input`}
           name={name}
+          placeholder={placeholder}
+          aria-describedby={hint && open ? `${id}-hint` : undefined}
           role="combobox"
           aria-label={label}
           aria-expanded={open}
@@ -100,6 +118,7 @@ export default function SearchableChoice({
             setOpen(true);
           }}
           onClick={() => {
+            if (keyboardRemoval) setActive(null);
             setShowAll(true);
             setOpen(true);
           }}
@@ -110,6 +129,7 @@ export default function SearchableChoice({
             setActive(null);
           }}
           onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing) return;
             if (event.key === "ArrowDown" || event.key === "ArrowUp") {
               event.preventDefault();
               setOpen(true);
@@ -121,6 +141,27 @@ export default function SearchableChoice({
                     : highlighted - 1
                 : -1;
               setActive(index >= 0 ? matches[index] : null);
+            } else if (
+              keyboardRemoval &&
+              open &&
+              event.key === "Delete" &&
+              !event.altKey &&
+              !event.ctrlKey &&
+              !event.shiftKey &&
+              !event.metaKey &&
+              active !== null &&
+              matches.includes(active) &&
+              onRemove &&
+              removableOptions?.includes(active)
+            ) {
+              // Only explicit arrow-key selection arms Delete, never a text match.
+              event.preventDefault();
+              onRemove(active);
+            } else if (
+              keyboardRemoval &&
+              ["Home", "End", "ArrowLeft", "ArrowRight"].includes(event.key)
+            ) {
+              setActive(null);
             } else if (event.key === "Enter") {
               event.preventDefault();
               if (open && highlighted >= 0 && matches[highlighted])
@@ -133,7 +174,7 @@ export default function SearchableChoice({
                 )
                   onCreate?.(value);
               }
-            } else if (event.key === "Escape") {
+            } else if (event.key === "Escape" && !allowNewText) {
               setOpen(false);
               setActive(null);
             }
@@ -157,9 +198,15 @@ export default function SearchableChoice({
           <span
             className="searchableChoiceList"
             role="listbox"
+            tabIndex={keyboardRemoval ? -1 : undefined}
             id={`${id}-list`}
             aria-label={locale === "de" ? `${label}: Optionen` : `${label} choices`}
           >
+            {hint && (
+              <span className="searchableChoiceEmpty" id={`${id}-hint`}>
+                {hint}
+              </span>
+            )}
             {matches.map((option, index) => (
               <span className="searchableChoiceRow" key={option}>
                 <span
@@ -175,6 +222,7 @@ export default function SearchableChoice({
                   <button
                     type="button"
                     className="searchableChoiceRemove"
+                    tabIndex={keyboardRemoval ? -1 : undefined}
                     data-confirm-focus={`${id}-input`}
                     onMouseDown={(event) => event.preventDefault()}
                     title={`${t("Delete")} ${option}`}
@@ -186,7 +234,7 @@ export default function SearchableChoice({
                 )}
               </span>
             ))}
-            {!matches.length && (
+            {!matches.length && !hint && (
               <span className="searchableChoiceEmpty">{t("No matching choices")}</span>
             )}
           </span>

@@ -58,6 +58,11 @@ multiple digits and expose the exact value to assistive technology even if
 the visual count is abbreviated. A result count also needs a stable width
 when it changes between singular and plural.
 
+In the session editor, changing the kind must not resize or recenter the
+dialog. Reserve the same space for matchup and named-session fields. Keep
+the common fields aligned and the actions reachable. On short viewports,
+scroll the content inside the dialog rather than moving its outer edges.
+
 Compare the position, width and height of the control and adjacent fields
 before activation, at one and multiple digits, and after clearing. Check
 English and German at phone, tablet, desktop and ultrawide widths. Opening a

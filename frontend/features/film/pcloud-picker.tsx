@@ -5,9 +5,10 @@ import { useLocale, type TranslationKey } from "../../lib/locale";
 import SharedFilePicker, {
   RemoteTransferError,
   type SharedFiles,
+  type UploadResult,
   type RemoteVideo,
 } from "./shared-file-picker";
-import type { Film } from "../../lib/types";
+import { shareFingerprint } from "./upload-recovery";
 import { Button } from "../../components/ui";
 
 // Let the server finish its bounded retries before timing out the link check.
@@ -37,12 +38,12 @@ type Access = { link: string; password?: string };
 // per selected file on explicit import, requesting a fresh URL on each retry.
 async function importVideo(api: string, access: Access, fileid: string, gameId: string) {
   try {
-    const film = await apiJson<Film>(
+    const film = await apiJson<UploadResult>(
       api + "/api/pcloud/import",
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...access, game_id: gameId || null, fileid }),
+        body: JSON.stringify({ ...access, game_id: gameId || null, fileid, skip_duplicates: true }),
       },
       600_000,
     );
@@ -84,7 +85,7 @@ export default function PCloudPicker({
   const [link, setLink] = useState("");
   const [protectedLink, setProtectedLink] = useState(false);
   const [password, setPassword] = useState("");
-  const [share, setShare] = useState<SharedFiles>();
+  const [share, setShare] = useState<SharedFiles & { fingerprint: string }>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<TranslationKey>();
   const passwordInput = useRef<HTMLInputElement>(null);
@@ -131,7 +132,7 @@ export default function PCloudPicker({
         )
       )
         throw new Error();
-      setShare(result);
+      setShare({ ...result, fingerprint: await shareFingerprint(link.trim()) });
     } catch (reason) {
       if (
         reason instanceof ApiResponseError &&
@@ -211,6 +212,8 @@ export default function PCloudPicker({
               files.map(({ name, size, fileid }) => ({
                 name,
                 size,
+                share: share.fingerprint,
+                fileid,
                 transfer: (gameId) => importVideo(api, access, fileid, gameId),
               })),
             );

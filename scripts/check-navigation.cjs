@@ -9666,3 +9666,207 @@ test('club and team logos keep their full shape without changing the initials fo
   await checkMark(preview,320,80,62);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
 });
+
+test('upload recovery after refresh preserves order, skips completed clips and reconciles lost success', async t => {
+  const { page, films } = await fixture(t);
+  const panel = page.locator('#add-plays-panel');
+  const button = name => panel.getByRole('button', { name, exact: true });
+  const queued = () => panel.locator('.queueFile strong').allTextContents();
+  const names = ['A.webm', 'B.webm', 'C.webm'];
+  // Use the same modification time on both visits, as with real files on disk.
+  const choose = (selected, modified = 1700000000000) =>
+    panel.locator('input[type=file]').evaluate((input, { selected, modified }) => {
+      const transfer = new DataTransfer();
+      for (const name of selected)
+        transfer.items.add(new File(['sample media ' + name], name, { type: 'video/webm', lastModified: modified }));
+      input.files = transfer.files;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    }, { selected, modified });
+  const requests = [];
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  page.on('dialog', dialog => dialog.accept());
+  await page.route('**/mock-api/api/films', async route => {
+    const req = route.request();
+    if (req.method() !== 'POST') return route.fallback();
+    const body = req.postData();
+    assert.match(body, /name="skip_duplicates"\r\n\r\ntrue/);
+    const name = body.match(/filename="([^"]+)"/)[1];
+    requests.push(name);
+    const film = { ...films[0], id: 'uploaded-' + name, title: name, position: 4 + requests.length };
+    if (requests.length === 3) return route.fulfill({ status: 200, json: { ...films.at(-1), duplicate: true } });
+    films.push(film);
+    if (requests.length === 2) {
+      // The server committed the clip but the tab reloads before receiving the response.
+      await gate;
+      return route.abort();
+    }
+    return route.fulfill({ status: 201, json: film });
+  });
+  await page.goto(base + '/sessions/fixture-session');
+  await page.getByRole('button', { name: 'Add clips', exact: true }).click();
+  await choose(names);
+  await button('Move B.webm earlier').click();
+  await button('Move C.webm earlier').click();
+  await button('Upload 3 clips').click();
+  try {
+    await panel.getByRole('progressbar', { name: 'Uploading C.webm' }).waitFor();
+    await page.waitForFunction(() => JSON.stringify(sessionStorage).includes('C.webm') &&
+      !JSON.stringify(sessionStorage).includes('B.webm'));
+    assert.equal(await page.evaluate(() => JSON.stringify(sessionStorage).includes('sample media')), false);
+    await page.reload();
+  } finally { release(); }
+  await panel.getByText('To reconnect: 2').waitFor();
+  assert.deepEqual(await queued(), ['C.webm', 'A.webm']);
+  assert.ok(await button('Upload 2 clips').isDisabled());
+  await choose(['A.webm'], 1700000000001);
+  await panel.getByText('No matching files. Check the original files or link.').waitFor();
+  await choose(['C.webm']);
+  await panel.getByText('To reconnect: 1').waitFor();
+  assert.ok(await button('Upload 2 clips').isDisabled());
+  await choose(names);
+  await panel.getByText('Only files from the pending queue were selected.').waitFor();
+  assert.deepEqual(await queued(), ['C.webm', 'A.webm']);
+  assert.deepEqual(requests, ['B.webm', 'C.webm']);
+  await button('Upload 2 clips').click();
+  await panel.getByText('1 uploaded, 1 already saved.').waitFor();
+  await panel.getByText('Already saved', { exact: true }).waitFor();
+  assert.deepEqual(requests, ['B.webm', 'C.webm', 'C.webm', 'A.webm']);
+  assert.equal(await page.locator('.playListSelect').filter({ hasText: 'C.webm' }).count(), 1);
+  await page.reload();
+  await selected(page, 1);
+  assert.equal(await panel.isVisible(), false);
+  assert.equal(await panel.locator('.queueFile').count(), 0);
+});
+
+test('pCloud upload recovery requires the original share, never saves credentials and skips unrelated files', async t => {
+  const { page, films } = await fixture(t);
+  const panel = page.locator('#add-plays-panel');
+  const button = name => panel.getByRole('button', { name, exact: true });
+  const link = 'https://e.pcloud.link/publink/show?code=private-Share123';
+  const password = 'sample password';
+  const files = ['1','2','3'].map(fileid => ({ fileid, name: 'Game ' + fileid + '.mp4', folders: [], size: 800 }));
+  const imports = [];
+  page.on('dialog', dialog => dialog.accept());
+  await page.route('**/mock-api/api/pcloud/resolve', route => {
+    const data = route.request().postDataJSON();
+    if (!data.password) return route.fulfill({ status: 400, json: { detail: 'pCloud password required.' } });
+    assert.equal(data.password, password);
+    return route.fulfill({ json: { name: 'Videos', files, skipped: 0,
+      url: 'https://c1.pcloud.com/signed-download', filename: 'Game 1.mp4' } });
+  });
+  await page.route('**/mock-api/api/pcloud/import', route => {
+    const data = route.request().postDataJSON();
+    assert.equal(data.skip_duplicates, true);
+    assert.equal(data.link, link);
+    assert.equal(data.password, password);
+    imports.push(data.fileid);
+    if (imports.length === 2) return route.abort();
+    if (imports.length === 3) return route.fulfill({ status: 200, json: { ...films[0], duplicate: true } });
+    return route.fulfill({ status: 201, json: { ...films[0], id: 'cloud-' + data.fileid } });
+  });
+  async function queue(link) {
+    await panel.getByLabel('pCloud file or folder link').fill(link);
+    await button('Open link').click();
+    await panel.getByLabel('pCloud link password').fill(password);
+    await button('Unlock').click();
+    await button('Add to queue (3)').click();
+  }
+  await page.goto(base + '/sessions/fixture-session');
+  await page.getByRole('button', { name: 'Add clips', exact: true }).click();
+  await panel.getByRole('button', { name: /pCloud/ }).click();
+  await queue(link);
+  await button('Move Game 3.mp4 earlier').click();
+  await button('Import 3 clips').click();
+  await panel.getByText('Connection lost. Check the library before retrying this file.').waitFor();
+  const storage = await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]));
+  assert.doesNotMatch(storage, /private-Share123|sample password|signed-download|https:\/\//);
+  await page.reload();
+  await panel.getByText('To reconnect: 2').waitFor();
+  assert.equal(await panel.getByLabel('pCloud file or folder link').inputValue(), '');
+  assert.deepEqual(await panel.locator('.queueFile strong').allTextContents(), ['Game 3.mp4','Game 2.mp4']);
+  await queue(link + '-unrelated');
+  await panel.getByText('No matching files. Check the original files or link.').waitFor();
+  assert.ok(await button('Import 2 clips').isDisabled());
+  await queue(link);
+  await panel.getByText('Only files from the pending queue were selected.').waitFor();
+  assert.deepEqual(imports, ['1','3']);
+  await button('Import 2 clips').click();
+  await panel.getByText('1 uploaded, 1 already saved.').waitFor();
+  assert.deepEqual(imports, ['1','3','3','2']);
+});
+
+test('pending upload recovery is scoped by team, account and session, with explicit clear and discard', async t => {
+  const { page, identity } = await fixture(t);
+  const panel = page.locator('#add-plays-panel');
+  const path = base + '/sessions/fixture-session';
+  page.on('dialog', dialog => dialog.accept());
+  identity.user_id = 'coach-1';
+  await page.goto(path);
+  const queue = async () => {
+    await page.getByRole('button', { name: 'Add clips', exact: true }).click();
+    await panel.locator('input[type=file]').setInputFiles({name:'queued.webm', mimeType:'video/webm', buffer:Buffer.from('fixture')});
+    await panel.locator('.queueFile').waitFor();
+  };
+  await queue();
+  const checkEmpty = async url => {
+    await page.goto(url);
+    await page.getByRole('button', { name: 'Add clips', exact: true }).waitFor();
+    assert.equal(await panel.locator('.queueFile').count(), 0);
+  };
+  await checkEmpty(base + '/sessions/comparison');
+  identity.team_id = 'second-team';
+  await checkEmpty(path);
+  identity.team_id = 'fixture-team';
+  identity.user_id = 'coach-2';
+  await checkEmpty(path);
+  identity.user_id = 'coach-1';
+  await page.goto(path);
+  await page.setViewportSize({width:320,height:780});
+  await page.locator('.localeSwitch select').selectOption('de');
+  await panel.getByText('Neu verbinden: 1').waitFor();
+  await panel.getByText(/Dateien starten bei 0\s%/).waitFor();
+  assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth && document.documentElement.scrollWidth <= innerWidth));
+  const title = await panel.getByText('Neu verbinden: 1').boundingBox();
+  const clear = await panel.getByRole('button', { name: 'Warteschlange leeren' }).boundingBox();
+  assert.ok(clear.x >= title.x + title.width && clear.y <= title.y && clear.y + clear.height >= title.y + title.height);
+  await panel.getByRole('button', { name: 'Warteschlange leeren' }).click();
+  await page.locator('.localeSwitch select').selectOption('en');
+  await checkEmpty(path);
+  await queue();
+  await page.locator('a.teamBrand').click();
+  await answerConfirmation(page, 'Discard');
+  await page.locator('#library-tab-games[aria-selected=true]').waitFor();
+  await checkEmpty(path);
+});
+
+test('upload queue remains usable in memory without browser storage or Web Crypto', async t => {
+  const { page, films } = await fixture(t);
+  await page.addInitScript(() => {
+    Object.defineProperty(crypto, 'subtle', { value: undefined });
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function(key, value) {
+      if (this === sessionStorage && key.startsWith('filmhub:uploads:')) throw new DOMException('Full', 'QuotaExceededError');
+      return set.call(this, key, value);
+    };
+  });
+  const panel = page.locator('#add-plays-panel');
+  const button = name => panel.getByRole('button', { name, exact: true });
+  const video = { fileid: 'single', name: 'Training.mp4', folders: [], size: 12 };
+  await page.route('**/mock-api/api/pcloud/resolve', route => route.fulfill({ json: { name: video.name, files: [video], skipped: 0 } }));
+  await page.route('**/mock-api/api/pcloud/import', route => route.fulfill({ status: 201, json: { ...films[0], id: 'remote' } }));
+  await page.route('**/mock-api/api/films', route => route.request().method() === 'POST'
+    ? route.fulfill({ status: 201, json: { ...films[0], id: 'local' } })
+    : route.fallback());
+  await page.goto(base + '/sessions/fixture-session');
+  await page.getByRole('button', { name: 'Add clips', exact: true }).click();
+  await panel.locator('input[type=file]').setInputFiles({ name:'play.webm', mimeType:'video/webm', buffer:Buffer.from('fixture') });
+  await panel.getByText('This browser cannot save the queue. Keep this tab open.').waitFor();
+  await panel.getByRole('button', { name: /pCloud/ }).click();
+  await panel.getByLabel('pCloud file or folder link').fill('https://e.pcloud.link/sample');
+  await button('Open link').click();
+  await button('Add to queue (1)').click();
+  await button('Import 2 clips').click();
+  await panel.getByText('2 uploaded.', { exact: true }).waitFor();
+  assert.equal(await panel.getByRole('alert').count(), 0);
+});

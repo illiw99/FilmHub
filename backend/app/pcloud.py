@@ -4,6 +4,7 @@ from collections.abc import Callable
 from contextlib import contextmanager
 from email.utils import parsedate_to_datetime
 import json
+from hashlib import sha256
 from pathlib import Path
 import re
 from time import monotonic, sleep, time
@@ -39,6 +40,7 @@ class Share(BaseModel, extra="forbid"):
 
 
 class Import(Share):
+    skip_duplicates: bool = False
     game_id: str | None = Field(min_length=1, max_length=36)
     fileid: str = Field(pattern=r"^(single|[0-9]{1,20})$")
 
@@ -276,6 +278,7 @@ def write_video(response, expected: int | None, target: BinaryIO, deadline: floa
         or response.headers.get("content-encoding", "identity") != "identity"
     ):
         raise ValueError
+    digest = sha256()
     total = 0
     for chunk in response.iter_bytes():
         remaining(deadline)
@@ -285,9 +288,11 @@ def write_video(response, expected: int | None, target: BinaryIO, deadline: floa
         if expected is not None and total > expected:
             raise HTTPException(502, INCOMPLETE)
         target.write(chunk)
+        digest.update(chunk)
     remaining(deadline)
     if not total or (expected is not None and total != expected) or (size >= 0 and size != total):
         raise TemporaryFailure(INCOMPLETE)
+    return digest.hexdigest()
 
 
 @contextmanager
@@ -319,8 +324,8 @@ def download(share: Import):
                 with client.stream(
                     "GET", url, headers={"Accept-Encoding": "identity"}, timeout=timeout(deadline)
                 ) as response:
-                    write_video(response, file["size"], target, deadline)
+                    return write_video(response, file["size"], target, deadline)
 
-            retry_read(transfer, deadline)
+            return retry_read(transfer, deadline)
 
         yield file["name"], write_to

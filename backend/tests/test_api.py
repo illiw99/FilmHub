@@ -775,3 +775,29 @@ def test_playbook_options_and_new_scout_fields(client):
     assert client.delete(f"/api/playbook-options/{option.json()['id']}").status_code == 204
     assert client.get("/api/playbook-options").json() == []
     assert client.get("/api/films").json()[0]["scout"]["motion"] == "Orbit"
+
+
+@pytest.mark.parametrize("damage", ["missing", "truncated", "symlink"])
+def test_duplicate_check_does_not_discard_replacement_for_damaged_source(client, damage, tmp_path):
+    def submit():
+        return client.post(
+            "/api/films",
+            files={"video": ("game.mp4", b"0123456789", "video/mp4")},
+            data={"title": "Replacement", "skip_duplicates": "true"},
+        )
+
+    first = upload(client)
+    source = next(tmp_path.iterdir())
+    if damage == "missing":
+        source.unlink()
+    elif damage == "truncated":
+        source.write_bytes(b"0123")
+    else:
+        moved = tmp_path / "moved.mp4"
+        source.rename(moved)
+        source.symlink_to(moved)
+    replacement = submit()
+    assert replacement.status_code == 201 and replacement.json()["id"] != first.json()["id"]
+    repeat = submit()
+    assert repeat.status_code == 200 and repeat.json()["id"] == replacement.json()["id"]
+    assert len(client.get("/api/films").json()) == 2

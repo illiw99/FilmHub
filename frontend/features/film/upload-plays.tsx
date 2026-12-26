@@ -12,19 +12,39 @@ import {
   RemoteTransferError,
   UploadFileName,
   WrapFileNames,
-  type RemoteVideo,
+  type UploadResult,
 } from "./shared-file-picker";
+import {
+  describeFile,
+  matchSources,
+  readPending,
+  savePending,
+  type PendingFile,
+  type Source,
+} from "./upload-recovery";
+import "./upload-recovery.css";
 
-type Item = {
+type Item = PendingFile & {
   id: string;
-  name: string;
-  size: number | null;
-  source?: File | RemoteVideo;
+  source?: Source;
+  duplicate?: boolean;
   status: "pending" | "uploading" | "uploaded" | "failed";
   progress: number;
   error: string | RemoteTransferError;
 };
+function itemStatus(item: Item) {
+  if (item.duplicate) return "Already saved";
+  if (item.status === "pending" && !item.source) return item.remote ? "Reopen link" : "Reselect";
+  return item.status;
+}
+
+function queueItem(file: PendingFile, source?: Source): Item {
+  const id = crypto.getRandomValues(new Uint32Array(4)).join("-");
+  return { ...file, source, id, status: "pending", progress: 0, error: "" };
+}
+
 type Props = {
+  storageKey: string;
   api: string;
   gameId: string;
   onUploaded: (film: Film) => void;
@@ -36,6 +56,7 @@ type Props = {
 };
 
 export default function UploadPlays({
+  storageKey,
   api,
   gameId,
   onUploaded,
@@ -48,7 +69,33 @@ export default function UploadPlays({
   const { t, locale } = useLocale();
   const fileInputId = useId();
   const [wrap, setWrap] = useState(false);
-  const [items, setItems] = useState<Item[]>([]);
+  // This component remounts on every account, team or session change.
+  const [items, setItems] = useState<Item[]>(() =>
+    readPending(storageKey).map((file) => queueItem(file)),
+  );
+  const [storageFailed, setStorageFailed] = useState(false);
+  const showRecovery = useRef(items.length > 0);
+  const previousOrder = useRef<string[]>([]);
+  useEffect(() => {
+    if (showRecovery.current) {
+      showRecovery.current = false;
+      onFilesSelected?.();
+    }
+  }, [onFilesSelected]);
+  useEffect(() => {
+    const pending = items.filter((item) => item.status !== "uploaded");
+    // Upload progress and errors change often; only persist queue membership and order.
+    if (
+      pending.length === previousOrder.current.length &&
+      pending.every((item, index) => item.id === previousOrder.current[index])
+    )
+      return;
+    previousOrder.current = pending.map((item) => item.id);
+    setStorageFailed(!savePending(storageKey, pending));
+  }, [items, storageKey]);
+  const missing = items.filter((item) => item.status !== "uploaded" && !item.source);
+  const needLocal = missing.some((item) => !item.remote);
+  const needCloud = missing.some((item) => item.remote);
   const pendingCount = items.filter((item) => item.status !== "uploaded").length;
   const resumeQueue =
     pendingCount > 1 &&
@@ -59,7 +106,7 @@ export default function UploadPlays({
         item.error.canResume,
     );
   const canReorder = items.every((item) => item.status !== "uploaded");
-  const hasRemote = items.some((item) => item.source && !(item.source instanceof File));
+  const hasRemote = items.some((item) => item.status !== "uploaded" && item.remote);
   useEffect(() => {
     onPendingChange(pendingCount);
     return () => onPendingChange(0);
@@ -73,7 +120,7 @@ export default function UploadPlays({
     [],
   );
   const [message, setMessage] = useState("");
-  const [source, setSource] = useState<"local" | "pcloud">("local");
+  const [source, setSource] = useState<"local" | "pcloud">(items[0]?.remote ? "pcloud" : "local");
   function change(id: string, patch: Partial<Item>) {
     setItems((current) => current.map((item) => (item.id === id ? { ...item, ...patch } : item)));
   }
@@ -84,29 +131,39 @@ export default function UploadPlays({
       return next;
     });
   }
-  function addFiles(files: (File | RemoteVideo)[]) {
+  function addFiles(files: Source[]) {
     if (!files.length || busy || disabled) return;
-    setItems((current) => [
-      ...current,
-      ...files.map((file) => ({
-        id: crypto.randomUUID(),
-        name: file.name,
-        size: file.size,
-        source: file,
-        status: "pending" as const,
-        progress: 0,
-        error: "",
-      })),
-    ]);
-    setMessage("");
+    if (missing.length) {
+      const match = matchSources(files);
+      let matched = 0;
+      const next = items.map((item) => {
+        if (item.source || item.status === "uploaded") return item;
+        const file = match(item);
+        if (!file) return item;
+        matched++;
+        return { ...item, source: file };
+      });
+      setItems(next);
+      setMessage(
+        !matched
+          ? t("No matching files. Check the original files or link.")
+          : matched < files.length
+            ? t("Only files from the pending queue were selected.")
+            : "",
+      );
+    } else {
+      setItems([...items, ...files.map((file) => queueItem(describeFile(file), file))]);
+      setMessage("");
+    }
     onFilesSelected?.();
   }
   function uploadLocal(item: Item, file: File) {
     const data = new FormData();
     data.set("game_id", gameId);
+    data.set("skip_duplicates", "true");
     data.set("title", (item.name.replace(/\.[^.]+$/, "").trim() || "Untitled play").slice(0, 120));
     data.set("video", file);
-    return new Promise<Film>((resolve, reject) => {
+    return new Promise<UploadResult>((resolve, reject) => {
       const request = new XMLHttpRequest();
       request.open("POST", `${api}/api/films`);
       for (const [name, value] of Object.entries(teamHeaders()))
@@ -122,13 +179,15 @@ export default function UploadPlays({
         try {
           const payload = JSON.parse(request.responseText);
           checkTeamConflict(request.status, payload?.detail);
-          if (request.status !== 201)
+          if (request.status !== 201 && !(request.status === 200 && payload?.duplicate === true))
             throw new Error(
-              typeof payload.detail === "string"
+              typeof payload?.detail === "string"
                 ? payload.detail
                 : t("Upload rejected. Check file type and size."),
             );
-          resolve(payload as Film);
+          if (!payload?.id || payload.game_id !== (gameId || null))
+            throw new Error(t("Connection lost. Check the library before retrying this file."));
+          resolve(payload as UploadResult);
         } catch (error) {
           reject(
             error instanceof SyntaxError
@@ -141,12 +200,13 @@ export default function UploadPlays({
     });
   }
   async function upload(onlyId?: string) {
-    if (busy) return;
+    if (busy || disabled || missing.length) return;
     stop.current = false;
     setBusy(true);
     onBusyChange(true);
     setMessage("");
     let uploaded = 0;
+    let duplicates = 0;
     let failed = 0;
     try {
       for (const item of items.filter(
@@ -157,11 +217,17 @@ export default function UploadPlays({
         if (!file) continue;
         change(item.id, { status: "uploading", progress: 0, error: "" });
         try {
-          const film =
+          const { duplicate, ...film } =
             file instanceof File ? await uploadLocal(item, file) : await file.transfer(gameId);
-          change(item.id, { status: "uploaded", progress: 100, source: undefined });
+          change(item.id, {
+            status: "uploaded",
+            progress: 100,
+            source: undefined,
+            duplicate,
+          });
           onUploaded(film);
-          uploaded += 1;
+          if (duplicate) duplicates++;
+          else uploaded++;
         } catch (error) {
           change(item.id, {
             status: "failed",
@@ -175,15 +241,15 @@ export default function UploadPlays({
           failed += 1;
           // Don't retry a protected link dozens of times or submit another
           // file after a lost connection. Keep the remaining queue intact.
-          if (!(item.source instanceof File)) break;
+          break;
         }
       }
       setMessage(
         stop.current
           ? t("Stopped after the current file. Completed uploads are saved.")
           : locale === "de"
-            ? `${uploaded} hochgeladen${failed ? `, ${failed} fehlgeschlagen` : ""}.`
-            : `${uploaded} uploaded${failed ? `, ${failed} failed` : ""}.`,
+            ? `${uploaded} hochgeladen${duplicates ? `, ${duplicates} bereits vorhanden` : ""}${failed ? `, ${failed} fehlgeschlagen` : ""}.`
+            : `${uploaded} uploaded${duplicates ? `, ${duplicates} already saved` : ""}${failed ? `, ${failed} failed` : ""}.`,
       );
     } finally {
       setBusy(false);
@@ -236,6 +302,37 @@ export default function UploadPlays({
           </button>
         )}
       </div>
+      {missing.length > 0 && (
+        <div className="uploadRecovery">
+          <span role="status" aria-describedby={fileInputId + "-reconnect"}>
+            <strong>
+              {t("To reconnect")}: {missing.length}
+            </strong>
+          </span>
+          <Button
+            variant="secondary"
+            aria-label={t("Clear queue")}
+            title={t("Clear queue")}
+            disabled={busy}
+            onClick={() => {
+              setItems([]);
+              setMessage("");
+            }}
+          >
+            {t(locale === "de" ? "Clear" : "Clear queue")}
+          </Button>
+          <p id={fileInputId + "-reconnect"}>
+            {needLocal && t("Reselect the original files.")}{" "}
+            {needCloud && t("Reopen the pCloud link and re-add the files.")}{" "}
+            {t("Interrupted files restart at 0%.")}
+          </p>
+        </div>
+      )}
+      {storageFailed && pendingCount > 0 && (
+        <p role="alert" className="inlineError">
+          {t("This browser cannot save the queue. Keep this tab open.")}
+        </p>
+      )}
       {source === "pcloud" && (
         <PCloudPicker api={api} disabled={!!disabled || busy} onQueue={addFiles} />
       )}
@@ -283,7 +380,7 @@ export default function UploadPlays({
               <>
                 <Button
                   variant="primary"
-                  disabled={busy || disabled || !pendingCount}
+                  disabled={busy || disabled || !pendingCount || missing.length > 0}
                   onClick={() => upload()}
                 >
                   {busy
@@ -326,7 +423,7 @@ export default function UploadPlays({
                   <UploadFileName name={item.name} />
                   <small>
                     {item.size !== null && <span>{fileSize(item.size)}</span>}
-                    <span>{t(item.status)}</span>
+                    <span>{t(itemStatus(item))}</span>
                   </small>
                 </div>
                 <div className="queueTools">

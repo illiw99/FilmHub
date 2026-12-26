@@ -1,5 +1,6 @@
 """Simulate share APIs and CDNs, never access a real share in tests."""
 
+from hashlib import sha256
 from urllib.parse import parse_qs
 
 import httpx
@@ -401,6 +402,7 @@ def test_retry_uses_alternate_server_then_fresh_link_without_duplicate_writes(ac
         film = db.scalars(select(Film).filter_by(game_id=game_id)).one()
         event = db.scalars(select(Audit).filter_by(action="film.upload")).one()
         assert event.target == film.id == result.json()["id"]
+        assert film.source_sha256 == sha256(provider.content).hexdigest()
         assert list(config.MEDIA_ROOT.iterdir()) == [config.MEDIA_ROOT / film.filename]
         assert (config.MEDIA_ROOT / film.filename).read_bytes() == provider.content
 
@@ -479,3 +481,69 @@ def test_resolve_link_and_manifest_share_deadline(accounts, provider, monkeypatc
     assert response.status_code == 504
     assert response.json() == {"detail": "Could not reach pCloud. Try again."}
     assert requests == ["/showpublink", "/getpublinkdownload"]
+
+
+def test_upload_recovery_matches_content_not_names_across_sources(accounts, provider):
+    client, sessions = accounts
+    login(client)
+    game_id = new_game(client)
+    payload = {**SHARE, "game_id": game_id, "fileid": "3", "skip_duplicates": True}
+    original = client.post(IMPORT, json=payload, headers=ORIGIN)
+    assert original.status_code == 201
+    assert "source_sha256" not in original.json()
+    # Simulate the client losing the success and retrying an entire download.
+    retry = client.post(IMPORT, json=payload, headers=ORIGIN)
+    assert retry.status_code == 200
+    assert retry.json() == {**client.get("/api/films").json()[0], "duplicate": True}
+    assert retry.json()["id"] == original.json()["id"]
+
+    def local(data, name="renamed.mp4"):
+        return client.post(
+            "/api/films",
+            files={"video": (name, data, "video/mp4")},
+            data={"title": "New title", "game_id": game_id, "skip_duplicates": "true"},
+            headers=ORIGIN,
+        )
+
+    renamed = local(provider.content)
+    assert renamed.status_code == 200 and renamed.json() == retry.json()
+    assert len(list(config.MEDIA_ROOT.iterdir())) == 1
+    with sessions() as db:
+        event = db.scalars(select(Audit).filter_by(action="film.upload")).one()
+        assert event.target == original.json()["id"]
+        assert db.scalars(select(Film).filter_by(game_id=game_id)).one().title == "training"
+    # Same name and size but different bytes, including differences after the first chunk.
+    prefix = b"x" * (1024 * 1024)
+    for position, tail in enumerate((b"a", b"b"), 2):
+        result = local(prefix + tail)
+        assert result.status_code == 201 and result.json()["position"] == position
+        assert local(prefix + tail).json()["id"] == result.json()["id"]
+    assert len(list(config.MEDIA_ROOT.iterdir())) == 3
+
+
+def test_duplicate_checks_are_scoped_to_team_and_session_and_ignore_deletions(accounts, provider):
+    client, sessions = accounts
+    login(client)
+
+    def upload(game_id=None):
+        return client.post(
+            IMPORT,
+            json={**SHARE, "game_id": game_id, "fileid": "3", "skip_duplicates": True},
+            headers=ORIGIN,
+        )
+
+    for game_id in (new_game(client), new_game(client), None):
+        result = upload(game_id)
+        assert result.status_code == 201
+        repeat = upload(game_id)
+        assert repeat.status_code == 200 and repeat.json()["id"] == result.json()["id"]
+    with sessions() as db:
+        db.get(Film, result.json()["id"]).status = "deleting"
+        db.commit()
+    assert upload().status_code == 201
+    login(client, "other")
+    assert upload(game_id="other-game").status_code == 201
+    other = upload()
+    assert other.status_code == 201
+    assert upload().json()["id"] == other.json()["id"]
+    assert len(list(config.MEDIA_ROOT.iterdir())) == 6

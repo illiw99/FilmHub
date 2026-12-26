@@ -781,3 +781,33 @@ def test_manager_enrollment_and_concurrent_revocation_do_not_deadlock(app_client
         assert enrollment.result(10).status_code == 201
         assert removal.result(10).status_code == 200
     assert manager.post("/api/team/members", headers=ORIGIN, json=payload).status_code == 403
+
+
+def test_concurrent_duplicate_uploads_create_one_file_row_and_audit(app_clients):
+    from app.account_models import Audit
+    from app.models import Film
+
+    engine, sessions, admin, coach, _, _ = app_clients
+    ready = threading.Barrier(2)
+
+    @event.listens_for(engine, "before_cursor_execute")
+    def synchronize(conn, cursor, statement, params, context, many):
+        if "pg_advisory_xact_lock(72410651)" in statement:
+            ready.wait(timeout=5)
+
+    def upload(client):
+        return client.post(
+            "/api/films",
+            files={"video": ("video.webm", b"fixture", "video/webm")},
+            data={"title": "Play", "skip_duplicates": "true"},
+            headers=ORIGIN,
+        )
+
+    with ThreadPoolExecutor(2) as pool:
+        results = list(pool.map(upload, [admin, coach]))
+    assert sorted(result.status_code for result in results) == [200, 201]
+    with sessions() as db:
+        film = db.scalars(select(Film)).one()
+        record = db.scalars(select(Audit).filter_by(action="film.upload")).one()
+        assert {result.json()["id"] for result in results} == {film.id} == {record.target}
+        assert list(config.MEDIA_ROOT.iterdir()) == [config.MEDIA_ROOT / film.filename]

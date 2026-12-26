@@ -1,5 +1,7 @@
 """One session can cross an authorized same-club boundary, never an entire team."""
 
+from hashlib import sha256
+
 from fastapi.testclient import TestClient
 import pytest
 from sqlalchemy import select
@@ -47,6 +49,7 @@ def seed(sessions):
                     position=position,
                     content_type="video/webm",
                     size_bytes=5,
+                    source_sha256=sha256(b"video").hexdigest(),
                     tags=["review"],
                     scout={"unit": "O"},
                     down=2,
@@ -132,6 +135,13 @@ def test_whole_session_and_only_its_contents_retain_attribution_and_order(accoun
         assert [f["title"] for f in films] == ["first", "second"]
         assert [f["position"] for f in films] == [1, 2]
         first, second = films
+        duplicate = destination.post(
+            "/api/films",
+            data={"title": "Retry", "game_id": target, "skip_duplicates": "true"},
+            files={"video": ("renamed.webm", b"video", "video/webm")},
+            headers=ORIGIN,
+        )
+        assert duplicate.status_code == 200 and duplicate.json()["id"] == first["id"]
         assert first["scout"] == {"unit": "O"} and first["pass_outcome"] == "complete"
         assert first["formation"] == "Spread" and first["tags"] == ["review"]
         assert (first["id"] != "first") == copying

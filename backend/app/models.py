@@ -61,6 +61,7 @@ class Film(Base):
     tags: Mapped[list[str]] = mapped_column(JSON, default=list, server_default="[]")
     comment: Mapped[str] = mapped_column(Text, default="", server_default="")
     filename: Mapped[str] = mapped_column(String(50), unique=True)
+    source_sha256: Mapped[str | None] = mapped_column(String(64), index=True)
     content_type: Mapped[str] = mapped_column(String(40))
     size_bytes: Mapped[int] = mapped_column(BigInteger)
     status: Mapped[str] = mapped_column(String(20), default="queued", server_default="original")

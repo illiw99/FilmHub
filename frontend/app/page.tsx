@@ -55,6 +55,7 @@ import BrandHome from "../components/brand-home";
 import PlaybookManager from "../features/playbook/playbook-manager";
 import PlayMetadata, { type PlayDraft } from "../features/film/play-metadata";
 import UploadPlays from "../features/film/upload-plays";
+import { savePending, uploadStorageKey } from "../features/film/upload-recovery";
 import {
   accountOrigin,
   accountPath,
@@ -464,6 +465,10 @@ function FilmRoom({
     statFilter,
   ].filter(Boolean).length;
   const actionFilm = plays.find((film) => film.id === actionFilmId && film.status !== "deleting");
+  const uploadKey = uploadStorageKey(draftOwner, gameId);
+  function discardUploads() {
+    if (pendingUploads) savePending(uploadKey, []);
+  }
   const missingSession = !!gameId && !game;
   const hasPending = films.some(
     (film) =>
@@ -844,6 +849,7 @@ function FilmRoom({
       return;
     if (playbookMounted && !(await leavePlaybook())) return;
 
+    discardUploads();
     // Home always opens Sessions, unlike Back, which can return to the main Clips tab.
     // Replace an in-app profile detour so Back restores the original room.
     const home: FilmLocation = { screen: "library", gameId: "", selectedId: null };
@@ -1146,6 +1152,7 @@ function FilmRoom({
     setError("");
     try {
       await apiJson(`${api}/auth/logout`, { method: "POST" });
+      discardUploads();
       revision.current += 1;
       bindTeam();
       setTeamChanged(false);
@@ -1412,6 +1419,7 @@ function FilmRoom({
     canLeave: canLeaveTeam,
     onSwitchingChange,
     onSwitch: () => {
+      discardUploads();
       try {
         localStorage.setItem("filmhub-team-changed", String(Date.now()));
       } catch {
@@ -1568,7 +1576,10 @@ function FilmRoom({
             type="button"
             className="secondary"
             onClick={async () => {
-              if (await canLeaveTeam()) leaveTeam();
+              if (await canLeaveTeam()) {
+                discardUploads();
+                leaveTeam();
+              }
             }}
           >
             {t("Reload Film Hub")}
@@ -2220,7 +2231,7 @@ function FilmRoom({
                 />
               </SessionDialog>
             )}
-            {coach && (
+            {coach && !missingSession && (
               <section
                 id="add-plays-panel"
                 className="libraryDetails watchUpload"
@@ -2231,7 +2242,8 @@ function FilmRoom({
                   {game?.title || t("Ungrouped uploads")}
                 </h2>
                 <UploadPlays
-                  key={gameId}
+                  key={uploadKey}
+                  storageKey={uploadKey}
                   api={api}
                   gameId={gameId}
                   onPendingChange={setPendingUploads}

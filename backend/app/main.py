@@ -1,7 +1,9 @@
 from sqlalchemy.exc import IntegrityError
 from contextlib import asynccontextmanager
 from datetime import date, datetime
+from hashlib import sha256
 from pathlib import Path
+from stat import S_ISREG
 from typing import BinaryIO, Literal
 from uuid import uuid4
 from collections.abc import Callable
@@ -117,6 +119,10 @@ class FilmOut(BaseModel):
     processing_error: str
     processing_progress: float | None
     created_at: datetime
+
+
+class DuplicateFilm(FilmOut):
+    duplicate: Literal[True] = True
 
 
 @app.get("/health/live")
@@ -576,13 +582,20 @@ def list_films(db: Session = Depends(get_db)):
     ).all()
 
 
-@api.post("/api/films", response_model=FilmOut, status_code=201, dependencies=[Depends(coach)])
+@api.post(
+    "/api/films",
+    response_model=FilmOut,
+    status_code=201,
+    responses={200: {"model": DuplicateFilm}},
+    dependencies=[Depends(coach)],
+)
 def upload_film(
     title: str = Form(..., min_length=1, max_length=120),
     opponent: str = Form("", max_length=120),
     notes: str = Form("", max_length=4000),
     game_id: str | None = Form(None),
     video: UploadFile = File(...),
+    skip_duplicates: bool = Form(False),
     db: Session = Depends(get_db),
     user: Identity = Depends(coach),
 ):
@@ -598,10 +611,13 @@ def upload_film(
         raise HTTPException(415, "Use an MP4 or WebM video with the matching file type.")
 
     def write_to(target: BinaryIO):
+        digest = sha256()
         while chunk := video.file.read(1024 * 1024):
             if target.tell() + len(chunk) > config.MAX_UPLOAD_BYTES:
                 raise HTTPException(413, "Video exceeds the configured upload limit.")
             target.write(chunk)
+            digest.update(chunk)
+        return digest.hexdigest()
 
     try:
         return save_video(
@@ -615,12 +631,15 @@ def upload_film(
             write_to,
             opponent.strip(),
             notes.strip(),
+            skip_duplicates=skip_duplicates,
         )
     finally:
         video.file.close()
 
 
-@cloud.post("/import", response_model=FilmOut, status_code=201)
+@cloud.post(
+    "/import", response_model=FilmOut, status_code=201, responses={200: {"model": DuplicateFilm}}
+)
 def import_pcloud_video(
     payload: pcloud.Import,
     request: Request,
@@ -644,7 +663,19 @@ def import_pcloud_video(
             suffix,
             write_to,
             revalidate=request,
+            skip_duplicates=payload.skip_duplicates,
         )
+
+
+def intact_original(film: Film, size: int) -> bool:
+    # Never discard the replacement on the strength of a stale database row.
+    if Path(film.filename).name != film.filename or film.filename in {".", ".."}:
+        return False
+    try:
+        info = (config.MEDIA_ROOT / film.filename).lstat()
+    except (OSError, ValueError):
+        return False
+    return S_ISREG(info.st_mode) and info.st_size == film.size_bytes == size
 
 
 def save_video(
@@ -655,11 +686,12 @@ def save_video(
     original: str,
     content_type: str,
     suffix: str,
-    write_to: Callable[[BinaryIO], None],
+    write_to: Callable[[BinaryIO], str],
     opponent: str = "",
     notes: str = "",
     *,
     revalidate: Request | None = None,
+    skip_duplicates: bool,
 ):
     film_id = str(uuid4())
     path = config.MEDIA_ROOT / (film_id + suffix)
@@ -667,7 +699,7 @@ def save_video(
     try:
         with path.open("xb") as target:
             created = True
-            write_to(target)
+            digest = write_to(target)
             size = target.tell()
         if size == 0:
             raise HTTPException(422, "The video file is empty.")
@@ -680,6 +712,25 @@ def save_video(
                 raise HTTPException(404, "Game not found.")
             user = current
         lock_order(db)
+        # Compare inside the same transaction lock as insertion: concurrent
+        # retries must see the first commit, including after a lost response.
+        if skip_duplicates:
+            matches = db.scalars(
+                select(Film)
+                .where(
+                    Film.team_id == user.team_id,
+                    Film.game_id == game_id,
+                    Film.source_sha256 == digest,
+                    Film.status != "deleting",
+                )
+                .order_by(Film.position, Film.id)
+            )
+            for existing in matches:
+                if not intact_original(existing, size):
+                    continue
+                result = DuplicateFilm.model_validate(existing)
+                path.unlink()
+                return JSONResponse(status_code=200, content=result.model_dump(mode="json"))
         film = Film(
             id=film_id,
             game_id=game_id,
@@ -688,6 +739,7 @@ def save_video(
             opponent=opponent,
             notes=notes,
             filename=path.name,
+            source_sha256=digest,
             content_type=content_type,
             size_bytes=size,
         )

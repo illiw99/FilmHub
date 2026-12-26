@@ -100,6 +100,15 @@ def test_migration_upgrade_downgrade(tmp_path):
             connection.execute(text("SELECT status FROM films WHERE id='legacy'")).scalar()
             == "original"
         )
+        assert (
+            connection.execute(
+                text("SELECT source_sha256 FROM films WHERE id='legacy'")
+            ).scalar_one()
+            is None
+        )
+    assert any(
+        index["column_names"] == ["source_sha256"] for index in inspect(engine).get_indexes("films")
+    )
     assert isinstance(
         next(
             column
@@ -134,7 +143,9 @@ def test_migration_upgrade_downgrade(tmp_path):
     assert "games" not in inspect(engine).get_table_names()
     assert "filter_presets" not in inspect(engine).get_table_names()
     assert "profile_avatars" not in inspect(engine).get_table_names()
-    assert "game_id" not in {column["name"] for column in inspect(engine).get_columns("films")}
+    assert {"game_id", "source_sha256"}.isdisjoint(
+        column["name"] for column in inspect(engine).get_columns("films")
+    )
     with engine.connect() as connection:
         assert (
             connection.execute(text("SELECT title FROM films WHERE id='legacy'")).scalar()

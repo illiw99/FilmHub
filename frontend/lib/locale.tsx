@@ -703,6 +703,21 @@ const german = {
   "Could not change password.": "Das Passwort konnte nicht geändert werden.",
   "Upload plays": "Spielzüge hochladen",
   "Import from pCloud": "Aus pCloud importieren",
+  "To reconnect": "Neu verbinden",
+  "Reselect the original files.": "Originaldateien erneut wählen.",
+  "Reopen the pCloud link and re-add the files.":
+    "pCloud-Link öffnen und Dateien erneut hinzufügen.",
+  "Interrupted files restart at 0%.": "Dateien starten bei 0 %.",
+  "Clear queue": "Warteschlange leeren",
+  "No matching files. Check the original files or link.":
+    "Keine passenden Dateien. Prüfe die ursprünglichen Dateien oder den Link.",
+  "Only files from the pending queue were selected.":
+    "Nur ausstehende Dateien aus der Warteschlange wurden ausgewählt.",
+  "This browser cannot save the queue. Keep this tab open.":
+    "Der Browser kann die Warteschlange nicht speichern. Lass diesen Tab geöffnet.",
+  "Already saved": "Bereits vorhanden",
+  "Reopen link": "Link öffnen",
+  Reselect: "Erneut wählen",
   Quarterback: "Quarterback",
   "Sort by": "Sortieren nach",
   "Draw freehand": "Freihand zeichnen",

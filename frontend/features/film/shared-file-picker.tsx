@@ -24,10 +24,14 @@ export class RemoteTransferError extends Error {
   }
 }
 
+export type UploadResult = Film & { duplicate?: boolean };
+
 export type RemoteVideo = {
+  share: string;
+  fileid: string;
   name: string;
   size: number | null;
-  transfer: (gameId: string) => Promise<Film>;
+  transfer: (gameId: string) => Promise<UploadResult>;
 };
 
 export function fileSize(bytes: number) {

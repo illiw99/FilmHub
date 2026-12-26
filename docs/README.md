@@ -121,6 +121,19 @@ The separate watch, breakdown and report views follow Hudl’s football workflow
 
 The Sessions view opens session creation and editing in an in-page dialog. The
 dialog can be closed with Close, Cancel, or Escape when it is not saving.
+In **Clips → Filters → Sessions**, choose **Season**, **Session type**
+and sessions, then use **Find session** below the list to narrow the choices.
+Searching that list does not clear a selection.
+
+Open **Filter presets** to save or reuse the current filters:
+- **My filters** are local to this browser, account and team. On a shared
+  device, only import older browser presets that belong to you. They had
+  no recorded owner. Import moves them to your local list, not the team.
+- **Coach filters** are shared with the active team. Members can apply
+  them. Coaches and club managers can create, rename, replace and delete
+  them. Renaming does not replace the filters. An unsaved name is kept if
+  another coach changes that preset; reselect it before overwriting.
+
 The main **Clips** tab searches across the team’s sessions. Its play fields,
 session selection, type, session tags, and play tags combine as an
 intersection. The viewer plays the filtered playlist in its displayed order;

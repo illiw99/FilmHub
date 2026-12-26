@@ -21,7 +21,16 @@ from app.account_models import (
     User,
 )
 from app.main import app
-from app.models import Game, Film, Clip, Comment, DrawingScene, PlaybookOption, PlayPreset
+from app.models import (
+    Game,
+    Film,
+    Clip,
+    Comment,
+    DrawingScene,
+    PlaybookOption,
+    PlayPreset,
+    FilterPreset,
+)
 
 pytest_plugins = ("test_accounts",)
 OTHER = ROOT + "/teams/other"
@@ -307,6 +316,7 @@ def test_worker_purges_only_owned_data_at_deadline_and_retains_history(accounts,
                 shapes=[],
             )
         )
+        db.add(FilterPreset(id="filters", team_id="other", name="A", filters={}))
         db.add(PlayPreset(id="preset", team_id="other", unit="O", name="A", fields={}))
         db.add(PlaybookOption(id="option", team_id="other", field="motion", value="Test"))
     delete_names = [
@@ -334,6 +344,7 @@ def test_worker_purges_only_owned_data_at_deadline_and_retains_history(accounts,
             (DrawingScene, "draw"),
             (Comment, "comment"),
             (PlayPreset, "preset"),
+            (FilterPreset, "filters"),
             (PlaybookOption, "option"),
             (Team, "other"),
             (Membership, "other"),

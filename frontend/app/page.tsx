@@ -1794,7 +1794,8 @@ function FilmRoom({
             >
               {libraryTab === "plays" && (
                 <AllPlays
-                  key={identity?.team_id || "local"}
+                  key={ownerKey}
+                  ownerKey={ownerKey ?? "local"}
                   teamKey={
                     identity?.mode === "accounts" ? `team:${identity.team_id}` : "legacy:local"
                   }

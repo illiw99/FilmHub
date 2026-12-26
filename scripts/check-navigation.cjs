@@ -132,37 +132,37 @@ async function showLibraryPanel(page, panel = 'Filters', group) {
   if (group) await register.getByRole('tab', {name:group, exact:true}).click();
 }
 
-test('saved views restore, rename, delete and stay isolated by team', async t => {
+test('filter presets restore, rename, delete and stay isolated by team', async t => {
   const { page, identity } = await fixture(t);
   await page.goto(base);
   await page.getByRole('tab', {name:'Clips', exact:true}).click();
-  await showLibraryPanel(page, 'Saved views');
+  await showLibraryPanel(page, 'Filter presets');
   await page.getByRole('searchbox', {name:'Search plays', exact:true}).fill('Second');
-  await page.getByRole('textbox', {name:'View name'}).fill('Second only');
-  await page.getByRole('button', {name:'Save view'}).click();
+  await page.getByRole('textbox', {name:'Preset name'}).fill('Second only');
+  await page.getByRole('button', {name:'Save new preset'}).click();
   await page.getByRole('searchbox', {name:'Search plays', exact:true}).fill('First');
-  await page.getByRole('button', {name:'Load view'}).click();
+  await page.getByRole('button', {name:'Apply preset'}).click();
   assert.equal(await page.getByRole('searchbox', {name:'Search plays', exact:true}).inputValue(), 'Second');
-  await page.getByRole('textbox', {name:'View name'}).fill('Renamed');
-  await page.getByRole('button', {name:'Rename view'}).click();
-  assert.equal(await page.locator('select[aria-label="Saved views"] option:checked').textContent(), 'Renamed');
+  await page.getByRole('textbox', {name:'Preset name'}).fill('Renamed');
+  await page.getByRole('button', {name:'Rename preset'}).click();
+  assert.equal(await page.locator('select[aria-label="Filter presets"] option:checked').textContent(), 'Renamed');
   identity.team_id = 'other-team';
   await page.reload();
   await page.getByRole('tab', {name:'Clips', exact:true}).click();
-  await showLibraryPanel(page, 'Saved views');
-  assert.equal(await page.locator('select[aria-label="Saved views"] option').count(), 1);
+  await showLibraryPanel(page, 'Filter presets');
+  assert.equal(await page.locator('select[aria-label="Filter presets"] option').count(), 1);
   identity.team_id = 'fixture-team';
   await page.reload();
   await page.getByRole('tab', {name:'Clips', exact:true}).click();
-  await showLibraryPanel(page, 'Saved views');
-  await page.getByRole('combobox', {name:'Saved views'}).selectOption({label:'Renamed'});
-  await page.getByRole('button', {name:'Load view'}).click();
+  await showLibraryPanel(page, 'Filter presets');
+  await page.getByRole('combobox', {name:'Filter presets'}).selectOption({label:'Renamed'});
+  await page.getByRole('button', {name:'Apply preset'}).click();
   assert.equal(await page.getByRole('searchbox', {name:'Search plays', exact:true}).inputValue(), 'Second');
-  await page.getByRole('button', {name:'Delete view'}).click();
-  assert.equal(await page.locator('select[aria-label="Saved views"] option').count(), 1);
+  await page.getByRole('button', {name:'Delete preset'}).click();
+  assert.equal(await page.locator('select[aria-label="Filter presets"] option').count(), 1);
 });
 
-test('players can load local saved views and missing choices remain removable', async t => {
+test('players can load local filter presets and missing choices remain removable', async t => {
   const { page, identity, games, films } = await fixture(t);
   games[0].tags = ['Practice'];
   await page.goto(base);
@@ -172,18 +172,18 @@ test('players can load local saved views and missing choices remain removable', 
   await showLibraryPanel(page, 'Filters', 'Tags');
   await page.getByLabel('Practice', {exact:true}).check();
   await page.getByLabel('Review', {exact:true}).check();
-  await showLibraryPanel(page, 'Saved views');
-  await page.getByLabel('View name').fill('Missing choices');
-  await page.getByRole('button', {name:'Save view'}).click();
+  await showLibraryPanel(page, 'Filter presets');
+  await page.getByLabel('Preset name').fill('Missing choices');
+  await page.getByRole('button', {name:'Save new preset'}).click();
   games.splice(0, 1);
   films.forEach(film => { film.tags = []; });
   identity.role = 'player';
   await page.reload();
   await page.getByRole('tab', {name:'Clips', exact:true}).click();
-  await showLibraryPanel(page, 'Saved views');
-  await page.getByRole('combobox', {name:'Saved views'}).selectOption({label:'Missing choices'});
-  await page.getByRole('button', {name:'Load view'}).click();
-  assert.equal(await page.getByRole('button', {name:'Save view'}).count(), 0);
+  await showLibraryPanel(page, 'Filter presets');
+  await page.getByRole('combobox', {name:'Filter presets'}).selectOption({label:'Missing choices'});
+  await page.getByRole('button', {name:'Apply preset'}).click();
+  assert.ok(await page.getByRole('button', {name:'Save new preset'}).isEnabled());
   await showLibraryPanel(page, 'Filters', 'Sessions (1)');
   await page.getByRole('checkbox', {name:'Missing session: fixture-session'}).click();
   assert.equal(await page.getByRole('checkbox', {name:'Missing session: fixture-session'}).count(), 0);
@@ -191,30 +191,220 @@ test('players can load local saved views and missing choices remain removable', 
   await page.getByLabel('Practice', {exact:true}).click();
   await page.getByLabel('Review', {exact:true}).click();
   assert.equal(await page.locator('.libraryFilterChip').count(), 0);
-  await showLibraryPanel(page, 'Saved views');
-  await page.getByRole('button', {name:'Load view'}).click();
+  await showLibraryPanel(page, 'Filter presets');
+  await page.getByRole('button', {name:'Apply preset'}).click();
   await page.locator('.allPlays .emptyState').getByRole('button',{name:'Clear filters'}).click();
   await page.locator('.allPlaysWorkspace').waitFor();
   assert.equal(await page.locator('.libraryFilterChip').count(), 0);
 });
 
-test('saved views from two open tabs survive both writes and reload', async t => {
+test('filter presets from two open tabs survive both writes and reload', async t => {
   const { page } = await fixture(t);
   const second = await page.context().newPage();
   await Promise.all([page.goto(base), second.goto(base)]);
   await Promise.all([page, second].map(p => p.getByRole('tab', {name:'Clips', exact:true}).click()));
-  await Promise.all([page, second].map(p => showLibraryPanel(p, 'Saved views')));
-  await page.getByLabel('View name').fill('First tab');
-  await second.getByLabel('View name').fill('Second tab');
-  await page.getByRole('button', {name:'Save view'}).click();
-  await second.getByRole('button', {name:'Save view'}).click();
+  await Promise.all([page, second].map(p => showLibraryPanel(p, 'Filter presets')));
+  await page.getByLabel('Preset name').fill('First tab');
+  await second.getByLabel('Preset name').fill('Second tab');
+  await page.getByRole('button', {name:'Save new preset'}).click();
+  await second.getByRole('button', {name:'Save new preset'}).click();
   await Promise.all([page.reload(), second.reload()]);
   for (const p of [page, second]) {
     await p.getByRole('tab', {name:'Clips', exact:true}).click();
-    await showLibraryPanel(p, 'Saved views');
-    await p.getByRole('combobox', {name:'Saved views'}).selectOption({label:'First tab'});
-    await p.getByRole('combobox', {name:'Saved views'}).selectOption({label:'Second tab'});
+    await showLibraryPanel(p, 'Filter presets');
+    await p.getByRole('combobox', {name:'Filter presets'}).selectOption({label:'First tab'});
+    await p.getByRole('combobox', {name:'Filter presets'}).selectOption({label:'Second tab'});
   }
+});
+
+test('filter presets keep personal filters private on a shared browser, including an explicit legacy import', async t=>{
+  const {page,identity}=await fixture(t,true,'player');
+  identity.user_id='member-a';
+  const requests=[];
+  page.on('request',req=>{if(req.url().includes('/api/filter-presets'))requests.push(req.method())});
+  const open=async()=>{
+    await page.goto(base);
+    await page.locator('.allPlaysTab').click();
+    await showLibraryPanel(page,'Filter presets');
+  };
+  await page.goto(base);
+  await page.locator('.allPlaysTab').waitFor();
+  await page.evaluate(()=>localStorage.setItem('filmhub:saved-views:v1:team:fixture-team',JSON.stringify([
+    {id:'old',name:'Earlier',filters:{query:'Second',group:'General',fields:{},exact:[],sessions:[],type:'',sessionTags:[],playTags:[]}}
+  ])));
+  await page.locator('.allPlaysTab').click();
+  await showLibraryPanel(page,'Filter presets');
+  const options=page.locator('.savedViews option');
+  const button=name=>page.getByRole('button',{name,exact:true});
+  assert.equal(await options.count(),1);
+  await button('Import to My filters').click();
+  assert.equal(await options.count(),2);
+  assert.equal(await page.evaluate(()=>localStorage.getItem('filmhub:saved-views:v1:team:fixture-team')),null);
+  await page.locator('.allPlaysSearch input').fill('Third');
+  await page.getByLabel('Preset name').fill('My picks');
+  await button('Save new preset').click();
+  assert.equal(await options.count(),3);
+  identity.user_id='member-b';
+  await open();
+  assert.equal(await options.count(),1);
+  assert.equal(await button('Import to My filters').count(),0);
+  identity.user_id='member-a';
+  await open();
+  await page.locator('.savedViews select').selectOption({label:'My picks'});
+  await button('Apply preset').click();
+  assert.equal(await page.locator('.allPlaysSearch input').inputValue(),'Third');
+  assert.deepEqual(requests,[]);
+});
+
+test('team filter presets let coaches publish, rename, replace and delete while members can only apply',async t=>{
+  const {page,identity}=await fixture(t);
+  identity.user_id='coach';
+  identity.memberships=[{team_id:identity.team_id,team_name:identity.team_name,role:identity.role}];
+  const writes=[];
+  let stored;
+  await page.route('**/mock-api/api/filter-presets**',route=>{
+    const req=route.request();
+    assert.equal(req.headers()['x-filmhub-team'],identity.team_id);
+    if(req.method()==='GET') return route.fulfill({json:stored?[stored]:[]});
+    writes.push(req.method());
+    if(req.method()==='DELETE'){
+      assert.ok(req.url().endsWith('/shared?revision=3'));
+      stored=undefined;
+      return route.fulfill({status:204});
+    }
+    const body=req.postDataJSON();
+    assert.equal(body.revision,stored?.revision);
+    stored={...body,id:'shared',revision:(stored?.revision||0)+1};
+    return route.fulfill({json:stored});
+  });
+  const button=name=>page.getByRole('button',{name,exact:true});
+  const name=page.getByLabel('Preset name'), list=page.locator('.savedViews select');
+  const query=page.locator('.allPlaysSearch input');
+  const open=async()=>{
+    await page.goto(base);
+    await page.locator('.allPlaysTab').click();
+    await showLibraryPanel(page,'Filter presets');
+    await button('Coach filters').click();
+  };
+  await open();
+  await query.fill('First');await name.fill('Team picks');
+  await button('Save new preset').click();
+  await list.selectOption('shared');
+  await query.fill('Second');await name.fill('League');
+  await button('Rename preset').click();
+  await page.waitForFunction(()=>document.querySelector('.savedViews option:checked').innerText==='League');
+  assert.equal(stored.filters.query,'First');
+  await button('Replace filters').click();await answerConfirmation(page,'Replace filters',false);
+  assert.equal(stored.filters.query,'First');
+  await button('Replace filters').click();await answerConfirmation(page,'Replace filters');
+  await page.locator('.savedViews select:enabled').waitFor();
+  assert.equal(stored.filters.query,'Second');
+  await button('My filters').click();
+  assert.equal(await list.locator('option').count(),1);
+  Object.assign(identity,{role:'player',user_id:'member'});
+  identity.memberships[0].role='player';
+  await open();
+  await list.selectOption('shared');await button('Apply preset').click();
+  assert.equal(await query.inputValue(),'Second');
+  assert.ok(await name.isDisabled());
+  for(const label of ['Save new preset','Rename preset','Delete preset','Replace filters'])
+    assert.ok(await button(label).isDisabled());
+  Object.assign(identity,{role:'coach',user_id:'coach'});
+  identity.memberships[0].role='coach';
+  await open();await list.selectOption('shared');await button('Delete preset').click();
+  await answerConfirmation(page,'Delete preset');
+  await list.locator('option[value=shared]').waitFor({state:'detached'});
+  assert.deepEqual(writes,['POST','PUT','PUT','DELETE']);
+});
+
+test('filter presets sync pristine names but never rebase stale drafts from another coach',async t=>{
+  const {page}=await fixture(t);
+  let item={id:'a',revision:1,name:'First version',filters:{query:'First',fields:{},exact:[],group:'General',sessions:[],type:'',season:'',sessionTags:[],playTags:[]}};
+  const writes=[];
+  await page.route('**/mock-api/api/filter-presets**',r=>{
+    const req=r.request();
+    if(req.method()!=='GET')writes.push(req.method());
+    return r.fulfill({json:[item]});
+  });
+  const button=name=>page.getByRole('button',{name,exact:true});
+  await page.goto(base);
+  await page.locator('.allPlaysTab').click();await showLibraryPanel(page,'Filter presets');
+  await button('Coach filters').click();
+  const list=page.locator('.savedViews select'), input=page.getByLabel('Preset name');
+  await list.selectOption('a');
+  await button('Filter presets').click();
+  item={...item,name:'Renamed elsewhere',revision:2};
+  await button('Filter presets').click();
+  await page.waitForFunction(()=>document.querySelector('.savedViews option:checked').innerText==='Renamed elsewhere');
+  assert.equal(await input.inputValue(),'Renamed elsewhere');
+  assert.ok(await button('Rename preset').isDisabled());
+  await input.fill('My draft');
+  await button('Filter presets').click();
+  item={...item,filters:{...item.filters,query:'Second'},revision:3};
+  await button('Filter presets').click();
+  await page.locator('.savedViews').getByRole('alert').filter({hasText:'This preset changed.'}).waitFor();
+  assert.equal(await input.inputValue(),'My draft');
+  assert.equal(await list.inputValue(),'');
+  assert.ok(await button('Rename preset').isDisabled());
+  assert.ok(await button('Replace filters').isDisabled());
+  await list.selectOption('a');
+  assert.equal(await input.inputValue(),'Renamed elsewhere');
+  assert.ok(await button('Rename preset').isDisabled());
+  assert.deepEqual(writes,[]);
+});
+
+test('filter presets notice changed and deleted selections from another local tab',async t=>{
+  const {page}=await fixture(t);
+  const second=await page.context().newPage();
+  const button=(p,name)=>p.getByRole('button',{name,exact:true});
+  for(const p of [page,second]){
+    await p.goto(base);
+    await p.locator('.allPlaysTab').click();await showLibraryPanel(p,'Filter presets');
+  }
+  await page.getByLabel('Preset name').fill('Mine');
+  await button(page,'Save new preset').click();
+  await second.locator('.savedViews select').selectOption({label:'Mine'});
+  await second.getByLabel('Preset name').fill('Renamed in second tab');
+  await button(second,'Rename preset').click();
+  await page.waitForFunction(()=>document.querySelector('.savedViews option:checked').innerText==='Renamed in second tab');
+  assert.equal(await page.getByLabel('Preset name').inputValue(),'Renamed in second tab');
+  assert.ok(await button(page,'Rename preset').isDisabled());
+  await page.getByLabel('Preset name').fill('Local draft');
+  await button(second,'Delete preset').click();
+  await page.locator('.savedViews').getByRole('alert').filter({hasText:'This preset changed.'}).waitFor();
+  assert.equal(await page.getByLabel('Preset name').inputValue(),'Local draft');
+  assert.ok(await button(page,'Rename preset').isDisabled());
+  assert.ok(await button(page,'Save new preset').isEnabled());
+  await button(page,'Save new preset').click();
+  assert.equal(await page.locator('.savedViews option:checked').innerText(),'Local draft');
+  assert.equal(await page.locator('.savedViews').getByRole('alert').count(),0);
+});
+
+test('filter presets keep the current search when a shared preset is stale or unreachable',async t=>{
+  const {page}=await fixture(t);
+  let failed=true;
+  const item={id:'shared',revision:1,name:'Team picks',filters:{query:'A',fields:{},exact:[],group:'General',sessions:[],type:'',season:'',sessionTags:[],playTags:[]}};
+  await page.route('**/mock-api/api/filter-presets**',route=>{
+    if(route.request().method()==='PUT')return route.fulfill({status:409,json:{detail:'stale'}});
+    return failed?route.fulfill({status:503,json:{}}):route.fulfill({json:[item]});
+  });
+  await page.goto(base);
+  await page.locator('.allPlaysTab').click();
+  await showLibraryPanel(page,'Filter presets');
+  const panel=page.locator('.savedViews');
+  const button=name=>panel.getByRole('button',{name,exact:true});
+  await button('Coach filters').click();
+  await panel.getByText('Could not load coach filters.').waitFor();
+  failed=false;
+  await button('Refresh').click();
+  await panel.locator('select').selectOption('shared');
+  await page.locator('.allPlaysSearch input').fill('Second');
+  await button('Replace filters').click();await answerConfirmation(page,'Replace filters');
+  await panel.getByRole('alert').filter({hasText:/This preset changed/}).waitFor();
+  assert.equal(await page.locator('.allPlaysSearch input').inputValue(),'Second');
+  await button('My filters').click();
+  assert.equal(await panel.locator('option').count(),1);
+  assert.equal(await panel.getByRole('alert').count(),0);
 });
 
 test('unmatched URL uses the selected language and returns to the library', async t => {
@@ -231,16 +421,16 @@ test('unmatched URL uses the selected language and returns to the library', asyn
   await page.getByRole('tab', {name:'Einheiten', exact:true}).waitFor();
 });
 
-test('saved view controls localize and stay within the filter register', async t => {
+test('filter preset controls localize and stay within the filter register', async t => {
   const { page } = await fixture(t);
   await page.goto(base);
   await page.getByRole('tab', {name:'Clips', exact:true}).click();
-  await showLibraryPanel(page, 'Saved views');
+  await showLibraryPanel(page, 'Filter presets');
   for (const width of [320, 390, 1440]) {
     await page.setViewportSize({width, height: 900});
     for (const locale of ['en', 'de']) {
       await page.getByLabel(/^(Language|Sprache)$/).selectOption(locale);
-      const name = locale === 'de' ? 'Ansicht speichern' : 'Save view';
+      const name = locale === 'de' ? 'Neue Vorlage speichern' : 'Save new preset';
       const save = page.getByRole('button', {name, exact:true});
       assert.equal(await save.getAttribute('title'), name);
       assert.equal(await save.locator('svg[aria-hidden="true"]').isVisible(), true);
@@ -1073,7 +1263,7 @@ test('filter choice keyboard selection and panel order', async t => {
   assert.equal(await page.locator('.clipMetadataTable tbody tr').count(), 3);
 });
 
-test('General review filter combines with other filters and survives saved views', async t => {
+test('General review filter combines with other filters and survives filter presets', async t => {
   const { page, films } = await fixture(t);
   films[0].tags = ['rEvIeW'];
   await page.goto(base);
@@ -1089,12 +1279,12 @@ test('General review filter combines with other filters and survives saved views
   await filters.getByRole('tab', {name:'General (1)'}).waitFor();
   await filters.getByRole('combobox', {name:'Formation'}).fill('Trips');
   assert.equal(await rows.count(), 1);
-  await showLibraryPanel(page, 'Saved views');
-  await filters.getByRole('textbox', {name:'View name'}).fill('Review trips');
-  await filters.getByRole('button', {name:'Save view'}).click();
+  await showLibraryPanel(page, 'Filter presets');
+  await filters.getByRole('textbox', {name:'Preset name'}).fill('Review trips');
+  await filters.getByRole('button', {name:'Save new preset'}).click();
   await filters.getByRole('button', {name:'Clear filters'}).click();
   assert.equal(await rows.count(), 5);
-  await filters.getByRole('button', {name:'Load view'}).click();
+  await filters.getByRole('button', {name:'Apply preset'}).click();
   await showLibraryPanel(page, 'Filters', 'General (1)');
   assert.equal(await review.getAttribute('aria-pressed'), 'true');
   assert.equal(await rows.count(), 1);
@@ -4100,12 +4290,12 @@ test('cross-session Clips tab combines seasons, exact play choices and comments 
   await button('Remove filter: Defense comment: two').click();
   await button('Remove filter: Offense comment: quick').click();
   assert.equal(await results.innerText(), '3 clips');
-  await showLibraryPanel(page, 'Saved views');
-  await register.getByLabel('View name').fill('Season only');
-  await button('Save view').click();
+  await showLibraryPanel(page, 'Filter presets');
+  await register.getByLabel('Preset name').fill('Season only');
+  await button('Save new preset').click();
   await button('Clear filters').click();
   assert.equal(await results.innerText(), '5 clips');
-  await button('Load view').click();
+  await button('Apply preset').click();
   assert.equal(await results.innerText(), '3 clips');
   await button('Remove filter: Season: 2026').click();
   assert.equal(await results.innerText(), '5 clips');
@@ -4236,9 +4426,10 @@ test('library and clip filter counts never resize buttons, search or adjacent tr
   assert.equal(await register.locator('.libraryResultCount').innerText(), '1 clip');
   assert.deepEqual(await filterTracks(page, controls), initial);
   for (const count of [10,101]) {
-    await showLibraryPanel(page, 'Saved views');
-    await register.getByRole('combobox', {name:'Saved views'}).selectOption(String(count));
-    await register.getByRole('button', {name:'Load view'}).click();
+    await showLibraryPanel(page, 'Filter presets');
+    if(count===10) await register.getByRole('button',{name:'Import to My filters'}).click();
+    await register.getByRole('combobox', {name:'Filter presets'}).selectOption(String(count));
+    await register.getByRole('button', {name:'Apply preset'}).click();
     await showLibraryPanel(page, 'Filters', 'Sessions (' + count + ')');
     const text = count > 99 ? '99+' : String(count);
     assert.equal(await register.locator('.libraryFilterCount').innerText(), text);
@@ -4618,7 +4809,7 @@ test('all plays viewer advances across filtered sessions and respects boundaries
   assert.equal(await viewer.getByRole('button', {name:'Previous play'}).isDisabled(), true);
   const originalVideo = await viewer.locator('video').elementHandle();
   await showLibraryPanel(page, 'Filters', 'Sessions');
-  await showLibraryPanel(page, 'Saved views');
+  await showLibraryPanel(page, 'Filter presets');
   await page.keyboard.press('Escape');
   assert.ok(await originalVideo.evaluate(video => video === document.querySelector('.allPlaysViewer video') && video.readyState >= 2));
   await viewer.getByRole('button', {name:'Play', exact:true}).click();
@@ -5119,7 +5310,11 @@ test('session search retains hidden selections with many sessions at 320px', asy
   await page.goto(base);
   await page.getByRole('tab',{name:'Clips',exact:true}).click();
   await showLibraryPanel(page, 'Filters', 'Sessions');
-  const sessions = page.locator('.allPlaysFilters fieldset').first();
+  const sessions = page.getByRole('group',{name:/^(Sessions|Einheiten)$/});
+  assert.ok(await page.locator('.allPlaysFilters').evaluate(panel=>{
+    const nodes=['.sessionSelect select', '.segments','.allPlaysFilterChoices','.sessionSearch input'].map(s=>panel.querySelector(s));
+    return nodes.every((node,i)=>node && (!i||nodes[i-1].getBoundingClientRect().bottom<=node.getBoundingClientRect().top+1));
+  }),'Season, type, session list, search appear in that order');
   await sessions.getByLabel('Practice Fixture').check();
   await sessions.getByLabel('Find session').fill('EXTRA SESSION 9');
   assert.equal(await sessions.locator('input[type=checkbox]').count(),11);
@@ -5470,12 +5665,13 @@ test('all plays surfaces stay aligned with long names across viewports and theme
     await page.locator('.allPlaysList button').first().waitFor();
     assert.equal(await page.locator('html').getAttribute('lang'), locale);
     assert.equal(await page.locator('html').getAttribute('data-theme'), theme);
-    await showLibraryPanel(page, locale === 'de' ? 'Gespeicherte Ansichten' : 'Saved views');
+    await showLibraryPanel(page, locale === 'de' ? 'Filtervorlagen' : 'Filter presets');
+    await page.getByRole('button',{name:locale==='de'?'In meine Filter importieren':'Import to My filters'}).click();
     const saved = page.locator('.savedViews select');
     await saved.selectOption('long');
     assert.equal(await saved.locator('option:checked').textContent(), 'SavedView'.repeat(30));
     assert.equal(await page.locator('.savedViews input').inputValue(), 'SavedView'.repeat(30));
-    await page.locator('.savedViews').getByRole('button', {name:locale === 'de' ? 'Ansicht laden' : 'Load view'}).click();
+    await page.locator('.savedViews').getByRole('button', {name:locale === 'de' ? 'Vorlage anwenden' : 'Apply preset'}).click();
     assert.equal(await page.locator('.allPlaysList li').count(), 5, 'v1 saved view without a season still loads');
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await showLibraryPanel(page, locale === 'de' ? 'Filter' : 'Filters');

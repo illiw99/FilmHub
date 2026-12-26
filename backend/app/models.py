@@ -71,6 +71,15 @@ class Film(Base):
     )
 
 
+class FilterPreset(Base):
+    __tablename__ = "filter_presets"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    team_id: Mapped[str] = mapped_column(ForeignKey("teams.id"), index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    filters: Mapped[dict] = mapped_column(JSON)
+    revision: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+
+
 class PlayPreset(Base):
     __tablename__ = "play_presets"
     team_id: Mapped[str] = mapped_column(ForeignKey("teams.id"), index=True)

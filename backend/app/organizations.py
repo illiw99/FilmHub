@@ -43,7 +43,7 @@ from .avatars import read_logo
 from .db import get_db
 from .organization_memberships import ensure_affiliation
 from .team_trash import detach_members, retention_dates, change_retention
-from .models import Film, Game, PlayPreset, PlaybookOption
+from .models import Film, Game, PlayPreset, PlaybookOption, FilterPreset
 from .team_memberships import (
     Assignment,
     add_membership,
@@ -814,7 +814,7 @@ def delete_empty_team(
     db: Session = Depends(get_db),
 ):
     team = scoped_team(db, org_id, team_id)
-    for model in (Game, Film, PlayPreset, PlaybookOption):
+    for model in (Game, Film, PlayPreset, PlaybookOption, FilterPreset):
         if db.scalar(select(model.id).where(model.team_id == team_id).limit(1)):
             raise HTTPException(
                 409, "This team still has data. Transfer its contents before deleting it."

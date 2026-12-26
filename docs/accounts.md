@@ -9,7 +9,7 @@ has been performed.
 
 One account can belong to several teams. Its name, login, photo and personal
 details are shared; roles, member tags, sessions, videos, discussions, playbooks
-and saved views are team-specific. A member on **Herren** can be a coach on
+and filter presets are team-specific. A member on **Herren** can be a coach on
 **Damen** without getting coach controls on Herren. The server checks membership
 and role on each request, including video playback.
 
@@ -82,6 +82,8 @@ assignable team role. Development and proxy modes keep their single-library beha
    upgrading. Old team managers become coaches, not automatic club managers.
    Pending manager invitations and outstanding join codes expire; issue new
    codes as needed. Downgrading does not recover old grants or credentials.
+   Migration `0027` adds team filter presets. Downgrading removes those
+   shared presets but does not touch personal filters in browsers.
 2. Sign in as a maintainer. A freshly bootstrapped maintainer has no team
    membership. A teamless maintainer lands in **Admin console**, a teamless
    club manager in **Clubs**. With both, the platform takes

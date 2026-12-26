@@ -45,6 +45,8 @@ type Props = {
   games: Game[];
   filters: LibraryPlayFilters;
   setFilters: React.Dispatch<React.SetStateAction<LibraryPlayFilters>>;
+  api: string;
+  ownerKey: string;
   teamKey: string;
   canEdit: boolean;
   resultCount: number | null;
@@ -57,6 +59,8 @@ export default function LibraryFilters({
   games,
   filters: f,
   setFilters,
+  api,
+  ownerKey,
   teamKey,
   canEdit,
   resultCount,
@@ -190,14 +194,14 @@ export default function LibraryFilters({
           type="button"
           ref={savedButton}
           className="secondary librarySavedToggle"
-          aria-label={t("Saved views")}
-          title={t("Saved views")}
+          aria-label={t("Filter presets")}
+          title={t("Filter presets")}
           aria-expanded={panel === "saved"}
           aria-controls={id + "-saved"}
           onClick={() => setPanel(panel === "saved" ? null : "saved")}
         >
           <ActionIcon name="bookmark" />
-          <span>{t("Saved views")}</span>
+          <span>{t("Filter presets")}</span>
         </button>
         <button
           type="button"
@@ -228,6 +232,9 @@ export default function LibraryFilters({
       />
       <div hidden={panel !== "saved"} id={id + "-saved"} className="libraryFilterPanel">
         <SavedViews
+          api={api}
+          ownerKey={ownerKey}
+          active={panel === "saved"}
           teamKey={teamKey}
           canEdit={canEdit}
           filters={f}
@@ -259,40 +266,38 @@ export default function LibraryFilters({
               content:
                 scope === "Sessions" ? (
                   <>
+                    <div className="librarySessionDetails">
+                      <label>
+                        {t("Season")}
+                        <SessionSelect
+                          value={f.season}
+                          onChange={(event) => set("season", event.target.value)}
+                        >
+                          <option value="">{t("All seasons")}</option>
+                          {[
+                            ...new Set(
+                              [...games.map((game) => game.season), f.season].filter(Boolean),
+                            ),
+                          ]
+                            .sort()
+                            .map((season) => (
+                              <option key={season}>{season}</option>
+                            ))}
+                        </SessionSelect>
+                      </label>
+                      <fieldset>
+                        <legend>{t("Session type")}</legend>
+                        <SegmentedChoice
+                          label={t("Session type")}
+                          showLabel={false}
+                          options={[{ value: "", label: "All types" }, ...sessionTypes]}
+                          value={f.type}
+                          onChange={(next) => set("type", next)}
+                        />
+                      </fieldset>
+                    </div>
                     <fieldset>
                       <legend>{t("Sessions")}</legend>
-                      <label className="srOnly" htmlFor="find-session">
-                        {t("Find session")}
-                      </label>
-                      <div className="sessionSearch">
-                        <ActionIcon name="search" />
-                        <input
-                          id="find-session"
-                          placeholder={t("Find session")}
-                          ref={sessionSearchInput}
-                          type="search"
-                          value={sessionSearch}
-                          onChange={(event) => setSessionSearch(event.target.value)}
-                        />
-                        {sessionSearch && (
-                          <IconButton
-                            label={t("Clear session search")}
-                            onClick={() => {
-                              setSessionSearch("");
-                              sessionSearchInput.current?.focus();
-                            }}
-                          >
-                            <ActionIcon name="close" />
-                          </IconButton>
-                        )}
-                      </div>
-                      <p className="sessionSearchCount" role="status">
-                        {matchCount
-                          ? locale === "de"
-                            ? `${matchCount} passende ${matchCount === 1 ? "Einheit" : "Einheiten"}`
-                            : `${matchCount} matching ${matchCount === 1 ? "session" : "sessions"}`
-                          : t("No sessions match.")}
-                      </p>
                       <div className="allPlaysFilterChoices">
                         {matchingGames.map((game) => (
                           <label key={game.id}>
@@ -327,38 +332,39 @@ export default function LibraryFilters({
                           </label>
                         )}
                       </div>
-                    </fieldset>
-
-                    <div className="librarySessionDetails">
-                      <label>
-                        {t("Season")}
-                        <SessionSelect
-                          value={f.season}
-                          onChange={(event) => set("season", event.target.value)}
-                        >
-                          <option value="">{t("All seasons")}</option>
-                          {[
-                            ...new Set(
-                              [...games.map((game) => game.season), f.season].filter(Boolean),
-                            ),
-                          ]
-                            .sort()
-                            .map((season) => (
-                              <option key={season}>{season}</option>
-                            ))}
-                        </SessionSelect>
+                      <label className="srOnly" htmlFor="find-session">
+                        {t("Find session")}
                       </label>
-                      <fieldset>
-                        <legend>{t("Session type")}</legend>
-                        <SegmentedChoice
-                          label={t("Session type")}
-                          showLabel={false}
-                          options={[{ value: "", label: "All types" }, ...sessionTypes]}
-                          value={f.type}
-                          onChange={(next) => set("type", next)}
+                      <div className="sessionSearch">
+                        <ActionIcon name="search" />
+                        <input
+                          id="find-session"
+                          placeholder={t("Find session")}
+                          ref={sessionSearchInput}
+                          type="search"
+                          value={sessionSearch}
+                          onChange={(event) => setSessionSearch(event.target.value)}
                         />
-                      </fieldset>
-                    </div>
+                        {sessionSearch && (
+                          <IconButton
+                            label={t("Clear session search")}
+                            onClick={() => {
+                              setSessionSearch("");
+                              sessionSearchInput.current?.focus();
+                            }}
+                          >
+                            <ActionIcon name="close" />
+                          </IconButton>
+                        )}
+                      </div>
+                      <p className="sessionSearchCount" role="status">
+                        {matchCount
+                          ? locale === "de"
+                            ? `${matchCount} passende ${matchCount === 1 ? "Einheit" : "Einheiten"}`
+                            : `${matchCount} matching ${matchCount === 1 ? "session" : "sessions"}`
+                          : t("No sessions match.")}
+                      </p>
+                    </fieldset>
                   </>
                 ) : scope === "Tags" ? (
                   (["sessionTags", "playTags"] as const).map((key) => {

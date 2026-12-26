@@ -44,7 +44,7 @@ A second pass followed the workflow inside the two routes, rather than counting 
 | --- | --- |
 | Sign-in, appearance menu, forgot/reset password, invitation acceptance, signed-in password change and no-team landing | Use a single heading for each form. Keep form actions, validation, password rules and the destination of Back in words. |
 | Sessions, filters, empty/no-match/error views, new/edit dialogs and organize unassigned plays | A bordered register groups the sessions; the primary plus gets a visible **New session** label where space allows. Use a named × for dialog dismissal; keep Cancel and submit distinguishable in the footer. |
-| Main Clips tab, selected play and saved views | Keep search, the result count and removable active filters visible. Show only the requested panel: saved views or filters (General, Offense, Defense, Sessions, Tags). Keep the player mounted while switching panels. |
+| Main Clips tab, selected play and filter presets | Keep search, the result count and removable active filters visible. Show only the requested panel: filter presets or filters (General, Offense, Defense, Sessions, Tags). Keep the player mounted while switching panels. |
 | Manage videos, bulk selection, local upload queue, pCloud source and clip actions | A filmstrip replaces the ambiguous striped glyph in library navigation. The management label appears on wider screens. The list reads as one surface; top-corner dismissal matches the other dialogs. Keep upload sources, assignment, move, retry and deletion instructions in words. |
 | Session Clips, column menu, General/Offense/Defense filters and logger, detached entry (narrow tabs / wide board), player details and discussion | Make **Add clips** explicit where space allows. Preserve selectable column names, author names, entry-window controls, units and role-specific tools; guessing these from icons would slow film review. |
 | Inline, wide and fullscreen playback, pen settings, text annotations, queued/converting/failed clips | Keep playback and drawing tools compact and directly on the video. Preserve processing status, error descriptions and recovery actions; they convey more than a spinner or warning sign alone. |
@@ -56,7 +56,7 @@ A second pass followed the workflow inside the two routes, rather than counting 
 ## Extraction decisions
 
 Existing `primary` and `secondary` classes recur across account, session,
-comments, uploads, team, admin, playbook, saved views and clip actions. The
+comments, uploads, team, admin, playbook, filter presets and clip actions. The
 typed `Button` exposes those exact classes and preserves native type/disabled
 behavior; existing contextual CSS continues to apply. New screens can opt into
 `Field`, `FormGrid`, `Actions`, `Panel`, `Feedback` and `IconButton`.

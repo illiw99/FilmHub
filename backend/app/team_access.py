@@ -12,14 +12,14 @@ from .accounts import (
     lock_team_for_reference,
 )
 from .db import get_db as raw_db
-from .models import Film, Game, PlayPreset, PlaybookOption
+from .models import Film, Game, PlayPreset, PlaybookOption, FilterPreset
 
 
 @event.listens_for(Session, "do_orm_execute")
 def scope_reads(state):
     team = state.session.info.get("team_id")
     if team:
-        for model in (Film, Game, PlayPreset, PlaybookOption):
+        for model in (Film, Game, PlayPreset, PlaybookOption, FilterPreset):
             state.statement = state.statement.options(
                 with_loader_criteria(model, model.team_id == team, include_aliases=True)
             )
@@ -30,10 +30,13 @@ def scope_writes(db, context, instances):
     team = db.info.get("team_id")
     if team:
         for obj in db.new:
-            if isinstance(obj, (Film, Game, PlayPreset, PlaybookOption)):
+            if isinstance(obj, (Film, Game, PlayPreset, PlaybookOption, FilterPreset)):
                 obj.team_id = team
         for obj in db.dirty:
-            if isinstance(obj, (Film, Game, PlayPreset, PlaybookOption)) and obj.team_id != team:
+            if (
+                isinstance(obj, (Film, Game, PlayPreset, PlaybookOption, FilterPreset))
+                and obj.team_id != team
+            ):
                 raise HTTPException(404, "Record not found.")
 
 
@@ -106,6 +109,8 @@ _FIELDS = {
         "notes",
         "tags",
     },
+    # Never copy free-form searches or filter values into audit history.
+    FilterPreset: {"name", "revision"},
     PlayPreset: {"unit", "name", "fields", "position"},
     PlaybookOption: {"field", "value"},
     Clip: {"film_id", "title", "start_seconds", "end_seconds", "tag", "notes"},
@@ -124,7 +129,7 @@ _FIELDS = {
     },
     Membership: {"user_id", "role", "tags", "tags_version"},
 }
-for model in (Film, Game, PlayPreset, PlaybookOption, Membership):
+for model in (Film, Game, PlayPreset, PlaybookOption, FilterPreset, Membership):
     _FIELDS[model].add("team_id")
 configure_mappers()
 for model, fields in _FIELDS.items():

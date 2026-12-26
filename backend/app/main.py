@@ -970,6 +970,9 @@ def delete_film(film_id: str, db: Session = Depends(get_db), user: Identity = De
     return response
 
 
+from .filter_presets import router as filter_preset_router
+
+app.include_router(filter_preset_router)
 app.include_router(api)
 app.include_router(account_router)
 from .team_memberships import router as membership_router

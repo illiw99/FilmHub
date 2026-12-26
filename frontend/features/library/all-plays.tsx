@@ -26,6 +26,7 @@ export default function AllPlays({
   draftStore,
   onUpdated,
   playlistPosition,
+  ownerKey,
   teamKey,
   canEdit,
 }: {
@@ -45,6 +46,7 @@ export default function AllPlays({
   draftStore: ScoutDraftStore;
   onUpdated: (films: Film[]) => void;
   playlistPosition: RefObject<number>;
+  ownerKey: string;
   teamKey: string;
   canEdit: boolean;
 }) {
@@ -135,6 +137,8 @@ export default function AllPlays({
         games={games}
         filters={f}
         setFilters={setFilters}
+        api={api}
+        ownerKey={ownerKey}
         teamKey={teamKey}
         canEdit={canEdit}
         resultCount={loading && !hasClips ? null : visible.length}

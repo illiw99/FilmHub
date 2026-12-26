@@ -5088,6 +5088,22 @@ html[data-theme] .filmApp .libraryFilterBar button[aria-expanded="true"] {
   gap: var(--ui-space-4);
   margin: var(--ui-space-3) 0 0;
 }
+.allPlays .presetScope {
+  display: grid;
+  flex: 1 0 min(100%, 256px);
+  gap: var(--ui-space-1);
+  align-self: center;
+  min-width: 0;
+  max-width: 22rem;
+}
+.presetScope small {
+  color: var(--theme-muted);
+  font-size: 12px;
+}
+.allPlays .savedViews .notice {
+  width: 100%;
+  margin: 0;
+}
 .allPlays .savedViewTools {
   flex: 1 1 280px;
   max-width: 28rem;
@@ -5167,6 +5183,7 @@ html[data-theme] .filmApp .libraryFilterBar button[aria-expanded="true"] {
 }
 .sessionSearch {
   position: relative;
+  margin-top: 8px;
 }
 .allPlaysFilters fieldset .sessionSearch input:not(:placeholder-shown) {
   padding-inline-end: var(--ui-icon-target);

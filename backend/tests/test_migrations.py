@@ -109,6 +109,7 @@ def test_migration_upgrade_downgrade(tmp_path):
         BigInteger,
     )
     assert {"films", "clips", "games", "profile_avatars"} <= set(inspect(engine).get_table_names())
+    assert inspect(engine).get_foreign_keys("filter_presets")[0]["referred_table"] == "teams"
     assert inspect(engine).get_foreign_keys("profile_avatars")[0]["referred_table"] == "users"
     with engine.begin() as connection:
         assert (
@@ -131,6 +132,7 @@ def test_migration_upgrade_downgrade(tmp_path):
     assert any(fk["referred_table"] == "games" for fk in inspect(engine).get_foreign_keys("films"))
     migrate("downgrade", "0003")
     assert "games" not in inspect(engine).get_table_names()
+    assert "filter_presets" not in inspect(engine).get_table_names()
     assert "profile_avatars" not in inspect(engine).get_table_names()
     assert "game_id" not in {column["name"] for column in inspect(engine).get_columns("films")}
     with engine.connect() as connection:

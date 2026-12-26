@@ -161,6 +161,7 @@ ORGANIZATION_AUDIT_PREFIXES = (
     "comments.",
     "clips.",
     "drawing.",
+    "filter_presets.",
     "play_presets.",
     "playbook_options.",
 )

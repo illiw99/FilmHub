@@ -18,7 +18,7 @@ from sqlalchemy.exc import IntegrityError
 from . import config
 from .db import get_db
 from .organization_memberships import ensure_affiliation, registration_scope
-from .models import Film, Game, PlayPreset, PlaybookOption
+from .models import Film, Game, PlayPreset, PlaybookOption, FilterPreset
 from .account_models import (
     INITIAL_TEAM,
     ORGANIZATION_AUDIT_PREFIXES,
@@ -955,7 +955,7 @@ def delete_team(
             .where(LoginSession.active_team_id == team_id)
             .values(active_team_id=payload.destination_team_id)
         )
-        for model in (Game, Film, PlayPreset, PlaybookOption):
+        for model in (Game, Film, PlayPreset, PlaybookOption, FilterPreset):
             for record in db.scalars(select(model).where(model.team_id == team_id)):
                 record.team_id = payload.destination_team_id
         source = next(team for team in teams if team.id == team_id)

@@ -4066,7 +4066,7 @@ test('sessions with only clips pending deletion explain the wait without a blank
   }
 });
 
-test('German session counts with failures and processing fit narrow rows', async t=>{
+test('German session counts for failures and processing fit narrow rows without a clip total', async t=>{
   const {page,films}=await fixture(t);
   films[0].status='failed';
   films[1].status='processing';
@@ -4078,12 +4078,13 @@ test('German session counts with failures and processing fit narrow rows', async
   for(const width of [320,390,421,600,601,768,1440]){
     await page.setViewportSize({width,height:800});
     assert.ok(await row.evaluate(el=>{
-      const count=el.querySelector('.gameRowCount');
+      const status=el.querySelector('.gameRowStatus');
       return document.documentElement.scrollWidth<=innerWidth && el.scrollWidth<=el.clientWidth+1 &&
-        [...count.querySelectorAll('small')].every(item=>{
+        !/\d+\s+Clips?\b/.test(el.innerText) && status.children.length===2 &&
+        [...status.children].every(item=>{
           const text=document.createRange();
           text.selectNodeContents(item);
-          return text.getClientRects().length===1 && item.scrollWidth<=count.clientWidth+1;
+          return text.getClientRects().length===1 && item.scrollWidth<=status.clientWidth+1;
         });
     }),String(width));
   }
@@ -5157,26 +5158,63 @@ test('session row edit is unavailable to players even with statistics access',as
   assert.equal(await page.getByRole('button',{name:'Edit session details'}).count(),0);
 });
 
-test('session row tracks align on desktop and narrow screens', async t => {
-  const { page } = await fixture(t);
-  await page.goto(base);
-  await page.getByRole('button', {name:/Practice Fixture/}).waitFor();
-  for (const width of [1440, 768, 601, 541, 421, 390, 320]) {
-    await page.setViewportSize({width, height:800});
-    const actions=await page.locator('.gameRowEdit').evaluateAll(buttons=>buttons.map(button=>{
-      const rect=button.getBoundingClientRect();
-      const main=button.previousElementSibling.getBoundingClientRect();
-      return {x:rect.x,wide:rect.width>=44&&rect.height>=44,beside:main.right<=rect.left+1&&rect.top>=main.top&&rect.bottom<=main.bottom};
-    }));
-    assert.equal(actions.length,2);
-    assert.ok(actions.every(action=>action.wide && action.beside && action.x===actions[0].x));
-    const positions = await page.locator('.gameRow').evaluateAll(rows => rows.map(row => {
-      const bounds = selector => row.querySelector(selector).getBoundingClientRect().x;
-      return [bounds('.gameRowKindSlot'), bounds('.gameRowCount'), row.lastElementChild.getBoundingClientRect().x];
-    }));
-    assert.ok(positions.length > 1);
-    for (const row of positions.slice(1)) assert.deepEqual(row, positions[0]);
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+test('session row tracks align without clip totals across kinds, roles and screen sizes', async t => {
+  for (const role of ['coach','player']) {
+    const {page,games,films}=await fixture(t,true,role);
+    const kinds=['training','other','match','scout','camp'];
+    games[1].session_type='other';
+    for (const kind of kinds.slice(2)) games.push({
+      ...games[0],id:kind,session_type:kind,week:999,played_on:'2026-09-26',
+      title:kind==='camp'?'LongName'.repeat(15):kind,
+    });
+    films[0].status='failed';
+    films[1].status='processing';
+    films[3].status='queued';
+    await page.goto(base);
+    const list=page.locator('.gameList');
+    await list.getByRole('button',{name:/Practice Fixture/}).waitFor();
+    for(const locale of ['en','de']){
+      await page.locator('.localeSwitch select').selectOption(locale);
+      const ungrouped=list.locator('.gameRow').filter({hasText:locale==='de'?'Nicht zugeordnete Uploads':'Ungrouped uploads'});
+      await ungrouped.getByText(locale==='de'?'1 in Bearbeitung':'1 processing',{exact:true}).waitFor();
+      assert.equal(await ungrouped.locator('.gameRowKind').count(),0);
+      assert.equal(await list.locator('.gameRow').count(),kinds.length+1);
+      assert.equal(await list.locator('.gameRowKind').count(),kinds.length);
+      assert.equal(await list.locator('.gameRowEdit').count(),role==='coach'?kinds.length:0);
+      assert.equal(await list.getByRole('button',{name:/\d+\s+clips?\b/i}).count(),0);
+      assert.doesNotMatch(await list.innerText(),/\d+\s+clips?\b/i);
+      for(const width of [1440,768,601,600,541,421,390,320]){
+        await page.setViewportSize({width,height:800});
+        const rows=await list.locator('.gameListEntry').evaluateAll(entries=>entries.map(entry=>{
+          const main=entry.querySelector('.gameRow');
+          const badge=main.querySelector('.gameRowKind');
+          const edit=entry.querySelector('.gameRowEdit');
+          const action=edit||main.querySelector('.gameRowEnd');
+          const rect=main.getBoundingClientRect();
+          const control=action.getBoundingClientRect();
+          const title=main.querySelector('.gameRowTitle').getBoundingClientRect();
+          const kind=badge?.getBoundingClientRect();
+          const center=box=>box.top+box.height/2;
+          return {
+            title:title.x, action:control.x+control.width/2,
+            touch:!edit||(control.width>=44&&control.height>=44&&rect.right<=control.left+1&&control.top>=rect.top&&control.bottom<=rect.bottom),
+            fits:main.scrollWidth<=main.clientWidth+1&&(!badge||badge.scrollWidth<=badge.clientWidth+1),
+            badge:kind&&[kind.x,kind.width],
+            aligned:!kind||(Math.abs(center(kind)-center(control))<1&&Math.abs(center(kind)-center(rect))<1&&
+              title.right<=kind.left&&kind.right<=control.left&&control.left-kind.right<=40),
+          };
+        }));
+        const first=rows.find(row=>row.badge);
+        for(const row of rows){
+          const context=JSON.stringify({role,locale,width,row});
+          assert.ok(row.fits&&row.aligned&&row.touch,context);
+          assert.equal(row.title,first.title,context);
+          assert.equal(row.action,first.action,context);
+          if(row.badge) assert.deepEqual(row.badge,first.badge,context);
+        }
+        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      }
+    }
   }
 });
 

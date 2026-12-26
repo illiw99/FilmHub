@@ -4524,6 +4524,7 @@ html[data-theme] .filmApp .reviewFilter[aria-pressed="true"] {
   border-radius: var(--ui-radius-panel);
 }
 .gameListEntry {
+  --game-action-inset: 8px;
   display: flex;
   align-items: center;
   border-bottom: 1px solid var(--theme-border);
@@ -4540,19 +4541,23 @@ html[data-theme] .filmApp .reviewFilter[aria-pressed="true"] {
   border-bottom-left-radius: inherit;
   border-bottom-right-radius: inherit;
 }
-.gameList:has(.gameRowEdit) {
-  --game-action-width: 52px;
-}
 .gameListEntry .gameRowEdit {
   width: 44px;
   min-height: 44px;
-  margin-right: calc(var(--game-action-width) - 44px);
+  margin-right: var(--game-action-inset);
   flex-shrink: 0;
 }
 .gameListEntry .gameRowEdit:not(:hover):not(:focus-visible) {
   color: var(--theme-muted);
   background: transparent;
   border-color: transparent;
+}
+.gameRowEnd {
+  width: 44px;
+  text-align: center;
+}
+.gameRowEnd:empty {
+  width: 8px;
 }
 .gameRowEnd:empty::after {
   content: "";
@@ -4565,19 +4570,18 @@ html[data-theme] .filmApp .reviewFilter[aria-pressed="true"] {
 .gameRowWeek {
   white-space: nowrap;
 }
-.gameRow:only-child {
-  /* Keep the ungrouped row clickable across the reserved action column. */
-  padding-right: calc(var(--game-row-padding) + var(--game-action-width, 0px));
+.gameRowTitle:has(+ .gameRowEnd) {
+  /* Ungrouped uploads have no kind; use the full space before the chevron. */
+  grid-column: 2 / 4;
 }
 .gameRow {
-  --game-row-padding: var(--ui-space-2);
   flex: 1;
   min-width: 0;
   display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) 78px 120px 12px;
+  grid-template-columns: 40px minmax(0, 1fr) 84px auto;
   align-items: center;
-  gap: 16px;
-  padding: 10px var(--game-row-padding);
+  gap: 12px;
+  padding: 10px var(--game-action-inset);
   text-align: left;
   color: var(--theme-text);
   background: transparent;
@@ -4612,47 +4616,40 @@ html[data-theme] .filmApp .reviewFilter[aria-pressed="true"] {
   margin-top: 4px;
   color: var(--theme-muted);
 }
-.gameRowCount {
-  min-width: 0;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-}
-.gameRow .gameRowCount small {
+.gameRow .gameRowStatus {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
   font-size: 12px;
   line-height: 1.3;
+  font-variant-numeric: tabular-nums;
 }
 .gameRowKind {
-  flex: none;
-  border: 1px solid var(--theme-border, #355044);
+  display: block;
+  text-align: center;
+  border: 1px solid var(--theme-border);
   border-radius: 20px;
-  padding: 3px 10px;
-  font-size: 11px;
+  padding: 3px 4px;
+  font-size: 12px;
   line-height: 1.4;
-  color: var(--theme-muted, #aeb6bf);
-  background: var(--theme-surface, #142220);
+  color: var(--theme-muted);
+  background: var(--theme-surface);
   white-space: nowrap;
 }
 @media (max-width: 600px) {
-  .gameList:has(.gameRowEdit) {
-    --game-action-width: 48px;
+  .gameListEntry {
+    --game-action-inset: 4px;
   }
   .gameRow {
-    --game-row-padding: 2px;
-    grid-template-columns: 28px minmax(0, 1fr) 58px 112px 10px;
-    gap: 5px;
+    grid-template-columns: 28px minmax(0, 1fr) 68px auto;
+    gap: 6px;
   }
   .gameRow .gameGlyph {
     width: 28px;
     height: 28px;
   }
-  .gameRowKind {
-    padding: 3px 4px;
-    font-size: 10px;
-  }
-  .gameRowCount,
-  .gameRow .gameRowCount small {
+  .gameRowKind,
+  .gameRow .gameRowStatus {
     font-size: 11px;
   }
 }
@@ -4755,9 +4752,6 @@ html[data-theme] .filmApp .reviewFilter[aria-pressed="true"] {
   }
   .teamBrand {
     gap: 7px;
-  }
-  .gameRow {
-    gap: 10px;
   }
 }
 
@@ -5541,25 +5535,6 @@ html[data-theme] .filmApp .libraryFilterBar button[aria-expanded="true"] {
   }
   .libraryFilterPanel .playLogTabs [role="tab"]:nth-last-child(-n + 2) {
     grid-column: span 3;
-  }
-  .gameRow {
-    grid-template-columns: 28px minmax(0, 1fr) 112px 10px;
-    gap: 6px;
-  }
-  .gameRowTitle {
-    grid-column: 2 / 4;
-  }
-  .gameRowKindSlot {
-    grid-column: 2;
-    grid-row: 2;
-  }
-  .gameRowCount {
-    grid-column: 3;
-    grid-row: 2;
-  }
-  .gameRowEnd {
-    grid-column: 4;
-    grid-row: 1 / 3;
   }
 }
 @media (max-width: 420px) {

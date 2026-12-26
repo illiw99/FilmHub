@@ -1221,12 +1221,23 @@ function FilmRoom({
       ]),
     ).values(),
   ].sort((a, b) => a.localeCompare(b));
+  const { sessionIssues, hasUngrouped } = useMemo(() => {
+    const sessionIssues = new Map<string, { failed: number; pending: number }>();
+    let hasUngrouped = false;
+    for (const film of films) {
+      const id = film.game_id || "";
+      if (!id) hasUngrouped = true;
+      if (film.status !== "failed" && film.status !== "queued" && film.status !== "processing")
+        continue;
+      const issues = sessionIssues.get(id) ?? { failed: 0, pending: 0 };
+      if (film.status === "failed") issues.failed++;
+      else issues.pending++;
+      sessionIssues.set(id, issues);
+    }
+    return { sessionIssues, hasUngrouped };
+  }, [films]);
   const entries = [
-    ...games.map((item) => ({
-      ...item,
-      group: "Session",
-      count: films.filter((film) => film.game_id === item.id).length,
-    })),
+    ...games,
     {
       id: "",
       title: locale === "de" ? "Nicht zugeordnete Uploads" : "Ungrouped uploads",
@@ -1234,10 +1245,8 @@ function FilmRoom({
       home_team: "",
       away_team: "",
       created_at: "",
-      group: "Ungrouped",
       season: "",
       week: null,
-      count: films.filter((film) => !film.game_id).length,
       session_type: "other",
       event: "",
       participants: "",
@@ -1246,7 +1255,7 @@ function FilmRoom({
       tags: [] as string[],
     },
   ]
-    .filter((item) => item.id || item.count)
+    .filter((item) => item.id || hasUngrouped)
     .filter(
       (item) =>
         matchesSessionWeek(item.week, libraryQuery) ||
@@ -1915,7 +1924,7 @@ function FilmRoom({
                           />
                         </SessionDialog>
                       )}
-                      {films.some((film) => !film.game_id) && (
+                      {hasUngrouped && (
                         <OrganizePlays
                           api={api}
                           films={films}
@@ -2046,11 +2055,7 @@ function FilmRoom({
                   ) : (
                     <nav className="gameList" aria-label={t("Sessions")}>
                       {entries.map((item) => {
-                        const clips = films.filter((film) => (film.game_id || "") === item.id);
-                        const failed = clips.filter((film) => film.status === "failed").length;
-                        const pending = clips.filter((film) =>
-                          ["queued", "processing"].includes(film.status),
-                        ).length;
+                        const issues = sessionIssues.get(item.id);
                         const teams = matchupName(item) || item.opponent;
                         const kindLabel = sessionTypes.find(
                           (t) => t.value === item.session_type,
@@ -2085,38 +2090,30 @@ function FilmRoom({
                                   )}
                                   {teams && teams !== item.title ? ` · ${teams}` : ""}
                                 </small>
-                              </span>
-                              <span className="gameRowKindSlot">
-                                {item.id && kindLabel && (
-                                  <span className="gameRowKind">
-                                    {t(kindLabel as TranslationKey)}
-                                  </span>
-                                )}
-                              </span>
-                              <span className="gameRowCount">
-                                {item.count}{" "}
-                                {locale === "de"
-                                  ? item.count === 1
-                                    ? "Clip"
-                                    : "Clips"
-                                  : item.count === 1
-                                    ? "clip"
-                                    : "clips"}
-                                {failed > 0 && (
-                                  <small>
-                                    {locale === "de"
-                                      ? `${failed} fehlgeschlagen`
-                                      : `${failed} failed`}
-                                  </small>
-                                )}
-                                {pending > 0 && (
-                                  <small>
-                                    {locale === "de"
-                                      ? `${pending} in Bearbeitung`
-                                      : `${pending} processing`}
+                                {issues && (
+                                  <small className="gameRowStatus">
+                                    {issues.failed > 0 && (
+                                      <span>
+                                        {locale === "de"
+                                          ? `${issues.failed} fehlgeschlagen`
+                                          : `${issues.failed} failed`}
+                                      </span>
+                                    )}
+                                    {issues.pending > 0 && (
+                                      <span>
+                                        {locale === "de"
+                                          ? `${issues.pending} in Bearbeitung`
+                                          : `${issues.pending} processing`}
+                                      </span>
+                                    )}
                                   </small>
                                 )}
                               </span>
+                              {item.id && kindLabel && (
+                                <span className="gameRowKind">
+                                  {t(kindLabel as TranslationKey)}
+                                </span>
+                              )}
                               <span aria-hidden="true" className="gameRowEnd">
                                 {coach && item.id ? null : "›"}
                               </span>

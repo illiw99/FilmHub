@@ -27,7 +27,7 @@ The count beside **Columns** shows matching clips / total clips.
 
 ## 1. Make the game library easy to scan
 
-Show the active team, a compact list of recent sessions and one primary action, **＋ New session**. Each row shows the opponent or session title, date and clip count. Show an upload status only while a clip needs attention. Put search at the top, filters behind a filter button, and team and user administration under **My profile** (the photo or initials in the upper right).
+Show the active team, a compact list of recent sessions and one primary action, **＋ New session**. Each row shows the session title, date, optional week and an aligned session type. Leave clip totals out of this list; show processing and failure notices when needed. Put search at the top, filters behind a filter button, and team and user administration under **My profile** (the photo or initials in the upper right).
 
 Use familiar symbols where the action is recognizable. **▶ / ⏸** controls playback, **↺** replays the current clip, **☆ / ★** marks it for review, and **⋯** opens a menu with named actions such as *Rename game* and *Move clip*. Keep visible words on **New session**, **Add clips**, **Clips** and **Stats** so a first-time user can find them. Give each icon button an accessible name, visible keyboard focus and a generous touch target. Use shape as well as color to show selection.
 

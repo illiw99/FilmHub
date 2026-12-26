@@ -4875,6 +4875,7 @@ test('all plays reports unavailable and HTTP media errors and recovers with actu
   await page.waitForFunction(() => document.querySelector('.allPlaysViewer video')?.readyState >= 2);
   await video.evaluate(video => video.play());
   await page.waitForFunction(() => document.querySelector('.allPlaysViewer video')?.currentTime > 0);
+  await video.evaluate(v => v.pause());
   assert.equal(await library.getByText('Vorschau nicht verfügbar.').count(), 0);
   await library.getByRole('button', {name:'Tastenkombinationen'}).click();
   const panel = library.getByRole('region', {name:'Tastenkombinationen'});
@@ -4883,9 +4884,30 @@ test('all plays reports unavailable and HTTP media errors and recovers with actu
   await panel.getByText('Strg + ← / →').waitFor();
   await page.keyboard.press('Escape');
   await panel.waitFor({state:'hidden'});
-  await library.locator('.shortcutHelp').blur();
-  await video.evaluate(v => v.pause());
+});
+
+test('Clips keyboard seeks use quarter-second steps or half a second with Ctrl', async t => {
+  const { page } = await fixture(t);
+  // Keep the mock clock independent of real WebM metadata, playback and ended events.
+  let releaseMedia;
+  const heldMedia = new Promise(resolve => { releaseMedia = resolve; });
+  t.after(() => releaseMedia());
+  await page.route('**/mock-api/api/films/*/video', async route => {
+    await heldMedia;
+    await route.fulfill({status:204});
+  });
+  await page.goto(base);
+  await page.getByRole('tab', {name:'Clips', exact:true}).click();
+  const viewer = page.locator('.allPlaysViewer');
+  const video = viewer.locator('video');
   await mockDrawingVideo(page, 3);
+  await viewer.locator('input[type=range][max="30"]:enabled').waitFor();
+  const help = viewer.locator('.shortcutHelp');
+  await help.press('Enter');
+  await viewer.locator('.shortcutPanel:focus').waitFor();
+  await page.keyboard.press('Escape');
+  await viewer.locator('.shortcutHelp:focus').waitFor();
+  await help.blur();
   await page.keyboard.press('ArrowLeft');
   assert.equal(await video.evaluate(v => v.currentTime), 2.75);
   await page.keyboard.press('Control+ArrowRight');

@@ -421,12 +421,28 @@ test('unmatched URL uses the selected language and returns to the library', asyn
   await page.getByRole('tab', {name:'Einheiten', exact:true}).waitFor();
 });
 
-test('filter preset controls localize and stay within the filter register', async t => {
+test('filter preset controls stay aligned across scopes, locales and screen widths', async t => {
   const { page } = await fixture(t);
+  await page.route('**/mock-api/api/filter-presets', route => route.fulfill({ json: [] }));
   await page.goto(base);
   await page.getByRole('tab', {name:'Clips', exact:true}).click();
   await showLibraryPanel(page, 'Filter presets');
-  for (const width of [320, 390, 1440]) {
+  const panel = page.locator('.savedViews');
+  const layout = () => panel.evaluate(el => {
+    const rect = item => item.getBoundingClientRect();
+    const row = rect(el);
+    const status = rect(el.querySelector('[role="status"]'));
+    const controls = [...el.querySelectorAll('[role="group"], select, input, .uiIconButton')];
+    return {
+      statusBottom: status.bottom - row.top,
+      labelTops: [...el.querySelectorAll('[role="status"], label')].map(item => rect(item).top - row.top),
+      controls: controls.map(item => {
+        const {left, top, width, height} = rect(item);
+        return {x:left - row.left, y:top - row.top, width, height};
+      }),
+    };
+  });
+  for (const width of [320, 390, 768, 1440, 2560]) {
     await page.setViewportSize({width, height: 900});
     for (const locale of ['en', 'de']) {
       await page.getByLabel(/^(Language|Sprache)$/).selectOption(locale);
@@ -434,6 +450,18 @@ test('filter preset controls localize and stay within the filter register', asyn
       const save = page.getByRole('button', {name, exact:true});
       assert.equal(await save.getAttribute('title'), name);
       assert.equal(await save.locator('svg[aria-hidden="true"]').isVisible(), true);
+      const initial = await layout();
+      const [scope, ...fields] = initial.controls;
+      assert.ok(initial.statusBottom < scope.y, 'the scope hint belongs above the toggle');
+      assert.ok(fields.every(field => field.height === scope.height));
+      if (width >= 1440) {
+        assert.ok(initial.labelTops.every(y => y === initial.labelTops[0]));
+        assert.ok(fields.every(field => field.y === scope.y));
+      }
+      await panel.getByRole('button', {name:locale === 'de' ? 'Coach-Filter' : 'Coach filters'}).click();
+      await panel.getByText(locale === 'de' ? 'Für das ganze Team verfügbar.' : 'Shared with this team.').waitFor();
+      assert.deepEqual(await layout(), initial, `scope switch at ${width}px, ${locale}`);
+      await panel.getByRole('button', {name:locale === 'de' ? 'Meine Filter' : 'My filters'}).click();
       const button = await save.boundingBox();
       const register = await page.locator('.clipFilterRegister').boundingBox();
       assert.ok(button.x >= register.x && button.x + button.width <= register.x + register.width);

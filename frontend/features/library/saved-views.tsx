@@ -233,6 +233,7 @@ export default function SavedViews({
   return (
     <div className="savedViews">
       <div className="presetScope">
+        <span role="status">{t(status ?? (loading ? "Loading presets…" : scopeHint))}</span>
         <SegmentedChoice
           label={t("Filter scope")}
           required
@@ -251,7 +252,6 @@ export default function SavedViews({
             setLoading(false);
           }}
         />
-        <small role="status">{t(status ?? (loading ? "Loading presets…" : scopeHint))}</small>
       </div>
       <div className="savedViewTools">
         <label>

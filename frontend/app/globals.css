@@ -5376,14 +5376,12 @@ html[data-theme] .filmApp .libraryFilterBar button[aria-expanded="true"] {
 .allPlays .presetScope {
   display: grid;
   flex: 1 0 min(100%, 256px);
-  gap: var(--ui-space-1);
-  align-self: center;
   min-width: 0;
-  max-width: 22rem;
+  max-width: 28rem;
+  font-size: 13px;
 }
-.presetScope small {
-  color: var(--theme-muted);
-  font-size: 12px;
+.allPlays .presetScope .segments {
+  min-height: var(--ui-icon-target);
 }
 .allPlays .savedViews .notice {
   width: 100%;
@@ -5393,9 +5391,12 @@ html[data-theme] .filmApp .libraryFilterBar button[aria-expanded="true"] {
   flex: 1 1 280px;
   max-width: 28rem;
 }
+.allPlays .presetScope,
+.allPlays .savedViews label {
+  gap: var(--ui-space-1);
+}
 .allPlays .savedViews label {
   margin: 0;
-  gap: 6px;
   flex: 1;
 }
 .allPlays .savedViews input,
@@ -5405,6 +5406,10 @@ html[data-theme] .filmApp .libraryFilterBar button[aria-expanded="true"] {
   min-width: 0;
   margin: 0;
   height: var(--ui-icon-target);
+}
+/* Keep long selected names from widening the page in WebKit. */
+.allPlays .savedViews select {
+  overflow: hidden;
 }
 .allPlays .playMetadataFields {
   align-items: end;

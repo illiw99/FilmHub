@@ -11,20 +11,19 @@ Use a disposable game, two short moving clips and a coach account. Keep team foo
 - [ ] Open the optional stats window on a second monitor. Select clips in the player and enter their fields in the window. Verify each value belongs to the correct clip. Close the window and continue in the original tab. Open a separate game in another tab to check that it stays independent.
 - [ ] At phone width, check the video, editor and feedback for horizontal overflow. Check field labels and keyboard focus at desktop width.
 
-## iPhone Air fullscreen seeking
+## iPhone fullscreen, rotation and seeking
 
 Safari decides whether its address bar is visible in a regular tab. For a
 window without that bar, open the Film Hub site in Safari, use **Share → Add
 to Home Screen**, turn on **Open as Web App** when offered, and start Film Hub
 from that icon. This does not enable offline playback. See
-[Apple's instructions](https://support.apple.com/guide/iphone/turn-a-website-into-an-app-iph42ab2f3a7/ios).
-
+[Apple's instructions](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/ios).
 
 The reported symptom affects every uploaded video tried on an iPhone Air. Dragging the native fullscreen timeline lets the picture advance briefly and then freeze while the playback bar continues. Record the browser and iOS version when reproducing it.
 
 - [ ] On the main **Clips** tab and in **Sessions → Clips**, confirm the timeline and transport rows have matching left and right edges in portrait. Enter fullscreen using Film Hub's button. The player should keep its own clip controls, using an inline viewport when the browser cannot fullscreen the entire player. Safari's toolbar may remain visible.
 - [ ] With a converted clip showing continuous motion, seek forward and backward several times. Release the scrubber and watch for at least ten seconds each time. Check that the **picture**, not just the timer, continues changing.
-- [ ] Compare entering fullscreen in portrait then rotating to landscape with entering directly in landscape. Let the Safari toolbar settle, then reveal or collapse it. In both paths the picture and controls should fit the visible area and playback should continue. Repeat from the Home Screen web app.
+- [ ] Compare entering fullscreen in portrait then rotating to landscape with entering directly in landscape. Let the Safari toolbar settle. Record whether it hides automatically in each case. If the bar stays visible, swipe upward on the video away from the controls with drawing mode off. Check whether Safari collapses the bar without moving the player. In both paths the picture and controls should fit the visible area and playback should continue. Repeat from the Home Screen web app.
 - [ ] Rotate between portrait and landscape, try Next play and Previous play, then exit. Check that the clip stays selected and the original page scroll position returns.
 - [ ] Repeat with a drawing marker. Exit fullscreen and confirm that inline playback, drawings and replay still work.
 - [ ] Record whether the picture, audio and clock each advance, and whether the same clip plays inline. A moving clock alone cannot demonstrate successful video decoding.
@@ -67,3 +66,5 @@ With disposable footage, the player returned HTTP 206 for a byte-range request. 
 Session tests covered a persisted cookie across restart, foreground renewal, strict idle expiry and migration of legacy sessions. Migration 0015 requires existing account users to sign in again when applied. Deployment and live migration are pending.
 
 On December 26, a password-protected pCloud folder listed 81 videos. Two sample clips were imported into a disposable session, converted, streamed with HTTP 206 and decoded. No subfolders were present. In a separate browser test using a simulated nested share and the real Film Hub API, the all-folders, top-level, parent and child selections showed 6, 1, 4 and 2 clips respectively. Only the two selected child clips were imported and converted. This was not a live 81-clip batch or a live nested share.
+
+Chromium and WebKit checks with moving video found the same player and control bounds after rotating and after entering in landscape. Tests also covered delayed viewport changes, zoom, clip navigation and exit. Emulation cannot verify automatic Safari toolbar collapse. The physical iPhone test remains open.

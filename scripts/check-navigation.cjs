@@ -1957,6 +1957,99 @@ for (const mode of ['unavailable', 'rejected']) {
   });
 }
 
+test('iPhone viewport fullscreen lets Safari pan in landscape and refits after rotation settles', async t => {
+  const {page} = await fixture(t, true, 'coach', true);
+  const portrait = {width:390, height:844};
+  const landscape = {width:844, height:390};
+  await page.setViewportSize(portrait);
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'userAgent', {value:'Mobile Safari (iPhone)'});
+    Object.defineProperty(document, 'fullscreenEnabled', {value:false});
+  });
+  await page.goto(base + '/sessions/fixture-session?play=fixture-play-1');
+  await selected(page, 1);
+  // Let the fixture's empty media response settle before mocking metadata.
+  await page.waitForFunction(() => document.querySelector('video')?.error != null);
+  await mockDrawingVideo(page);
+  const video = await page.locator('video').elementHandle();
+  const tap = name => page.getByRole('button', {name, exact:true}).tap();
+  const overflow = () => page.evaluate(() => getComputedStyle(document.documentElement).overflowY);
+  await page.evaluate(() => {
+    document.body.style.minHeight = '175vh';
+    scrollTo(0, 100);
+  });
+  await tap('Enter fullscreen');
+  assert.equal(await overflow(), 'hidden');
+  await page.setViewportSize(landscape);
+  await page.waitForFunction(() => getComputedStyle(document.documentElement).overflowY === 'auto');
+  assert.equal(await page.evaluate(() => document.querySelector('.appTopbar').inert), true);
+
+  // The user can collapse browser bars with a vertical gesture on the video.
+  // Browser emulation exercises the scroll path, not Safari's browser chrome.
+  const before = await page.evaluate(() => scrollY);
+  if (browser.browserType().name() === 'chromium') {
+    // A wheel event would miss a touch-action rule blocking the actual swipe.
+    const input = await page.context().newCDPSession(page);
+    for (const y of [225, 185, 145, 105]) {
+      await input.send('Input.dispatchTouchEvent', {
+        type: y === 225 ? 'touchStart' : 'touchMove', touchPoints: [{x:380, y}],
+      });
+    }
+    await page.waitForFunction(y => scrollY > y, before);
+    await input.send('Input.dispatchTouchEvent', {type:'touchEnd', touchPoints:[]});
+    await input.detach();
+  } else {
+    await page.mouse.move(380, 150);
+    await page.mouse.wheel(0, 64);
+    await page.waitForFunction(y => scrollY > y, before);
+  }
+  assert.deepEqual(await video.boundingBox(), {x:0, y:0, ...landscape});
+
+  // Simulate transient WebKit metrics followed by a silent, late change.
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event('orientationchange'));
+    setTimeout(() => {
+      Object.defineProperty(visualViewport, 'height', {value:315, configurable:true});
+    }, 75);
+  });
+  await page.waitForFunction(() => document.querySelector('.viewportFullscreen video').clientHeight === 315);
+  const bar = await page.locator('.viewportFullscreen .replayBar').boundingBox();
+  assert.ok(bar.y + bar.height <= 315);
+  await page.evaluate(async () => {
+    Object.defineProperty(visualViewport, 'scale', {value:2, configurable:true});
+    delete visualViewport.height;
+    visualViewport.dispatchEvent(new Event('resize'));
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
+  assert.equal((await video.boundingBox()).height, 315, 'Do not resize the player during pinch zoom');
+  await page.evaluate(() => {
+    delete visualViewport.scale;
+    visualViewport.dispatchEvent(new Event('resize'));
+  });
+  await page.setViewportSize(portrait);
+  await page.waitForFunction(() => getComputedStyle(document.documentElement).overflowY === 'hidden');
+  assert.ok(await video.evaluate(el => el === document.querySelector('.viewportFullscreen video')));
+  await tap('Exit fullscreen');
+  assert.equal(await page.evaluate(() => scrollY), 100);
+
+  // Entering in landscape also works, but Home Screen apps have no bars to hide.
+  await page.setViewportSize(landscape);
+  // Use DOM activation to avoid Playwright scrolling the inline button into view.
+  await page.getByRole('button', {name:'Enter fullscreen'}).evaluate(button => {
+    scrollTo(0, 0);
+    button.click();
+  });
+  assert.equal(await overflow(), 'auto');
+  assert.ok(await page.evaluate(() => scrollY > 0 && document.documentElement.scrollHeight - innerHeight - scrollY >= 96));
+  await tap('Exit fullscreen');
+  assert.equal(await page.evaluate(() => scrollY), 0);
+  await page.evaluate(() => Object.defineProperty(navigator, 'standalone', {value:true}));
+  await tap('Enter fullscreen');
+  assert.equal(await overflow(), 'hidden');
+  await tap('Exit fullscreen');
+  assert.equal(await page.evaluate(() => document.querySelector('.appTopbar').inert), false);
+});
+
 for (const viewport of [true, false]) {
   test(`visible fullscreen controls stay above drawings in ${viewport ? 'rotated viewport' : 'desktop fullscreen'}`, async t => {
     const {page} = await fixture(t, true, 'coach', viewport);

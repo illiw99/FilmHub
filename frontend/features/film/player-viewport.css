@@ -31,3 +31,18 @@
     box-shadow: none;
   }
 }
+
+/* Unlike a Home Screen app, an iPhone tab needs a real document pan to
+   collapse Safari's bars. Keep the player fixed and background inert. */
+html:has(.viewportFullscreen[data-iphone-pan]) {
+  overflow-y: auto;
+  overscroll-behavior-y: auto;
+}
+body:has(.viewportFullscreen[data-iphone-pan]) {
+  overflow: visible;
+  overscroll-behavior-y: auto;
+  padding-bottom: 160px;
+}
+.fullscreenPlayer.viewportFullscreen[data-iphone-pan] {
+  overflow: clip;
+}

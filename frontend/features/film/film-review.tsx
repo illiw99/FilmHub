@@ -52,10 +52,25 @@ type Props = {
 function fitVisibleViewport(viewer: HTMLElement) {
   const viewport = window.visualViewport;
   if (!viewport) return;
+  const iphoneTab =
+    /iPhone|iPod/.test(navigator.userAgent) &&
+    !(navigator as Navigator & { standalone?: boolean }).standalone &&
+    !window.matchMedia("(display-mode: standalone)").matches;
+  const landscape = window.matchMedia("(orientation: landscape)");
   let frame = 0;
+  let settling: number[] = [];
   function fit() {
     frame = 0;
     if (!viewport || viewport.scale !== 1 || !viewport.width || !viewport.height) return;
+    if (iphoneTab && landscape.matches !== viewer.hasAttribute("data-iphone-pan")) {
+      viewer.toggleAttribute("data-iphone-pan", landscape.matches);
+      if (landscape.matches) {
+        // Leave the root off its scroll boundaries once per rotation. Safari
+        // controls toolbar collapse and may still require an upward swipe.
+        const end = document.documentElement.scrollHeight - window.innerHeight;
+        window.scrollTo(0, Math.max(1, Math.min(window.scrollY, end - 96)));
+      }
+    }
     viewer.style.width = `${viewport.width}px`;
     viewer.style.height = `${viewport.height}px`;
     viewer.style.left = `${viewport.offsetLeft}px`;
@@ -64,17 +79,30 @@ function fitVisibleViewport(viewer: HTMLElement) {
   function scheduleFit() {
     if (!frame) frame = requestAnimationFrame(fit);
   }
+  function rotate() {
+    scheduleFit();
+    // WebKit can finish resizing its toolbars without one last resize event.
+    if (!iphoneTab) return;
+    settling.forEach(clearTimeout);
+    settling = [150, 450, 900].map((delay) => window.setTimeout(scheduleFit, delay));
+  }
   fit();
   viewport.addEventListener("resize", scheduleFit);
   viewport.addEventListener("scroll", scheduleFit);
   window.addEventListener("resize", scheduleFit);
-  window.addEventListener("orientationchange", scheduleFit);
+  window.addEventListener("orientationchange", rotate);
+  window.screen.orientation?.addEventListener("change", rotate);
+  landscape.addEventListener("change", rotate);
   return () => {
     cancelAnimationFrame(frame);
+    settling.forEach(clearTimeout);
+    viewer.removeAttribute("data-iphone-pan");
     viewport.removeEventListener("resize", scheduleFit);
     viewport.removeEventListener("scroll", scheduleFit);
     window.removeEventListener("resize", scheduleFit);
-    window.removeEventListener("orientationchange", scheduleFit);
+    window.removeEventListener("orientationchange", rotate);
+    window.screen.orientation?.removeEventListener("change", rotate);
+    landscape.removeEventListener("change", rotate);
     for (const property of ["width", "height", "left", "top"])
       viewer.style.removeProperty(property);
   };

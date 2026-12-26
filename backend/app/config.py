@@ -36,3 +36,4 @@ SMTP_USERNAME = os.getenv("SMTP_USERNAME", "")
 SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "")
 SMTP_FROM = os.getenv("SMTP_FROM", "filmhub@localhost")
 SMTP_STARTTLS = os.getenv("SMTP_STARTTLS", "true").lower() == "true"
+HEALTH_ALERT_EMAIL = os.getenv("HEALTH_ALERT_EMAIL", "").strip()

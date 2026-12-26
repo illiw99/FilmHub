@@ -955,3 +955,111 @@ test("maintainers add a second team and scope role, tags, filters and removal to
   assert.equal(await role.inputValue(),"player");
   assert.equal(await tags.inputValue(),"Defense");
 });
+
+for (const locale of ["en", "de"]) {
+  test(`maintainer health, alerts and logical storage (${locale})`, async t => {
+    const browser = await chromium.launch({
+      ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}),
+    });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 320, height: 900 } });
+    page.setDefaultTimeout(6000);
+    const de = locale === "de";
+    await page.clock.install();
+    await page.addInitScript(lang => {
+      localStorage.setItem("filmhub-locale", lang);
+      localStorage.setItem("filmhub-theme", lang === "en" ? "light" : "dark");
+    }, locale);
+    const gib = 1024 ** 3;
+    const at = "2026-03-15T12:15:00Z";
+    const snapshot = {
+      checked_at: at,
+      disk: { total_bytes: 100*gib, used_bytes: 96*gib, free_bytes: 4*gib, low: true },
+      worker: { online: false, last_seen: at },
+      queue: { queued: 123, processing: 1, failed: 1, deleting: 3 },
+      processing_failures: [{ id: "film-7", team_id: "one", error: "private" }],
+      email_configured: true, email_delivery_failed: false, alerts: "failed",
+      backups: {
+        backup: { at, success: true, duration_seconds: 45, stale: true },
+        verify: { at, success: false, duration_seconds: 152 },
+      },
+    };
+    let storageReads = 0, fail = false, writes = 0, polls = 0;
+    await page.route("**/config", route => route.fulfill({ json: { apiUrl: base + "/mock-api" } }));
+    await page.route("**/mock-api/**", route => {
+      const path = new URL(route.request().url()).pathname.replace("/mock-api", "");
+      if (path === "/api/me") return route.fulfill({ json: {
+        username: "Maintainer", user_id: "ops", mode: "accounts", is_maintainer: true,
+        role: "coach", team_id: "one", team_name: "Falcons", organizations: [],
+        memberships: [{ team_id: "one", team_name: "Falcons", role: "coach" }],
+      }});
+      if (path === "/admin/teams") return route.fulfill({ json: [{ id: "one", name: "Falcons" }] });
+      if (path.startsWith("/admin/diagnostics") && route.request().method() !== "GET") writes++;
+      if (path === "/admin/diagnostics") {
+        polls++;
+        if (fail) return route.fulfill({ status: 503, json: { detail: "private" } });
+        return route.fulfill({ json: snapshot });
+      }
+      if (path === "/admin/diagnostics/storage") {
+        storageReads++;
+        if (storageReads === 1) return route.fulfill({ status: 503, json: { detail: "private" } });
+        return route.fulfill({ json: [{ id: "club", name: "Far North Club", teams: [
+          { id: "one", name: "Falcons", films: 5, original_bytes: 3*gib, playback_bytes: 2*gib },
+          { id: "two", name: "Thunder".repeat(15), trash: true, films: 1, original_bytes: gib, playback_bytes: 0, incomplete: true },
+        ] }] });
+      }
+      return route.fulfill({ json: [] });
+    });
+    await page.goto(base + "/profile/admin?section=diagnostics");
+    const report = page.locator(".adminDiagnostics");
+    await report.getByText("4 GiB", { exact: true }).waitFor();
+    assert.equal(storageReads, 0);
+    const queueRows = await report.locator(".healthQueue dt").evaluateAll(items =>
+      items.map(item => item.getBoundingClientRect().top)
+    );
+    assert.equal(queueRows[0], queueRows[1]);
+    assert.equal(queueRows[2], queueRows[3]);
+    assert.ok(queueRows[0] < queueRows[2]);
+    assert.equal(await page.locator(".localeSwitch option:checked").innerText(), de ? "DE" : "EN");
+    await report.getByText(de ? "Überfällig" : "Overdue").waitFor();
+    await report.getByText(de ? "Kein Signal vom Worker" : "No worker heartbeat").waitFor();
+    assert.equal(await report.getByRole("progressbar").evaluate(el => el.value / el.max), 0.96);
+    await report.locator("summary").first().press("Enter");
+    const retry = page.getByRole("button", { name: de ? "Erneut versuchen" : "Retry", exact: true });
+    await retry.click();
+    await report.getByText("6 GiB*", { exact: true }).waitFor();
+    await report.getByText(de ? /Papierkorb$/ : /Trash$/).waitFor();
+    await report.locator("summary").last().click();
+    await report.getByText("Film film-7").waitFor();
+    assert.ok(!(await report.innerText()).includes("private"));
+    for (const width of [320, 768, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.evaluate(() => window.scrollTo(0, 0));
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      assert.ok(await report.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    }
+    fail = true;
+    await page.getByRole("button", { name: de ? "Aktualisieren" : "Refresh", exact: true }).click();
+    await retry.waitFor();
+    assert.ok(await report.getByText("4 GiB", { exact: true }).isVisible());
+    fail = false;
+    snapshot.worker.online = true;
+    snapshot.backups = {};
+    snapshot.processing_failures = [];
+    snapshot.queue.failed = 0;
+    snapshot.alerts = "off";
+    snapshot.disk = null;
+    await retry.click();
+    await report.getByText("Worker online").waitFor();
+    await report.getByText(de ? /Speicher nicht verfügbar/ : /Storage unavailable/).waitFor();
+    assert.equal(await report.getByText(de ? "Nicht eingerichtet" : "Not configured").count(), 2);
+    const previousPolls = polls;
+    const previousReads = storageReads;
+    snapshot.queue.queued = 127;
+    await page.clock.fastForward(31000);
+    await report.getByText("127", { exact: true }).waitFor();
+    assert.equal(polls, previousPolls + 1);
+    assert.equal(storageReads, previousReads, "automatic polls skip playback file scans");
+    assert.equal(writes, 0);
+  });
+}

@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field, ValidationError, field_validator, model_v
 from sqlalchemy import case, delete, or_, select, text, update
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
-from . import config
+from . import config, health, health_alerts
 from .db import get_db
 from .organization_memberships import ensure_affiliation, registration_scope
 from .models import Film, Game, PlayPreset, PlaybookOption, FilterPreset
@@ -1781,19 +1781,35 @@ def safe_organization_details(event):
     return {}
 
 
-@router.get("/admin/diagnostics")
-def diagnostics(actor: Identity = Depends(maintainer), db: Session = Depends(get_db)):
-    from .models import Film
+@router.get("/admin/diagnostics/storage")
+def diagnostics_storage(
+    response: Response, actor: Identity = Depends(maintainer), db: Session = Depends(get_db)
+):
+    response.headers["Cache-Control"] = "private, no-store"
+    return health.team_storage(db)
 
+
+@router.get("/admin/diagnostics")
+def diagnostics(
+    response: Response, actor: Identity = Depends(maintainer), db: Session = Depends(get_db)
+):
+    response.headers["Cache-Control"] = "private, no-store"
     return dict(
+        checked_at=now(),
+        disk=health.disk_status(),
+        worker=health.worker_status(),
+        queue=health.queue_status(db),
+        backups=health.backup_status(),
+        alerts=health_alerts.status(),
         email_configured=bool(config.SMTP_HOST),
         email_delivery_failed=_delivery_failed,
         processing_failures=[
-            dict(id=f.id, team_id=f.team_id, error=f.processing_error)
-            for f in db.scalars(
-                select(Film)
+            dict(id=film_id, team_id=team_id, error="Processing failed.")
+            for film_id, team_id in db.execute(
+                select(Film.id, Film.team_id)
                 .join(Team)
                 .where(Film.status == "failed", Team.deleted_at.is_(None))
+                .order_by(Film.created_at.desc(), Film.id)
                 .limit(100)
             )
         ],
@@ -1807,26 +1823,32 @@ def deliver(email, link, subject):
     global _delivery_failed
     if not config.SMTP_HOST:
         return False
+    delivered = send_email(
+        email, subject, f"{subject}\n\n{link}\n\nThis link expires and can be used once."
+    )
+    _delivery_failed = not delivered
+    return delivered
+
+
+def send_email(email, subject, body):
     import smtplib
     import ssl
     from email.message import EmailMessage
 
-    msg = EmailMessage()
-    msg["From"] = config.SMTP_FROM
-    msg["To"] = email
-    msg["Subject"] = subject
-    msg.set_content(f"{subject}\n\n{link}\n\nThis link expires and can be used once.")
     try:
+        msg = EmailMessage()
+        msg["From"] = config.SMTP_FROM
+        msg["To"] = email
+        msg["Subject"] = subject
+        msg.set_content(body)
         with smtplib.SMTP(config.SMTP_HOST, config.SMTP_PORT, timeout=10) as smtp:
             if config.SMTP_STARTTLS:
                 smtp.starttls(context=ssl.create_default_context())
             if config.SMTP_USERNAME:
                 smtp.login(config.SMTP_USERNAME, config.SMTP_PASSWORD)
             smtp.send_message(msg)
-        _delivery_failed = False
         return True
-    except (OSError, smtplib.SMTPException):
-        _delivery_failed = True
+    except (OSError, ValueError, smtplib.SMTPException):
         return False
 
 

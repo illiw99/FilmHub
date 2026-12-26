@@ -12,6 +12,7 @@ import time
 from sqlalchemy import case, delete, func, select
 from . import config
 from .db import SessionLocal
+from .health import safe_worker_lock
 from .models import Clip, Comment, DrawingScene, Film
 from .accounts import Identity, audit
 from .account_models import Team, now as utc_now
@@ -67,7 +68,7 @@ def probe_duration(source: Path):
     return None
 
 
-def transcode(source: Path, destination: Path, on_progress=None):
+def transcode(source: Path, destination: Path, on_progress=None, heartbeat=None):
     # Only local file inputs: an uploaded playlist cannot request remote URLs.
     command = [
         config.FFMPEG_PATH,
@@ -128,6 +129,8 @@ def transcode(source: Path, destination: Path, on_progress=None):
             command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
         )
         while True:
+            if heartbeat:
+                heartbeat()
             remaining = config.TRANSCODE_TIMEOUT_SECONDS - (time.monotonic() - started)
             if remaining <= 0:
                 raise subprocess.TimeoutExpired(command, config.TRANSCODE_TIMEOUT_SECONDS)
@@ -204,7 +207,9 @@ def cleanup_film(db, film):
         for suffix in (".playback.mp4", ".pending.mp4", ".pending.progress")
         if film.filename.endswith(suffix)
     ]
-    if film.filename == ".worker.lock" or db.scalar(
+    if film.filename.startswith(
+        (".worker.lock", ".backup-status.json", ".health-alert-")
+    ) or db.scalar(
         select(Film.id)
         .where(
             Film.id != film.id,
@@ -280,7 +285,7 @@ def purge_next(db, cooldowns):
         return False
 
 
-def process_next(sessions=SessionLocal, deletion_cooldowns=None):
+def process_next(sessions=SessionLocal, deletion_cooldowns=None, heartbeat=None):
     cooldowns = deletion_cooldowns if deletion_cooldowns is not None else {}
     now = time.monotonic()
     for film_id in list(cooldowns):
@@ -344,7 +349,12 @@ def process_next(sessions=SessionLocal, deletion_cooldowns=None):
             except Exception:
                 logger.warning("Could not persist progress for film %s", film_id, exc_info=True)
 
-        transcode(config.MEDIA_ROOT / filename, temporary, on_progress=report_progress)
+        transcode(
+            config.MEDIA_ROOT / filename,
+            temporary,
+            on_progress=report_progress,
+            **({"heartbeat": heartbeat} if heartbeat else {}),
+        )
         os.replace(temporary, destination)  # Same volume: never serve partial output.
         with sessions() as db:
             worker_session(db)
@@ -369,12 +379,35 @@ def main():
     logging.basicConfig(level=logging.INFO)
     config.MEDIA_ROOT.mkdir(parents=True, exist_ok=True)
     # Prevent another worker from requeuing an active job. Linux home-server target.
-    with (config.MEDIA_ROOT / ".worker.lock").open("a") as lock:
+    descriptor = os.open(
+        config.MEDIA_ROOT / ".worker.lock",
+        os.O_APPEND | os.O_CREAT | os.O_WRONLY | os.O_NOFOLLOW | os.O_NONBLOCK,
+        0o600,
+    )
+    with os.fdopen(descriptor, "a") as lock:
+        if not safe_worker_lock(os.fstat(lock.fileno())):
+            raise OSError("Unsafe worker lock; check media storage.")
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        next_update = 0
+
+        def heartbeat():
+            nonlocal next_update
+            if time.monotonic() >= next_update:
+                next_update = time.monotonic() + 15
+                try:
+                    # A second link could appear after startup. Do not touch shared files.
+                    if not safe_worker_lock(os.fstat(lock.fileno())):
+                        raise OSError
+                    os.utime(lock.fileno())
+                except OSError:
+                    logger.warning("Cannot update worker heartbeat; check media storage.")
+
+        heartbeat()
         recover_interrupted()
         deletion_cooldowns = {}
         while True:
-            if not process_next(deletion_cooldowns=deletion_cooldowns):
+            heartbeat()
+            if not process_next(deletion_cooldowns=deletion_cooldowns, heartbeat=heartbeat):
                 time.sleep(3)
 
 

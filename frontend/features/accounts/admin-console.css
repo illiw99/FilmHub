@@ -529,21 +529,120 @@ html[data-theme] .adminTable .adminPermission[aria-pressed="true"] {
 .auditDetails li + li {
   margin-top: 4px;
 }
+.healthHeading,
+.healthWorker,
+.healthRetry,
+.healthBackup {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--ui-space-2);
+}
 .adminDiagnostics {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--admin-gap);
   margin-top: var(--admin-gap);
-  align-items: start;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
 }
-.adminDiagnostics h3 + .adminStatus {
-  margin-top: 12px;
+.adminDiagnostics .adminSurface {
+  display: grid;
+  align-content: start;
+  gap: var(--ui-space-3);
 }
-.adminDiagnostics .invitationList li {
-  grid-template-columns: minmax(0, 1fr);
+.adminDiagnostics :is(small, dt),
+.healthHeading small {
+  color: var(--theme-muted);
+  font-size: 13px;
 }
-.adminDiagnostics .adminFailure {
-  margin-top: 8px;
+.healthMetrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-space-2);
+  margin: 0;
+}
+.healthMetrics div {
+  flex: 1 1 85px;
+}
+.healthQueue {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+@media (max-width: 360px) {
+  .adminHeading h1 > .actionIcon {
+    display: none;
+  }
+}
+@media (max-width: 500px) {
+  .healthQueue {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.healthMetrics dd {
+  margin: var(--ui-space-1) 0 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+.adminDiagnostics progress {
+  display: block;
+  width: 100%;
+  height: 9px;
+  accent-color: var(--theme-accent);
+}
+.healthBackup small,
+.healthTeam small {
+  flex-basis: 100%;
+}
+.healthBackup + .healthBackup,
+.adminDiagnostics details {
+  border-top: 1px solid var(--theme-border);
+}
+.healthBackup + .healthBackup {
+  padding-top: var(--ui-space-3);
+}
+.adminDiagnostics summary {
+  padding-block: 12px;
+  color: var(--theme-accent);
+  font-weight: 600;
+  cursor: pointer;
+}
+.adminDiagnostics summary:focus-visible {
+  outline: 2px solid var(--theme-focus);
+  outline-offset: 2px;
+}
+.healthBreakdown,
+.healthFailures {
+  max-height: 24rem;
+  overflow-y: auto;
+  padding-inline-end: var(--ui-space-2);
+}
+.healthBreakdown h4,
+.healthTeam {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--ui-space-1) var(--ui-space-2);
+  margin: 0;
+  padding: var(--ui-space-2);
+}
+.healthBreakdown h4 {
+  background: var(--theme-raised);
+  margin-top: var(--ui-space-2);
+}
+.healthFailures {
+  margin-bottom: 0;
+  padding-left: 1.25rem;
+}
+.healthFailures small {
+  display: block;
+}
+.healthFailures li + li {
+  margin-top: var(--ui-space-2);
+}
+.adminDiagnostics .adminFailure,
+.healthRetry {
   color: var(--theme-danger);
 }
 

@@ -12,6 +12,7 @@ import { useConfirm } from "../../components/confirmation";
 import { EmptyState, LoadingState } from "../../components/content-state";
 import ActionIcon from "../../components/action-icon";
 import { Button, IconButton } from "../../components/ui";
+import SystemHealth from "./system-health";
 import AuditHistory, { type Audit } from "./audit-history";
 
 import { useEffect, useState, type FormEvent } from "react";
@@ -74,11 +75,6 @@ function currentSection(): AdminTab {
   return legacyTabs.find(([name]) => name === section)?.[0] ?? "users";
 }
 
-type Diagnostics = {
-  email_configured: boolean;
-  email_delivery_failed: boolean;
-  processing_failures: { id: string; team_id: string; error: string }[];
-};
 type LinkResult = { link: string; expires_at: string; delivered?: boolean };
 
 export default function AdminConsole({
@@ -140,7 +136,7 @@ export default function AdminConsole({
   const [users, setUsers] = useState<User[]>([]);
   const [invitations, setInvitations] = useState<Invitation[]>([]);
   const [audit, setAudit] = useState<Audit[]>([]);
-  const [diagnostics, setDiagnostics] = useState<Diagnostics | null>(null);
+  const [revision, setRevision] = useState(0);
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
   const busy = saving || loading;
@@ -217,15 +213,13 @@ export default function AdminConsole({
         ),
   );
   async function refresh() {
-    const [nextUsers, nextInvites, nextAudit, nextDiagnostics, nextTeams, nextOrganizations] =
-      await Promise.all([
-        apiJson<User[]>(`${api}/admin/users`),
-        apiJson<Invitation[]>(`${api}/admin/invitations`),
-        apiJson<Audit[]>(`${api}/admin/audit`),
-        apiJson<Diagnostics>(`${api}/admin/diagnostics`),
-        apiJson<Team[]>(`${api}/admin/teams`),
-        onOrganizations ? apiJson<PlatformOrganization[]>(`${api}/admin/organizations`) : undefined,
-      ]);
+    const [nextUsers, nextInvites, nextAudit, nextTeams, nextOrganizations] = await Promise.all([
+      apiJson<User[]>(`${api}/admin/users`),
+      apiJson<Invitation[]>(`${api}/admin/invitations`),
+      apiJson<Audit[]>(`${api}/admin/audit`),
+      apiJson<Team[]>(`${api}/admin/teams`),
+      onOrganizations ? apiJson<PlatformOrganization[]>(`${api}/admin/organizations`) : undefined,
+    ]);
     setOrganizations(nextOrganizations);
     const names = new Map(nextOrganizations?.map((org) => [org.id, org.name]));
     setTeams(
@@ -261,7 +255,7 @@ export default function AdminConsole({
     setUsers(normalizedUsers);
     setInvitations(nextInvites);
     setAudit(nextAudit);
-    setDiagnostics(nextDiagnostics);
+    setRevision((value) => value + 1);
     return normalizedUsers;
   }
   async function saveTags(user: User, draft: TagDraft, version: number = draft.version) {
@@ -587,14 +581,14 @@ export default function AdminConsole({
           </Button>
         </section>
       )}
-      {loading && diagnostics && (
+      {loading && revision > 0 && (
         <p role="status" className="srOnly">
           {t("Loading administration…")}
         </p>
       )}
-      {loading && !diagnostics ? (
+      {loading && !revision ? (
         <LoadingState label={t("Loading administration…")} />
-      ) : !diagnostics && error ? null : (
+      ) : !revision && error ? null : (
         <div
           id="admin-panel"
           role="tabpanel"
@@ -1421,79 +1415,7 @@ export default function AdminConsole({
               organizations={organizations}
             />
           )}
-          {tab === "diagnostics" && (
-            <>
-              <h2>{t("Operations")}</h2>
-              <p>
-                {t("Processing status and recent failures, separate from account audit history.")}
-              </p>
-              {diagnostics && (
-                <>
-                  <div className="adminDiagnostics">
-                    <section className="adminSurface">
-                      <h3>
-                        <ActionIcon name="mail" />
-                        {t("Email delivery:")}
-                      </h3>
-                      <p
-                        className="adminStatus"
-                        data-state={
-                          diagnostics.email_delivery_failed
-                            ? "disabled"
-                            : diagnostics.email_configured
-                              ? "active"
-                              : "inactive"
-                        }
-                      >
-                        <strong>
-                          {t(diagnostics.email_configured ? "SMTP configured" : "Manual links")}
-                        </strong>
-                      </p>
-                      {diagnostics.email_delivery_failed && (
-                        <p className="adminFailure">
-                          {t(
-                            "Latest delivery attempt failed. Share links manually and check SMTP settings.",
-                          )}
-                        </p>
-                      )}
-                    </section>
-                    <section className="adminSurface">
-                      <h3>
-                        <ActionIcon name="activity" />
-                        {t("Processing failures")}{" "}
-                        <span className="adminTotal">{diagnostics.processing_failures.length}</span>
-                      </h3>
-                      {diagnostics.processing_failures.length === 0 ? (
-                        <p className="adminStatus" data-state="active">
-                          {t("No processing failures.")}
-                        </p>
-                      ) : (
-                        <ul className="invitationList">
-                          {diagnostics.processing_failures.map((item) => (
-                            <li key={item.id}>
-                              <div>
-                                <strong>
-                                  {t("Film")} {item.id}
-                                </strong>
-                                <small>
-                                  {t("Team")}:{" "}
-                                  {teams.find((team) => team.id === item.team_id)?.name ??
-                                    item.team_id}
-                                </small>
-                                <p className="adminFailure">
-                                  {item.error || t("Processing failed.")}
-                                </p>
-                              </div>
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </section>
-                  </div>
-                </>
-              )}
-            </>
-          )}
+          {tab === "diagnostics" && <SystemHealth api={api} revision={revision} teams={teams} />}
         </div>
       )}
     </section>

@@ -25,13 +25,15 @@ from sqlalchemy.orm import Session
 
 from . import config, pcloud
 from .db import engine, get_db as health_db
+from .health_alerts import monitoring
 from .models import Clip, Comment, Film, Game, PlayPreset, PlaybookOption
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     config.MEDIA_ROOT.mkdir(parents=True, exist_ok=True)
-    yield
+    async with monitoring():
+        yield
     engine.dispose()
 
 

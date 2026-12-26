@@ -10,15 +10,20 @@ import SharedFilePicker, {
 import type { Film } from "../../lib/types";
 import { Button } from "../../components/ui";
 
+// Let the server finish its bounded retries before timing out the link check.
+const linkCheckTimeoutMs = 55_000;
+const transientErrors: TranslationKey[] = [
+  "Could not reach pCloud. Try again.",
+  "The pCloud video download timed out.",
+  "Incomplete pCloud download. Try again.",
+];
 const shareErrors: TranslationKey[] = [
+  ...transientErrors,
   "Enter a public pCloud link.",
   "The pCloud link does not contain a valid share code.",
   "Incorrect pCloud password.",
-  "Could not reach pCloud. Try again.",
   "This pCloud share is too large. Share a smaller folder.",
   "Video no longer available. Open the link again.",
-  "The pCloud video download timed out.",
-  "Incomplete pCloud download. Try again.",
   "Video exceeds the configured upload limit.",
 ];
 
@@ -56,11 +61,11 @@ async function importVideo(api: string, access: Access, fileid: string, gameId: 
         throw new RemoteTransferError("Session unavailable. Refresh before importing.");
       throw new RemoteTransferError(cloudError(reason.message));
     }
-    if (
-      reason instanceof ApiResponseError &&
-      shareErrors.some((detail) => reason.message === detail)
-    )
-      throw new RemoteTransferError(cloudError(reason.message));
+    if (reason instanceof ApiResponseError) {
+      // Only a known provider failure confirms the server did not save the file.
+      const key = transientErrors.find((detail) => reason.message === detail);
+      if (key) throw new RemoteTransferError(key, true);
+    }
     throw new RemoteTransferError("Connection lost. Check the library before retrying this file.");
   }
 }
@@ -98,11 +103,15 @@ export default function PCloudPicker({
     setError(undefined);
     setShare(undefined);
     try {
-      const result = await apiJson<SharedFiles>(api + "/api/pcloud/resolve", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ link: link.trim(), password: password || undefined }),
-      });
+      const result = await apiJson<SharedFiles>(
+        api + "/api/pcloud/resolve",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ link: link.trim(), password: password || undefined }),
+        },
+        linkCheckTimeoutMs,
+      );
       if (
         !Array.isArray(result?.files) ||
         typeof result.name !== "string" ||

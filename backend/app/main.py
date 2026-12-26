@@ -2,9 +2,9 @@ from sqlalchemy.exc import IntegrityError
 from contextlib import asynccontextmanager
 from datetime import date, datetime
 from pathlib import Path
-from typing import Literal
+from typing import BinaryIO, Literal
 from uuid import uuid4
-from collections.abc import Iterable
+from collections.abc import Callable
 
 from fastapi import (
     APIRouter,
@@ -594,6 +594,13 @@ def upload_film(
     suffix = extensions.get(video.content_type or "")
     if not suffix or Path(video.filename or "").suffix.lower() != suffix:
         raise HTTPException(415, "Use an MP4 or WebM video with the matching file type.")
+
+    def write_to(target: BinaryIO):
+        while chunk := video.file.read(1024 * 1024):
+            if target.tell() + len(chunk) > config.MAX_UPLOAD_BYTES:
+                raise HTTPException(413, "Video exceeds the configured upload limit.")
+            target.write(chunk)
+
     try:
         return save_video(
             db,
@@ -603,7 +610,7 @@ def upload_film(
             video.filename or "",
             video.content_type,
             suffix,
-            iter(lambda: video.file.read(1024 * 1024), b""),
+            write_to,
             opponent.strip(),
             notes.strip(),
         )
@@ -622,7 +629,7 @@ def import_pcloud_video(
         raise HTTPException(404, "Game not found.")
     # Don't hold a database connection or team lock during a remote transfer.
     db.rollback()
-    with pcloud.download(payload) as (filename, chunks):
+    with pcloud.download(payload) as (filename, write_to):
         suffix = Path(filename).suffix.lower()
         title = Path(filename).stem.strip()[:120] or "Untitled play"
         return save_video(
@@ -633,7 +640,7 @@ def import_pcloud_video(
             filename,
             pcloud.TYPES[suffix],
             suffix,
-            chunks,
+            write_to,
             revalidate=request,
         )
 
@@ -646,7 +653,7 @@ def save_video(
     original: str,
     content_type: str,
     suffix: str,
-    chunks: Iterable[bytes],
+    write_to: Callable[[BinaryIO], None],
     opponent: str = "",
     notes: str = "",
     *,
@@ -654,16 +661,12 @@ def save_video(
 ):
     film_id = str(uuid4())
     path = config.MEDIA_ROOT / (film_id + suffix)
-    size = 0
     created = False
     try:
         with path.open("xb") as target:
             created = True
-            for chunk in chunks:
-                size += len(chunk)
-                if size > config.MAX_UPLOAD_BYTES:
-                    raise HTTPException(413, "Video exceeds the configured upload limit.")
-                target.write(chunk)
+            write_to(target)
+            size = target.tell()
         if size == 0:
             raise HTTPException(422, "The video file is empty.")
         if revalidate is not None:

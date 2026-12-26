@@ -742,6 +742,8 @@ const german = {
   "Skipped unsupported or empty files": "Nicht unterstützte oder leere Dateien übersprungen",
   "Add to queue": "Zur Warteschlange hinzufügen",
   "Importing…": "Import läuft…",
+  "Import paused.": "Import pausiert.",
+  "Retry and continue": "Erneut versuchen & weiter",
   "Session unavailable. Refresh before importing.":
     "Einheit nicht verfügbar. Aktualisiere die Seite vor dem Import.",
   "Enter a public pCloud link.": "Gib einen öffentlichen pCloud-Link ein.",

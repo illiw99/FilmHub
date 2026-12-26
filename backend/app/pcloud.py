@@ -1,11 +1,13 @@
 """Read-only public pCloud shares. Never accept a client-supplied download URL."""
 
-from collections.abc import Iterator
+from collections.abc import Callable
 from contextlib import contextmanager
+from email.utils import parsedate_to_datetime
 import json
 from pathlib import Path
 import re
-from time import monotonic
+from time import monotonic, sleep, time
+from typing import BinaryIO
 from urllib.parse import parse_qs, urlsplit
 
 from fastapi import HTTPException
@@ -24,6 +26,11 @@ TYPES = {".mp4": "video/mp4", ".webm": "video/webm"}
 MAX_METADATA = 8 * 1024 * 1024
 MAX_ENTRIES = 10_000
 MAX_DEPTH = 32
+ATTEMPTS = 3
+RESOLVE_TIMEOUT = 40
+IMPORT_TIMEOUT = 540
+UNAVAILABLE = "Could not reach pCloud. Try again."
+INCOMPLETE = "Incomplete pCloud download. Try again."
 
 
 class Share(BaseModel, extra="forbid"):
@@ -56,25 +63,94 @@ def credentials(share: Share):
     return host, params
 
 
-def api_request(client, method, params):
-    # POST body only: keep the share code and password out of URLs and access logs.
-    with client.stream("POST", "/" + method, data=params) as response:
-        response.raise_for_status()
-        data = bytearray()
-        for chunk in response.iter_bytes(65536):
-            if len(data) + len(chunk) > MAX_METADATA:
-                raise HTTPException(413, "This pCloud share is too large. Share a smaller folder.")
-            data.extend(chunk)
-    result = json.loads(data)
-    if not isinstance(result, dict):
-        raise ValueError
-    if result.get("result") != 0:
-        if result.get("result") == 2258 or "password" in str(result.get("error")).lower():
-            if "linkpassword" in params:
-                raise HTTPException(400, "Incorrect pCloud password.")
-            raise HTTPException(400, "pCloud password required.")
-        raise HTTPException(400, "Could not open this pCloud link.")
-    return result
+class TemporaryFailure(Exception):
+    """Only raised for safe-to-repeat provider reads, never a Film Hub write."""
+
+    def __init__(self, detail=UNAVAILABLE, retry_after=None):
+        self.detail = detail
+        self.retry_after = retry_after
+
+
+def retry_delay(value: str | None) -> float:
+    if not value:
+        return 0
+    try:
+        if value.isascii() and value.isdigit():
+            return float(value)
+        return max(0, parsedate_to_datetime(value).timestamp() - time())
+    except (ValueError, TypeError, OverflowError, OSError):
+        return 0
+
+
+def check_response(response):
+    if response.status_code in {408, 429, 500, 502, 503, 504}:
+        raise TemporaryFailure(retry_after=response.headers.get("retry-after"))
+    response.raise_for_status()
+
+
+def remaining(deadline):
+    seconds = deadline - monotonic()
+    if seconds <= 0:
+        raise HTTPException(504, "The pCloud video download timed out.")
+    return seconds
+
+
+def retry_read(operation: Callable, deadline: float):
+    for attempt in range(ATTEMPTS):
+        remaining(deadline)
+        try:
+            return operation()
+        except (httpx.NetworkError, httpx.TimeoutException, httpx.RemoteProtocolError):
+            failure = TemporaryFailure()
+        except TemporaryFailure as error:
+            failure = error
+        except (httpx.HTTPError, ValueError, RecursionError):
+            # Invalid payloads and non-transient statuses are terminal. Never
+            # relay a provider error, signed URL or credential to the caller.
+            raise HTTPException(502, UNAVAILABLE) from None
+        delay = max(0.5 * 2**attempt, retry_delay(failure.retry_after))
+        # Never retry sooner than instructed, or spend the rest of the upload
+        # window waiting on a provider that asked us to come back much later.
+        if attempt + 1 == ATTEMPTS or delay > 10 or delay >= remaining(deadline):
+            raise HTTPException(502, failure.detail) from None
+        sleep(delay)
+
+
+def timeout(deadline):
+    seconds = remaining(deadline)
+    return httpx.Timeout(min(20, seconds), connect=min(6, seconds))
+
+
+def api_request(client, method, params, deadline):
+    # These POSTs only read pCloud metadata. Never expose the code/password
+    # in URLs or access logs, or replay a Film Hub import request.
+    def request():
+        with client.stream(
+            "POST", "/" + method, data=params, timeout=timeout(deadline)
+        ) as response:
+            check_response(response)
+            data = bytearray()
+            for chunk in response.iter_bytes():
+                remaining(deadline)
+                if len(data) + len(chunk) > MAX_METADATA:
+                    raise HTTPException(
+                        413, "This pCloud share is too large. Share a smaller folder."
+                    )
+                data.extend(chunk)
+        result = json.loads(data)
+        if not isinstance(result, dict):
+            raise ValueError
+        if result.get("result") == 5002:  # No servers available
+            raise TemporaryFailure()
+        if result.get("result") != 0:
+            if result.get("result") == 2258 or "password" in str(result.get("error")).lower():
+                if "linkpassword" in params:
+                    raise HTTPException(400, "Incorrect pCloud password.")
+                raise HTTPException(400, "pCloud password required.")
+            raise HTTPException(400, "Could not open this pCloud link.")
+        return result
+
+    return retry_read(request, deadline)
 
 
 def videos(root):
@@ -125,11 +201,11 @@ def videos(root):
     return dict(name=root["name"], folder=bool(root.get("isfolder")), files=files, skipped=skipped)
 
 
-def download_url(client, params, fileid=None):
+def download_urls(client, params, deadline, fileid=None):
     data = {**params, "forcedownload": 1}
     if fileid:
         data["fileid"] = fileid
-    result = api_request(client, "getpublinkdownload", data)
+    result = api_request(client, "getpublinkdownload", data, deadline)
     hosts = result.get("hosts")
     path = result.get("path")
     if (
@@ -140,38 +216,55 @@ def download_url(client, params, fileid=None):
         or "\\" in path
         or any(ord(char) < 32 for char in path)
     ):
-        raise ValueError
+        raise HTTPException(502, UNAVAILABLE)
+    servers = []
     for host in hosts:
-        if isinstance(host, str) and re.fullmatch(r"[a-z0-9-]+\.pcloud\.com", host):
-            return f"https://{host}{path}"
-    raise ValueError
+        if (
+            isinstance(host, str)
+            and re.fullmatch(r"[a-z0-9-]+\.pcloud\.com", host)
+            and host not in servers
+        ):
+            servers.append(host)
+            if len(servers) == ATTEMPTS:
+                break
+    if not servers:
+        raise HTTPException(502, UNAVAILABLE)
+    return (f"https://{host}{path}" for host in servers)
 
 
 @contextmanager
-def open_share(share: Share):
+def open_share(share: Share, deadline: float):
     host, params = credentials(share)
-    try:
-        with httpx.Client(
-            base_url=f"https://{host}",
-            timeout=httpx.Timeout(20, connect=6),
-            follow_redirects=False,
-        ) as client:
-            info = api_request(client, "showpublink", params)
-            yield client, params, videos(info.get("metadata"))
-    except (httpx.HTTPError, ValueError, RecursionError):
-        raise HTTPException(502, "Could not reach pCloud. Try again.") from None
+    with httpx.Client(base_url=f"https://{host}", follow_redirects=False) as client:
+        info = api_request(client, "showpublink", params, deadline)
+        try:
+            manifest = videos(info.get("metadata"))
+        except (ValueError, RecursionError):
+            raise HTTPException(502, UNAVAILABLE) from None
+        # The caller also runs its database transaction here. Do not label
+        # errors from that transaction as provider failures.
+        yield client, params, manifest
 
 
 def resolve(share: Share):
-    with open_share(share) as (client, params, result):
-        # Keep the optional direct download for existing public single-file clients.
-        if not result["folder"] and result["files"] and not share.password:
-            result.update(url=download_url(client, params), filename=result["name"])
-        return result
+    deadline = monotonic() + RESOLVE_TIMEOUT
+    try:
+        with open_share(share, deadline) as (client, params, result):
+            # Keep the optional direct download for existing public single-file clients.
+            if not result["folder"] and result["files"] and not share.password:
+                result.update(
+                    url=next(download_urls(client, params, deadline)), filename=result["name"]
+                )
+            return result
+    except HTTPException as error:
+        if error.status_code != 504:
+            raise
+        # The user is still browsing, not downloading a video yet.
+        raise HTTPException(504, UNAVAILABLE) from None
 
 
-def read_video(response, expected: int | None) -> Iterator[bytes]:
-    response.raise_for_status()
+def write_video(response, expected: int | None, target: BinaryIO, deadline: float):
+    check_response(response)
     media_type = response.headers.get("content-type", "").split(";")[0].strip().lower()
     if media_type.startswith("text/") or media_type in {"application/json", "application/xml"}:
         raise ValueError
@@ -184,26 +277,50 @@ def read_video(response, expected: int | None) -> Iterator[bytes]:
     ):
         raise ValueError
     total = 0
-    deadline = monotonic() + 540
-    for chunk in response.iter_bytes(1024 * 1024):
+    for chunk in response.iter_bytes():
+        remaining(deadline)
         total += len(chunk)
-        if monotonic() > deadline:
-            raise HTTPException(504, "The pCloud video download timed out.")
-        yield chunk
+        if total > config.MAX_UPLOAD_BYTES:
+            raise HTTPException(413, "Video exceeds the configured upload limit.")
+        if expected is not None and total > expected:
+            raise HTTPException(502, INCOMPLETE)
+        target.write(chunk)
+    remaining(deadline)
     if not total or (expected is not None and total != expected) or (size >= 0 and size != total):
-        raise HTTPException(502, "Incomplete pCloud download. Try again.")
+        raise TemporaryFailure(INCOMPLETE)
 
 
 @contextmanager
 def download(share: Import):
     # Resolve again at transfer time. Never import another share's file, trust a
     # browser-provided media name/size or reuse an expired temporary download.
-    with open_share(share) as (client, params, result):
+    deadline = monotonic() + IMPORT_TIMEOUT
+    with open_share(share, deadline) as (client, params, result):
         file = next((f for f in result["files"] if f["fileid"] == share.fileid), None)
         if not file:
             raise HTTPException(404, "Video no longer available. Open the link again.")
         if (file["size"] or 0) > config.MAX_UPLOAD_BYTES:
             raise HTTPException(413, "Video exceeds the configured upload limit.")
-        url = download_url(client, params, share.fileid if result["folder"] else None)
-        with client.stream("GET", url, headers={"Accept-Encoding": "identity"}) as response:
-            yield file["name"], read_video(response, file["size"])
+
+        def write_to(target: BinaryIO):
+            urls = iter(())
+
+            def transfer():
+                nonlocal urls
+                url = next(urls, None)
+                if url is None:
+                    urls = download_urls(
+                        client, params, deadline, share.fileid if result["folder"] else None
+                    )
+                    url = next(urls)
+                # Reuse the exclusive, uncommitted file, not any partial bytes.
+                target.seek(0)
+                target.truncate()
+                with client.stream(
+                    "GET", url, headers={"Accept-Encoding": "identity"}, timeout=timeout(deadline)
+                ) as response:
+                    write_video(response, file["size"], target, deadline)
+
+            retry_read(transfer, deadline)
+
+        yield file["name"], write_to

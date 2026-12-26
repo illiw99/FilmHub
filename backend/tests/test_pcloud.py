@@ -75,6 +75,8 @@ class Provider:
 @pytest.fixture
 def provider(monkeypatch):
     service = Provider()
+    service.delays = []
+    monkeypatch.setattr(pcloud, "sleep", service.delays.append)
     client = httpx.Client
     monkeypatch.setattr(
         pcloud.httpx,
@@ -102,6 +104,7 @@ def test_private_folder_resolve_then_import_into_current_team(accounts, provider
         result = client.post(RESOLVE, json=payload, headers=ORIGIN)
         assert result.status_code == 400
         assert result.json() == {"detail": detail}
+    assert not provider.delays and len(provider.calls) == 2
     result = client.post(RESOLVE, json=PROTECTED, headers=ORIGIN)
     assert result.status_code == 200 and result.headers["cache-control"] == "private, no-store"
     assert result.json() == {
@@ -286,3 +289,193 @@ def test_bad_upstream_responses_cannot_redirect_or_return_markup(accounts, provi
             assert client.post(IMPORT, json=payload, headers=ORIGIN).status_code == 502
         assert not list(config.MEDIA_ROOT.iterdir())
         assert not client.get("/api/films").json()
+
+
+def test_temporary_metadata_and_link_failures_recover_during_one_request(accounts, provider):
+    client, _ = accounts
+    login(client)
+    provider.metadata = FILE
+    responses = iter(
+        [
+            httpx.ConnectTimeout("temporary"),
+            httpx.Response(429, headers={"Retry-After": "2"}),
+            httpx.Response(200, json={"result": 0, "metadata": FILE}),
+            httpx.Response(200, json={"result": 5002}),
+            httpx.Response(503),
+            httpx.Response(200, json=CDN),
+        ]
+    )
+
+    def handle(request):
+        provider.calls.append(request.url.path)
+        result = next(responses)
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    provider.handle = handle
+    response = client.post(RESOLVE, json=PUBLIC_FILE, headers=ORIGIN)
+    assert response.status_code == 200
+    assert response.json()["url"] == "https://c63.pcloud.com/publink/file.mp4"
+    assert provider.calls == ["/showpublink"] * 3 + ["/getpublinkdownload"] * 3
+    assert provider.delays == [0.5, 2, 0.5, 1]
+
+
+def test_retry_limit_and_terminal_provider_responses(accounts, provider):
+    client, _ = accounts
+    login(client)
+    for result, status, count in [
+        (httpx.Response(408), 502, 3),
+        (httpx.Response(429, headers={"Retry-After": "600"}), 502, 1),
+        (httpx.Response(403), 502, 1),
+        (httpx.Response(200, json={"result": 4000}), 400, 1),
+        (httpx.Response(200, json={"result": 2009}), 400, 1),
+        (httpx.Response(200, content=b"not JSON"), 502, 1),
+    ]:
+        calls = []
+
+        def handle(request):
+            calls.append(request)
+            return result
+
+        provider.handle = handle
+        response = client.post(RESOLVE, json=PROTECTED, headers=ORIGIN)
+        assert response.status_code == status
+        assert len(calls) == count
+        assert "fakeCode" not in response.text and PROTECTED["password"] not in response.text
+    assert provider.delays == [0.5, 1]
+
+
+class InterruptedVideo(httpx.SyncByteStream):
+    def __iter__(self):
+        yield b"partial!"
+        raise httpx.ReadError("connection dropped")
+
+
+def test_retry_uses_alternate_server_then_fresh_link_without_duplicate_writes(accounts, provider):
+    client, sessions = accounts
+    login(client)
+    provider.password = PROTECTED["password"]
+    game_id = new_game(client)
+    payload = {**PROTECTED, "game_id": game_id, "fileid": "3"}
+    links = iter(
+        [
+            {
+                **CDN,
+                "hosts": ["invalid.test", "one.pcloud.com", "one.pcloud.com", "two.pcloud.com"],
+            },
+            {**CDN, "hosts": ["fresh.pcloud.com"], "path": "/refreshed"},
+        ]
+    )
+    downloads = []
+
+    def handle(request):
+        if request.method == "POST":
+            if request.url.path == "/getpublinkdownload":
+                provider.download = next(links)
+            return Provider.handle(provider, request)
+        assert not request.content
+        downloads.append(str(request.url))
+        if len(downloads) == 1:
+            return httpx.Response(200, stream=InterruptedVideo())
+        if len(downloads) == 2:
+            return httpx.Response(200, content=b"short")
+        return httpx.Response(200, content=provider.content)
+
+    provider.handle = handle
+
+    result = client.post(IMPORT, json=payload, headers=ORIGIN)
+    assert result.status_code == 201 and result.json()["size_bytes"] == 8
+    assert downloads == [
+        "https://one.pcloud.com/publink/file.mp4",
+        "https://two.pcloud.com/publink/file.mp4",
+        "https://fresh.pcloud.com/refreshed",
+    ]
+    assert provider.delays == [0.5, 1]
+    assert [r.url.path for r in provider.calls] == [
+        "/showpublink",
+        "/getpublinkdownload",
+        "/getpublinkdownload",
+    ]
+    with sessions() as db:
+        film = db.scalars(select(Film).filter_by(game_id=game_id)).one()
+        event = db.scalars(select(Audit).filter_by(action="film.upload")).one()
+        assert event.target == film.id == result.json()["id"]
+        assert list(config.MEDIA_ROOT.iterdir()) == [config.MEDIA_ROOT / film.filename]
+        assert (config.MEDIA_ROOT / film.filename).read_bytes() == provider.content
+
+
+def test_interrupted_download_cleanup_and_revalidation_after_retry(accounts, provider):
+    client, sessions = accounts
+    login(client)
+    payload = {**SHARE, "game_id": new_game(client), "fileid": "3"}
+    downloads = []
+
+    def handle(request):
+        if request.method == "POST":
+            return Provider.handle(provider, request)
+        downloads.append(request)
+        if len(downloads) <= 4:
+            return httpx.Response(200, stream=InterruptedVideo())
+        with sessions.begin() as db:
+            db.get(Membership, "admin").role = "player"
+        return httpx.Response(200, content=provider.content)
+
+    provider.handle = handle
+
+    assert client.post(IMPORT, json=payload, headers=ORIGIN).status_code == 502
+    assert len(downloads) == 3 and not list(config.MEDIA_ROOT.iterdir())
+    assert client.post(IMPORT, json=payload, headers=ORIGIN).status_code == 403
+    assert len(downloads) == 5 and not list(config.MEDIA_ROOT.iterdir())
+    assert not client.get("/api/films").json()
+    with sessions() as db:
+        assert not db.scalar(select(Audit).filter_by(action="film.upload"))
+
+
+def test_automatic_recovery_keeps_one_import_deadline(accounts, provider, monkeypatch):
+    client, _ = accounts
+    login(client)
+    payload = {**SHARE, "game_id": new_game(client), "fileid": "3"}
+    clock = 0
+    monkeypatch.setattr(pcloud, "monotonic", lambda: clock)
+    downloads = []
+
+    def handle(request):
+        nonlocal clock
+        if request.method == "POST":
+            return Provider.handle(provider, request)
+        downloads.append(request)
+        if len(downloads) == 1:
+            clock += pcloud.IMPORT_TIMEOUT - 4
+            return httpx.Response(504)
+        assert request.extensions["timeout"]["read"] == 4
+        clock += 5
+        return httpx.Response(200, content=provider.content)
+
+    provider.handle = handle
+    assert client.post(IMPORT, json=payload, headers=ORIGIN).status_code == 504
+    assert len(downloads) == 2 and not list(config.MEDIA_ROOT.iterdir())
+
+
+def test_resolve_link_and_manifest_share_deadline(accounts, provider, monkeypatch):
+    client, _ = accounts
+    login(client)
+    clock = 0
+    monkeypatch.setattr(pcloud, "monotonic", lambda: clock)
+    requests = []
+
+    def handle(request):
+        nonlocal clock
+        requests.append(request.url.path)
+        if request.url.path == "/showpublink":
+            clock += pcloud.RESOLVE_TIMEOUT - 2
+            return httpx.Response(200, json={"result": 0, "metadata": FILE})
+        assert request.extensions["timeout"]["read"] == 2
+        clock += 3
+        return httpx.Response(200, json=CDN)
+
+    provider.handle = handle
+    response = client.post(RESOLVE, json=PUBLIC_FILE, headers=ORIGIN)
+    assert response.status_code == 504
+    assert response.json() == {"detail": "Could not reach pCloud. Try again."}
+    assert requests == ["/showpublink", "/getpublinkdownload"]

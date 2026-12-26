@@ -43,6 +43,14 @@ export default function UploadPlays({
   const fileInputId = useId();
   const [items, setItems] = useState<Item[]>([]);
   const pendingCount = items.filter((item) => item.status !== "uploaded").length;
+  const resumeQueue =
+    pendingCount > 1 &&
+    items.some(
+      (item) =>
+        item.status === "failed" &&
+        item.error instanceof RemoteTransferError &&
+        item.error.canResume,
+    );
   const canReorder = items.every((item) => item.status !== "uploaded");
   const hasRemote = items.some((item) => item.source && !(item.source instanceof File));
   useEffect(() => {
@@ -360,7 +368,9 @@ export default function UploadPlays({
       )}
       {message && (
         <p role="status" className="muted">
-          {message}
+          {resumeQueue && !busy
+            ? `${t("Import paused.")} ${items.length - pendingCount}/${items.length} ${t("uploaded").toLocaleLowerCase(locale)}`
+            : message}
         </p>
       )}
       {(busy || pendingCount > 0) && (
@@ -374,13 +384,15 @@ export default function UploadPlays({
               ? hasRemote
                 ? t("Importing…") + " " + (items.length - pendingCount) + "/" + items.length
                 : t("Uploading…")
-              : hasRemote
-                ? locale === "de"
-                  ? `${pendingCount} ${pendingCount === 1 ? "Clip" : "Clips"} importieren`
-                  : `Import ${pendingCount} ${pendingCount === 1 ? "clip" : "clips"}`
-                : locale === "de"
-                  ? `${pendingCount} ${pendingCount === 1 ? "Clip" : "Clips"} hochladen`
-                  : `Upload ${pendingCount} ${pendingCount === 1 ? "clip" : "clips"}`}
+              : resumeQueue
+                ? t("Retry and continue") + " (" + pendingCount + ")"
+                : hasRemote
+                  ? locale === "de"
+                    ? `${pendingCount} ${pendingCount === 1 ? "Clip" : "Clips"} importieren`
+                    : `Import ${pendingCount} ${pendingCount === 1 ? "clip" : "clips"}`
+                  : locale === "de"
+                    ? `${pendingCount} ${pendingCount === 1 ? "Clip" : "Clips"} hochladen`
+                    : `Upload ${pendingCount} ${pendingCount === 1 ? "clip" : "clips"}`}
           </Button>
           {busy && (
             <Button

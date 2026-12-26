@@ -45,7 +45,11 @@ In **Add clips → pCloud**, paste a shared file or folder link and select
 the MP4 or WebM clips, add them to the queue, check the order and start the
 import. The server downloads the selected files directly, one at a time.
 **Stop after current file** leaves the remaining queue ready to resume.
-If a link expires, open a fresh link and select only the missing files.
+Temporary pCloud errors are retried automatically. If a batch still pauses,
+choose **Retry and continue** to resume without uploading completed clips again.
+If the connection to Film Hub itself was lost, check the session before
+retrying: the server may already have saved the clip. If a link expires,
+open a fresh link and select only the missing files.
 
 Film Hub keeps the uploaded source alongside its playback copy. The playback copy is H.264 video capped at 1080p with AAC audio and fast-start metadata; retaining the source supports recovery and future re-encoding. Deleting a play removes both copies.
 

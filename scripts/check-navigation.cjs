@@ -795,6 +795,42 @@ test('pCloud password challenge, nested folders and explicit queue retry preserv
   assert.equal(await panel.locator('.queueFile small').filter({hasText:'uploaded'}).count(),2);
 });
 
+test('pCloud paused batch resumes once in order and skips completed files',async t=>{
+  const {page,films}=await fixture(t);
+  const files=['1','2','3'].map(fileid=>({fileid,name:'Clip '+fileid+'.mp4',size:1024,folders:[]}));
+  const imports=[];
+  await page.route('**/mock-api/api/pcloud/resolve',route=>route.fulfill({json:{name:'Practice',files,skipped:0}}));
+  await page.route('**/mock-api/api/pcloud/import',route=>{
+    const {fileid,game_id}=route.request().postDataJSON();
+    assert.equal(game_id,'fixture-session');
+    imports.push(fileid);
+    if(imports.length===2)return route.fulfill({status:502,json:{detail:'Could not reach pCloud. Try again.'}});
+    return route.fulfill({status:201,json:{...films[0],id:'import-'+fileid}});
+  });
+  await page.goto(base+'/sessions/fixture-session');
+  await page.getByRole('button',{name:'Add clips',exact:true}).click();
+  const panel=page.locator('#add-plays-panel');
+  const button=name=>panel.getByRole('button',{name,exact:true});
+  await panel.getByRole('button',{name:/pCloud/}).click();
+  await panel.getByLabel('pCloud file or folder link').fill('https://e.pcloud.link/sample');
+  await button('Open link').click();
+  await button('Add to queue (3)').click();
+  await button('Import 3 clips').click();
+  await button('Retry and continue (2)').waitFor();
+  assert.deepEqual(imports,['1','2']);
+  await page.setViewportSize({width:320,height:780});
+  await page.locator('.localeSwitch select').selectOption('de');
+  await panel.getByText('Import pausiert. 1/3 hochgeladen',{exact:true}).waitFor();
+  const resume=button('Erneut versuchen & weiter (2)');
+  await resume.waitFor();
+  assert.ok(await resume.evaluate(el=>el.getBoundingClientRect().right<=innerWidth && el.scrollWidth<=el.clientWidth+1));
+  await resume.click();
+  await panel.getByText('2 hochgeladen.',{exact:true}).waitFor();
+  assert.deepEqual(imports,['1','2','2','3']);
+  assert.equal(await panel.locator('.queueFile small').filter({hasText:'Hochgeladen'}).count(),3);
+  assert.equal(await panel.getByRole('alert').count(),0);
+});
+
 test('pCloud import errors use the current language, not the one used when queueing', async t=>{
   const {page}=await fixture(t);
   const video={fileid:'1',name:'Practice.mp4',folders:[],size:800};

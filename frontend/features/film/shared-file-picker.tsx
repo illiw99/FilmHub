@@ -16,7 +16,10 @@ export type SharedFiles = {
 };
 // Keep provider errors translatable if the locale changes while a file is queued.
 export class RemoteTransferError extends Error {
-  constructor(readonly key: TranslationKey) {
+  constructor(
+    readonly key: TranslationKey,
+    readonly canResume = false,
+  ) {
     super(key);
   }
 }

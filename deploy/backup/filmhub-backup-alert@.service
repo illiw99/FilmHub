@@ -1,0 +1,8 @@
+[Unit]
+Description=Notify the local administrator of a failed Film Hub %i job
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/mail -s "Film Hub %i failed on %H" root
+StandardInput=data
+StandardInputText=Inspect journalctl -u filmhub-backup@%i.service and confirm a successful retry.

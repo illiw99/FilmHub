@@ -1,0 +1,10 @@
+[Unit]
+Description=Restore and test Film Hub on the first of each month
+
+[Timer]
+OnCalendar=*-*-01 05:00:00 UTC
+Persistent=yes
+Unit=filmhub-backup@verify.service
+
+[Install]
+WantedBy=timers.target

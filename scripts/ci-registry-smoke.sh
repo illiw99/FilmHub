@@ -97,4 +97,8 @@ with SessionLocal.begin() as db:
 print(json.dumps({"id": player, "password": password}))
 PYTHON
   NAVIGATION_BASE_URL="http://127.0.0.1:$WEB_PORT" node --test scripts/check-navigation.cjs
+  if [[ ${2:-} == --backup && ${GITHUB_ACTIONS:-} == true ]]; then
+    # Reading Docker's host-side volume mountpoint requires root on Linux.
+    sudo -n /usr/bin/python3 -I deploy/backup/ci_smoke.py "$project"
+  fi
 fi

@@ -1,0 +1,10 @@
+[Unit]
+Description=Back up Film Hub daily
+
+[Timer]
+OnCalendar=*-*-* 02:00:00 UTC
+Persistent=yes
+Unit=filmhub-backup@backup.service
+
+[Install]
+WantedBy=timers.target

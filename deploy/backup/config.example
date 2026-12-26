@@ -1,0 +1,7 @@
+# Root-only systemd EnvironmentFile, not a Portainer stack environment file.
+FILMHUB_PROJECT=film-hub-home
+FILMHUB_FILM_VOLUME=flag-football-film-hub-home_film_data
+RESTIC_REPOSITORY=sftp:filmhub-vault:/backups/filmhub
+RESTIC_PASSWORD_FILE=/etc/filmhub-backup/password
+# Set to 1 after inspecting the dedicated repository and running a successful drill.
+FILMHUB_PRUNE=0

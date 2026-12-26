@@ -1,0 +1,22 @@
+[Unit]
+Description=Film Hub %i job
+After=docker.service network-online.target
+Wants=network-online.target
+Requires=docker.service
+OnFailure=filmhub-backup-alert@%i.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/filmhub-backup/config
+StateDirectory=filmhub-backup
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/filmhub-backup
+ExecStart=/usr/bin/python3 -I /opt/filmhub-backup/filmhub.py %i
+TimeoutStartSec=20h
+TimeoutStopSec=5min
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7

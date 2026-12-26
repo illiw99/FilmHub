@@ -34,10 +34,12 @@ jobs:
       - run: bash scripts/check.sh
       - run: python scripts/check-agents.py
       - run: python scripts/check-devcontainer-instructions.py
-      - name: Install browser test dependencies
+      - run: python -m unittest discover -s deploy/backup -v
+      - name: Install browser and recovery test dependencies
         run: |
           npm install --prefix "$RUNNER_TEMP/browser" --no-package-lock playwright@1.56.1
           "$RUNNER_TEMP/browser/node_modules/.bin/playwright" install --with-deps chromium
+          sudo apt-get install -y --no-install-recommends restic
       - name: Build production images and smoke disposable stack
         env:
           FILMHUB_IMAGE_TAG: sha-${{ github.sha }}
@@ -52,7 +54,7 @@ jobs:
           docker build --platform linux/amd64 --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --label "org.opencontainers.image.revision=$GITHUB_SHA" -f frontend/Dockerfile.home -t "$FILMHUB_IMAGE_PREFIX/frontend:$FILMHUB_IMAGE_TAG" frontend
           docker run --rm --network none --entrypoint cat "$FILMHUB_IMAGE_PREFIX/backend:$FILMHUB_IMAGE_TAG" /app/LICENSE | cmp - LICENSE
           docker run --rm --network none --entrypoint cat "$FILMHUB_IMAGE_PREFIX/frontend:$FILMHUB_IMAGE_TAG" /app/public/filmhub-license.txt | cmp - LICENSE
-          NODE_PATH="$RUNNER_TEMP/browser/node_modules" bash scripts/ci-registry-smoke.sh --browser
+          NODE_PATH="$RUNNER_TEMP/browser/node_modules" bash scripts/ci-registry-smoke.sh --browser --backup
       - name: Export the checked production images
         env:
           FILMHUB_IMAGE_TAG: sha-${{ github.sha }}

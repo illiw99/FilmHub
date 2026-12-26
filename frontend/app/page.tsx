@@ -4,6 +4,7 @@ import { EmptyState, LibraryLoading, LoadingState } from "../components/content-
 import { useConfirm, useConfirmationScope } from "../components/confirmation";
 import ActionIcon from "../components/action-icon";
 import SessionSelect from "../components/session-select";
+import { IconButton } from "../components/ui";
 import SessionNavigation, {
   useCompactReview,
   type SessionView,
@@ -297,7 +298,10 @@ function FilmRoom({
   }, [ownerKey]);
   const [screen, setScreen] = useState<"library" | "watch">("library");
   const [navigationReady, setNavigationReady] = useState(false);
-  const [creating, setCreating] = useState(false);
+  const [libraryEditor, setLibraryEditor] = useState<"new" | { id: string } | null>(null);
+  const creating = libraryEditor === "new";
+  const librarySession =
+    libraryEditor && !creating ? games.find((item) => item.id === libraryEditor.id) : undefined;
   const [editingGame, setEditingGame] = useState(false);
   const [libraryFiltersOpen, setLibraryFiltersOpen] = useState(false);
   const [gameView, setGameView] = useState<SessionView>("clips");
@@ -486,7 +490,7 @@ function FilmRoom({
   function applyLocation(location: FilmLocation) {
     profileOrigin.current = null;
     setAccountPage(accountPath());
-    setCreating(false);
+    setLibraryEditor(null);
     setEditingGame(false);
     setGameView("clips");
     setActionFilmId(null);
@@ -1034,7 +1038,11 @@ function FilmRoom({
 
   function saveSession(session: Game) {
     revision.current += 1;
-    setGames((items) => [session, ...items.filter((item) => item.id !== session.id)]);
+    setGames((items) =>
+      items.some((item) => item.id === session.id)
+        ? items.map((item) => (item.id === session.id ? session : item))
+        : [session, ...items],
+    );
   }
   function assignedPlays(moved: Film[]) {
     const byId = new Map(moved.map((film) => [film.id, film]));
@@ -1207,7 +1215,10 @@ function FilmRoom({
   }
   const tagSuggestions = [
     ...new Map(
-      games.flatMap((item) => item.tags || []).map((tag) => [tag.toLowerCase(), tag]),
+      [...games.flatMap((item) => item.tags || []), ...tagFilters].map((tag) => [
+        tag.toLowerCase(),
+        tag,
+      ]),
     ).values(),
   ].sort((a, b) => a.localeCompare(b));
   const entries = [
@@ -1314,7 +1325,7 @@ function FilmRoom({
       aria-expanded={creating}
       onClick={(event) => {
         sessionOpener.current = event.currentTarget;
-        setCreating(true);
+        setLibraryEditor("new");
       }}
     >
       <ActionIcon name="add" />
@@ -1875,21 +1886,28 @@ function FilmRoom({
                   )}
                   {coach && (
                     <>
-                      {creating && (
+                      {(creating || librarySession) && (
                         <SessionDialog
-                          title={t("New session")}
+                          title={t(creating ? "New session" : "Edit session")}
+                          fallbackFocusId="library-search"
                           busy={busy}
                           returnFocus={sessionOpener.current}
-                          onClose={() => setCreating(false)}
+                          onClose={() => setLibraryEditor(null)}
                         >
                           <SessionForm
+                            key={librarySession?.id}
+                            session={librarySession}
                             api={api}
-                            onCancel={() => setCreating(false)}
+                            onCancel={() => setLibraryEditor(null)}
                             suggestions={tagSuggestions}
                             disabled={busy || loading}
                             onBusyChange={setBusy}
                             onSaved={(session) => {
                               saveSession(session);
+                              if (librarySession) {
+                                setLibraryEditor(null);
+                                return;
+                              }
                               selectGame(session.id);
                               setShowUpload(true);
                               setMessage("");
@@ -1962,7 +1980,11 @@ function FilmRoom({
                           onChange={(e) => setSeasonFilter(e.target.value)}
                         >
                           <option value="">{t("All seasons")}</option>
-                          {[...new Set(games.map((game) => game.season).filter(Boolean))]
+                          {[
+                            ...new Set(
+                              [...games.map((game) => game.season), seasonFilter].filter(Boolean),
+                            ),
+                          ]
                             .sort()
                             .map((season) => (
                               <option key={season}>{season}</option>
@@ -2034,60 +2056,88 @@ function FilmRoom({
                           (t) => t.value === item.session_type,
                         )?.label;
                         return (
-                          <button
-                            key={item.id || "ungrouped"}
-                            className="gameRow"
-                            disabled={busy}
-                            onClick={() => selectGame(item.id)}
-                          >
-                            <span className="gameGlyph" aria-hidden="true">
-                              <ControlIcon name="play" />
-                            </span>
-                            <span className="gameRowTitle">
-                              <strong>{item.title}</strong>
-                              <small>
-                                {item.played_on
-                                  ? sessionDate(item.played_on)
-                                  : item.id
-                                    ? t("Date not set")
-                                    : t("Assign to a session")}
-                                {item.week != null ? ` · ${t("Week")} ${item.week}` : ""}
-                                {teams && teams !== item.title ? ` · ${teams}` : ""}
-                              </small>
-                            </span>
-                            <span className="gameRowKindSlot">
-                              {item.id && kindLabel && (
-                                <span className="gameRowKind">
-                                  {t(kindLabel as TranslationKey)}
-                                </span>
-                              )}
-                            </span>
-                            <span className="gameRowCount">
-                              {item.count}{" "}
-                              {locale === "de"
-                                ? item.count === 1
-                                  ? "Clip"
-                                  : "Clips"
-                                : item.count === 1
-                                  ? "clip"
-                                  : "clips"}
-                              {failed > 0 && (
+                          <div key={item.id || "ungrouped"} className="gameListEntry">
+                            <button
+                              type="button"
+                              className="gameRow"
+                              disabled={busy}
+                              onClick={() => selectGame(item.id)}
+                            >
+                              <span className="gameGlyph" aria-hidden="true">
+                                <ControlIcon name="play" />
+                              </span>
+                              <span className="gameRowTitle">
+                                <strong>{item.title}</strong>
                                 <small>
-                                  {locale === "de"
-                                    ? `${failed} fehlgeschlagen`
-                                    : `${failed} failed`}
+                                  {item.played_on
+                                    ? sessionDate(item.played_on)
+                                    : item.id
+                                      ? t("Date not set")
+                                      : t("Assign to a session")}
+                                  {item.week != null && (
+                                    <>
+                                      {" "}
+                                      ·{" "}
+                                      <span className="gameRowWeek">
+                                        {t("Week")} {item.week}
+                                      </span>
+                                    </>
+                                  )}
+                                  {teams && teams !== item.title ? ` · ${teams}` : ""}
                                 </small>
-                              )}
-                              {pending > 0 && (
-                                <small>
-                                  {locale === "de"
-                                    ? `${pending} in Bearbeitung`
-                                    : `${pending} processing`}
-                                </small>
-                              )}
-                            </span>
-                            <span aria-hidden="true">›</span>
-                          </button>
+                              </span>
+                              <span className="gameRowKindSlot">
+                                {item.id && kindLabel && (
+                                  <span className="gameRowKind">
+                                    {t(kindLabel as TranslationKey)}
+                                  </span>
+                                )}
+                              </span>
+                              <span className="gameRowCount">
+                                {item.count}{" "}
+                                {locale === "de"
+                                  ? item.count === 1
+                                    ? "Clip"
+                                    : "Clips"
+                                  : item.count === 1
+                                    ? "clip"
+                                    : "clips"}
+                                {failed > 0 && (
+                                  <small>
+                                    {locale === "de"
+                                      ? `${failed} fehlgeschlagen`
+                                      : `${failed} failed`}
+                                  </small>
+                                )}
+                                {pending > 0 && (
+                                  <small>
+                                    {locale === "de"
+                                      ? `${pending} in Bearbeitung`
+                                      : `${pending} processing`}
+                                  </small>
+                                )}
+                              </span>
+                              <span aria-hidden="true" className="gameRowEnd">
+                                {coach && item.id ? null : "›"}
+                              </span>
+                            </button>
+                            {coach && item.id && (
+                              <IconButton
+                                label={t("Edit session details")}
+                                className="gameRowEdit"
+                                aria-description={item.title}
+                                aria-haspopup="dialog"
+                                aria-expanded={librarySession?.id === item.id}
+                                disabled={busy || loading}
+                                onClick={(event) => {
+                                  sessionOpener.current = event.currentTarget;
+                                  setLibraryEditor({ id: item.id });
+                                }}
+                              >
+                                <ActionIcon name="rename" />
+                              </IconButton>
+                            )}
+                          </div>
                         );
                       })}
                       {!entries.length &&

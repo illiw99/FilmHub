@@ -5024,12 +5024,124 @@ test('library and session tabs share the clip frame gutters', async t => {
   }
 });
 
+test('session row edit stays in the filtered library and returns focus in both languages', async t=>{
+  for(const [role,locale,width] of [['coach','en',1440],['manager','de',320]]){
+    const {page,games}=await fixture(t,true,role);
+    const de=locale==='de';
+    Object.assign(games[0],{season:'League',week:3,tags:['Youth']});
+    const writes=[];
+    await page.route('**/mock-api/api/games/fixture-session',route=>{
+      assert.equal(route.request().method(),'PUT');
+      const body=route.request().postDataJSON();
+      writes.push(body);
+      if(writes.length===1) return route.fulfill({status:500,json:{detail:'Save failed'}});
+      return route.fulfill({json:Object.assign(games[0],body)});
+    });
+    await page.setViewportSize({width,height:720});
+    await page.goto(base);
+    if(de) await page.getByLabel('Language').selectOption('de');
+    const list=page.locator('.gameList');
+    const actionName=de?'Einheit bearbeiten':'Edit session details';
+    const row=list.locator('.gameListEntry').filter({hasText:'Practice'});
+    const open=row.locator('.gameRow');
+    const pencil=row.getByRole('button',{name:actionName,exact:true});
+    await pencil.waitFor();
+    assert.equal(await list.getByRole('button',{name:actionName,exact:true}).count(),2);
+    assert.equal(await list.locator('button button').count(),0);
+    assert.equal(await list.locator('.gameListEntry').filter({hasText:/Ungrouped uploads|Nicht zugeordnete Uploads/}).locator('.gameRowEdit').count(),0);
+    assert.equal(await pencil.getAttribute('aria-description'),'Practice Fixture');
+    await page.locator('.libraryFilterButton').click();
+    const season=page.locator('.sessionFilters select').last();
+    await season.selectOption('League');
+    const tag=page.locator('.sessionFilters').getByRole('button',{name:'Youth'});
+    await tag.click();
+    const search=page.locator('#library-search');
+    await search.fill('Practice');
+    const dialog=page.locator('.sessionDialog');
+    const name=dialog.getByLabel(de?'Trainingsname':'Training name');
+    const week=dialog.getByLabel(de?'Woche':'Week',{exact:true});
+    const save=dialog.getByRole('button',{name:de?'Einheit speichern':'Save session'});
+    const closed=async()=>{
+      await dialog.waitFor({state:'detached'});
+      await page.waitForFunction(()=>document.activeElement?.classList.contains('gameRowEdit'));
+      assert.ok(await pencil.evaluate(el=>el===document.activeElement));
+      assert.equal(page.url(),base+'/');
+      assert.equal(await search.inputValue(),'Practice');
+      assert.equal(await season.inputValue(),'League');
+      assert.equal(await tag.getAttribute('aria-pressed'),'true');
+    };
+    await open.focus();
+    await page.keyboard.press('Tab');
+    assert.ok(await pencil.evaluate(el=>el===document.activeElement));
+    await page.keyboard.press('Enter');
+    assert.equal(await name.inputValue(),'Practice Fixture');
+    assert.equal(await week.inputValue(),'3');
+    assert.equal(await dialog.locator('.transferOpen').count(),0);
+    await name.fill('Discard me');
+    await page.keyboard.press('Escape');
+    await closed();
+    await pencil.click();
+    assert.equal(await name.inputValue(),'Practice Fixture');
+    await dialog.getByRole('button',{name:de?'Abbrechen':'Cancel'}).click();
+    await closed();
+    assert.equal(writes.length,0);
+    await pencil.click();
+    await name.fill('Practice revised');
+    await week.fill('4');
+    await save.click();
+    await dialog.getByRole('alert').getByText('Save failed').waitFor();
+    assert.equal(await name.inputValue(),'Practice revised');
+    await save.click();
+    await closed();
+    assert.equal(writes.length,2);
+    assert.equal(writes[1].week,4);
+    assert.match(await open.textContent(),de?/Practice revised.*Woche 4/:/Practice revised.*Week 4/);
+    await pencil.click();
+    await name.fill('Changed');
+    await dialog.locator('input[name=season]').fill('New league');
+    await dialog.locator('.sessionTag button').click();
+    await save.click();
+    await dialog.waitFor({state:'detached'});
+    await page.waitForFunction(()=>document.activeElement?.id==='library-search');
+    assert.equal(await list.locator('.gameRow').count(),0);
+    assert.equal(await search.inputValue(),'Practice');
+    assert.equal(await season.inputValue(),'League');
+    assert.equal(await tag.getAttribute('aria-pressed'),'true');
+    await page.getByRole('button',{name:de?'Filter zurücksetzen':'Clear filters',exact:true}).click();
+    await page.getByRole('button',{name:/Changed/}).click();
+    await page.waitForURL(base+'/sessions/fixture-session?play=fixture-play-1');
+    await page.getByRole('heading',{name:'Changed',exact:true}).waitFor();
+    await page.getByRole('button',{name:actionName,exact:true}).first().click();
+    assert.equal(await name.inputValue(),'Changed');
+    assert.equal(await dialog.locator('.transferOpen').count(),Number(role==='manager'));
+  }
+});
+
+test('session row edit is unavailable to players even with statistics access',async t=>{
+  const {page,identity}=await fixture(t,true,'player');
+  identity.can_edit_stats=true;
+  await page.goto(base);
+  const open=page.getByRole('button',{name:/Practice Fixture/});
+  await open.waitFor();
+  assert.equal(await page.locator('.gameRowEdit').count(),0);
+  await open.click();
+  await page.waitForURL(base+'/sessions/fixture-session?play=fixture-play-1');
+  assert.equal(await page.getByRole('button',{name:'Edit session details'}).count(),0);
+});
+
 test('session row tracks align on desktop and narrow screens', async t => {
   const { page } = await fixture(t);
   await page.goto(base);
   await page.getByRole('button', {name:/Practice Fixture/}).waitFor();
-  for (const width of [1440, 768, 390, 320]) {
+  for (const width of [1440, 768, 601, 541, 421, 390, 320]) {
     await page.setViewportSize({width, height:800});
+    const actions=await page.locator('.gameRowEdit').evaluateAll(buttons=>buttons.map(button=>{
+      const rect=button.getBoundingClientRect();
+      const main=button.previousElementSibling.getBoundingClientRect();
+      return {x:rect.x,wide:rect.width>=44&&rect.height>=44,beside:main.right<=rect.left+1&&rect.top>=main.top&&rect.bottom<=main.bottom};
+    }));
+    assert.equal(actions.length,2);
+    assert.ok(actions.every(action=>action.wide && action.beside && action.x===actions[0].x));
     const positions = await page.locator('.gameRow').evaluateAll(rows => rows.map(row => {
       const bounds = selector => row.querySelector(selector).getBoundingClientRect().x;
       return [bounds('.gameRowKindSlot'), bounds('.gameRowCount'), row.lastElementChild.getBoundingClientRect().x];

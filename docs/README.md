@@ -54,6 +54,11 @@ Removing a season from the choices does not rename past sessions or remove
 their videos. Those sessions still appear in season filters. Add tags and
 notes as needed. Creating a session from the library opens **Add clips**.
 
+Coaches and club managers can use the **pencil** on a session row to edit
+it without opening the player. Saving keeps the current library filters.
+Select the rest of the row to watch clips. To move or copy a session,
+open it first and use **Edit session details** there.
+
 When editing an older session you can keep the original title and participants
 without having to reconstruct the matchup. When changing the kind, check any
 warning about details that will be replaced before saving.

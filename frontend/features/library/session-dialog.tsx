@@ -10,12 +10,14 @@ export default function SessionDialog({
   busy,
   onClose,
   returnFocus,
+  fallbackFocusId,
   children,
 }: {
   title: string;
   busy: boolean;
   onClose: () => void;
   returnFocus?: HTMLElement | null;
+  fallbackFocusId?: string;
   children: ReactNode;
 }) {
   const { t } = useLocale();
@@ -26,7 +28,11 @@ export default function SessionDialog({
     dialog?.showModal();
     return () => {
       dialog?.close();
-      setTimeout(() => previous?.focus(), 0);
+      setTimeout(() => {
+        if (previous?.isConnected) previous.focus();
+        // An edited row may no longer match the library's active filters.
+        else if (fallbackFocusId) document.getElementById(fallbackFocusId)?.focus();
+      }, 0);
     };
   }, []);
   return (

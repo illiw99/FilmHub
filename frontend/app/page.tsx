@@ -3,6 +3,7 @@
 import { EmptyState, LibraryLoading, LoadingState } from "../components/content-state";
 import { useConfirm, useConfirmationScope } from "../components/confirmation";
 import ActionIcon from "../components/action-icon";
+import { SessionSort, useSessionSort } from "../features/library/session-sort";
 import SessionSelect from "../components/session-select";
 import { IconButton } from "../components/ui";
 import SessionNavigation, {
@@ -206,6 +207,7 @@ function FilmRoom({
   const [profileError, setProfileError] = useState("");
   const profileOrigin = useRef<string | null>(null);
   const profileButton = useRef<HTMLButtonElement>(null);
+  const focusSortPreference = useRef(false);
   const [identity, setIdentity] = useState<Identity | null>(null);
   const [teamChanged, setTeamChanged] = useState(false);
   const [teamPending, setTeamPending] = useState(false);
@@ -319,7 +321,11 @@ function FilmRoom({
   const [seasonFilter, setSeasonFilter] = useState("");
   const [typeFilter, setTypeFilter] = useState("");
   const [tagFilters, setTagFilters] = useState<string[]>([]);
-  const [librarySort, setLibrarySort] = useState("recent");
+  const {
+    sort: librarySort,
+    setSort: setLibrarySort,
+    preference: sortPreference,
+  } = useSessionSort(identity);
   const [clipSearchKey, setClipSearchKey] = useState(0);
   const [clipTerms, setClipTerms] = useState<string[]>([]);
   const [clipFields, setClipFields] = useState<Partial<Record<FilterField, string>>>({});
@@ -553,8 +559,9 @@ function FilmRoom({
     }
   }
 
-  function openProfile() {
+  function openProfile(preferences = false) {
     if (teamsFromProfile) return window.history.back();
+    focusSortPreference.current = preferences;
     // Keep the live room mounted so uploads, playback position and drafts survive Back.
     const current = new URL(window.location.href);
     const origin = accountPage ? accountOrigin() : filmUrl(readFilmLocation(current), current);
@@ -562,7 +569,7 @@ function FilmRoom({
     window.history.pushState(
       { filmhubProfile: origin, filmhubManagement: accountPage },
       "",
-      "/profile",
+      preferences ? "/profile?tab=preferences" : "/profile",
     );
     setAccount({ page: "/profile", underneath: accountPage });
   }
@@ -613,6 +620,10 @@ function FilmRoom({
     setPlayIntent(false);
     document.querySelectorAll("video").forEach((video) => video.pause());
     window.scrollTo({ top: 0 });
+    if (focusSortPreference.current) {
+      focusSortPreference.current = false;
+      document.getElementById("default-session-sort")?.focus();
+    }
   }, [accountPage]);
 
   useEffect(() => {
@@ -1608,7 +1619,7 @@ function FilmRoom({
             title={t("My profile")}
             aria-current={profileOpen ? "page" : undefined}
             disabled={teamPending}
-            onClick={profileOpen ? closeAccountPage : openProfile}
+            onClick={profileOpen ? closeAccountPage : () => openProfile()}
           >
             <Avatar api={api} identity={identity} />
           </button>
@@ -1701,6 +1712,7 @@ function FilmRoom({
       {(profileOpen || teamsFromProfile || photoBusy || profileSaving) && identity && (
         <div hidden={!profileOpen}>
           <ProfilePage
+            sortPreference={sortPreference}
             key={identity.user_id ?? identity.username}
             api={api}
             identity={identity}
@@ -2016,6 +2028,7 @@ function FilmRoom({
                       value={libraryQuery}
                       onChange={(event) => setLibraryQuery(event.target.value)}
                     />
+                    <SessionSort value={librarySort} onChange={setLibrarySort} />
                     <button
                       type="button"
                       className="secondary libraryFilterButton"
@@ -2046,20 +2059,6 @@ function FilmRoom({
                   {libraryFiltersOpen && (
                     <div className="sessionFilters" id="session-filters">
                       <label>
-                        {t("Sort library")}
-                        <SessionSelect
-                          id="library-sort"
-                          value={librarySort}
-                          onChange={(event) => setLibrarySort(event.target.value)}
-                        >
-                          <option value="recent">{t("Recent")}</option>
-                          <option value="oldest">{t("Oldest first")}</option>
-                          <option value="title">{t("Title A–Z")}</option>
-                          <option value="week-asc">{t("Week ascending")}</option>
-                          <option value="week-desc">{t("Week descending")}</option>
-                        </SessionSelect>
-                      </label>
-                      <label>
                         {t("Season")}
                         <SessionSelect
                           value={seasonFilter}
@@ -2077,43 +2076,55 @@ function FilmRoom({
                         value={typeFilter}
                         onChange={setTypeFilter}
                       />
-                      {(tagSuggestions.length > 0 || hasSessionFilters) && (
-                        <div className="sessionFilterExtras">
-                          {tagSuggestions.length > 0 && (
-                            <div className="sessionFilterTags">
-                              <span>{t("Tags")}</span>
-                              <div className="sessionTags">
-                                {tagSuggestions.map((tag) => (
-                                  <button
-                                    type="button"
-                                    key={tag.toLowerCase()}
-                                    className="sessionTag"
-                                    aria-pressed={tagFilters.includes(tag)}
-                                    onClick={() =>
-                                      setTagFilters((current) =>
-                                        current.includes(tag)
-                                          ? current.filter((item) => item !== tag)
-                                          : [...current, tag],
-                                      )
-                                    }
-                                  >
-                                    {tag}
-                                  </button>
-                                ))}
-                              </div>
+                      <div className="sessionFilterExtras">
+                        {tagSuggestions.length > 0 && (
+                          <div className="sessionFilterTags">
+                            <span>{t("Tags")}</span>
+                            <div className="sessionTags">
+                              {tagSuggestions.map((tag) => (
+                                <button
+                                  type="button"
+                                  key={tag.toLowerCase()}
+                                  className="sessionTag"
+                                  aria-pressed={tagFilters.includes(tag)}
+                                  onClick={() =>
+                                    setTagFilters((current) =>
+                                      current.includes(tag)
+                                        ? current.filter((item) => item !== tag)
+                                        : [...current, tag],
+                                    )
+                                  }
+                                >
+                                  {tag}
+                                </button>
+                              ))}
                             </div>
-                          )}
-                          {hasSessionFilters && entries.length > 0 && (
-                            <button
-                              type="button"
-                              className="secondary labelledTool"
-                              onClick={clearSessionFilters}
-                            >
-                              <ActionIcon name="reset" /> {t("Clear filters")}
-                            </button>
-                          )}
-                        </div>
-                      )}
+                          </div>
+                        )}
+                        <p className="sessionSortHint">
+                          {t("Set your default order in")}{" "}
+                          <a
+                            href="/profile?tab=preferences"
+                            onClick={(event) => {
+                              if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey)
+                                return;
+                              event.preventDefault();
+                              openProfile(true);
+                            }}
+                          >
+                            {t("Profile")} → {t("Preferences")}
+                          </a>
+                        </p>
+                        {hasSessionFilters && entries.length > 0 && (
+                          <button
+                            type="button"
+                            className="secondary labelledTool"
+                            onClick={clearSessionFilters}
+                          >
+                            <ActionIcon name="reset" /> {t("Clear filters")}
+                          </button>
+                        )}
+                      </div>
                     </div>
                   )}
                   {loading && hasLibrary && (

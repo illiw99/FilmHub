@@ -3466,10 +3466,10 @@ html[data-theme] .filmApp .sessionSelect select:hover:not(:disabled) {
 }
 .sessionFilters {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 3fr);
+  grid-template-columns: minmax(180px, 1fr) minmax(0, 3fr);
   align-items: end;
-  gap: var(--ui-space-4);
-  padding: var(--ui-space-4);
+  gap: var(--ui-space-3) var(--ui-space-4);
+  padding: var(--ui-space-3);
   margin: var(--ui-space-3) 0;
   background: var(--theme-surface);
   border: 1px solid var(--theme-border);
@@ -3486,15 +3486,22 @@ html[data-theme] .filmApp .sessionSelect select:hover:not(:disabled) {
 }
 .sessionFilters .segmentedField .segments {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: var(--ui-space-1);
-  height: auto;
-  padding: 3px;
-  background: var(--theme-raised);
+  grid-template-columns: repeat(6, max-content);
+  align-items: center;
+  gap: var(--ui-space-2);
+  min-height: 42px;
+  padding: 0;
+  border: 0;
+  background: transparent;
 }
 .sessionFilters .segments button {
-  min-height: 34px;
-  padding: var(--ui-space-1);
+  min-height: 36px;
+  padding: 6px 14px;
+  border: 1px solid var(--theme-border);
+  border-radius: 999px;
+}
+.sessionFilters .segments button:is(:hover, [aria-pressed="true"]) {
+  border-color: var(--theme-accent);
 }
 .sessionFilterExtras,
 .sessionFilterTags {
@@ -3521,15 +3528,27 @@ html[data-theme] .filmApp .sessionSelect select:hover:not(:disabled) {
   font-size: 13px;
   min-height: 34px;
 }
-.sessionFilterExtras > button {
-  margin-inline-start: auto;
+.sessionSortHint {
+  margin: 0 0 0 auto;
+  color: var(--theme-muted);
+  font-size: 13px;
+  line-height: 1.5;
 }
-@media (max-width: 1100px) {
+.sessionSortHint a {
+  white-space: nowrap;
+  color: var(--theme-accent);
+  text-underline-offset: 3px;
+}
+@media (max-width: 900px) {
   .sessionFilters {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr);
   }
-  .sessionFilters .segmentedField {
-    grid-column: 1 / -1;
+  .sessionSortHint {
+    flex-basis: 100%;
+    order: 1;
+  }
+  .sessionFilterExtras > button {
+    margin-inline-start: auto;
   }
 }
 @media (max-width: 640px) {
@@ -3544,14 +3563,14 @@ html[data-theme] .filmApp .sessionSelect select:hover:not(:disabled) {
   .sessionFilters .sessionSelect .actionIcon {
     right: var(--ui-space-2);
   }
+  .sessionFilters .segments button {
+    padding-inline: var(--ui-space-1);
+  }
   .sessionFilters .segmentedField .segments {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 @media (max-width: 400px) {
-  .sessionFilters {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .sessionFilters .segmentedField .segments {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -4744,6 +4763,21 @@ html[data-theme] .filmApp .reviewFilter[aria-pressed="true"] {
   display: flex;
   gap: 8px;
   margin: var(--ui-space-3) 0;
+}
+.libraryFilters > .sessionSelect {
+  flex: 0 0 270px;
+}
+.libraryFilters .sessionSelect select {
+  height: 40px;
+}
+@media (max-width: 740px) {
+  .libraryScreen .libraryFilters {
+    flex-wrap: wrap;
+  }
+  .libraryFilters > .sessionSelect {
+    flex-basis: 100%;
+    order: 1;
+  }
 }
 .libraryFilters #library-search {
   flex: 1;

@@ -269,7 +269,7 @@ export default function VideoManager({
       <div className="videoBulk" role="group" aria-label={t("Selected videos")}>
         <div className="videoBulkControls">
           <SessionSelect
-            showFilter
+            icon="filter"
             aria-label={t("Sessions")}
             title={
               filter === "*"

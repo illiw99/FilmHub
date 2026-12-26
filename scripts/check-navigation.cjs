@@ -4954,7 +4954,7 @@ test('library and clip filter counts never resize buttons, search or adjacent tr
   for (let i=0; i<10; i++) films.push({...films[0], id:'extra-' + i, position:10 + i});
   await page.goto(base);
   await page.locator('.libraryFilterButton').click();
-  const sessionTools = '#library-search, .libraryFilterButton, .libraryNewSession';
+  const sessionTools = '#library-search, #library-sort, .libraryFilterButton, .libraryNewSession';
   const sessions = await filterTracks(page, sessionTools);
   const tags = page.locator('.sessionFilters .sessionTag');
   for (let i=0; i<10; i++) {
@@ -6399,6 +6399,43 @@ test('session queue survives a paired clip change and clears its warning on remo
   await guardsUnload(false);
 });
 
+test('session default order is profile-specific and independent of temporary sorting', async t => {
+  const {page,identity,games,counts} = await fixture(t);
+  identity.user_id = 'first';
+  Object.assign(games[0], {season:'2026',week:3});
+  await page.goto(base);
+  const sort = page.getByRole('combobox', {name:'Sort library'});
+  assert.equal(await sort.inputValue(), 'recent');
+  await sort.selectOption('title');
+  await page.locator('#library-search').fill('Practice');
+  await page.locator('.libraryFilterButton').click();
+  await page.getByRole('link', {name:'Profile → Preferences'}).press('Enter');
+  await page.locator('#default-session-sort:focus').waitFor();
+  const preference = page.getByRole('combobox', {name:'Default session order'});
+  assert.equal(await preference.inputValue(), 'recent');
+  await preference.selectOption('week-asc');
+  await page.getByRole('button',{name:'Back to film'}).click();
+  assert.equal(await sort.inputValue(), 'week-asc');
+  assert.equal(await page.locator('#library-search').inputValue(), 'Practice');
+  await page.getByRole('heading', {name:'Week 3'}).waitFor();
+  assert.equal(counts.documents,1);
+  await sort.selectOption('recent');
+  await page.reload();
+  assert.equal(await sort.inputValue(), 'week-asc');
+  identity.user_id = 'second';
+  await page.reload();
+  assert.equal(await sort.inputValue(), 'recent');
+  identity.user_id = 'first';
+  await page.goto(base + '/profile?tab=preferences');
+  assert.equal(await preference.inputValue(), 'week-asc');
+  await page.evaluate(() => {
+    Storage.prototype.setItem = () => { throw new DOMException('Unavailable'); };
+  });
+  await preference.selectOption('title');
+  await page.getByText('Could not save your default order in this browser.').waitFor();
+  assert.equal(await preference.inputValue(), 'week-asc');
+});
+
 test('session filters align sort, season and choice tracks without squeezing phone labels', async t => {
   const { page, games } = await fixture(t);
   games[0].season = '2026';
@@ -6407,7 +6444,7 @@ test('session filters align sort, season and choice tracks without squeezing pho
   await page.goto(base);
   await page.getByRole('button', {name:'Filters',exact:true}).click();
   const panel = page.locator('#session-filters');
-  const sort = panel.getByRole('combobox', {name:'Sort library'});
+  const sort = page.getByRole('combobox', {name:'Sort library'});
   const season = panel.getByRole('combobox', {name:'Season',exact:true});
   await sort.selectOption('title');
   await season.selectOption('2026');
@@ -6415,28 +6452,36 @@ test('session filters align sort, season and choice tracks without squeezing pho
   assert.equal(await page.getByRole('button', {name:/Comparison Game/}).count(), 0);
   await panel.getByRole('button', {name:'Spring'}).click();
   await page.getByLabel('Language').selectOption('de');
-  for (const width of [320, 375, 420, 768, 1101, 1440]) {
+  for (const width of [320, 375, 420, 641, 768, 901, 1101, 1440]) {
     await page.setViewportSize({width,height:800});
     const layout = await panel.evaluate(el => {
-      const [sort,season] = [...el.querySelectorAll('select')].map(e => e.getBoundingClientRect());
+      const sort = document.querySelector('#library-sort').getBoundingClientRect();
+      const search = document.querySelector('#library-search').getBoundingClientRect();
+      const season = el.querySelector('select').getBoundingClientRect();
       const choices = [...el.querySelectorAll('.segments button')];
       const rows = new Map();
       for (const button of choices) {
         const {top} = button.getBoundingClientRect();
         rows.set(top, (rows.get(top) || 0) + 1);
       }
-      return { sortWidth:sort.width, seasonWidth:season.width, sortTop:sort.top, seasonTop:season.top,
+      return { sortWidth:sort.width, seasonWidth:season.width, sortTop:sort.top, searchTop:search.top,
+        seasonTop:season.top, typeTop:el.querySelector('.segments').getBoundingClientRect().top,
         rowLengths:[...rows.values()], fit:el.scrollWidth <= el.clientWidth &&
+          new Set([...el.querySelector('.sessionSortHint a').getClientRects()].map(rect => rect.top)).size === 1 &&
           choices.every(button => button.scrollWidth <= button.clientWidth + 1) };
     });
     assert.ok(layout.fit);
-    assert.ok(Math.abs(layout.sortWidth - layout.seasonWidth) < 1);
+    assert.ok(layout.seasonWidth >= 180);
     assert.equal(new Set(layout.rowLengths).size,1);
-    if (width <= 375) assert.ok(layout.sortWidth >= width - 48);
-    else assert.equal(layout.sortTop, layout.seasonTop);
+    if (width <= 740) {
+      assert.ok(layout.sortWidth >= width - 48);
+      assert.ok(layout.sortTop > layout.searchTop);
+    } else assert.ok(Math.abs(layout.sortTop - layout.searchTop) <= 2);
+    if (width > 900) assert.equal(layout.seasonTop,layout.typeTop);
+    else assert.ok(layout.typeTop > layout.seasonTop);
   }
   await panel.getByRole('button',{name:'Filter zurücksetzen'}).click();
-  assert.equal(await panel.locator('#library-sort').inputValue(), 'title');
+  assert.equal(await page.locator('#library-sort').inputValue(), 'title');
   await page.getByRole('button', {name:/Comparison Game/}).waitFor();
 });
 
@@ -6463,7 +6508,7 @@ test('session week sorting restarts in each season and keeps missing metadata an
   assert.equal(await sort.inputValue(), 'recent');
   assert.equal(await headings.count(), 0);
   assert.equal(await titles.first().textContent(), 'Week 1');
-  await sort.selectOption({label:'Week ascending'});
+  await sort.selectOption({label:'Season · Week ascending'});
   assert.deepEqual(await season.locator('option').allTextContents(), ['All seasons',latest,previous]);
   assert.deepEqual(await list.getByRole('heading', {level:2}).allTextContents(), [latest,previous,'No season']);
   assert.deepEqual(await headings.allTextContents(),
@@ -6476,7 +6521,7 @@ test('session week sorting restarts in each season and keeps missing metadata an
     row.getAttribute('aria-describedby')?.split(' ').map(id => document.getElementById(id)?.textContent) ?? null)),
     [[latest,'Week 2'],[latest,'Week 10'],[latest,'No week'],[previous,'Week 2'],[previous,'Week 10'],
       ['No season','Week 2'],['No season','No week'],null]);
-  await sort.selectOption({label:'Week descending'});
+  await sort.selectOption({label:'Season · Week descending'});
   assert.deepEqual(await titles.allTextContents(),
     ['Practice Fixture','Scrimmage','Week 1','Old practice','Comparison Game',...unassigned]);
   await page.locator('#library-search').fill('FLAM 27/28');
@@ -6489,7 +6534,7 @@ test('session week sorting restarts in each season and keeps missing metadata an
   assert.equal(await headings.count(), 0);
   await list.getByRole('button', {name:'Clear filters'}).click();
   await page.getByLabel('Language').selectOption('de');
-  assert.equal(await page.locator('#library-sort option:checked').textContent(), 'Woche absteigend');
+  assert.equal(await page.locator('#library-sort option:checked').textContent(), 'Saison · Woche absteigend');
   assert.deepEqual(await headings.allTextContents(),
     [latest,'Woche 10','Woche 2','Ohne Woche',previous,'Woche 10','Woche 2','Ohne Saison','Woche 2','Ohne Woche']);
   for (const width of [320,401]) {
@@ -7204,7 +7249,7 @@ test('paired scheme previews match both modes and remain compact on desktop and 
   const panel = page.locator('#account-panel-Preferences');
   const grid = panel.getByRole('group', {name:/^(Color scheme|Farbschema)$/});
   const options = grid.getByRole('button');
-  assert.equal(await panel.locator('select, .profileLanguage, [lang]').count(), 0);
+  assert.equal(await panel.locator('select:not(#default-session-sort), .profileLanguage, [lang]').count(), 0);
   assert.equal(await page.locator('.accountActions .appearanceMenu').count(), 0);
   assert.deepEqual(await options.allTextContents(), ['Indigo','Charcoal','Stadium Orange','Ocean','Forest','Orchid']);
   const toggle = page.locator('.modeToggle');

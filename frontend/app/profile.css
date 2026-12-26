@@ -543,11 +543,18 @@ html[data-theme] .filmApp .localeSwitch select {
     font-size: 12px;
   }
 }
-.profilePage .iphoneFullscreenPreference {
+.profilePage .profilePreference {
   max-width: 552px;
   margin: 0 auto var(--ui-space-4);
 }
-.iphoneFullscreenPreference select {
+.profilePreference small {
+  color: var(--theme-muted);
+  font-size: 13px;
+}
+.profilePreference .sessionSelect {
+  margin-block: var(--ui-space-1);
+}
+.profilePreference > select {
   display: block;
   width: 100%;
   margin-top: var(--ui-space-1);

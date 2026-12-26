@@ -8,6 +8,7 @@ import { isIphoneTab, prefersInlineControls, saveInlineControls } from "../film/
 import { Button, Feedback } from "../../components/ui";
 import { useLocale } from "../../lib/locale";
 import type { Identity } from "../../lib/types";
+import { SessionSort, type useSessionSort } from "../library/session-sort";
 import ProfileEditor from "./profile-editor";
 import ChangePassword from "./change-password";
 import { AvatarEditor } from "./profile-avatar";
@@ -15,6 +16,7 @@ import { AvatarEditor } from "./profile-avatar";
 type Section = "Profile" | "Preferences" | "Security";
 
 type Props = {
+  sortPreference: ReturnType<typeof useSessionSort>["preference"];
   identity: Identity;
   api: string;
   busy: boolean;
@@ -40,7 +42,7 @@ function IphoneFullscreenPreference() {
   }, []);
   if (inline === null) return null;
   return (
-    <label className="iphoneFullscreenPreference">
+    <label className="profilePreference">
       {t("Portrait fullscreen on this iPhone")}
       <select
         value={inline ? "inline" : "native"}
@@ -59,6 +61,7 @@ function IphoneFullscreenPreference() {
 
 export default function ProfilePage({
   identity,
+  sortPreference,
   api,
   busy,
   saving,
@@ -75,7 +78,11 @@ export default function ProfilePage({
   error,
 }: Props) {
   const { t } = useLocale();
-  const [section, setSection] = useState<Section>("Profile");
+  const [section, setSection] = useState<Section>(() =>
+    new URLSearchParams(window.location.search).get("tab") === "preferences"
+      ? "Preferences"
+      : "Profile",
+  );
   const [edit, setEdit] = useState<"idle" | "editing" | "saved">("idle");
   const tabs = useRef<HTMLDivElement>(null);
   const editButton = useRef<HTMLButtonElement>(null);
@@ -306,6 +313,21 @@ export default function ProfilePage({
               onPendingChange={teamActions.onPendingChange}
             />
           )}
+          <div className="profilePreference">
+            <label htmlFor="default-session-sort">{t("Default session order")}</label>
+            <SessionSort
+              preference
+              value={sortPreference.defaultSort}
+              onChange={sortPreference.saveDefault}
+            />
+            {sortPreference.saveFailed ? (
+              <Feedback kind="error">
+                {t("Could not save your default order in this browser.")}
+              </Feedback>
+            ) : (
+              <small>{t("Saved for your profile in this browser.")}</small>
+            )}
+          </div>
           <IphoneFullscreenPreference />
           <PalettePicker />
         </div>

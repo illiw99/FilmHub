@@ -45,8 +45,14 @@ Choose **New session** and a kind. The date starts at today and can be changed.
 `Week 3` (or `Woche 3` in German) in the session list or the Clips session
 picker. Clear the number when a week no longer applies.
 
-Under **Sessions → Filters → Sort library**, choose **Week ascending** or
-**Week descending**. The list groups sessions by season first. For example,
+In **Sessions**, use the sort menu next to search to choose
+**Season · Week ascending** or **Season · Week descending**. To start
+with that order every time, go to **Profile → Preferences → Default session
+order**. The link in **Filters** takes you straight there. Your default
+is saved for your profile in this browser. Changing the sort menu in
+Sessions won't overwrite it.
+
+Both weekly orders group sessions by season first. For example,
 Week 1 of FLAM 27/28 stays separate from Week 1 of FLAM 26/27. Seasons
 with recognizable years appear newest first, followed by named seasons
 without a year, then **No season**. Within each season the selected order

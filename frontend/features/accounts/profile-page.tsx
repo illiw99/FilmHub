@@ -78,11 +78,38 @@ export default function ProfilePage({
   error,
 }: Props) {
   const { t } = useLocale();
-  const [section, setSection] = useState<Section>(() =>
-    new URLSearchParams(window.location.search).get("tab") === "preferences"
+  const account = identity.mode === "accounts";
+  function currentSection(): Section {
+    const tab = new URLSearchParams(location.search).get("tab");
+    return tab === "preferences"
       ? "Preferences"
-      : "Profile",
-  );
+      : tab === "security" && account
+        ? "Security"
+        : "Profile";
+  }
+  const [section, setSection] = useState(currentSection);
+  useLayoutEffect(() => {
+    const sync = () => {
+      if (location.pathname === "/profile") setSection(currentSection());
+    };
+    sync();
+    window.addEventListener("popstate", sync);
+    return () => window.removeEventListener("popstate", sync);
+  }, [account]);
+  function chooseSection(next: Section) {
+    if (section === next) return;
+    const url = next === "Profile" ? "/profile" : "/profile?tab=" + next.toLowerCase();
+    history.pushState(
+      {
+        filmhubProfile: history.state?.filmhubProfile,
+        filmhubManagement: history.state?.filmhubManagement,
+        filmhubProfileTabs: (history.state?.filmhubProfileTabs ?? 0) + 1,
+      },
+      "",
+      url,
+    );
+    setSection(next);
+  }
   const [edit, setEdit] = useState<"idle" | "editing" | "saved">("idle");
   const tabs = useRef<HTMLDivElement>(null);
   const editButton = useRef<HTMLButtonElement>(null);
@@ -96,7 +123,6 @@ export default function ProfilePage({
     else if (document.activeElement === document.body)
       editButton.current?.focus({ preventScroll: true });
   }, [edit, section]);
-  const account = identity.mode === "accounts";
   const clubs = identity.organizations ?? [];
   const activeRole = identity.team_id ? identity.role : null;
   const icons = { Profile: "person", Preferences: "tune", Security: "shield" } as const;
@@ -169,7 +195,7 @@ export default function ProfilePage({
               }
               onClick={() => {
                 focusEdit.current = true;
-                setSection("Profile");
+                chooseSection("Profile");
                 setEdit("editing");
               }}
             >
@@ -235,7 +261,7 @@ export default function ProfilePage({
               aria-selected={section === name}
               aria-controls={`account-panel-${name}`}
               tabIndex={section === name ? 0 : -1}
-              onClick={() => setSection(name)}
+              onClick={() => chooseSection(name)}
               onKeyDown={(event) => {
                 let next;
                 switch (event.key) {
@@ -255,7 +281,7 @@ export default function ProfilePage({
                     return;
                 }
                 event.preventDefault();
-                setSection(sections[next]);
+                chooseSection(sections[next]);
                 tabs.current?.querySelectorAll("button")[next].focus();
               }}
             >

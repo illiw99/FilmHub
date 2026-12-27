@@ -112,7 +112,11 @@ export default function AdminConsole({
     const sync = () => {
       setEditor(null);
       setRosterEditor(null);
-      if (location.pathname === "/profile/admin") setTab(currentSection());
+      if (location.pathname === "/profile/admin") {
+        setTab(currentSection());
+        setMessage("");
+        setLink(null);
+      }
     };
     window.addEventListener("popstate", sync);
     return () => window.removeEventListener("popstate", sync);
@@ -130,7 +134,7 @@ export default function AdminConsole({
     const markers = Object.fromEntries(
       Object.entries(history.state ?? {}).filter(([key]) => key.startsWith("filmhub")),
     );
-    history.replaceState(markers, "", url);
+    if (next !== tab) history.pushState(markers, "", url);
   }
   const [teams, setTeams] = useState<Team[]>([]);
   const [users, setUsers] = useState<User[]>([]);

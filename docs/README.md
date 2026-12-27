@@ -195,6 +195,18 @@ is required. A **PAT** is not a touchdown or a first down. An explicitly logged 
 
 ## 4. Make repeat viewing effortless
 
+Use your mouse or browser **Back** and **Forward** buttons to move between
+library and session views. For example, open a session, switch to
+**Breakdown**, then **Stats**. Back returns to **Breakdown**; Back again
+returns to **Clips**. Choosing another clip or letting playback advance
+updates the current entry instead of adding a step for every play.
+
+Back also retraces workbook groups, profile tabs and administration
+sections. If you open a clip from a Stats report, Back restores your report
+and comparison in the same tab. Links identify the view and selected clip,
+not your search terms or report filters. Use **← Library** to go straight
+to the library instead of stepping back through session views.
+
 Open a clip with the video, play/pause, previous, next and replay immediately available. On desktop, select **?** by the clip title to see keyboard shortcuts. Press Escape or click outside to close the list. Keep speed, loop and drawing tools within reach. On a phone, put the selected play’s details below the video. Preserve the current game, filter and clip when moving between Clips and Stats.
 
 On the main **Clips** tab or in **Sessions → Clips**, use **↑ / ↓** for the previous or next clip in the filtered list. Press **← / →** to step backward or forward **0.25 seconds**, or **Ctrl + ← / →** for **0.5 seconds**. Both stay within the current clip. **Space** plays or pauses, **R** replays, **L** toggles repeat and **M** toggles sound. Focused fields keep their normal controls; the focused timeline uses the arrows for precise 0.01-second adjustments instead.

@@ -591,6 +591,210 @@ test('session and clip navigation preserves data, filters and document; Back/For
   assert.equal(await page.evaluate(() => window.fixtureMarker), true);
 });
 
+test('browser history retraces library tabs, workbook groups and session views without a reload', async t => {
+  const {page,counts} = await fixture(t);
+  const tab = name=>page.getByRole('tab',{name,exact:true});
+  const group = name=>page.locator('.scoutGroups').getByRole('button',{name,exact:true});
+  const view = name=>page.locator('.gameViews').getByRole('button',{name,exact:true});
+  const isActive = async control => {
+    await control.waitFor();
+    assert.equal(await control.getAttribute('aria-pressed'),'true');
+  };
+  await page.goto(base);
+  await page.locator('#library-search').fill('Practice');
+  const initial = {...counts};
+  await tab('Clips').click();
+  await page.locator('.allPlaysSearch input').fill('First');
+  await tab('Manage videos').click();
+  await page.waitForURL(base+'/?view=videos');
+  await page.goBack();
+  assert.equal(await page.locator('.allPlaysSearch input').inputValue(),'First');
+  await page.goBack();
+  assert.equal(await page.locator('#library-search').inputValue(),'Practice');
+  await page.goForward();
+  await page.locator('.libraryBreakdownToggle').click();
+  await group('Offense').click();
+  await group('Defense').click();
+  await page.waitForURL(base+'/?view=breakdown&group=defense');
+  await page.goBack();
+  await isActive(group('Offense'));
+  await page.goForward();
+  await isActive(group('Defense'));
+  await page.getByRole('button',{name:'Practice Fixture · First play',exact:true}).click();
+  await page.waitForURL(base+'/?view=clips');
+  await page.getByRole('button',{name:'Open in session',exact:true}).click();
+  await selected(page,1);
+  await view('Breakdown').click();
+  await group('Defense').click();
+  const length = await page.evaluate(()=>history.length);
+  await view('Breakdown').click();
+  await group('Defense').click();
+  assert.equal(await page.evaluate(()=>history.length),length);
+  await page.waitForURL(base+'/sessions/fixture-session?play=fixture-play-1&view=breakdown&group=defense');
+  await view('Stats').click();
+  await page.goBack();
+  await isActive(group('Defense'));
+  await page.goBack();
+  await isActive(group('Overview'));
+  await page.goForward();
+  await isActive(group('Defense'));
+  await page.locator('.scoutSheet').getByRole('button',{name:'Second play',exact:true}).click();
+  await selected(page,2);
+  await page.goBack();
+  await isActive(group('Defense'));
+  await page.goForward();
+  await selected(page,2);
+  await page.getByRole('button',{name:'← Library',exact:true}).click();
+  await page.waitForURL(base+'/?view=clips');
+  assert.equal(await page.locator('.allPlaysSearch input').inputValue(),'First');
+  assert.deepEqual(counts,initial);
+});
+
+test('history restores the report, its drill-down and the earlier filtered clip separately',async t=>{
+  const {page,counts}=await fixture(t);
+  await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');
+  await selected(page,1);
+  await showSessionFilters(page);
+  await page.locator('.sessionClipFilters .reviewFilter').click();
+  await selected(page,2);
+  await page.getByRole('button',{name:'Stats',exact:true}).click();
+  const stats = page.locator('.gameStats');
+  await stats.getByRole('combobox',{name:'Breakdown',exact:true}).selectOption('formation');
+  await stats.getByRole('button',{name:'Offense',exact:true}).click();
+  await stats.getByLabel('Compare game').selectOption('*');
+  await stats.getByRole('combobox',{name:'Show',exact:true}).selectOption('share');
+  const trips = stats.getByRole('button',{name:'Formations / motions: Trips, 2 of 3 clips in Practice Fixture'});
+  await trips.click();
+  await selected(page,1);
+  assert.equal(await page.locator('.playPosition').innerText(),'1 / 2');
+  await page.goBack();
+  await trips.waitFor();
+  assert.equal(await stats.getByLabel('Compare game').inputValue(),'*');
+  assert.equal(await stats.getByRole('button',{name:'Offense',exact:true}).getAttribute('aria-pressed'),'true');
+  await page.goBack();
+  await selected(page,2);
+  assert.equal(await page.locator('.playPosition').innerText(),'1 / 1');
+  await page.goForward();
+  await trips.waitFor();
+  await page.goForward();
+  await selected(page,1);
+  assert.equal(await page.locator('.playPosition').innerText(),'1 / 2');
+  assert.equal(counts.documents,1);
+  await page.goBack();
+  await stats.getByRole('button',{name:/Formations \/ motions: Trips.*Comparison Game/}).click();
+  await page.waitForURL(base+'/sessions/comparison?play=compare-1');
+  await page.goBack();
+  await trips.waitFor();
+});
+
+test('history keeps mobile data and discussion drafts, recognizes shared views and rejects unsupported views',async t=>{
+  const {page}=await fixture(t,true,'player',true);
+  await page.setViewportSize({width:390,height:844});
+  const path=base+'/sessions/fixture-session?play=fixture-play-1';
+  await page.goto(path);
+  const nav=page.locator('.compactGameViews');
+  await nav.getByRole('button',{name:'Play data'}).tap();
+  await nav.getByRole('button',{name:'Discussion'}).tap();
+  const draft=page.getByLabel('Your comment');
+  await draft.fill('Private history draft');
+  await page.goBack();
+  await page.waitForURL(path+'&view=data');
+  await page.locator('.playMetadata').waitFor();
+  await page.goForward();
+  assert.equal(await draft.inputValue(),'Private history draft');
+  await draft.fill('');
+  await page.goto(path+'&view=breakdown&group=defense');
+  await page.reload();
+  await page.locator('.scoutGroups [aria-label=Defense][aria-pressed=true]').waitFor();
+  await page.goto(base+'/?view=videos');
+  await page.locator('#library-tab-games[aria-selected=true]').waitFor();
+  await page.waitForURL(base+'/');
+  await page.goto(base+'/sessions/ungrouped?view=stats');
+  await page.waitForURL(base+'/sessions/ungrouped?play=fixture-play-4');
+  await page.locator('.playListScroll').waitFor();
+  await page.goto(path+'&view=unsupported&group=defense');
+  await selected(page,1);
+});
+
+test('Back through earlier account entries after Home restores Stats, not the mounted library',async t=>{
+  const {page,identity}=await fixture(t);
+  identity.memberships=[{team_id:identity.team_id,team_name:identity.team_name,role:identity.role}];
+  for (const teams of [false,true]) {
+    const path=base+'/sessions/fixture-session?play=fixture-play-1';
+    await page.goto(path);
+    await selected(page,1);
+    await page.locator('.gameViews').getByRole('button',{name:'Stats'}).click();
+    const report=page.locator('.gameStats').getByRole('combobox',{name:'Breakdown'});
+    await report.selectOption('result');
+    await page.locator('.profileButton').click();
+    if(teams) {
+      await page.locator('.profileTeamLink').click();
+      await page.waitForURL(base+'/teams');
+    } else await page.locator('#account-tab-Preferences').click();
+    await page.locator('a.teamBrand').click();
+    await page.locator('#library-search').waitFor();
+    if(teams){
+      await page.goBack();
+      await page.waitForURL(base+'/teams');
+    }
+    await page.goBack();
+    await page.locator('#account-panel-Profile').waitFor();
+    await page.goBack();
+    await page.waitForURL(path+'&view=stats');
+    assert.equal(await report.inputValue(),'result');
+    await page.goForward();
+    await page.getByRole('button',{name:'Back to film'}).click();
+    await page.waitForURL(path+'&view=stats');
+    assert.equal(await report.inputValue(),'result');
+  }
+});
+
+test('history follows admin sections and club changes without carrying forms across clubs', async t=>{
+  const { page,identity }=await fixture(t);
+  const clubs=[{id:'one',name:'First club',is_admin:true},{id:'two',name:'Second club',is_admin:true}];
+  Object.assign(identity,{is_maintainer:true,organizations:clubs});
+  await stubManagement(page);
+  await page.route('**/mock-api/admin/organizations',route=>route.fulfill({json:clubs}));
+  await page.route('**/mock-api/api/organizations/*',route=>route.fulfill({json:{
+    ...clubs.find(c=>route.request().url().endsWith('/'+c.id)),teams:[],members:[],invitations:[],
+  }}));
+  await page.goto(base+'/profile/admin');
+  await page.locator('#admin-tab-audit').click();
+  await page.goBack();
+  await page.locator('#admin-tab-users[aria-selected=true]').waitFor();
+  await page.goForward();
+  await page.locator('#admin-tab-audit[aria-selected=true]').waitFor();
+  await page.goto(base+'/clubs?club=one');
+  const button = name=>page.locator('.orgSections').getByRole('button',{name,exact:true});
+  const club=page.getByLabel('Switch club');
+  await button('Members').click();
+  await club.selectOption('two');
+  await page.waitForURL(base+'/clubs?club=two');
+  await page.goBack();
+  await page.waitForURL(base+'/clubs?club=one&section=members');
+  await page.locator('.orgSections [aria-pressed=true]').filter({hasText:'Members'}).waitFor();
+  assert.equal(await club.inputValue(),'one');
+  await page.goBack();
+  await page.locator('.orgSections [aria-pressed=true]').filter({hasText:'Teams'}).waitFor();
+  await page.goForward();
+  await page.goForward();
+  await page.waitForURL(base+'/clubs?club=two');
+  await page.locator('.orgSections [aria-pressed=true]').filter({hasText:'Teams'}).waitFor();
+  assert.equal(await club.inputValue(),'two');
+  await button('Settings').click();
+  const name = page.locator('.clubSettings input[name=name]');
+  await name.fill('Unsaved second club');
+  await page.goBack();
+  await page.locator('.orgSections [aria-pressed=true]').filter({hasText:'Teams'}).waitFor();
+  await page.goBack();
+  await page.locator('.orgSections [aria-pressed=true]').filter({hasText:'Members'}).waitFor();
+  await page.goForward();
+  await page.goForward();
+  assert.equal(await name.inputValue(),'Unsaved second club');
+  assert.equal(await club.inputValue(),'two');
+  assert.ok(!page.url().includes('Unsaved'));
+});
+
 test('direct clip URLs and refresh select the same play', async t => {
   const { page } = await fixture(t);
   await page.goto(`${base}/sessions/fixture-session?play=fixture-play-2`);
@@ -1184,7 +1388,7 @@ test('comment drafts follow their clip after autoplay, clear on post and expire 
   await comments.tap();
   const draft = page.getByLabel('Your comment');
   async function readyForClip(number) {
-    await page.waitForURL(play(number));
+    await page.waitForURL(play(number) + "&view=comments");
     await page.locator('.cinemaPlayer').getByRole('heading', {
       name:number===1?'First play':'Second play', exact:true,
     }).waitFor();
@@ -8445,12 +8649,21 @@ test('profile tabs preserve the film selection and filters without playing the h
   await page.locator('.localeSwitch select').selectOption('de');
   await page.getByRole('tab', {name:'Sicherheit'}).click();
   await page.getByLabel('Aktuelles Passwort').waitFor();
+  await page.waitForURL(base+'/profile?tab=security');
+  await page.goBack();
+  await page.locator('#account-panel-Preferences').waitFor();
+  await page.goBack();
+  await page.locator('#account-panel-Profile').waitFor();
   await page.goBack();
   await page.locator('.clipFilterRegister .reviewFilter').waitFor();
   assert.equal(new URL(page.url()).searchParams.get('play'), 'fixture-play-2');
   assert.equal(await page.locator('.reviewFilter').getAttribute('aria-pressed'),'true');
   await page.goForward();
   await page.getByRole('heading', {name:'Mein Profil'}).waitFor();
+  await page.goForward();
+  await page.locator('#account-panel-Preferences').waitFor();
+  await page.goForward();
+  await page.locator('#account-panel-Security').waitFor();
   await page.getByRole('button', {name:'Zurück zum Film'}).click();
   await page.locator('.clipFilterRegister .reviewFilter').waitFor();
   assert.equal(await page.locator('.clipMetadataTable tbody tr').count(),1);

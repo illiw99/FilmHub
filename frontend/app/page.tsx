@@ -32,7 +32,16 @@ import TeamMembers from "../features/accounts/team-members";
 import { apiFetch, apiJson, bindTeam } from "../lib/api-client";
 import { validIdentity, validLibrary } from "../lib/library-response";
 import { normalizeApiUrl } from "../lib/api-url";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import SessionForm, {
   matchupName,
   matchesSessionWeek,
@@ -54,6 +63,7 @@ import LocaleSwitch from "../components/locale-switch";
 import ScoutSheet, { useScoutDraftStore } from "../features/library/scout-sheet";
 import { offensivePass, passLabels } from "../features/library/play-result";
 import GameStats, {
+  defaultReport,
   statLabel,
   matchesStat,
   type StatSelection,
@@ -76,6 +86,10 @@ import {
   entryPair,
   filmUrl,
   readFilmLocation,
+  libraryDepth,
+  visitKey,
+  type WorkbookGroup,
+  type LibraryView,
   type AccountPath,
   writeFilmLocation,
   type FilmLocation,
@@ -213,6 +227,7 @@ function FilmRoom({
   const [photoBusy, setPhotoBusy] = useState(false);
   const [profileError, setProfileError] = useState("");
   const profileOrigin = useRef<string | null>(null);
+  const mountedVisit = useRef<string | null>(null);
   const profileButton = useRef<HTMLButtonElement>(null);
   const focusSortPreference = useRef(false);
   const [identity, setIdentity] = useState<Identity | null>(null);
@@ -281,6 +296,9 @@ function FilmRoom({
   const [playbookMounted, setPlaybookMounted] = useState(false);
   const [pendingUploads, setPendingUploads] = useState(0);
   const [libraryTab, setLibraryTab] = useState<"games" | "plays" | "playbook" | "videos">("games");
+  const [libraryBreakdown, setLibraryBreakdown] = useState(false);
+  const [workbookGroup, setWorkbookGroup] = useState<WorkbookGroup>("Overview");
+  const [reportSettings, setReportSettings] = useState(defaultReport);
   const confirm = useConfirm();
   async function leavePlaybook() {
     if (playbookBusy) return false;
@@ -296,8 +314,17 @@ function FilmRoom({
   async function chooseLibraryTab(next: typeof libraryTab) {
     if (next === libraryTab) return;
     if (libraryTab === "playbook" && !(await leavePlaybook())) return;
-    if (next === "playbook") setPlaybookMounted(true);
-    setLibraryTab(next);
+    if (next === "playbook") {
+      setPlaybookMounted(true);
+      setLibraryTab(next);
+    } else openLibraryView(next === "plays" ? "clips" : next === "videos" ? "videos" : undefined);
+  }
+  function openLibraryView(view?: LibraryView, group: WorkbookGroup = "Overview") {
+    writeFilmLocation({ screen: "library", gameId: "", selectedId: null, view, group }, "push");
+    setLibraryTab(view === "videos" ? "videos" : view ? "plays" : "games");
+    setLibraryBreakdown(view === "breakdown");
+    setWorkbookGroup(group);
+    profileOrigin.current = null;
   }
   const [libraryPlayFilters, setLibraryPlayFilters] = useState(emptyLibraryPlayFilters);
   const [librarySelectedId, setLibrarySelectedId] = useState<string | null>(null);
@@ -339,6 +366,57 @@ function FilmRoom({
   const [exactClipFields, setExactClipFields] = useState<FilterField[]>([]);
   const [filterGroup, setFilterGroup] = useState<keyof typeof filterGroups>("General");
   const [clipTag, setClipTag] = useState("");
+  // Back/Forward restores the actual filtered reel and report, not only its URL.
+  // Never write search terms, player names or report selections to browser history.
+  type Visit = {
+    gameId: string;
+    clipTerms: string[];
+    clipFields: typeof clipFields;
+    exactClipFields: FilterField[];
+    filterGroup: typeof filterGroup;
+    clipTag: string;
+    statFilter: StatSelection | null;
+    reportSettings: typeof reportSettings;
+  };
+  const visits = useMemo(() => new Map<string, Visit>(), [ownerKey]);
+  useLayoutEffect(() => {
+    if (!navigationReady || !ownerKey || accountPage || accountPath()) return;
+    const url = readFilmLocation(new URL(window.location.href));
+    if (url.screen !== screen || url.gameId !== gameId) return;
+    const key = visitKey();
+    mountedVisit.current = key;
+    if (url.screen !== "watch" || url.view !== gameView) return;
+    visits.set(key, {
+      gameId,
+      clipTerms,
+      clipFields,
+      exactClipFields,
+      filterGroup,
+      clipTag,
+      statFilter,
+      reportSettings,
+    });
+    // Browser stacks are finite, and branching can leave unreachable entries.
+    if (visits.size > 100) visits.delete(visits.keys().next().value!);
+  }, [
+    visits,
+    navigationReady,
+    ownerKey,
+    accountPage,
+    screen,
+    libraryTab,
+    libraryBreakdown,
+    gameId,
+    gameView,
+    workbookGroup,
+    clipTerms,
+    clipFields,
+    exactClipFields,
+    filterGroup,
+    clipTag,
+    statFilter,
+    reportSettings,
+  ]);
   const [drawingSessions, setDrawingSessions] = useState<Record<string, string>>({});
   const [drawingDrafts, setDrawingDrafts] = useState<DrawingDrafts>({});
   const [drafts, setDrafts] = useState<Record<string, PlayDraft>>({});
@@ -505,12 +583,23 @@ function FilmRoom({
       film.status === "queued" || film.status === "processing" || film.status === "deleting",
   );
 
-  function applyLocation(location: FilmLocation) {
+  function applyLocation(location: FilmLocation, restore = false) {
     profileOrigin.current = null;
     setAccountPage(accountPath());
     setLibraryEditor(null);
     setEditingGame(false);
-    setGameView("clips");
+    // The test-only manager has no public URL. A history traversal may
+    // uncover a mounted draft, but a URL must never open the manager.
+    if (
+      location.screen === "library" &&
+      !(restore && libraryTab === "playbook" && playbookMounted)
+    ) {
+      setLibraryTab(location.view === "videos" ? "videos" : location.view ? "plays" : "games");
+      setLibraryBreakdown(location.view === "breakdown");
+    }
+    setWorkbookGroup(location.group ?? "Overview");
+    setGameView(location.screen === "watch" ? (location.view ?? "clips") : "clips");
+    setWideView(false);
     setActionFilmId(null);
     setScreen(location.screen);
     setGameId(location.gameId);
@@ -518,7 +607,21 @@ function FilmRoom({
     setPlayIntent(false);
     setShowUpload(false);
     setMessage("");
-    clearClipFilters();
+    const saved =
+      restore && location.screen === "watch" ? visits.get(history.state?.filmhubVisit) : undefined;
+    if (saved && saved.gameId === location.gameId) {
+      setClipSearchKey((key) => key + 1);
+      setClipTerms(saved.clipTerms);
+      setClipFields(saved.clipFields);
+      setExactClipFields(saved.exactClipFields);
+      setFilterGroup(saved.filterGroup);
+      setClipTag(saved.clipTag);
+      setStatFilter(saved.statFilter);
+      setReportSettings(saved.reportSettings);
+    } else {
+      clearClipFilters();
+      setReportSettings(defaultReport);
+    }
   }
 
   function clearClipFilters() {
@@ -590,7 +693,7 @@ function FilmRoom({
   }
 
   function openTeams() {
-    if (underneath === "/teams") return window.history.back();
+    if (underneath === "/teams") return closeAccountPage();
     const current = new URL(window.location.href);
     const origin = profileOpen ? accountOrigin() : filmUrl(readFilmLocation(current), current);
     if (!profileOpen) profileOrigin.current = origin;
@@ -602,31 +705,37 @@ function FilmRoom({
     setAccount({ page: "/teams", underneath });
   }
 
-  function showRoom() {
+  function showRoom(replacingAccount = false) {
     const current = new URL(window.location.href);
     const room = readFilmLocation(current);
     setFocusedEntry(current.searchParams.get("entry") === "play");
     setEntryPairId(entryPair(current));
-    if (profileOrigin.current === filmUrl(room, current)) {
+    // An older Profile entry may point at a different room than the one
+    // currently mounted (e.g. Stats → Profile → Home → Back). The same URL
+    // can even have two different filtered reels. Compare actual visits.
+    const stillMounted = replacingAccount
+      ? profileOrigin.current === filmUrl(room, current)
+      : mountedVisit.current && mountedVisit.current === history.state?.filmhubVisit;
+    if (accountPage && stillMounted) {
+      profileOrigin.current = null;
       setAccountPage(null);
       profileButton.current?.focus({ preventScroll: true });
     } else {
       // A hard reload has no mounted room to reveal; restore it from the actual URL.
-      applyLocation(room);
+      applyLocation(room, true);
     }
   }
 
   function closeAccountPage() {
-    if (
-      teamsFromProfile ||
-      (profileOpen &&
-        (underneath || (profileOrigin.current && window.history.state?.filmhubProfile)))
-    ) {
-      window.history.back();
-      return;
+    if (teamsFromProfile || (profileOpen && (underneath || window.history.state?.filmhubProfile))) {
+      const steps = 1 + (profileOpen ? (history.state?.filmhubProfileTabs ?? 0) : 0);
+      if (Number.isSafeInteger(steps) && steps > 0 && steps < history.length) {
+        window.history.go(-steps);
+        return;
+      }
     }
     window.history.replaceState(null, "", accountOrigin());
-    showRoom();
+    showRoom(true);
   }
 
   useEffect(() => {
@@ -656,39 +765,53 @@ function FilmRoom({
     }
   }, [accountPage, adminOpen, teamsOpen, identity, coach, canManageClubs]);
 
-  useEffect(() => {
-    function restoreLocation() {
-      const account = accountPath();
-      const source = window.history.state?.filmhubManagement;
-      // Back/Forward cannot be cancelled like beforeunload. Keep a draft in
-      // memory when its editor is about to unmount. Profile and My teams
-      // detours keep that same editor mounted below them instead.
-      const store = latestSettings.current;
-      const draft = store.current;
-      if (
-        draft &&
-        account !== draft.workspace &&
-        !((account === "/profile" || account === "/teams") && source === draft.workspace)
-      ) {
-        store.saved.set(draft.scope, draft.value);
-      }
-      if (!account) return showRoom();
-      // Preserve a management form only while the matching page is still mounted.
-      setAccount((previous) => ({
-        page: account,
-        underneath:
-          (account === "/profile" || account === "/teams") &&
-          source &&
-          source === (previous.underneath ?? previous.page)
-            ? source
-            : null,
-      }));
+  const restoreLocation = useEffectEvent(() => {
+    const account = accountPath();
+    const source = window.history.state?.filmhubManagement;
+    // Back/Forward cannot be cancelled like beforeunload. Keep a draft in
+    // memory when its editor is about to unmount. Profile and My teams
+    // detours keep that same editor mounted below them instead.
+    const store = latestSettings.current;
+    const draft = store.current;
+    if (
+      draft &&
+      (account !== draft.workspace || (account === "/clubs" && accountPage === "/clubs")) &&
+      !((account === "/profile" || account === "/teams") && source === draft.workspace)
+    ) {
+      store.saved.set(draft.scope, draft.value);
     }
+    if (!account) return showRoom();
+    // Preserve a management form only while the matching page is still mounted.
+    setAccount((previous) => ({
+      page: account,
+      underneath:
+        (account === "/profile" || account === "/teams") &&
+        source &&
+        source === (previous.underneath ?? previous.page)
+          ? source
+          : null,
+    }));
+  });
+  useEffect(() => {
     restoreLocation();
     setNavigationReady(true);
     window.addEventListener("popstate", restoreLocation);
     return () => window.removeEventListener("popstate", restoreLocation);
   }, []);
+
+  useEffect(() => {
+    if (
+      !navigationReady ||
+      !identity ||
+      accountPage ||
+      screen !== "library" ||
+      libraryTab !== "videos" ||
+      coach
+    )
+      return;
+    setLibraryTab("games");
+    writeFilmLocation({ screen: "library", gameId: "", selectedId: null }, "replace");
+  }, [navigationReady, identity, accountPage, screen, libraryTab, coach]);
 
   useEffect(() => {
     if (!accountPage && libraryTab === "playbook") setPlaybookMounted(true);
@@ -796,11 +919,7 @@ function FilmRoom({
       setPlayIntent(false);
     }
     if (selectedId !== nextId) setSelectedId(nextId);
-    writeFilmLocation(
-      { screen, gameId, selectedId: nextId },
-      "replace",
-      !!window.history.state?.filmhubFromLibrary,
-    );
+    writeFilmLocation({ ...location, selectedId: nextId }, "replace");
   }, [
     navigationReady,
     loading,
@@ -857,12 +976,29 @@ function FilmRoom({
     applyLocation(location);
     window.scrollTo({ top: 0 });
   }
-  function selectPlay(id: string, start = true) {
+  function chooseSessionView(view: SessionView, group: WorkbookGroup = "Overview") {
+    if (view === gameView && (view !== "breakdown" || group === workbookGroup)) {
+      setWideView(false);
+      return;
+    }
+    writeFilmLocation({ screen: "watch", gameId, selectedId, view, group }, "push");
+    if (compact && view !== "clips") setWideView(false);
+    if (!compact && view !== "clips") setPlayIntent(false);
+    setGameView(view);
+    setWorkbookGroup(group);
+    if (view === "stats") setReportSettings(defaultReport);
+  }
+  function selectPlay(id: string, start = true, fromSheet = false) {
     if (accountPath()) return;
     writeFilmLocation(
-      { screen: "watch", gameId, selectedId: id },
-      "replace",
-      !!window.history.state?.filmhubFromLibrary,
+      {
+        screen: "watch",
+        gameId,
+        selectedId: id,
+        view: fromSheet ? "clips" : gameView,
+        group: workbookGroup,
+      },
+      fromSheet ? "push" : "replace",
     );
     setSelectedId(id);
     if (!receivingEntrySync.current)
@@ -903,8 +1039,9 @@ function FilmRoom({
     window.scrollTo({ top: 0 });
   }
   function showLibrary() {
-    if (window.history.state?.filmhubFromLibrary) {
-      window.history.back();
+    const depth = libraryDepth();
+    if (depth) {
+      window.history.go(-depth);
       return;
     }
     const location: FilmLocation = { screen: "library", gameId: "", selectedId: null };
@@ -1177,9 +1314,8 @@ function FilmRoom({
           visiblePlays[currentIndex - 1]?.film.id ||
           null;
         writeFilmLocation(
-          { screen: "watch", gameId, selectedId: nextId },
+          { screen: "watch", gameId, selectedId: nextId, view: gameView, group: workbookGroup },
           "replace",
-          !!window.history.state?.filmhubFromLibrary,
         );
         setSelectedId(nextId);
         setPlayIntent(false);
@@ -1454,10 +1590,8 @@ function FilmRoom({
       current={!!currentFilm}
       view={reviewView}
       grouped={!!game}
-      onSelect={(next) => {
-        if (compact && next !== "clips") setWideView(false);
-        if (!compact && next !== "clips") setPlayIntent(false);
-        setGameView(next);
+      onSelect={(view) => {
+        if (view !== reviewView) chooseSessionView(view);
       }}
     >
       {!compact && editSession}
@@ -1477,6 +1611,8 @@ function FilmRoom({
   const report =
     reviewView === "breakdown" && game ? (
       <ScoutSheet
+        workbookGroup={workbookGroup}
+        onGroup={(group) => chooseSessionView("breakdown", group)}
         key={game.id}
         api={api}
         films={plays.filter((film) => film.status !== "deleting")}
@@ -1488,22 +1624,19 @@ function FilmRoom({
         onSelect={(id) => {
           clearClipFilters();
           setGameView("clips");
-          selectPlay(id);
+          selectPlay(id, true, true);
           revealReportPlayer();
         }}
       />
     ) : reviewView === "stats" && game ? (
       <GameStats
+        settings={reportSettings}
+        onSettings={setReportSettings}
         key={game.id}
         films={films}
         game={game}
         games={games}
         onSelect={(target, selection) => {
-          if (target !== gameId) selectGame(target);
-          clearClipFilters();
-          setStatFilter(selection);
-          setGameView("clips");
-          setPlayIntent(false);
           const first = films
             .filter((film) => film.game_id === target && matchesStat(film, selection))
             .sort(
@@ -1513,12 +1646,14 @@ function FilmRoom({
                 a.id.localeCompare(b.id),
             )[0];
           if (first) {
-            writeFilmLocation(
-              { screen: "watch", gameId: target, selectedId: first.id },
-              "replace",
-              !!window.history.state?.filmhubFromLibrary,
-            );
-            setSelectedId(first.id);
+            const location: FilmLocation = {
+              screen: "watch",
+              gameId: target,
+              selectedId: first.id,
+            };
+            writeFilmLocation(location, "push");
+            applyLocation(location);
+            setStatFilter(selection);
             revealReportPlayer();
           }
         }}
@@ -1931,6 +2066,10 @@ function FilmRoom({
             >
               {libraryTab === "plays" && (
                 <AllPlays
+                  breakdown={libraryBreakdown}
+                  setBreakdown={(active) => openLibraryView(active ? "breakdown" : "clips")}
+                  workbookGroup={workbookGroup}
+                  onGroup={(group) => openLibraryView("breakdown", group)}
                   key={ownerKey}
                   ownerKey={ownerKey ?? "local"}
                   teamKey={
@@ -2627,6 +2766,8 @@ function FilmRoom({
                             const pair = entryPairId || crypto.randomUUID();
                             const url = new URL(window.location.href);
                             url.searchParams.set("play", currentFilm.id);
+                            url.searchParams.delete("view");
+                            url.searchParams.delete("group");
                             url.searchParams.set("entry", "play");
                             url.searchParams.set("entryPair", pair);
                             const popup = window.open(

@@ -8,6 +8,7 @@ import SegmentedChoice, { playChoices, isPlayChoice } from "../../components/seg
 import { useEffect, useMemo, useRef, useState } from "react";
 import { apiJson, ApiResponseError, ApiResponseFallbackError } from "../../lib/api-client";
 import { resultChoices, resultPatch } from "./play-result";
+import type { WorkbookGroup } from "./film-navigation";
 import { scoutLabels } from "./game-stats";
 import { useLocale, type TranslationKey } from "../../lib/locale";
 import type { Film, Game, ScoutData } from "../../lib/types";
@@ -80,6 +81,8 @@ export function useScoutDraftStore(identityKey: string): ScoutDraftStore {
 }
 
 type Props = {
+  workbookGroup: WorkbookGroup;
+  onGroup: (group: WorkbookGroup) => void;
   films: Film[];
   api: string;
   onUpdated: (films: Film[]) => void;
@@ -91,7 +94,7 @@ type Props = {
   | { gameId: string; games?: never; allFilms?: never }
   | { gameId?: never; games: Game[]; allFilms: Film[] }
 );
-const columns: { label: string; fields: EditableField[] }[] = [
+const columns: { label: WorkbookGroup; fields: EditableField[] }[] = [
   { label: "Overview", fields: ["unit", "down", "formation", "offense_call", "result"] },
   {
     label: "Situation",
@@ -168,6 +171,8 @@ function patchValue(film: Film, field: EditableField, raw: string): Record<strin
   return { [field]: raw.trim() };
 }
 export default function ScoutSheet({
+  workbookGroup,
+  onGroup,
   films,
   api,
   onUpdated,
@@ -204,7 +209,10 @@ export default function ScoutSheet({
   const [saveRevision, setSaveRevision] = useState(0);
   const saving = draftStore.pending;
   const tableView = useRef<HTMLDivElement>(null);
-  const [group, setGroup] = useState(columns[0]);
+  const group = columns.find((column) => column.label === workbookGroup) ?? columns[0];
+  useEffect(() => {
+    if (tableView.current) tableView.current.scrollLeft = 0;
+  }, [group]);
   const suggestions = useMemo(() => {
     const result: Partial<Record<EditableField, string[]>> = {};
     for (const column of columns)
@@ -574,8 +582,7 @@ export default function ScoutSheet({
               aria-pressed={column.label === group.label}
               onClick={() => {
                 if (group === column) return;
-                if (tableView.current) tableView.current.scrollLeft = 0;
-                setGroup(column);
+                onGroup(column.label);
               }}
             >
               {short ? (

@@ -1,6 +1,7 @@
 "use client";
 import { EmptyState, LoadingState } from "../../components/content-state";
 import { useEffect, useRef, useState, type RefObject } from "react";
+import type { WorkbookGroup } from "./film-navigation";
 import ScoutSheet, { type ScoutDraftStore } from "./scout-sheet";
 import { usePlaylistPosition } from "./use-playlist-position";
 import FilmReview, { ControlIcon, ShortcutHelp } from "../film/film-review";
@@ -10,6 +11,10 @@ import { useLocale } from "../../lib/locale";
 import LibraryFilters, { type LibraryPlayFilters } from "./library-filters";
 
 export default function AllPlays({
+  breakdown,
+  setBreakdown,
+  workbookGroup,
+  onGroup,
   films,
   api,
   games,
@@ -30,6 +35,10 @@ export default function AllPlays({
   teamKey,
   canEdit,
 }: {
+  breakdown: boolean;
+  setBreakdown: (active: boolean) => void;
+  workbookGroup: WorkbookGroup;
+  onGroup: (group: WorkbookGroup) => void;
   films: Film[];
   api: string;
   games: Game[];
@@ -51,10 +60,12 @@ export default function AllPlays({
   canEdit: boolean;
 }) {
   const { t, locale } = useLocale();
-  const [breakdown, setBreakdown] = useState(false);
   const [mediaErrorId, setMediaErrorId] = useState<string | null>(null);
   const [playIntent, setPlayIntent] = useState(false);
   const [playRequest, setPlayRequest] = useState(0);
+  useEffect(() => {
+    if (breakdown) setPlayIntent(false);
+  }, [breakdown]);
   const hasClips = films.some((film) => film.status !== "deleting");
   const visible = films.filter((film) => {
     const game = games.find((item) => item.id === film.game_id);
@@ -175,6 +186,8 @@ export default function AllPlays({
         </EmptyState>
       ) : !visible.length ? null : breakdown ? (
         <ScoutSheet
+          workbookGroup={workbookGroup}
+          onGroup={onGroup}
           films={visible}
           allFilms={films}
           games={games}

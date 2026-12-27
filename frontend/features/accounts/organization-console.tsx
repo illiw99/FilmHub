@@ -45,6 +45,13 @@ const sections = [
   ["settings", "Settings", "tune"],
 ] as const;
 type Section = (typeof sections)[number][0];
+function currentSection(): Section {
+  const section = new URLSearchParams(location.search).get("section");
+  return sections.find(([key]) => key === section)?.[0] ?? "teams";
+}
+function onClubPage() {
+  return location.pathname === "/clubs" || location.pathname === "/organizations";
+}
 const request = (method: string, data?: object) => ({
   method,
   ...(data ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) } : {}),
@@ -91,6 +98,13 @@ export default function OrganizationConsole({
   const [clubs, setClubs] = useState<Organization[]>();
   const [selected, setSelected] = useState(() => new URLSearchParams(location.search).get("club"));
 
+  useEffect(() => {
+    const sync = () => {
+      if (onClubPage()) setSelected(new URLSearchParams(location.search).get("club"));
+    };
+    window.addEventListener("popstate", sync);
+    return () => window.removeEventListener("popstate", sync);
+  }, []);
   const [updating, setUpdating] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -136,7 +150,7 @@ export default function OrganizationConsole({
     const url = new URL(location.href);
     url.searchParams.set("club", id);
     url.searchParams.delete("section");
-    history.replaceState({ filmhubProfile: history.state?.filmhubProfile }, "", url);
+    history.pushState({ filmhubProfile: history.state?.filmhubProfile }, "", url);
   }
   return (
     <section className="adminConsole orgConsole" aria-labelledby="org-title">
@@ -289,11 +303,7 @@ function OrganizationWorkspace({
   const { t, locale } = useLocale();
   const confirm = useConfirm(org.id);
   const canDiscard = useDiscardChanges();
-  const [section, setSection] = useState<Section>(
-    () =>
-      sections.find(([key]) => key === new URLSearchParams(location.search).get("section"))?.[0] ??
-      "teams",
-  );
+  const [section, setSection] = useState(currentSection);
   const [data, setData] = useState<Directory>();
   const [audit, setAudit] = useState<Audit[]>();
   const [saving, setSaving] = useState(false);
@@ -310,6 +320,26 @@ function OrganizationWorkspace({
   const [adding, setAdding] = useState("");
   const [filter, setFilter] = useState("");
   const [query, setQuery] = useState("");
+  // Back/Forward can change sections without remounting this club. Do not
+  // carry an open form or generated invitation link into another section.
+  useEffect(() => {
+    const sync = () => {
+      if (!onClubPage()) return;
+      const next = currentSection();
+      if (next === section) return;
+      setSection(next);
+      setEditing(next === "teams" ? (drafts?.saved.get("team:" + org.id)?.id ?? "") : "");
+      setAdding("");
+      setInviteTeam("");
+      setFilter("");
+      setQuery("");
+      setLink("");
+      setNotice("");
+      setProblem("");
+    };
+    window.addEventListener("popstate", sync);
+    return () => window.removeEventListener("popstate", sync);
+  }, [section, org.id, drafts]);
   const editedTeam = data?.teams.find((team) => team.id === editing);
   useEffect(() => {
     // A team may have been removed or transferred while the user was away.
@@ -487,7 +517,7 @@ function OrganizationWorkspace({
     const url = new URL(location.href);
     if (next === "teams") url.searchParams.delete("section");
     else url.searchParams.set("section", next);
-    history.replaceState({ filmhubProfile: history.state?.filmhubProfile }, "", url);
+    history.pushState({ filmhubProfile: history.state?.filmhubProfile }, "", url);
     setInviteTeam(next === "invitations" ? teamId || "" : "");
     setLink("");
     setNotice("");

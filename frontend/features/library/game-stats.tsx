@@ -5,7 +5,7 @@ import "./game-stats.css";
 import { Button } from "../../components/ui";
 import SegmentedChoice, { playChoices } from "../../components/segmented-choice";
 
-import { type CSSProperties, useRef, useState } from "react";
+import { type CSSProperties, useRef } from "react";
 import { useLocale, type TranslationKey } from "../../lib/locale";
 import type { Film, Game, PassOutcome, ScoutData } from "../../lib/types";
 
@@ -272,18 +272,36 @@ function UnitSummary({ unit, plays, replay, breakdown }: SummaryProps) {
   );
 }
 
+export type ReportSettings = {
+  field: Field;
+  unit: Unit;
+  compareId: string;
+  percent: boolean;
+};
+export const defaultReport: ReportSettings = {
+  field: "formation",
+  unit: "",
+  compareId: "",
+  percent: false,
+};
+
 export default function GameStats({
+  settings,
+  onSettings,
   films,
   game,
   games,
   onSelect,
 }: {
+  settings: ReportSettings;
+  onSettings: (next: ReportSettings) => void;
   films: Film[];
   game: Game;
   games: Game[];
   onSelect: (gameId: string, selection: StatSelection) => void;
 }) {
-  const [field, setField] = useState<Field>("formation");
+  const { field, unit, compareId, percent } = settings;
+  const allGames = compareId === "*";
   const reportField = useRef<HTMLSelectElement>(null);
   const { t, locale } = useLocale();
   const displayStat = (selection: Pick<StatSelection, "field" | "value">) => {
@@ -292,14 +310,9 @@ export default function GameStats({
       return t(label as TranslationKey);
     return label;
   };
-  const [unit, setUnit] = useState<Unit>("");
   function selectReport(next: Field, nextUnit = unit) {
-    setField(next);
-    setUnit(offenseOnly(next) ? "O" : nextUnit);
+    onSettings({ ...settings, field: next, unit: offenseOnly(next) ? "O" : nextUnit });
   }
-  const [compareId, setCompareId] = useState("");
-  const [allGames, setAllGames] = useState(false);
-  const [percent, setPercent] = useState(false);
   const compare = games.find((item) => item.id === compareId);
   const columns = allGames
     ? [game, ...games.filter((other) => other.id !== game.id)]
@@ -449,8 +462,7 @@ export default function GameStats({
             <select
               value={allGames ? "*" : compareId}
               onChange={(e) => {
-                setAllGames(e.target.value === "*");
-                setCompareId(e.target.value === "*" ? "" : e.target.value);
+                onSettings({ ...settings, compareId: e.target.value });
               }}
             >
               <option value="">{t("This game")}</option>
@@ -471,7 +483,7 @@ export default function GameStats({
           <select
             title={t(percent ? "Count and % of column" : "Clip count")}
             value={percent ? "share" : "count"}
-            onChange={(e) => setPercent(e.target.value === "share")}
+            onChange={(e) => onSettings({ ...settings, percent: e.target.value === "share" })}
           >
             <option value="count">{t("Clip count")}</option>
             <option value="share">{t("Count + %")}</option>
@@ -521,8 +533,7 @@ export default function GameStats({
                 variant="secondary"
                 type="button"
                 onClick={() => {
-                  setUnit("");
-                  if (offenseOnly(field)) setField("formation");
+                  selectReport(offenseOnly(field) ? "formation" : field, "");
                 }}
               >
                 <ActionIcon name="reset" />

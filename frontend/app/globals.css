@@ -4772,25 +4772,46 @@ html[data-theme] .filmApp .reviewFilter[aria-pressed="true"] {
   gap: 8px;
   margin: var(--ui-space-3) 0;
 }
+.libraryFilters #library-search {
+  flex: 1;
+  height: 40px;
+  margin: 0;
+  min-width: 0;
+}
 .libraryFilters > .sessionSelect {
-  flex: 0 0 270px;
+  flex: 0 0 188px;
 }
 .libraryFilters .sessionSelect select {
   height: 40px;
+  padding-inline: 32px 26px;
 }
-@media (max-width: 740px) {
+.libraryFilters .sessionSelect .actionIcon:first-child {
+  left: 8px;
+}
+.libraryFilters .sessionSelect .actionIcon:last-child {
+  right: 8px;
+}
+@media (max-width: 520px) {
   .libraryScreen .libraryFilters {
     flex-wrap: wrap;
   }
-  .libraryFilters > .sessionSelect {
+  .libraryFilters #library-search {
     flex-basis: 100%;
-    order: 1;
+  }
+  .libraryFilters > .sessionSelect {
+    flex: 1;
+    max-width: 188px;
+    margin-inline-end: auto;
   }
 }
-.libraryFilters #library-search {
-  flex: 1;
-  margin: 0;
-  min-width: 0;
+@media (max-width: 360px) {
+  .libraryFilters .sessionSelect .actionIcon:first-child {
+    display: none;
+  }
+  .libraryFilters .sessionSelect select {
+    font-size: 13px;
+    padding-left: 8px;
+  }
 }
 .gameViews {
   justify-content: flex-start;
@@ -6223,12 +6244,6 @@ html[data-theme] .filmApp .appearanceControls select {
 @media (min-width: 600px) {
   .toolLabel {
     display: inline;
-  }
-  .libraryFilters .libraryNewSession {
-    gap: var(--ui-space-2);
-    flex-basis: auto;
-    width: auto;
-    padding-inline: var(--ui-space-3);
   }
   .watchHeaderActions .uploadIconButton {
     gap: var(--ui-space-2);

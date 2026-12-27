@@ -27,15 +27,15 @@ The count beside **Columns** shows matching clips / total clips.
 
 ## 1. Make the game library easy to scan
 
-Show the active team, a compact list of recent sessions and one primary action, **＋ New session**. Each row shows the session title, date, optional week and an aligned session type. Leave clip totals out of this list; show processing and failure notices when needed. Put search at the top, filters behind a filter button, and team and user administration under **My profile** (the photo or initials in the upper right).
+Show the active team, a compact list of recent sessions and one primary action, **＋** (New session). Each row shows the session title, date, optional week and an aligned session type. Leave clip totals out of this list; show processing and failure notices when needed. Put search at the top, filters behind a filter button, and team and user administration under **My profile** (the photo or initials in the upper right).
 
-Use familiar symbols where the action is recognizable. **▶ / ⏸** controls playback, **↺** replays the current clip, **☆ / ★** marks it for review, and **⋯** opens a menu with named actions such as *Rename game* and *Move clip*. Keep visible words on **New session**, **Add clips**, **Clips** and **Stats** so a first-time user can find them. Give each icon button an accessible name, visible keyboard focus and a generous touch target. Use shape as well as color to show selection.
+Use familiar symbols where the action is recognizable. **▶ / ⏸** controls playback, **↺** replays the current clip, **☆ / ★** marks it for review, and **⋯** opens a menu with named actions such as *Rename game* and *Move clip*. Label **New session** in the empty library and use the **＋** button in the Sessions toolbar. Keep visible words on **Add clips**, **Clips** and **Stats** so a first-time user can find them. Give each icon button an accessible name, visible keyboard focus and a generous touch target. Use shape as well as color to show selection.
 
 **Acceptance check.** On a phone and with a keyboard, a first-time coach can identify the active team, open the correct one of two sessions against the same opponent, and find New session without instructions. A player opening the library sees actions available to their role.
 
 ## 2. Create a game and put clips straight into it
 
-Choose **New session** and a kind. The date starts at today and can be changed.
+Choose **＋** (New session) and a kind. The date starts at today and can be changed.
 
 - **Match** and **Scout:** enter both team short names in playing order. Neither side is prefilled. For example, enter `SAI` at home and `PAN` away for **SAI vs PAN**. Swap the teams if necessary. Use a custom title if you want to highlight a particular event. The short names belong to this session only, not a team directory.
 - **Training**, **Camp** and **Other:** enter a descriptive name. Use the optional focus, location or event field when it helps identify the footage.
@@ -45,8 +45,8 @@ Choose **New session** and a kind. The date starts at today and can be changed.
 `Week 3` (or `Woche 3` in German) in the session list or the Clips session
 picker. Clear the number when a week no longer applies.
 
-In **Sessions**, use the sort menu next to search to choose
-**Season · Week ascending** or **Season · Week descending**. To start
+In **Sessions**, use the sort menu next to search to sort by season
+and week in ascending or descending order. To start
 with that order every time, go to **Profile → Preferences → Default session
 order**. The link in **Filters** takes you straight there. Your default
 is saved for your profile in this browser. Changing the sort menu in

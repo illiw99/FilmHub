@@ -1415,7 +1415,7 @@ function FilmRoom({
       }}
     >
       <ActionIcon name="add" />
-      <span className={hasLibrary ? "toolLabel" : undefined}>{t("New session")}</span>
+      {!hasLibrary && <span>{t("New session")}</span>}
     </button>
   );
   const editSession = coach && game && (

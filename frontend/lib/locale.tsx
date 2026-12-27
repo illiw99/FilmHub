@@ -1062,6 +1062,8 @@ const german = {
   Recent: "Neueste zuerst",
   "Oldest first": "Älteste zuerst",
   "Title A–Z": "Titel A–Z",
+  "Season · Week ↑": "Saison · Woche ↑",
+  "Season · Week ↓": "Saison · Woche ↓",
   "Season · Week ascending": "Saison · Woche aufsteigend",
   "Season · Week descending": "Saison · Woche absteigend",
   "Set your default order in": "Standardsortierung festlegen unter",

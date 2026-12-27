@@ -7,8 +7,8 @@ const orders = [
   ["recent", "Recent"],
   ["oldest", "Oldest first"],
   ["title", "Title A–Z"],
-  ["week-asc", "Season · Week ascending"],
-  ["week-desc", "Season · Week descending"],
+  ["week-asc", "Season · Week ascending", "Season · Week ↑"],
+  ["week-desc", "Season · Week descending", "Season · Week ↓"],
 ] as const;
 type Order = (typeof orders)[number][0];
 
@@ -69,9 +69,9 @@ export function SessionSort({
       value={value}
       onChange={(event) => onChange(validOrder(event.target.value))}
     >
-      {orders.map(([order, label]) => (
-        <option key={order} value={order}>
-          {t(label)}
+      {orders.map(([order, label, compact]) => (
+        <option key={order} value={order} aria-label={t(label)}>
+          {t(!preference && compact ? compact : label)}
         </option>
       ))}
     </SessionSelect>

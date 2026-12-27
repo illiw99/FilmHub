@@ -3935,6 +3935,7 @@ test('empty libraries and sessions have one role-appropriate next step', async t
     const create=page.getByRole('button',{name:'New session',exact:true});
     assert.equal(await create.count(),role==='coach'?1:0);
     if(role==='coach') {
+      assert.equal(await create.innerText(),'New session');
       await create.click();
       await page.getByRole('dialog',{name:'New session'}).waitFor();
       await page.keyboard.press('Escape');
@@ -6479,12 +6480,26 @@ test('session filters align sort, season and choice tracks without squeezing pho
   await page.getByRole('button', {name:/Practice Fixture/}).waitFor();
   assert.equal(await page.getByRole('button', {name:/Comparison Game/}).count(), 0);
   await panel.getByRole('button', {name:'Spring'}).click();
+  await sort.selectOption('week-desc');
   await page.getByLabel('Language').selectOption('de');
-  for (const width of [320, 375, 420, 641, 768, 901, 1101, 1440]) {
+  const germanSort = page.getByRole('combobox', {name:'Bibliothek sortieren'});
+  assert.equal(await germanSort.locator('option:checked').getAttribute('aria-label'), 'Saison · Woche absteigend');
+  const create = page.getByRole('button', {name:'Neue Einheit', exact:true});
+  assert.equal(await create.getAttribute('title'), 'Neue Einheit');
+  assert.equal(await create.innerText(), '');
+  assert.ok(await create.locator('svg').isVisible());
+  for (const width of [320, 360, 361, 375, 420, 520, 521, 641, 768, 901, 1101, 1440]) {
     await page.setViewportSize({width,height:800});
     const layout = await panel.evaluate(el => {
-      const sort = document.querySelector('#library-sort').getBoundingClientRect();
+      const select = document.querySelector('#library-sort');
+      const sort = select.getBoundingClientRect();
       const search = document.querySelector('#library-search').getBoundingClientRect();
+      const create = document.querySelector('.libraryNewSession').getBoundingClientRect();
+      const style = getComputedStyle(select);
+      const canvas = document.createElement('canvas').getContext('2d');
+      canvas.font = style.font;
+      const available = select.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      const labelsFit = [...select.options].every(option => canvas.measureText(option.textContent).width <= available);
       const season = el.querySelector('select').getBoundingClientRect();
       const choices = [...el.querySelectorAll('.segments button')];
       const rows = new Map();
@@ -6493,6 +6508,7 @@ test('session filters align sort, season and choice tracks without squeezing pho
         rows.set(top, (rows.get(top) || 0) + 1);
       }
       return { sortWidth:sort.width, seasonWidth:season.width, sortTop:sort.top, searchTop:search.top,
+        labelsFit, createTop:create.top, createSize:[create.width,create.height],
         seasonTop:season.top, typeTop:el.querySelector('.segments').getBoundingClientRect().top,
         rowLengths:[...rows.values()], fit:el.scrollWidth <= el.clientWidth &&
           new Set([...el.querySelector('.sessionSortHint a').getClientRects()].map(rect => rect.top)).size === 1 &&
@@ -6501,15 +6517,16 @@ test('session filters align sort, season and choice tracks without squeezing pho
     assert.ok(layout.fit);
     assert.ok(layout.seasonWidth >= 180);
     assert.equal(new Set(layout.rowLengths).size,1);
-    if (width <= 740) {
-      assert.ok(layout.sortWidth >= width - 48);
-      assert.ok(layout.sortTop > layout.searchTop);
-    } else assert.ok(Math.abs(layout.sortTop - layout.searchTop) <= 2);
+    assert.ok(layout.labelsFit && layout.sortWidth <= 190, JSON.stringify({width,layout}));
+    assert.deepEqual(layout.createSize,[40,40]);
+    assert.equal(layout.createTop,layout.sortTop);
+    if (width <= 520) assert.ok(layout.sortTop > layout.searchTop);
+    else assert.equal(layout.sortTop, layout.searchTop);
     if (width > 900) assert.equal(layout.seasonTop,layout.typeTop);
     else assert.ok(layout.typeTop > layout.seasonTop);
   }
   await panel.getByRole('button',{name:'Filter zurücksetzen'}).click();
-  assert.equal(await page.locator('#library-sort').inputValue(), 'title');
+  assert.equal(await page.locator('#library-sort').inputValue(), 'week-desc');
   await page.getByRole('button', {name:/Comparison Game/}).waitFor();
 });
 
@@ -6536,7 +6553,7 @@ test('session week sorting restarts in each season and keeps missing metadata an
   assert.equal(await sort.inputValue(), 'recent');
   assert.equal(await headings.count(), 0);
   assert.equal(await titles.first().textContent(), 'Week 1');
-  await sort.selectOption({label:'Season · Week ascending'});
+  await sort.selectOption({label:'Season · Week ↑'});
   assert.deepEqual(await season.locator('option').allTextContents(), ['All seasons',latest,previous]);
   assert.deepEqual(await list.getByRole('heading', {level:2}).allTextContents(), [latest,previous,'No season']);
   assert.deepEqual(await headings.allTextContents(),
@@ -6549,7 +6566,7 @@ test('session week sorting restarts in each season and keeps missing metadata an
     row.getAttribute('aria-describedby')?.split(' ').map(id => document.getElementById(id)?.textContent) ?? null)),
     [[latest,'Week 2'],[latest,'Week 10'],[latest,'No week'],[previous,'Week 2'],[previous,'Week 10'],
       ['No season','Week 2'],['No season','No week'],null]);
-  await sort.selectOption({label:'Season · Week descending'});
+  await sort.selectOption({label:'Season · Week ↓'});
   assert.deepEqual(await titles.allTextContents(),
     ['Practice Fixture','Scrimmage','Week 1','Old practice','Comparison Game',...unassigned]);
   await page.locator('#library-search').fill('FLAM 27/28');
@@ -6562,7 +6579,7 @@ test('session week sorting restarts in each season and keeps missing metadata an
   assert.equal(await headings.count(), 0);
   await list.getByRole('button', {name:'Clear filters'}).click();
   await page.getByLabel('Language').selectOption('de');
-  assert.equal(await page.locator('#library-sort option:checked').textContent(), 'Saison · Woche absteigend');
+  assert.equal(await page.locator('#library-sort option:checked').textContent(), 'Saison · Woche ↓');
   assert.deepEqual(await headings.allTextContents(),
     [latest,'Woche 10','Woche 2','Ohne Woche',previous,'Woche 10','Woche 2','Ohne Saison','Woche 2','Ohne Woche']);
   for (const width of [320,401]) {

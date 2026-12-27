@@ -108,7 +108,7 @@ Film Hub keeps the uploaded source alongside its playback copy. The playback cop
 
 ## 3. Turn play breakdown into game statistics
 
-The play logger has three data tabs plus **Discussion**, where the latest comment appears first. Start in **General** for situation, unit, down and distance. Use **Offense** for formation, motion, side, play, result and receiver. Use **Defense** for alignment, blitz and assignment. The game and clip supply the date, tape and clip identity. Edits save automatically after a short pause. Clear a field to remove its value. Use the next-play control to advance through the current selection. For a second monitor, select the **Open entry window** icon at the right end of the tab bar and leave the video in the original window.
+The play logger has three data tabs plus **Discussion**, where the latest comment appears first. Start in **General** for situation, unit, down and distance. Use **Offense** for formation, motion, side, play and receiver. Use **Defense** for alignment, blitz and assignment. Log **Result** once per play, from the perspective of the team with the ball. In the clip filters, find **Result** under **General** for either unit. The game and clip supply the date, tape and clip identity. Edits save automatically after a short pause. Clear a field to remove its value. Use the next-play control to advance through the current selection. For a second monitor, select the **Open entry window** icon at the right end of the tab bar and leave the video in the original window.
 
 For a two-screen session, the entry window shows the current game and clip. Type a new field choice and press Enter to save it for your team. [Playbook setup and logging checks](playbook.md)
 
@@ -143,10 +143,22 @@ to replay it.
 
 ### Stats
 
-The summary cards describe the current session. Select the offensive or
-defensive snap count to see the clips, or select completions to see passing
-outcomes. Use the report controls to choose a field, filter by unit, and
-compare with another game or **All games**.
+Set **O/D** from your team’s perspective: **Offense** when your team has
+the ball, **Defense** when the opponent has it. A **Run TD** on offense is
+a touchdown scored; the same result on defense is a touchdown allowed.
+Clips without a unit stay out of both summaries. Check the number of
+results logged before interpreting a zero.
+
+- **Offense:** Compare completions with attempts. Open **Catches by receiver**
+  to see who caught the passes. A receiver on a drop or run gets no catch.
+  A completed pass without a receiver still counts under *Unlogged*.
+- **Defense:** Review touchdowns and first downs allowed, then break down
+  the opponent’s snaps by down. **Down 1** means the play started on first
+  down. **Catch FD** or **Run FD** means the play earned a first down.
+  The distance-to-go marker alone does not mean the offense converted.
+
+The summaries describe the current session. Use the report controls to
+choose a field, filter by unit and compare with another game or **All games**.
 
 Each bar shows the value’s share of eligible clips in **its own column**.
 For example, **2 (67% of 3)** means two of three clips in that game. The
@@ -159,9 +171,22 @@ to replay the matching clips in game order. **Export CSV** downloads the
 current breakdown, game columns and totals using the selected count or
 percentage format.
 
-For offensive snaps, Catch and Catch FD count as complete. Inc, Incomplete and Drop count as incomplete, and Pick counts as intercepted. A coach can set **Offensive pass** explicitly for ambiguous results such as TD. An explicit classification takes precedence. Defensive snaps, non-attempts and unclassified outcomes are excluded from the completion-rate denominator.
+### How Result affects passing statistics
 
-**Acceptance check.** Log two completions and one incompletion, then leave a fourth play unlogged. Stats shows **2/3 complete (67%)**. Select *Incomplete* to replay that one snap. Logging the fourth as an incomplete pass changes the figure to **2/4 (50%)**. Replaying a clip leaves the counts intact.
+| Result | Offensive passing |
+| --- | --- |
+| Catch, Catch FD, Catch TD | Completion and attempt |
+| Inc, Incomplete, Drop, Spike | Incomplete attempt |
+| Pick, Interception | Intercepted attempt |
+| Run, Run FD, Run TD, Sack | No pass attempt |
+
+Use **Catch TD** or **Run TD** when you know how a touchdown was scored.
+**TD** alone counts as a touchdown, not proof of a catch. Film Hub can
+use a previously saved pass classification for an ambiguous result.
+Changing the result clears that old classification. No separate pass entry
+is required. A **PAT** is not a touchdown or a first down. An explicitly logged pass on a PAT still counts in this passing breakdown.
+
+**Acceptance check.** On four offensive snaps, log two completions and one incompletion, then leave the fourth result blank. Stats shows **2/3 complete (67%)**. Select *Incomplete* to replay that one snap. Logging the fourth as an incomplete pass changes the figure to **2/4 (50%)**. Replaying a clip leaves the counts intact.
 
 ## 4. Make repeat viewing effortless
 

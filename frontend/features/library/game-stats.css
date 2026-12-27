@@ -28,19 +28,17 @@
   gap: var(--ui-space-2);
   font-variant-numeric: tabular-nums;
 }
-.statHighlights,
-.reportControls,
+.statHighlights {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: var(--ui-space-2);
+}
 .reportActions {
   display: flex;
   align-items: center;
   gap: 8px;
 }
-.statHighlights {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  align-items: stretch;
-}
-.statHighlights > button,
+.unitSummary,
 .reportControls,
 .reportScroll {
   color: var(--theme-text);
@@ -48,53 +46,116 @@
   background: var(--theme-surface);
   border-radius: var(--ui-radius-panel);
 }
-.statHighlights > button {
+.unitSummary {
   display: grid;
-  grid-template-columns: 36px minmax(0, 1fr);
-  grid-template-rows: auto 1fr;
-  text-align: left;
-  column-gap: 12px;
-  padding: 12px 16px;
-  margin: 0;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: space-between;
+  padding: 0 12px;
+}
+.unitSummary button {
+  display: flex;
   align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  height: auto;
+  min-width: 0;
+  padding: 4px;
+  margin: 0;
+  border: none;
+  background: none;
+  font-size: 13px;
+  color: var(--theme-text);
+  text-align: left;
 }
-.statHighlights > button > .actionIcon {
-  grid-row: span 2;
-  width: 36px;
-  height: 36px;
-  padding: 8px;
+.unitSummary button:not(:disabled):hover {
   background: var(--theme-selected);
-  border-radius: 10px;
-  color: var(--theme-accent);
 }
-.statHighlights > button:disabled {
+.unitSummary button:disabled {
   cursor: default;
   opacity: 1;
 }
-.statHighlights > button:not(:disabled):hover {
-  border-color: var(--theme-accent);
+.unitHeading,
+.unitDetail {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0 4px;
 }
-.statHighlights :is(.summaryShort, .summaryLabel) {
-  color: var(--theme-muted);
-  font-size: 13px;
+.unitHeading button {
+  font-size: 15px;
   font-weight: 600;
 }
-.statHighlights strong {
-  margin-top: 3px;
-  font-size: clamp(18px, 2vw, 24px);
-  line-height: 1.2;
-  overflow-wrap: anywhere;
+.unitSummary .actionIcon,
+.unitDetail:not(:disabled) > span:first-child,
+.unitMetrics button:not(:disabled) strong {
+  color: var(--theme-accent);
 }
-.statHighlights .noAttempts {
-  font-size: 14px;
+.unitHeading > span,
+.unitMetrics span {
+  color: var(--theme-muted);
+  font-size: 12px;
   font-weight: 500;
 }
-.summaryShort {
-  display: none;
+.unitMetrics {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr 1fr;
+  padding-block: 6px;
+  border-block: 1px solid var(--theme-border);
+}
+.unitMetrics button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: space-between;
+  min-height: 54px;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+}
+.unitMetrics strong {
+  font-size: clamp(16px, 1.6vw, 22px);
+  overflow-wrap: anywhere;
+}
+.unitMetrics .noAttempts {
+  font-size: 13px;
+  font-weight: 500;
+}
+.unitDetail > span:last-child {
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+  font-weight: 400;
+}
+.unitDetail > span:first-child {
+  font-weight: 600;
+}
+@media (min-width: 881px) {
+  .unitSummary {
+    grid-row: span 3;
+    grid-template-rows: subgrid;
+  }
+}
+@media (max-width: 880px) {
+  .statHighlights {
+    row-gap: var(--ui-space-2);
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .unitSummary {
+    padding: 0 6px;
+  }
+  .unitHeading > span {
+    margin: 0 4px 5px;
+  }
+  .unitHeading button {
+    font-size: 13px;
+  }
+  .unitMetrics {
+    padding-block: 2px;
+  }
 }
 .reportControls {
   display: grid;
   align-items: end;
+  gap: 8px;
   grid-template-columns: minmax(0, 1.3fr) minmax(224px, 1.2fr) minmax(0, 1fr) minmax(0, 0.8fr) auto;
   padding: 10px 12px;
 }
@@ -388,47 +449,8 @@
   .reportControls[data-compare="false"] .reportFormat {
     grid-column: 1/-1;
   }
-  .statHighlights > button {
-    padding: 10px;
-    column-gap: 8px;
-  }
 }
 @media (max-width: 720px) {
-  .statHighlights {
-    grid-template-columns: 1fr 1fr 1.5fr;
-    gap: 6px;
-  }
-  .statHighlights > button {
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    align-items: flex-start;
-    padding: 9px;
-    min-width: 0;
-    gap: 2px;
-  }
-  .statHighlights .actionIcon {
-    display: none;
-  }
-  .summaryShort {
-    display: block;
-  }
-  .statHighlights .summaryLabel {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    clip: rect(0, 0, 0, 0);
-    overflow: hidden;
-  }
-  .statHighlights strong {
-    font-size: clamp(14px, 4.1vw, 16px);
-  }
-  .statHighlights .noAttempts {
-    font-size: 12px;
-  }
-  .statHighlights .summaryShort {
-    font-size: 12px;
-  }
   .reportControls,
   .reportControls[data-compare="false"] {
     padding: 8px;

@@ -52,6 +52,7 @@ import VideoManager from "../features/film/video-manager";
 import { useLocale, type TranslationKey } from "../lib/locale";
 import LocaleSwitch from "../components/locale-switch";
 import ScoutSheet, { useScoutDraftStore } from "../features/library/scout-sheet";
+import { offensivePass, passLabels } from "../features/library/play-result";
 import GameStats, {
   statLabel,
   matchesStat,
@@ -97,7 +98,13 @@ const extraColumns: [TranslationKey, (film: Film) => string][] = [
   ["Blitz", (film) => film.scout.blitz || ""],
   ["Assignment", (film) => film.scout.assignment || ""],
   ["Defensive comment", (film) => film.scout.defense_note || ""],
-  ["Pass outcome", (film) => film.pass_outcome || ""],
+  [
+    "Pass outcome",
+    (film) => {
+      const pass = offensivePass(film);
+      return pass ? passLabels[pass] : "";
+    },
+  ],
   ["Opponent", (film) => film.opponent],
   ["Notes", (film) => film.notes],
 ];
@@ -526,9 +533,17 @@ function FilmRoom({
 
   function statDisplay(selection: StatSelection) {
     const label = statLabel(selection);
-    if (!selection.value || selection.field === "pass_outcome" || selection.field === "unit")
-      return t(label as TranslationKey);
-    return label;
+    const localized =
+      !selection.value ||
+      selection.field === "highlight" ||
+      selection.field === "pass_outcome" ||
+      selection.field === "unit"
+        ? t(label as TranslationKey)
+        : label;
+    if (selection.field === "catches") return `${t("Catches by receiver")}: ${localized}`;
+    return selection.unit
+      ? `${t(selection.unit === "O" ? "Offense" : "Defense")} · ${localized}`
+      : localized;
   }
 
   async function toggleReview(film: Film) {
@@ -2882,9 +2897,16 @@ function FilmRoom({
                             )}
                             {extraColumns
                               .filter(([label]) => columnVisible(label))
-                              .map(([label, value]) => (
-                                <td key={label}>{value(film) || "—"}</td>
-                              ))}
+                              .map(([label, value]) => {
+                                const text = value(film);
+                                return (
+                                  <td key={label}>
+                                    {label === "Pass outcome" && text
+                                      ? t(text as TranslationKey)
+                                      : text || "—"}
+                                  </td>
+                                );
+                              })}
                             {coach && (
                               <td>
                                 <button

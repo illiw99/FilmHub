@@ -7,6 +7,7 @@ import SegmentedChoice, { playChoices, isPlayChoice } from "../../components/seg
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { apiJson, ApiResponseError, ApiResponseFallbackError } from "../../lib/api-client";
+import { resultChoices, resultPatch } from "./play-result";
 import { scoutLabels } from "./game-stats";
 import { useLocale, type TranslationKey } from "../../lib/locale";
 import type { Film, Game, ScoutData } from "../../lib/types";
@@ -19,7 +20,6 @@ type EditableField =
   | "offense_call"
   | "defense_call"
   | "result"
-  | "pass_outcome"
   | "tags"
   | "comment"
   | keyof ScoutData;
@@ -109,12 +109,21 @@ const columns: { label: string; fields: EditableField[] }[] = [
       "quarterback",
       "receiver",
       "position",
-      "pass_outcome",
+      "result",
     ],
   },
   {
     label: "Defense",
-    fields: ["defense_call", "alignment", "coverage", "blitz", "assignment", "defense_note"],
+    fields: [
+      "unit",
+      "defense_call",
+      "alignment",
+      "coverage",
+      "blitz",
+      "assignment",
+      "result",
+      "defense_note",
+    ],
   },
   { label: "Outcome", fields: ["result", "tags", "comment"] },
 ];
@@ -125,7 +134,6 @@ const labels: Record<EditableField, string> = {
   offense_call: "O# Call",
   defense_call: "D# Call",
   result: "Result",
-  pass_outcome: "Pass outcome",
   tags: "Tags",
   comment: "Comment",
   ...scoutLabels,
@@ -135,7 +143,6 @@ function read(film: Film, field: EditableField): string {
   if (field === "down" || field === "distance")
     return film[field] === null ? "" : String(film[field]);
   if (field === "tags") return film.tags.join(", ");
-  if (field === "pass_outcome") return film.pass_outcome ?? "";
   if (field === "comment") return film.comment;
   if (
     field === "formation" ||
@@ -146,10 +153,10 @@ function read(film: Film, field: EditableField): string {
     return film[field];
   return "";
 }
-function patchValue(field: EditableField, raw: string): Record<string, unknown> {
+function patchValue(film: Film, field: EditableField, raw: string): Record<string, unknown> {
   if (field === "down" || field === "distance")
     return { [field]: raw.trim() === "" ? null : Number(raw) };
-  if (field === "pass_outcome") return { [field]: raw || null };
+  if (field === "result") return resultPatch(film, raw);
   if (field === "tags")
     return {
       tags: raw
@@ -201,8 +208,10 @@ export default function ScoutSheet({
     const result: Partial<Record<EditableField, string[]>> = {};
     for (const column of columns)
       for (const field of column.fields) {
+        if (result[field]) continue;
+        const existing = films.map((film) => read(film, field).trim()).filter(Boolean);
         result[field] = [
-          ...new Set(films.map((film) => read(film, field).trim()).filter(Boolean)),
+          ...new Set(field === "result" ? [...resultChoices, ...existing] : existing),
         ].sort();
       }
     return result;
@@ -319,7 +328,7 @@ export default function ScoutSheet({
       if (field in scoutLabels) {
         const scout = (patch.scout ??= {}) as Record<string, string>;
         scout[field] = raw.trim();
-      } else Object.assign(patch, patchValue(field, raw));
+      } else Object.assign(patch, patchValue(film, field, raw));
     }
     if (!draftStore.start(film.id)) return;
     blockedRows.current.delete(film.id);

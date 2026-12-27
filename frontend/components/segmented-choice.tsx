@@ -23,12 +23,6 @@ export const playChoices = {
     { value: "4", label: "4th" },
     { value: "0", label: "PAT" },
   ],
-  pass_outcome: [
-    { value: "complete", label: "Complete" },
-    { value: "incomplete", label: "Incomplete" },
-    { value: "intercepted", label: "Intercepted" },
-    { value: "non_attempt", label: "No pass attempt" },
-  ],
 } satisfies Record<string, Choice[]>;
 export type PlayChoiceField = keyof typeof playChoices;
 export function isPlayChoice(field: string): field is PlayChoiceField {

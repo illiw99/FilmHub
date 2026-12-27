@@ -14,7 +14,7 @@ Named presets remain available in the library Playbook. Their field values also 
 
 Use **General** for Situation, O/D, Down, Distance and whether the distance is to First down or Goal. An unselected toggle means the choice has not been logged. Click a selected value again to clear it. Existing values outside the two distance choices remain visible until changed.
 
-Use **Offense** for Formation, Motion, Strong side, Play, Add, Comment, Result, Receiver and Position. Use **Defense** for Alignment, Blitz, Assignment and Comment. Each side has its own comment. Older play comments appear on Offense and older defensive notes appear on Defense. Tags, the explicit passing classification, defensive calls and coverage remain available in the Breakdown view.
+Use **Offense** for Formation, Motion, Strong side, Play, Add, Comment, Receiver and Position. Use **Defense** for Alignment, Blitz, Assignment and Comment. Each side has its own comment. Older play comments appear on Offense and older defensive notes appear on Defense. Use **Result** for both units. For example, **Catch FD** records a completed pass for a first down. [See how results are counted](README.md#how-result-affects-passing-statistics). Tags, defensive calls and coverage remain available in the Breakdown view.
 
 Edits save automatically. Clear a field to remove its value. The reset icon clears the selected play’s scouting statistics after confirmation, while preserving the video, game and tags. Advance the player and verify the clip title in the entry window. Open **Stats** to count recorded values and replay matching clips.
 

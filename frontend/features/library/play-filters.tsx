@@ -27,6 +27,7 @@ export const filterGroups: Record<PlayGroup, [FilterField, TranslationKey][]> = 
     ["down", "Down"],
     ["distance", "Distance"],
     ["line_to_gain", "Distance to"],
+    ["result", "Result"],
     ["review", "For review"],
   ],
   Offense: [
@@ -35,7 +36,6 @@ export const filterGroups: Record<PlayGroup, [FilterField, TranslationKey][]> = 
     ["side", "Strong side"],
     ["offense_call", "Play"],
     ["modifier", "Add"],
-    ["result", "Result"],
     ["quarterback", "Quarterback"],
     ["receiver", "Receiver"],
     ["position", "Position"],

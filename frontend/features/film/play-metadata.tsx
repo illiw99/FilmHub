@@ -10,7 +10,8 @@ import SegmentedChoice, {
 import { useEffect, useRef, useState } from "react";
 import { apiJson } from "../../lib/api-client";
 import SearchableChoice from "../../components/searchable-choice";
-import { offensivePass, passLabels, scoutLabels } from "../library/game-stats";
+import { scoutLabels } from "../library/game-stats";
+import { offensivePass, passLabels, resultChoices, resultPatch } from "../library/play-result";
 import {
   formatChoiceError,
   optionFields,
@@ -22,7 +23,6 @@ import { useLocale, type TranslationKey } from "../../lib/locale";
 
 type LoggedFields = Record<
   | "down"
-  | "pass_outcome"
   | "distance"
   | "formation"
   | "offense_call"
@@ -38,7 +38,6 @@ function playDraft(film: Film): LoggedFields {
   return {
     ...film.scout,
     down: String(film.down ?? ""),
-    pass_outcome: film.pass_outcome ?? "",
     distance: String(film.distance ?? ""),
     formation: film.formation,
     offense_call: film.offense_call,
@@ -109,7 +108,11 @@ export default function PlayMetadata({
   }, [api]);
   const saved = playDraft(film);
   const values = canEdit ? { ...saved, ...draft } : saved;
-  const pass = offensivePass(film);
+  const pass = offensivePass({
+    ...film,
+    ...resultPatch(film, values.result),
+    scout: { unit: values.unit },
+  });
   const [error, setError] = useState("");
   const [saveState, setSaveState] = useState<"saved" | "saving" | "error">("saved");
   const [retryCount, setRetryCount] = useState(0);
@@ -127,6 +130,15 @@ export default function PlayMetadata({
       : compactPanel && section === "Discussion"
         ? "General"
         : section;
+  // Only one Result input, including in the three-column detached editor.
+  const resultSection =
+    tab === "General"
+      ? values.unit === "O"
+        ? "Offense"
+        : values.unit === "D"
+          ? "Defense"
+          : "General"
+      : tab;
   const latestDraft = useRef(draft);
   const saving = useRef(false);
   const pendingAdvance = useRef(false);
@@ -162,7 +174,7 @@ export default function PlayMetadata({
       const value = raw.trim();
       if (key in scoutLabels) scout[key as keyof ScoutData] = value;
       else if (key === "down" || key === "distance") fields[key] = value ? Number(value) : null;
-      else if (key === "pass_outcome") fields[key] = value || null;
+      else if (key === "result") Object.assign(fields, resultPatch(film, value));
       else if (key === "tags")
         fields.tags = [
           ...value
@@ -331,10 +343,7 @@ export default function PlayMetadata({
       })
       .map((preset) => preset.fields[key])
       .filter(Boolean);
-    const defaults =
-      key === "result"
-        ? ["Catch", "Catch FD", "TD", "Good", "Run", "Inc", "Drop", "Spike", "Sack", "Foul", "Pick"]
-        : [];
+    const defaults = key === "result" ? resultChoices : [];
     const suggestions = [...new Set([...defaults, ...existing, ...presetValues])].sort();
     return (
       <SearchableChoice
@@ -497,6 +506,7 @@ export default function PlayMetadata({
                   />
                 </label>
                 {fixed("line_to_gain", "Distance to", "distanceToggle")}
+                {resultSection === "General" && choice("result")}
               </div>
             </section>
             <section
@@ -510,7 +520,7 @@ export default function PlayMetadata({
                 {fixed("side", "Strong side")}
                 {choice("offense_call")}
                 {choice("modifier")}
-                {choice("result")}
+                {resultSection === "Offense" && choice("result")}
                 {choice("quarterback")}
                 {choice("receiver")}
                 {choice("position")}
@@ -536,6 +546,7 @@ export default function PlayMetadata({
                 {choice("alignment")}
                 {choice("blitz")}
                 {choice("assignment")}
+                {resultSection === "Defense" && choice("result")}
                 {comment("defense_note")}
               </div>
               {film.defense_call && (

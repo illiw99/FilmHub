@@ -498,8 +498,18 @@ const german = {
   "Clear session search": "Einheitssuche löschen",
   "No sessions match.": "Keine passenden Einheiten.",
   "Reading the report": "Auswertung lesen",
-  "The cards summarize this session. Choose a snap count to replay it, or completions to see passing results.":
-    "Die Übersicht gilt für diese Einheit. Wähle Offense oder Defense für die Clips und die Passquote für die Passstatistik.",
+  "Cards use this session’s logged units. Select a snap, touchdown, first down or interception count to replay clips. Select completions, catches by receiver or snaps by down to change the report.":
+    "Die Karten zeigen erfasste Offense- und Defense-Spielzüge dieser Einheit. Wähle die Anzahl der Spielzüge, Touchdowns, First Downs oder Interceptions für die Clips. Passquote, Fänge nach Receiver und Spielzüge nach Down öffnen die jeweilige Auswertung.",
+  "Catch FD and Run FD count as first downs. Catch TD and Run TD identify the play type; TD alone does not. PAT passes count for passing, not touchdowns or first downs.":
+    "Catch FD und Run FD zählen als First Downs. Catch TD und Run TD geben die Spielart an, TD allein nicht. PAT-Pässe zählen zur Passstatistik, nicht als Touchdowns oder First Downs.",
+  "Catches by receiver": "Fänge nach Receiver",
+  "Snaps by down": "Spielzüge nach Down",
+  "Results logged": "Ergebnisse erfasst",
+  Touchdowns: "Touchdowns",
+  Interceptions: "Interceptions",
+  "First downs": "First Downs",
+  "TDs allowed": "TDs zugelassen",
+  "First downs allowed": "First Downs zugelassen",
   "Bars show each value’s share of its column. Select a count to watch those clips.":
     "Die Balken zeigen den Anteil pro Spalte. Wähle eine Zahl, um die Clips anzusehen.",
   "Markers show the most frequent down, situation and game phase in this session.":

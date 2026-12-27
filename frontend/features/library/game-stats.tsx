@@ -5,16 +5,12 @@ import "./game-stats.css";
 import { Button } from "../../components/ui";
 import SegmentedChoice, { playChoices } from "../../components/segmented-choice";
 
-import { type CSSProperties, useState } from "react";
+import { type CSSProperties, useRef, useState } from "react";
 import { useLocale, type TranslationKey } from "../../lib/locale";
 import type { Film, Game, PassOutcome, ScoutData } from "../../lib/types";
 
-export const passLabels: Record<PassOutcome, string> = {
-  complete: "Complete",
-  incomplete: "Incomplete",
-  intercepted: "Intercepted",
-  non_attempt: "No pass attempt",
-};
+import { offensivePass, highlights, passLabels } from "./play-result";
+
 export const scoutLabels = {
   unit: "Unit",
   situation: "Situation",
@@ -42,6 +38,7 @@ const reportFields = {
   offense_call: "Play calls",
   result: "Results",
   pass_outcome: "Offensive passing",
+  catches: "Catches by receiver",
   receiver: "Receivers",
   position: "Receiver positions",
   down: "Downs",
@@ -57,31 +54,19 @@ const reportFields = {
 };
 type Field = keyof typeof reportFields;
 type Unit = "" | "O" | "D";
-export type StatSelection = { field: Field; value: string; unit: Unit };
-const passingResults: Record<string, PassOutcome> = {
-  catch: "complete",
-  "catch fd": "complete",
-  complete: "complete",
-  completion: "complete",
-  incomplete: "incomplete",
-  inc: "incomplete",
-  drop: "incomplete",
-  pick: "intercepted",
-  interception: "intercepted",
-  run: "non_attempt",
-  sack: "non_attempt",
-};
-export function offensivePass(film: Film): PassOutcome | null {
-  if (film.scout?.unit === "D") return null;
-  if (film.pass_outcome) return film.pass_outcome;
-  return film.scout?.unit === "O"
-    ? (passingResults[film.result.trim().toLowerCase()] ?? null)
-    : null;
+export type StatSelection =
+  | { field: Field; value: string; unit: Unit }
+  | { field: "highlight"; value: keyof typeof highlights; unit: "O" | "D" };
+
+function offenseOnly(field: Field) {
+  return field === "pass_outcome" || field === "catches";
 }
 function fieldValue(film: Film, field: Field) {
   switch (field) {
     case "pass_outcome":
       return offensivePass(film) || "";
+    case "catches":
+      return film.scout?.receiver?.trim() || "";
     case "distance":
       return String(film.distance ?? film.scout?.distance_band ?? "");
     case "down":
@@ -99,10 +84,18 @@ function inReport(film: Film, field: Field, unit: Unit) {
   return (
     film.status !== "deleting" &&
     (!unit || film.scout?.unit === unit) &&
-    (field !== "pass_outcome" || film.scout?.unit !== "D")
+    (!offenseOnly(field) || film.scout?.unit === "O") &&
+    (field !== "catches" || offensivePass(film) === "complete")
   );
 }
 export function matchesStat(film: Film, selection: StatSelection) {
+  if (selection.field === "highlight") {
+    return (
+      film.status !== "deleting" &&
+      film.scout?.unit === selection.unit &&
+      highlights[selection.value](film)
+    );
+  }
   return (
     inReport(film, selection.field, selection.unit) &&
     fieldValue(film, selection.field).toLowerCase() === selection.value.toLowerCase()
@@ -187,6 +180,98 @@ function rowTrend(
   };
 }
 
+type SummaryProps = {
+  unit: "O" | "D";
+  plays: Film[];
+  replay: (selection: StatSelection) => void;
+  breakdown: (field: Field) => void;
+};
+
+function UnitSummary({ unit, plays, replay, breakdown }: SummaryProps) {
+  const { t } = useLocale();
+  const offense = unit === "O";
+  const logged = plays.filter((film) => film.result.trim()).length;
+  const passing = offense ? counts(plays, "pass_outcome", unit) : null;
+  const complete = passing?.get("complete")?.count ?? 0;
+  const attempts =
+    complete + (passing?.get("incomplete")?.count ?? 0) + (passing?.get("intercepted")?.count ?? 0);
+  const detail = offense ? "catches" : "down";
+  const entries = [...counts(plays, detail, unit).values()].sort(
+    (a, b) =>
+      Number(!a.label) - Number(!b.label) ||
+      (offense ? b.count - a.count : Number(a.label === "0") - Number(b.label === "0")) ||
+      a.label.localeCompare(b.label, undefined, { numeric: true }),
+  );
+  const previewSize = offense ? 3 : 4;
+  const preview = entries
+    .slice(0, previewSize)
+    .map(
+      ({ label, count }) =>
+        `${label ? statLabel({ field: detail, value: label }) : t("Unlogged")}: ${count}`,
+    )
+    .join(" · ");
+  function highlight(value: keyof typeof highlights, label: TranslationKey) {
+    const total = plays.filter(highlights[value]).length;
+    return (
+      <button
+        type="button"
+        disabled={!total}
+        onClick={() => replay({ field: "highlight", unit, value })}
+      >
+        <span>{t(label)}</span>
+        <strong>{logged ? total : "—"}</strong>
+      </button>
+    );
+  }
+  return (
+    <section className="unitSummary" aria-label={t(offense ? "Offense" : "Defense")}>
+      <div className="unitHeading">
+        <button
+          type="button"
+          disabled={!plays.length}
+          onClick={() => replay({ field: "unit", value: unit, unit: "" })}
+        >
+          <ActionIcon name={offense ? "route" : "shield"} />
+          {t(offense ? "Offensive snaps" : "Defensive snaps")} <strong>{plays.length}</strong>
+        </button>
+        <span>
+          {t("Results logged")}: {logged}/{plays.length}
+        </span>
+      </div>
+      <div className="unitMetrics">
+        {offense ? (
+          <button type="button" disabled={!attempts} onClick={() => breakdown("pass_outcome")}>
+            <span>{t("Pass completions")}</span>
+            <strong className={!attempts ? "noAttempts" : undefined}>
+              {attempts
+                ? `${complete}/${attempts} (${Math.round((complete / attempts) * 100)}%)`
+                : t("No recorded attempts")}
+            </strong>
+          </button>
+        ) : (
+          highlight("Interceptions", "Interceptions")
+        )}
+        {highlight("Touchdowns", offense ? "Touchdowns" : "TDs allowed")}
+        {highlight("First downs", offense ? "First downs" : "First downs allowed")}
+      </div>
+      <button
+        className="unitDetail"
+        type="button"
+        disabled={!entries.length}
+        onClick={() => breakdown(detail)}
+      >
+        <span>
+          {t(offense ? "Catches by receiver" : "Snaps by down")} <span aria-hidden="true">›</span>
+        </span>
+        <span>
+          {preview || "—"}
+          {entries.length > previewSize && " …"}
+        </span>
+      </button>
+    </section>
+  );
+}
+
 export default function GameStats({
   films,
   game,
@@ -199,6 +284,7 @@ export default function GameStats({
   onSelect: (gameId: string, selection: StatSelection) => void;
 }) {
   const [field, setField] = useState<Field>("formation");
+  const reportField = useRef<HTMLSelectElement>(null);
   const { t, locale } = useLocale();
   const displayStat = (selection: Pick<StatSelection, "field" | "value">) => {
     const label = statLabel(selection);
@@ -207,6 +293,10 @@ export default function GameStats({
     return label;
   };
   const [unit, setUnit] = useState<Unit>("");
+  function selectReport(next: Field, nextUnit = unit) {
+    setField(next);
+    setUnit(offenseOnly(next) ? "O" : nextUnit);
+  }
   const [compareId, setCompareId] = useState("");
   const [allGames, setAllGames] = useState(false);
   const [percent, setPercent] = useState(false);
@@ -313,52 +403,31 @@ export default function GameStats({
       <span style={{ width: total ? `${(count / total) * 100}%` : "0%" }} />
     </span>
   );
-  const passing = counts(current, "pass_outcome", "");
-  const complete = passing.get("complete")?.count ?? 0;
-  const attempts =
-    complete + (passing.get("incomplete")?.count ?? 0) + (passing.get("intercepted")?.count ?? 0);
   return (
     <section className="gameStats" aria-label={t("Game statistics")}>
       <div className="statHighlights">
-        {(["O", "D"] as const).map((value) => (
-          <button
-            key={value}
-            onClick={() => onSelect(game.id, { field: "unit", value, unit: "" })}
-            disabled={!current.some((film) => film.scout?.unit === value)}
-          >
-            <ActionIcon name={value === "O" ? "route" : "shield"} />
-            <span className="summaryLabel">
-              {t(value === "O" ? "Offensive snaps" : "Defensive snaps")}
-            </span>
-            <span className="summaryShort" aria-hidden="true">
-              {t(value === "O" ? "Offense" : "Defense")}
-            </span>
-            <strong>{current.filter((film) => film.scout?.unit === value).length}</strong>
-          </button>
+        {(["O", "D"] as const).map((side) => (
+          <UnitSummary
+            key={side}
+            unit={side}
+            plays={current.filter((film) => film.scout?.unit === side)}
+            replay={(selection) => onSelect(game.id, selection)}
+            breakdown={(next) => {
+              selectReport(next, side);
+              reportField.current?.focus({ preventScroll: true });
+              reportField.current?.scrollIntoView({ block: "nearest" });
+            }}
+          />
         ))}
-        <button
-          disabled={!attempts}
-          onClick={() => {
-            setUnit("");
-            setField("pass_outcome");
-          }}
-        >
-          <ActionIcon name="target" />
-          <span className="summaryLabel">{t("Pass completions")}</span>
-          <span className="summaryShort" aria-hidden="true">
-            {t("Completions")}
-          </span>
-          <strong className={!attempts ? "noAttempts" : undefined}>
-            {attempts
-              ? `${complete}/${attempts} (${Math.round((complete / attempts) * 100)}%)`
-              : t("No recorded attempts")}
-          </strong>
-        </button>
       </div>
       <div className="reportControls" data-compare={games.length > 1}>
         <label className="reportField">
           {t("Breakdown")}
-          <select value={field} onChange={(e) => setField(e.target.value as Field)}>
+          <select
+            ref={reportField}
+            value={field}
+            onChange={(e) => selectReport(e.target.value as Field)}
+          >
             {Object.entries(reportFields).map(([key, name]) => (
               <option key={key} value={key}>
                 {t(name as TranslationKey)}
@@ -370,7 +439,9 @@ export default function GameStats({
           label={t("Unit")}
           value={unit}
           options={[{ value: "", label: "All snaps" }, ...playChoices.unit]}
-          onChange={(next) => setUnit(next as Unit)}
+          onChange={(next) =>
+            selectReport(offenseOnly(field) && next !== "O" ? "formation" : field, next as Unit)
+          }
         />
         {games.length > 1 && (
           <label className="reportCompare">
@@ -420,7 +491,12 @@ export default function GameStats({
           <ReportHelp label={t("Reading the report")}>
             <p>
               {t(
-                "The cards summarize this session. Choose a snap count to replay it, or completions to see passing results.",
+                "Cards use this session’s logged units. Select a snap, touchdown, first down or interception count to replay clips. Select completions, catches by receiver or snaps by down to change the report.",
+              )}
+            </p>
+            <p>
+              {t(
+                "Catch FD and Run FD count as first downs. Catch TD and Run TD identify the play type; TD alone does not. PAT passes count for passing, not touchdowns or first downs.",
               )}
             </p>
             <p>
@@ -436,7 +512,7 @@ export default function GameStats({
       </div>
       {!rows.length ? (
         <EmptyState title={t("No clips in this breakdown.")}>
-          {(unit || field === "pass_outcome") &&
+          {(unit || offenseOnly(field)) &&
             films.some(
               (film) =>
                 film.status !== "deleting" && columns.some((column) => film.game_id === column.id),
@@ -446,7 +522,7 @@ export default function GameStats({
                 type="button"
                 onClick={() => {
                   setUnit("");
-                  if (field === "pass_outcome") setField("formation");
+                  if (offenseOnly(field)) setField("formation");
                 }}
               >
                 <ActionIcon name="reset" />

@@ -3516,13 +3516,58 @@ test('members use the same play logger and session Breakdown with team-scoped ed
       await sheet.getByText('View only').waitFor();
       assert.equal(await sheet.locator('input:enabled,.segments button:enabled').count(),0);
     }
-    await sheet.locator('.scoutGroups').getByRole('button',{name:'Defense',exact:true}).click();
+    await sheet.locator('.scoutGroups').getByRole('button',{name:'Situation',exact:true}).click();
+    assert.equal(await sheet.getByLabel('D# Call for First play').isEnabled(),granted);
     assert.equal(await sheet.getByLabel('Coverage for First play').isEnabled(),granted);
+    await sheet.locator('.scoutGroups').getByRole('button',{name:'Defense',exact:true}).click();
+    for (const field of ['Alignment','Blitz','Assignment','Result','Comment']) {
+      assert.equal(await sheet.getByLabel(field+' for First play',{exact:true}).isEnabled(),granted);
+    }
     await sheet.getByRole('button',{name:'Second play',exact:true}).click();
     await selected(page,2);
   }
   assert.deepEqual(writes,[{formation:'Spread'},{formation:'Stack'}]);
   assert.deepEqual(optionWrites,[]);
+});
+
+test('Defense Breakdown keeps five fields in logger order and saves its own comment across views', async t => {
+  const { page, films } = await fixture(t);
+  const play = films[0];
+  play.scout = {unit:'D', coverage:'Zone', defense_note:'Initial note'};
+  play.defense_call = 'Contain';
+  play.comment = 'Offensive comment';
+  await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');
+  await page.getByRole('button',{name:'Breakdown',exact:true}).click();
+  const sheet = page.locator('.scoutSheet');
+  const group = name => sheet.locator('.scoutGroups').getByRole('button',{name,exact:true}).click();
+  const headers = () => sheet.getByRole('columnheader').allTextContents();
+  const fields = ['Alignment','Blitz','Assignment','Result','Comment'];
+  const values = ['Even','Left','Man','Catch FD','Protect the edge'];
+  await group('Defense');
+  assert.deepEqual(await headers(),['Clip',...fields]);
+  const cell = field => sheet.getByLabel(field+' for First play',{exact:true});
+  assert.equal(await cell('Comment').inputValue(),'Initial note');
+  for (const [i,field] of fields.entries()) await cell(field).fill(values[i]);
+  await cell('Comment').press('Enter');
+  await sheet.getByText('All changes saved').waitFor();
+  assert.deepEqual(play.scout,{unit:'D', coverage:'Zone', alignment:'Even', blitz:'Left', assignment:'Man', defense_note:'Protect the edge'});
+  assert.equal(play.result,'Catch FD');
+  assert.equal(play.comment,'Offensive comment');
+  await group('Outcome');
+  assert.equal(await cell('Result').inputValue(),'Catch FD');
+  assert.equal(await cell('Comment').inputValue(),'Offensive comment');
+  await group('Situation');
+  assert.equal(await cell('D# Call').inputValue(),'Contain');
+  assert.equal(await cell('Coverage').inputValue(),'Zone');
+
+  await page.goto(base);
+  await page.locator('#library-tab-plays').click();
+  await page.locator('.libraryBreakdownToggle').click();
+  await page.getByLabel('Language').selectOption('de');
+  await group('Defense');
+  assert.deepEqual(await headers(),['Clip','Aufstellung','Blitz','Aufgabe','Ergebnis','Kommentar']);
+  const row = sheet.locator('tbody tr').filter({has:page.getByRole('button',{name:'Practice Fixture · First play',exact:true})});
+  assert.deepEqual(await row.locator('input').evaluateAll(inputs=>inputs.map(input=>input.value)),values);
 });
 
 test('empty session Breakdown only recommends uploading to users with upload access', async t=>{

@@ -135,6 +135,11 @@ or choose **Situation**, **Offense**, **Defense** or **Outcome**. The first
 column stays in view as you scroll across the sheet. Select a clip name there
 to replay it.
 
+**Defense** shows **Alignment**, **Blitz**, **Assignment**, **Result** and
+**Comment**. Result is shared across tabs. The defensive comment is separate
+from the offensive comment in **Outcome**. Set the unit in **Overview**;
+find **D# Call** and **Coverage** in **Situation**.
+
 - Use Tab across a row and Alt + ↑/↓ to move between clips in the same column.
   Press Enter to save a text field. The information button lists these shortcuts.
 - Edits save automatically. **Discard** drops the pending changes in one row.

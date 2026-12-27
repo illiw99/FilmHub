@@ -95,7 +95,15 @@ const columns: { label: string; fields: EditableField[] }[] = [
   { label: "Overview", fields: ["unit", "down", "formation", "offense_call", "result"] },
   {
     label: "Situation",
-    fields: ["down", "distance", "situation", "distance_band", "line_to_gain"],
+    fields: [
+      "down",
+      "distance",
+      "situation",
+      "distance_band",
+      "line_to_gain",
+      "defense_call",
+      "coverage",
+    ],
   },
   {
     label: "Offense",
@@ -114,16 +122,7 @@ const columns: { label: string; fields: EditableField[] }[] = [
   },
   {
     label: "Defense",
-    fields: [
-      "unit",
-      "defense_call",
-      "alignment",
-      "coverage",
-      "blitz",
-      "assignment",
-      "result",
-      "defense_note",
-    ],
+    fields: ["alignment", "blitz", "assignment", "result", "defense_note"],
   },
   { label: "Outcome", fields: ["result", "tags", "comment"] },
 ];
@@ -137,6 +136,8 @@ const labels: Record<EditableField, string> = {
   tags: "Tags",
   comment: "Comment",
   ...scoutLabels,
+  alignment: "Alignment",
+  defense_note: "Comment",
 };
 function read(film: Film, field: EditableField): string {
   if (field in scoutLabels) return film.scout?.[field as keyof ScoutData] ?? "";

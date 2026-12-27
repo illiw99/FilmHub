@@ -3192,6 +3192,14 @@ body:has(.viewportFullscreen) {
 .sessionSchedule > * {
   min-width: 0;
 }
+/* iOS can size its native date button outside the grid track. Keep the
+   date picker, but use the same border box as the adjacent Week input. */
+.sessionDateField input[type="date"] {
+  -webkit-appearance: none;
+  appearance: none;
+  box-sizing: border-box;
+  max-width: 100%;
+}
 .sessionSeasonField {
   position: relative;
 }

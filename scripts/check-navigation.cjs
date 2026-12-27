@@ -5213,16 +5213,25 @@ test('session dialog fits populated legacy matchups, suppresses redundant labels
   const {page,games}=await fixture(t,true,'manager');
   Object.assign(games[0],{session_type:'match',title:'SAI vs PAN',home_team:'SAI',away_team:'PAN',participants:'SAI - PAN',opponent:'PAN',event:'Cup',week:4,season:'Spring',played_on:'2026-04-04',tags:Array.from({length:20},(_,i)=>'Youth team '+i),notes:'Notes'});
   await page.goto(base+'/sessions/fixture-session');
+  // Simulate native iOS date sizing that adds padding outside the grid track.
+  await page.addStyleTag({content:'input[type=date] { box-sizing: content-box; }'});
   const summary=page.locator('.watchSessionSummary');
   await summary.waitFor();
   assert.doesNotMatch(await summary.textContent(),/SAI - PAN|SAI vs PAN/);
   for(const locale of ['en','de']){
     await page.locator('.localeSwitch select').selectOption(locale);
-    for(const [width,height] of [[1280,720],[390,844],[320,660],[320,568],[844,390],[568,320],[561,611]]){
+    for(const [width,height] of [[1280,720],[390,844],[384,724],[320,660],[320,568],[844,390],[568,320],[561,611]]){
       await page.setViewportSize({width,height});
       await page.getByRole('button',{name:locale==='de'?'Einheit bearbeiten':'Edit session details'}).first().click();
       const dialog=page.locator('.sessionDialog');
       assert.equal(await dialog.locator('input[name=participants],input[name=opponent],input[name=event]').count(),0);
+      const date=dialog.locator('input[type=date]');
+      const week=dialog.locator('input[name=week]');
+      assert.equal(await date.inputValue(),'2026-04-04');
+      const [d,w]=await Promise.all([date.boundingBox(),week.boundingBox()]);
+      assert.equal(d.y,w.y);
+      assert.equal(d.height,w.height);
+      assert.ok(d.x+d.width < w.x, 'Date must not overlap Week');
       const fits=async()=>assert.ok(await dialog.evaluate(el=>{
         const area=el.querySelector('.sessionFormScroll');
         return [el,area].every(item=>item.scrollHeight<=item.clientHeight+1&&item.scrollWidth<=item.clientWidth+1)
@@ -5974,6 +5983,7 @@ test('session dialog keeps all common controls fixed across five kinds and respo
       assert.equal(initial.scrolls,false,locale+' '+width+' '+height);
       assert.equal(await dialog.locator('.trashSession').count(),0);
       assert.equal(initial.date[1],initial.week[1]);
+      assert.equal(initial.date[3],initial.week[3]);
       assert.ok(initial.week[0]>=initial.date[0]+initial.date[2] && initial.week[2]>=80);
       if (width===1440) {
         assert.equal(initial.date[1],initial.season[1]);

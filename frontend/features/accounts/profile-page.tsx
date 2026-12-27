@@ -52,8 +52,8 @@ function IphoneFullscreenPreference() {
           saveInlineControls(useInline);
         }}
       >
-        <option value="native">{t("iPhone · no address bar")}</option>
         <option value="inline">{t("Film Hub · in browser")}</option>
+        <option value="native">{t("iPhone · no address bar")}</option>
       </select>
     </label>
   );

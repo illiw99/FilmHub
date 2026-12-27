@@ -13,9 +13,10 @@ let temporaryPreference: boolean | undefined;
 export function prefersInlineControls() {
   if (temporaryPreference !== undefined) return temporaryPreference;
   try {
-    return localStorage.getItem(key) === "true";
+    // Only an explicit native-player choice should replace Film Hub controls.
+    return localStorage.getItem(key) !== "false";
   } catch {
-    return false;
+    return true;
   }
 }
 

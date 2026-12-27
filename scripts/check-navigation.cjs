@@ -2025,7 +2025,7 @@ for (const mode of ['unavailable', 'rejected']) {
   });
 }
 
-test('iPhone portrait fullscreen hands the current video to iOS once and respects Film Hub preferences', async t => {
+test('iPhone portrait fullscreen keeps Film Hub controls unless the user opts into iOS playback', async t => {
   const { page } = await fixture(t, true, 'coach', true);
   await page.setViewportSize({width:390, height:844});
   await page.addInitScript(() => {
@@ -2042,8 +2042,18 @@ test('iPhone portrait fullscreen hands the current video to iOS once and respect
     await page.waitForFunction(() => document.querySelector('video')?.error != null);
     await mockDrawingVideo(page, 8);
   };
-  await open();
   const tap = name => page.getByRole('button', {name, exact:true}).tap();
+  await open();
+  await tap('Enter fullscreen');
+  await page.locator('.viewportFullscreen .replayBar').waitFor();
+  await tap('Exit fullscreen');
+  assert.deepEqual(await page.evaluate(() => window.entries), []);
+  await page.goto(base + '/profile');
+  await page.getByRole('tab', {name:'Preferences'}).tap();
+  const setting = page.getByLabel('Portrait fullscreen on this iPhone');
+  assert.equal(await setting.inputValue(), 'inline');
+  await setting.selectOption('native');
+  await open();
   const video = await page.locator('video').elementHandle();
   await video.evaluate(el => el.play());
   await tap('Enter fullscreen');
@@ -2073,7 +2083,6 @@ test('iPhone portrait fullscreen hands the current video to iOS once and respect
   assert.equal(await page.evaluate(() => window.entries.length), 1, 'Home Screen keeps Film Hub controls');
   await page.goto(base + '/profile');
   await page.getByRole('tab', {name:'Preferences'}).tap();
-  const setting = page.getByLabel('Portrait fullscreen on this iPhone');
   assert.equal(await setting.inputValue(), 'native');
   await setting.selectOption('inline');
   await open();
@@ -2086,6 +2095,7 @@ test('iPhone portrait fullscreen prefers the whole player and falls back on reje
   const { page } = await fixture(t, true, 'coach', true);
   await page.setViewportSize({width:390, height:844});
   await page.addInitScript(() => {
+    localStorage.setItem('filmhub.iphone.inlineControls', 'false');
     Object.defineProperty(navigator, 'userAgent', {value:'Mobile Safari (iPhone)'});
     window.requests = [];
     HTMLVideoElement.prototype.webkitEnterFullscreen = function () {
@@ -2123,6 +2133,7 @@ test('late iPhone fullscreen requests cannot take over a profile hiding the play
   const { page } = await fixture(t, true, 'coach', true);
   await page.setViewportSize({width:390, height:844});
   await page.addInitScript(() => {
+    localStorage.setItem('filmhub.iphone.inlineControls', 'false');
     Object.defineProperty(navigator, 'userAgent', {value:'Mobile Safari (iPhone)'});
     HTMLElement.prototype.requestFullscreen = () => new Promise((_, reject) => {
       window.rejectFullscreen = () => reject(new Error('Unavailable'));
@@ -2162,6 +2173,12 @@ test('iPhone viewport fullscreen lets Safari pan in landscape and refits after r
   await page.setViewportSize(portrait);
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'userAgent', {value:'Mobile Safari (iPhone)'});
+    const get = Storage.prototype.getItem;
+    Storage.prototype.getItem = function (key) {
+      if (key === 'filmhub.iphone.inlineControls') throw new DOMException('Storage blocked');
+      return get.call(this, key);
+    };
+    HTMLVideoElement.prototype.webkitEnterFullscreen = () => { window.nativeRequested = true; };
     Object.defineProperty(document, 'fullscreenEnabled', {value:false});
   });
   await page.goto(base + '/sessions/fixture-session?play=fixture-play-1');
@@ -2177,6 +2194,7 @@ test('iPhone viewport fullscreen lets Safari pan in landscape and refits after r
     scrollTo(0, 100);
   });
   await tap('Enter fullscreen');
+  assert.equal(await page.evaluate(() => window.nativeRequested), undefined);
   assert.equal(await overflow(), 'hidden');
   await page.setViewportSize(landscape);
   await page.waitForFunction(() => getComputedStyle(document.documentElement).overflowY === 'auto');

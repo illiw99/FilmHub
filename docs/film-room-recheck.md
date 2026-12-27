@@ -13,18 +13,19 @@ Use a disposable game, two short moving clips and a coach account. Keep team foo
 
 ## iPhone fullscreen, rotation and seeking
 
-In an iPhone browser tab, enter fullscreen **in portrait** to hide the address bar. Film Hub asks the browser to fullscreen the entire player first. Where that is unavailable it opens the same video in the iPhone player. This uses the phone's own timeline; Film Hub's clip controls and drawings return on exit.
+By default, fullscreen keeps Film Hub’s timeline, clip controls and drawings in both orientations. Film Hub asks the browser to show the entire player fullscreen. If that is unavailable, the player fits the visible page and Safari may keep its bars. To keep Film Hub controls without those bars, open the site as a [Home Screen web app](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/ios). This does not enable offline playback.
 
-To keep the Film Hub controls instead, select **My profile → Preferences → Portrait fullscreen on this iPhone → Film Hub · in browser**. Opening directly in landscape also keeps Film Hub controls. When the browser refuses fullscreen, the player fits the visible page and Safari may keep its bars. To keep Film Hub controls without those bars, open the site as a [Home Screen web app](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/ios). This does not enable offline playback.
+For the iPhone’s own timeline instead, choose **My profile → Preferences → Portrait fullscreen on this iPhone → iPhone · no address bar**. This option applies when entering fullscreen in portrait in a browser tab and the browser cannot fullscreen the entire player. To undo a previous choice, select **Film Hub · in browser**.
 
 The reported symptom affects every uploaded video tried on an iPhone Air. Dragging the native fullscreen timeline lets the picture advance briefly and then freeze while the playback bar continues. Record the browser and iOS version when reproducing it.
 
-- [ ] On the main **Clips** tab and in **Sessions → Clips**, check the portrait timeline and transport alignment. With the default preference, enter fullscreen once while paused and once while playing. Verify Safari's address bar disappears, the clip position is preserved, and rotating does not restart playback. Dismiss the iPhone player and check that Film Hub's timeline matches the current video time.
+- [ ] On the main **Clips** tab and in **Sessions → Clips**, check the portrait timeline and transport alignment. With the default preference, enter fullscreen once while paused and once while playing. Verify Film Hub’s controls remain available, the clip position is preserved, and rotating does not restart playback.
 - [ ] With a converted clip showing continuous motion, seek forward and backward several times. Release the scrubber and watch for at least ten seconds each time. Check that the **picture**, not just the timer, continues changing.
-- [ ] Switch to **Film Hub · in browser** and repeat the seeks. Compare entering in portrait then rotating with entering directly in landscape. The picture and controls should fit the visible area and playback should continue. Repeat from the Home Screen web app.
+- [ ] Compare entering in portrait then rotating with entering directly in landscape. The picture and controls should fit the visible area and playback should continue. Repeat from the Home Screen web app.
 - [ ] Rotate between portrait and landscape, try Next play and Previous play, then exit. Check that the clip stays selected and the original page scroll position returns.
 - [ ] Repeat with a drawing marker. Exit fullscreen and confirm that inline playback, drawings and replay still work.
 - [ ] Record whether the picture, audio and clock each advance, and whether the same clip plays inline. A moving clock alone cannot demonstrate successful video decoding.
+- [ ] Opt into **iPhone · no address bar** and repeat the portrait seeks where the native player is available. Dismiss it and check that Film Hub’s timeline matches the video time. Restore **Film Hub · in browser**.
 
 ## Compression and originals
 

@@ -3285,6 +3285,71 @@ test('expanded video fits both viewport dimensions using intrinsic video aspect 
   }
 });
 
+test('incomplete passes replay only the missed snaps in game order for coaches and players', async t=>{
+  for(const role of ['coach','player']){
+    const mobile=role==='player';
+    const {page,films}=await fixture(t,true,role,mobile);
+    const results=['Inc','Catch FD',mobile?'Incomplete':'','Catch'];
+    const snaps=results.map((result,index)=>({
+      ...films[index],game_id:'fixture-session',title:'Snap '+(index+1),result,pass_outcome:null,
+    }));
+    // The library response order need not match game order.
+    films.splice(0,4,...snaps.reverse());
+    const writes=[];
+    page.on('request',req=>{
+      if(!['GET','HEAD','OPTIONS'].includes(req.method())) writes.push([req.method(),new URL(req.url()).pathname]);
+    });
+    await page.setViewportSize({width:mobile?390:1350,height:844});
+    await page.goto(base+'/sessions/fixture-session?play=fixture-play-3');
+    await selected(page,3);
+    const stats=page.getByRole('button',{name:'Stats',exact:true});
+    const offense=page.locator('.gameStats').getByRole('region',{name:'Offense',exact:true});
+    await stats.click();
+    if(!mobile){
+      await offense.getByText('2/3 (67%)',{exact:true}).waitFor();
+      await offense.getByRole('button',{name:'Incomplete passes 1',exact:true}).waitFor();
+      await page.getByRole('button',{name:'Clips',exact:true}).click();
+      const editor=page.locator('.playMetadata');
+      await editor.getByRole('combobox',{name:'Result',exact:true}).fill('Incomplete');
+      await editor.locator('.saveIndicator.saved').waitFor();
+      assert.equal(films.find(film=>film.id==='fixture-play-3').result,'Incomplete');
+      await stats.click();
+    }
+    await offense.getByText('2/4 (50%)',{exact:true}).waitFor();
+    const shortcut=offense.getByRole('button',{name:'Incomplete passes 2',exact:true});
+    if(mobile){
+      await shortcut.waitFor();
+      await page.getByLabel('Language').selectOption('de');
+      const translated=offense.getByRole('button',{name:'Unvollständige Pässe 2',exact:true});
+      assert.ok(await translated.evaluate(el=>el.clientHeight>=44 && el.clientWidth>=44));
+      await translated.tap();
+      await page.getByRole('button',{name:'Filter entfernen: Offense · Unvollständig',exact:true}).waitFor();
+      await page.getByLabel('Sprache').selectOption('en');
+    }else{
+      await offense.getByRole('button',{name:/Pass completions/}).focus();
+      await page.keyboard.press('Tab');
+      assert.ok(await shortcut.evaluate(el=>el===document.activeElement));
+      await page.keyboard.press('Enter');
+    }
+    await selected(page,1);
+    await page.getByRole('button',{name:'Remove filter: Offense · Incomplete',exact:true}).waitFor();
+    const playlist=page.locator('.playListSelect strong');
+    assert.deepEqual(await playlist.allTextContents(),['Snap 1','Snap 3']);
+    await page.getByRole('button',{name:'Next play',exact:true}).click();
+    await selected(page,3);
+    assert.equal(await page.locator('.playPosition').textContent(),'2 / 2');
+    await page.getByRole('button',{name:'Previous play',exact:true}).click();
+    await selected(page,1);
+    await page.locator('video').evaluate(video=>video.dispatchEvent(new Event('ended')));
+    await selected(page,3);
+    await page.getByRole('button',{name:'Clear filters',exact:true}).click();
+    await selected(page,3);
+    assert.equal(await page.locator('.playPosition').textContent(),'3 / 4');
+    assert.deepEqual(await playlist.allTextContents(),['Snap 1','Snap 2','Snap 3','Snap 4']);
+    assert.deepEqual(writes,mobile?[]:[['PATCH','/mock-api/api/films/fixture-play-3']]);
+  }
+});
+
 test('unit summaries count only our catches and their scores, with matching replay and CSV', async t => {
   const { page, films } = await fixture(t);
   const template = films[0];
@@ -3317,6 +3382,11 @@ test('unit summaries count only our catches and their scores, with matching repl
   films.splice(0,films.length,...plays.map(([unit,result,down,receiver,pass = null],i) => ({
     ...template, id:'snap-'+i, title:'Snap '+i, position:i+1, scout:{unit,receiver}, result, down, pass_outcome:pass,
   })), {...comparison,result:'Catch',scout:{unit:'O',receiver:'Sam'}});
+  films.push(
+    {...comparison,id:'other-miss',result:'Inc'},
+    {...template,id:'deleted-miss',result:'Inc',status:'deleting'},
+    {...template,id:'unknown-miss',result:'Incomplete',scout:{}},
+  );
   await page.goto(base+'/sessions/fixture-session?play=snap-0');
   const stats = page.locator('.gameStats');
   const side = unit => stats.getByRole('region',{name:unit,exact:true});
@@ -3328,6 +3398,8 @@ test('unit summaries count only our catches and their scores, with matching repl
   assert.equal(await metric(offense,/Offensive snaps/),'13');
   assert.equal(await metric(defense,/Defensive snaps/),'8');
   assert.equal(await metric(offense,/Pass completions/),'4/8 (50%)');
+  assert.equal(await metric(offense,/Incomplete passes/),'3');
+  assert.equal(await defense.getByRole('button',{name:/Incomplete passes/}).count(),0);
   assert.equal(await metric(offense,/Touchdowns/),'4');
   assert.equal(await metric(offense,/First downs/),'2');
   assert.equal(await metric(defense,/TDs allowed/),'2');
@@ -3359,6 +3431,7 @@ test('unit summaries count only our catches and their scores, with matching repl
   await replay(defense.getByRole('button',{name:/TDs allowed/}),13,2,'Defense · Touchdowns');
   await replay(defense.getByRole('button',{name:/First downs allowed/}),15,2,'Defense · First downs');
   await replay(offense.getByRole('button',{name:/Touchdowns/}),2,4,'Offense · Touchdowns');
+  await replay(offense.getByRole('button',{name:/Incomplete passes/}),4,3,'Offense · Incomplete');
   await offense.getByRole('button',{name:/Pass completions/}).click();
   await stats.getByRole('button',{name:'Offensive passing: No pass attempt, 4 clips in Practice Fixture'}).waitFor();
   await stats.getByRole('button',{name:'Offensive passing: Incomplete, 3 clips in Practice Fixture'}).waitFor();
@@ -3434,6 +3507,7 @@ test('one shared result survives switching units and invalidates a stale pass cl
   assert.equal(films[2].result,'TD');
   await page.getByRole('button',{name:'Stats',exact:true}).click();
   await page.getByText('No recorded attempts',{exact:true}).waitFor();
+  assert.equal(await page.getByRole('button',{name:/Incomplete passes/}).count(),0);
 });
 
 test('scout logging, game comparisons and stat drill-down use the matching clips', async t => {

@@ -210,7 +210,23 @@ Clients that supply an explicit `pass_outcome` can still update or clear it.
 No separate pass entry is required. A **PAT** is not a touchdown or a first down.
 An explicitly logged pass on a PAT still counts in this passing breakdown.
 
-**Acceptance check.** On four offensive snaps, log two completions and one incompletion, then leave the fourth result blank. Stats shows **2/3 complete (67%)**. Select *Incomplete* to replay that one snap. Logging the fourth as an incomplete pass changes the figure to **2/4 (50%)**. Replaying a clip leaves the counts intact.
+### Meeting review example
+
+For **RIV vs LAK**, log four offensive snaps with **Incomplete**, **Catch**,
+a blank result and **Catch FD**. Only three attempts have a result, so the
+summary reads **2/3 (67%)**. Record **Inc** on the third play and it becomes
+**2/4 (50%)**.
+
+Open **Stats** and select **Incomplete passes** to replay plays 1 and 3
+in order. This shortcut appears when the offense has at least one
+incompletion. **Pass completions** opens the full breakdown, including
+interceptions. Playback leaves the totals unchanged.
+
+Pause play 3 before the throw, choose **Draw**, label the safety and
+mark the play with the star. In **Discussion**, ask the quarterback
+which receiver was available underneath. A player can open
+**Clips → Filters → General → For review**, replay the marked snap
+and read the question in **Discussion**.
 
 ## 4. Make repeat viewing effortless
 

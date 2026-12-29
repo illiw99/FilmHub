@@ -1,6 +1,43 @@
 # Film room acceptance checks
 
-Use a disposable game, two short moving clips and a coach account. Keep team footage, passwords, session cookies and pCloud share codes out of test reports.
+Use disposable accounts and clips. Keep team footage, passwords, session cookies and pCloud share codes out of test reports.
+
+## From a missed pass to a team meeting
+
+Use a disposable coach with access to two teams, a player without statistics
+editing rights, and an account belonging only to the other team. Use separate
+browser contexts for each account and four distinct short moving clips.
+
+1. Sign in as the coach, switch teams and create two matches with the same
+   teams on different dates. Search by date and check the destination in
+   **Manage videos**. Open the later match and add the four files in order.
+2. Interrupt the transfer after the server saves clip 2 but before the
+   browser receives its response. Refresh in the same tab, select the
+   original batch and resume. Expect two new uploads and one already saved.
+   Play the first ready video while the remaining clips queue. After a reload
+   verify four clips in order, all in the later match.
+3. Set all four units to Offense. Enter **Incomplete**, **Catch**, leave the
+   third result blank and enter **Catch FD**. Expect 2/3 (67%) in **Stats**.
+   Interrupt the save for **Inc** on play 3. Check that the draft survives,
+   retry and confirm 2/4 (50%) after a refresh.
+4. Open **Pass completions**, compare with the earlier game and export CSV.
+   Confirm the two dated columns and that the empty game adds no attempts.
+   Test both the incomplete count in this report and **Incomplete passes**
+   in the offensive summary. Both should show only plays 1 and 3. Check Replay,
+   Previous, Next and natural advancement through the end of play 3.
+   Back should restore the report and comparison. Forward should return to
+   the two-play selection. **Clear filters** should leave play 3 selected.
+5. On play 3, add a text annotation at a recognizable frame, mark it for
+   review and post a coaching question. Move it to the other game, confirm
+   the result, star, drawing and discussion moved with it, then return it
+   to its original game and restore the order.
+6. On a phone, sign in as the player. Filter by **For review**, play through
+   the marker, read **Discussion** and check read-only **Breakdown**. Reopen
+   the session and confirm that replay left the counts unchanged. Check that
+   uploads, drawing edits, clip deletion and team administration are unavailable.
+7. With the other team's account, open the same link. Expect an unavailable
+   session and no video. The protected video, drawings and comments should
+   all return HTTP 404.
 
 ## Enter a play while watching film
 

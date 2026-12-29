@@ -498,8 +498,8 @@ const german = {
   "Clear session search": "Einheitssuche löschen",
   "No sessions match.": "Keine passenden Einheiten.",
   "Reading the report": "Auswertung lesen",
-  "Cards use this session’s logged units. Select a snap, touchdown, first down or interception count to replay clips. Select completions, catches by receiver or snaps by down to change the report.":
-    "Die Karten zeigen erfasste Offense- und Defense-Spielzüge dieser Einheit. Wähle die Anzahl der Spielzüge, Touchdowns, First Downs oder Interceptions für die Clips. Passquote, Fänge nach Receiver und Spielzüge nach Down öffnen die jeweilige Auswertung.",
+  "Cards use this session’s logged units. Select a snap, incomplete pass, touchdown, first down or interception count to replay clips. Select completions, catches by receiver or snaps by down to change the report.":
+    "Die Karten zeigen erfasste Offense- und Defense-Spielzüge dieser Einheit. Wähle die Anzahl der Spielzüge, unvollständigen Pässe, Touchdowns, First Downs oder Interceptions für die Clips. Passquote, Fänge nach Receiver und Spielzüge nach Down öffnen die jeweilige Auswertung.",
   "Catch FD and Run FD count as first downs. Catch TD and Run TD identify the play type; TD alone does not. PAT passes count for passing, not touchdowns or first downs.":
     "Catch FD und Run FD zählen als First Downs. Catch TD und Run TD geben die Spielart an, TD allein nicht. PAT-Pässe zählen zur Passstatistik, nicht als Touchdowns oder First Downs.",
   "Catches by receiver": "Fänge nach Receiver",
@@ -521,6 +521,8 @@ const german = {
   "Offensive snaps": "Offensive Spielzüge",
   "Defensive snaps": "Defensive Spielzüge",
   "Pass completions": "Angekommene Pässe",
+  "Incomplete passes": "Unvollständige Pässe",
+  "Replay incomplete passes": "Unvollständige Pässe ansehen",
   "No recorded attempts": "Keine erfassten Versuche",
   "All snaps": "Alle Spielzüge",
   "Compare game": "Spiel vergleichen",

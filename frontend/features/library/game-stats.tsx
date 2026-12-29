@@ -194,8 +194,8 @@ function UnitSummary({ unit, plays, replay, breakdown }: SummaryProps) {
   const logged = plays.filter((film) => film.result.trim()).length;
   const passing = offense ? counts(plays, "pass_outcome", unit) : null;
   const complete = passing?.get("complete")?.count ?? 0;
-  const attempts =
-    complete + (passing?.get("incomplete")?.count ?? 0) + (passing?.get("intercepted")?.count ?? 0);
+  const incomplete = passing?.get("incomplete")?.count ?? 0;
+  const attempts = complete + incomplete + (passing?.get("intercepted")?.count ?? 0);
   const detail = offense ? "catches" : "down";
   const entries = [...counts(plays, detail, unit).values()].sort(
     (a, b) =>
@@ -251,6 +251,19 @@ function UnitSummary({ unit, plays, replay, breakdown }: SummaryProps) {
           </button>
         ) : (
           highlight("Interceptions", "Interceptions")
+        )}
+        {incomplete > 0 && (
+          <button
+            type="button"
+            className="incompletePasses"
+            title={t("Replay incomplete passes")}
+            onClick={() => replay({ field: "pass_outcome", value: "incomplete", unit: "O" })}
+          >
+            <span>{t("Incomplete passes")}</span>
+            <strong>
+              {incomplete} <ActionIcon name="play" />
+            </strong>
+          </button>
         )}
         {highlight("Touchdowns", offense ? "Touchdowns" : "TDs allowed")}
         {highlight("First downs", offense ? "First downs" : "First downs allowed")}
@@ -509,7 +522,7 @@ export default function GameStats({
           <ReportHelp label={t("Reading the report")}>
             <p>
               {t(
-                "Cards use this session’s logged units. Select a snap, touchdown, first down or interception count to replay clips. Select completions, catches by receiver or snaps by down to change the report.",
+                "Cards use this session’s logged units. Select a snap, incomplete pass, touchdown, first down or interception count to replay clips. Select completions, catches by receiver or snaps by down to change the report.",
               )}
             </p>
             <p>

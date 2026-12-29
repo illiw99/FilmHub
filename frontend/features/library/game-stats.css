@@ -103,6 +103,23 @@
   padding-block: 6px;
   border-block: 1px solid var(--theme-border);
 }
+.unitMetrics:has(.incompletePasses) {
+  grid-template-columns: 1.35fr 1.2fr 1fr 1fr;
+}
+.incompletePasses strong {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.incompletePasses .actionIcon {
+  width: 0.8em;
+  height: 0.8em;
+}
+@media (max-width: 450px) {
+  .unitMetrics:has(.incompletePasses) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 .unitMetrics button {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

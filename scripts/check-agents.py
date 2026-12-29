@@ -8,7 +8,9 @@ import tomllib
 def main():
     root = Path(__file__).resolve().parents[1]
     config = tomllib.loads((root / ".codex/config.toml").read_text())
-    assert config["model_reasoning_effort"] == "high"
+    assert config.get("model_reasoning_effort") == "ultra", (
+        'Set model_reasoning_effort = "ultra" at the top level of .codex/config.toml'
+    )
     assert config["agents"]["enabled"] is True, "Subagents must be enabled"
     limit = config["agents"]["max_concurrent_threads_per_session"]
     assert type(limit) is int and limit >= 2, (

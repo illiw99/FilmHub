@@ -8,6 +8,9 @@ import tomllib
 def main():
     root = Path(__file__).resolve().parents[1]
     config = tomllib.loads((root / ".codex/config.toml").read_text())
+    assert config.get("model") == "gpt-6.3-astra", (
+        'Set model = "gpt-6.3-astra" at the top level of .codex/config.toml'
+    )
     assert config.get("model_reasoning_effort") == "ultra", (
         'Set model_reasoning_effort = "ultra" at the top level of .codex/config.toml'
     )

@@ -1885,6 +1885,58 @@ def test_change_password_verifies_current_revokes_other_sessions_and_audits(acco
     )
 
 
+def test_deleting_film_rejects_discussion_and_excerpt_writes_without_auditing_them(accounts):
+    client, sessions = accounts
+    assert login(client).status_code == 200
+    film = client.post(
+        "/api/films",
+        data={"title": "Play 1"},
+        files={"video": ("play.mp4", b"fixture", "video/mp4")},
+        headers=ORIGIN,
+    ).json()
+    path = "/api/films/" + film["id"]
+    clips = path + "/clips"
+    comments = path + "/comments"
+    excerpt = {"title": "Release", "start_seconds": 0, "end_seconds": 2}
+    clip = client.post(clips, json=excerpt, headers=ORIGIN).json()
+    assert login(client, "player").status_code == 200
+    comment = client.post(comments, json={"body": "Which read?"}, headers=ORIGIN).json()
+    assert comment["can_delete"]
+    assert login(client).status_code == 200
+    assert client.delete(path, headers=ORIGIN).status_code == 202
+
+    clip_path = f"{clips}/{clip['id']}"
+    comment_path = f"{comments}/{comment['id']}"
+    assert client.post(clips, json=excerpt, headers=ORIGIN).status_code == 409
+    assert (
+        client.put(clip_path, json={**excerpt, "title": "Changed"}, headers=ORIGIN).status_code
+        == 409
+    )
+    assert client.delete(clip_path, headers=ORIGIN).status_code == 409
+    assert login(client, "player").status_code == 200
+    assert client.post(clips, json=excerpt, headers=ORIGIN).status_code == 403
+    response = client.post(comments, json={"body": "Late feedback"}, headers=ORIGIN)
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Film is being deleted."
+    assert client.delete(comment_path, headers=ORIGIN).status_code == 409
+    assert client.get(comments).json() == [comment]
+    assert client.get(clips).json() == [clip]
+
+    assert login(client, "other").status_code == 200
+    assert client.post(clips, json=excerpt, headers=ORIGIN).status_code == 404
+    assert client.post(comments, json={"body": "Private?"}, headers=ORIGIN).status_code == 404
+    assert client.delete(comment_path, headers=ORIGIN).status_code == 404
+    assert client.delete(clip_path, headers=ORIGIN).status_code == 404
+    with sessions() as db:
+        events = db.scalars(
+            select(Audit).where(Audit.action.like("comments.%") | Audit.action.like("clips.%"))
+        )
+        assert sorted((event.action, event.target) for event in events) == [
+            ("clips.create", clip["id"]),
+            ("comments.create", comment["id"]),
+        ]
+
+
 def test_team_comments_record_real_author_and_audit(accounts):
     c, sessions = accounts
     assert login(c, "other").status_code == 200

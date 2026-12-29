@@ -1,10 +1,12 @@
 "use client";
 import { LoadingState } from "../../components/content-state";
+import { useConfirm } from "../../components/confirmation";
 import ActionIcon from "../../components/action-icon";
 import { Button, IconButton } from "../../components/ui";
 import { apiFetch } from "../../lib/api-client";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useLocale, type TranslationKey } from "../../lib/locale";
+import "./play-comments.css";
 
 type Comment = {
   id: string;
@@ -14,20 +16,63 @@ type Comment = {
   created_at: string;
   can_delete: boolean;
 };
+
+export type CommentDraft = { text: string; label: string };
+
+export function CommentDraftNotice({
+  draft,
+  onDiscard,
+}: {
+  draft: CommentDraft;
+  onDiscard: () => void;
+}) {
+  const { t } = useLocale();
+  const confirm = useConfirm();
+  return (
+    <aside className="commentDraftNotice" aria-label={draft.label}>
+      <strong>{draft.label}</strong>
+      <p role="alert">{t("This play is unavailable. Copy your draft before refreshing.")}</p>
+      <textarea
+        readOnly
+        rows={2}
+        aria-label={`${t("Unsent comment")} · ${draft.label}`}
+        value={draft.text}
+      />
+      <Button
+        type="button"
+        variant="secondary"
+        aria-label={`${t("Discard draft")} · ${draft.label}`}
+        onClick={async () => {
+          if (
+            await confirm("Discard draft", `${t("Discard this unsent comment?")}\n${draft.label}`)
+          )
+            onDiscard();
+        }}
+      >
+        {t("Discard draft")}
+      </Button>
+    </aside>
+  );
+}
+
 export default function PlayComments({
   api,
   filmId,
   drafts,
+  label,
+  deletingFilms,
 }: {
   api: string;
   filmId: string;
-  drafts: Map<string, string>;
+  drafts: Map<string, CommentDraft>;
+  label: string;
+  deletingFilms: Set<string>;
 }) {
   // A local controlled field avoids rerendering the entire playlist on every keystroke.
-  const [text, setText] = useState(() => drafts.get(filmId) ?? "");
+  const [text, setText] = useState(() => drafts.get(filmId)?.text ?? "");
   function edit(value: string) {
     setText(value);
-    if (value) drafts.set(filmId, value);
+    if (value) drafts.set(filmId, { text: value, label });
     else drafts.delete(filmId);
   }
 
@@ -36,6 +81,7 @@ export default function PlayComments({
   const [comments, setComments] = useState<Comment[]>([]);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
+  const [unavailable, setUnavailable] = useState(() => deletingFilms.has(filmId));
   const [reload, setReload] = useState(0);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState<string | null>(null);
@@ -46,11 +92,13 @@ export default function PlayComments({
     const controller = new AbortController();
     setLoading(true);
     setFailed(false);
+    setUnavailable(deletingFilms.has(filmId));
     apiFetch(`${api}/api/films/${filmId}/comments`, {
       cache: "no-store",
       signal: controller.signal,
     })
       .then(async (response) => {
+        if (response.status === 404 && !controller.signal.aborted) setUnavailable(true);
         if (!response.ok) throw new Error("Could not load comments.");
         return response.json() as Promise<Comment[]>;
       })
@@ -67,7 +115,7 @@ export default function PlayComments({
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [api, filmId, reload]);
+  }, [api, filmId, reload, deletingFilms]);
   useEffect(
     () => () => {
       pending.current?.abort();
@@ -82,8 +130,38 @@ export default function PlayComments({
       deletion.current = null;
     };
   }, [filmId]);
+  async function writeSucceeded(
+    response: Response,
+    method: "POST" | "DELETE",
+    signal: AbortSignal,
+  ) {
+    if (response.ok) return true;
+    if (response.status === 404 || response.status === 409) {
+      const detail = (await response.json().catch(() => null))?.detail;
+      if (signal.aborted) return false;
+      if (response.status === 404) {
+        // A missing comment is already gone. A missing play may be restored from Trash.
+        if (method === "DELETE" && detail === "Comment not found.") return true;
+        setUnavailable(true);
+        return false;
+      }
+      if (detail === "Film is being deleted.") {
+        // Existing comments are still readable until the worker removes this play.
+        // Remember only permanent deletion for this signed-in account and team.
+        deletingFilms.add(filmId);
+        setUnavailable(true);
+        return false;
+      }
+      if (detail === "Active team changed. Reload Film Hub.") return false;
+    }
+    throw new Error(
+      method === "POST"
+        ? "Could not post your comment. Try again."
+        : "Could not delete comment. Try again.",
+    );
+  }
   async function deleteComment(id: string) {
-    if (deletion.current) return;
+    if (deletion.current || unavailable) return;
     const controller = new AbortController();
     deletion.current = controller;
     setDeleting(id);
@@ -93,7 +171,7 @@ export default function PlayComments({
         method: "DELETE",
         signal: controller.signal,
       });
-      if (!response.ok) throw new Error("Could not delete comment. Try again.");
+      if (!(await writeSucceeded(response, "DELETE", controller.signal))) return;
       if (!controller.signal.aborted)
         setComments((items) => items.filter((item) => item.id !== id));
     } catch (e) {
@@ -106,7 +184,7 @@ export default function PlayComments({
   }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (saving) return;
+    if (saving || loading || failed || unavailable) return;
     const body = text.trim();
     if (!body) {
       setError("Write a comment first.");
@@ -123,7 +201,7 @@ export default function PlayComments({
         body: JSON.stringify({ body }),
         signal: controller.signal,
       });
-      if (!response.ok) throw new Error("Could not post your comment. Try again.");
+      if (!(await writeSucceeded(response, "POST", controller.signal))) return;
       const item: Comment = await response.json();
       if (!controller.signal.aborted) {
         setComments((items) => [item, ...items]);
@@ -143,9 +221,15 @@ export default function PlayComments({
         <h3>{t("Team comments")}</h3>
         <span>{comments.length}</span>
       </div>
-      {error && (
+      {(error || unavailable) && (
         <p role="alert" className="inlineError">
-          {t(error as TranslationKey)}
+          {unavailable
+            ? t(
+                text
+                  ? "This play is unavailable. Copy your draft before refreshing."
+                  : "This play is unavailable. Refresh Film Hub.",
+              )
+            : t(error as TranslationKey)}
         </p>
       )}
       <form onSubmit={submit}>
@@ -158,11 +242,15 @@ export default function PlayComments({
             rows={2}
             maxLength={4000}
             required
-            disabled={loading || failed || saving}
+            disabled={saving || ((loading || failed || unavailable) && !text)}
             placeholder={t("Discuss this play with your team…")}
           />
         </label>
-        <Button variant="secondary" disabled={loading || failed || saving} type="submit">
+        <Button
+          variant="secondary"
+          disabled={loading || failed || saving || unavailable}
+          type="submit"
+        >
           {t(saving ? "Posting…" : "Post comment")}
         </Button>
       </form>
@@ -183,7 +271,7 @@ export default function PlayComments({
           {comments.length === 0 ? (
             <p className="muted" role="status">
               <strong>{t("No comments on this play yet.")}</strong>{" "}
-              {t("Start the discussion above.")}
+              {!unavailable && t("Start the discussion above.")}
             </p>
           ) : (
             comments.map((comment) => (
@@ -194,7 +282,7 @@ export default function PlayComments({
                     <IconButton
                       className="commentDelete"
                       label={t("Delete comment")}
-                      disabled={deleting !== null}
+                      disabled={deleting !== null || unavailable}
                       aria-busy={deleting === comment.id}
                       onClick={() => void deleteComment(comment.id)}
                     >

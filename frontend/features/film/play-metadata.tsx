@@ -1,7 +1,7 @@
 "use client";
 import ActionIcon from "../../components/action-icon";
 import { useConfirm } from "../../components/confirmation";
-import PlayComments from "./play-comments";
+import PlayComments, { type CommentDraft } from "./play-comments";
 import SegmentedChoice, {
   playChoices,
   type PlayChoiceField,
@@ -69,6 +69,8 @@ export default function PlayMetadata({
   focusedEntry = false,
   compactPanel,
   commentDrafts,
+  commentLabel,
+  deletingFilms,
 }: {
   api: string;
   film: Film;
@@ -90,7 +92,9 @@ export default function PlayMetadata({
   autosaveEnabled?: boolean;
   focusedEntry?: boolean;
   compactPanel?: "data" | "comments";
-  commentDrafts: Map<string, string>;
+  commentDrafts: Map<string, CommentDraft>;
+  commentLabel: string;
+  deletingFilms: Set<string>;
 }) {
   const { t, locale } = useLocale();
   const { options, add, remove, error: optionsError } = usePlaybookOptions(api);
@@ -651,7 +655,14 @@ export default function PlayMetadata({
       </form>
       {!focusedEntry && (
         <div className="playCommentsPanel" hidden={tab !== "Discussion"}>
-          <PlayComments key={film.id} api={api} filmId={film.id} drafts={commentDrafts} />
+          <PlayComments
+            key={film.id}
+            api={api}
+            filmId={film.id}
+            drafts={commentDrafts}
+            label={commentLabel}
+            deletingFilms={deletingFilms}
+          />
         </div>
       )}
     </>

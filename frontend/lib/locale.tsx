@@ -787,7 +787,13 @@ const german = {
   "Team comments": "Teamkommentare",
   Discussion: "Dialog",
   "Your comment": "Dein Kommentar",
+  "Unsent comment": "Nicht gesendeter Kommentar",
+  "Discard this unsent comment?": "Diesen nicht gesendeten Kommentar verwerfen?",
   "Could not load comments.": "Kommentare konnten nicht geladen werden.",
+  "This play is unavailable. Copy your draft before refreshing.":
+    "Dieser Spielzug ist nicht verfügbar. Kopiere deinen Entwurf, bevor du die Seite neu lädst.",
+  "This play is unavailable. Refresh Film Hub.":
+    "Dieser Spielzug ist nicht verfügbar. Lade Film Hub neu.",
   "Write a comment first.": "Bitte zuerst einen Kommentar schreiben.",
   "Could not post your comment. Try again.":
     "Kommentar konnte nicht gesendet werden. Bitte erneut versuchen.",

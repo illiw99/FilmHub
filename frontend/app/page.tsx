@@ -84,6 +84,7 @@ import { AppearanceMenu, ModeToggle } from "../components/theme-toggle";
 import BrandHome from "../components/brand-home";
 import PlaybookManager from "../features/playbook/playbook-manager";
 import PlayMetadata, { type PlayDraft } from "../features/film/play-metadata";
+import { CommentDraftNotice, type CommentDraft } from "../features/film/play-comments";
 import UploadPlays from "../features/film/upload-plays";
 import { readPending, savePending, uploadStorageKey } from "../features/film/upload-recovery";
 import {
@@ -289,10 +290,30 @@ function FilmRoom({
   const settingsDrafts = useMemo<SettingsStore>(() => ({ saved: new Map() }), [ownerKey]);
   const latestSettings = useRef(settingsDrafts);
   latestSettings.current = settingsDrafts;
-  const commentDrafts = useMemo(() => new Map<string, string>(), [ownerKey]);
+  const commentDrafts = useMemo(() => new Map<string, CommentDraft>(), [ownerKey]);
+  const deletingFilms = useMemo(() => new Set<string>(), [ownerKey]);
+  const [unavailableCommentDrafts, setUnavailableCommentDrafts] = useState<string[]>([]);
   const scoutDraftStore = useScoutDraftStore(canEditStats ? (ownerKey ?? "") : "");
   const [games, setGames] = useState<Game[]>([]);
   const [films, setFilms] = useState<Film[]>([]);
+  useEffect(() => {
+    if (!deletingFilms.size && !commentDrafts.size) {
+      setUnavailableCommentDrafts((previous) => (previous.length ? [] : previous));
+      return;
+    }
+    const listed = new Map(films.map((film) => [film.id, film.status]));
+    for (const id of deletingFilms) if (!listed.has(id)) deletingFilms.delete(id);
+    // A valid refresh can remove the composer before the author has copied their text.
+    // Use the entire library so filtering or moving a clip never detaches a live draft.
+    const unavailable = [...commentDrafts.keys()].filter(
+      (id) => !listed.has(id) || listed.get(id) === "deleting",
+    );
+    setUnavailableCommentDrafts((previous) =>
+      previous.length === unavailable.length && previous.every((id, i) => id === unavailable[i])
+        ? previous
+        : unavailable,
+    );
+  }, [commentDrafts, deletingFilms, films]);
   const [gameId, setGameId] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   latestGameId.current = gameId;
@@ -904,6 +925,15 @@ function FilmRoom({
       return;
     if (!currentFilm && activeClipFilters && plays.some((film) => film.id === selectedId)) return;
     const nextId = currentFilm?.id || null;
+    // On short screens scroll anchoring can leave the replacement composer
+    // in view while the previous play's recovered draft is above the viewport.
+    if (
+      selectedId &&
+      selectedId !== nextId &&
+      commentDrafts.has(selectedId) &&
+      !films.some((film) => film.id === selectedId && film.status !== "deleting")
+    )
+      window.scrollTo({ top: 0 });
     if (
       selectedId &&
       selectedId !== nextId &&
@@ -1965,6 +1995,21 @@ function FilmRoom({
         </div>
       </SettingsDrafts.Provider>
       <div hidden={!!accountPage}>
+        {unavailableCommentDrafts.map((id) => {
+          const draft = commentDrafts.get(id);
+          return (
+            draft && (
+              <CommentDraftNotice
+                key={id}
+                draft={draft}
+                onDiscard={() => {
+                  commentDrafts.delete(id);
+                  setUnavailableCommentDrafts((ids) => ids.filter((item) => item !== id));
+                }}
+              />
+            )
+          );
+        })}
         {pollFailed && hasPending && (
           <p className="notice" role="status">
             {t("Could not refresh processing status.")}
@@ -2719,6 +2764,10 @@ function FilmRoom({
                         <PlayMetadata
                           key={JSON.stringify([ownerKey, currentFilm.id])}
                           commentDrafts={commentDrafts}
+                          commentLabel={[sessionNames.get(gameId), clipName(currentFilm)]
+                            .filter(Boolean)
+                            .join(" · ")}
+                          deletingFilms={deletingFilms}
                           api={api}
                           film={currentFilm}
                           films={films}

@@ -590,15 +590,9 @@ class FilmMetadataInput(BaseModel):
         return GameInput.normalize_tags(values)
 
 
-@api.patch("/api/films/{film_id}", response_model=FilmOut)
-def update_film_metadata(
-    film_id: str,
-    payload: FilmMetadataInput,
-    db: Session = Depends(get_db),
-    user: Identity = Depends(identity),
-):
-    if not user.can_coach and (not user.can_edit_stats or "title" in payload.model_fields_set):
-        raise HTTPException(403, "Play editing access required.")
+def editable_film(db: Session, film_id: str) -> Film:
+    # The deletion request and worker both lock this row. Hold the same lock
+    # until commit so a child write cannot outlive the parent status check.
     film = db.scalar(
         select(Film)
         .where(Film.id == film_id)
@@ -609,6 +603,19 @@ def update_film_metadata(
         raise HTTPException(404, "Film not found.")
     if film.status == "deleting":
         raise HTTPException(409, "Film is being deleted.")
+    return film
+
+
+@api.patch("/api/films/{film_id}", response_model=FilmOut)
+def update_film_metadata(
+    film_id: str,
+    payload: FilmMetadataInput,
+    db: Session = Depends(get_db),
+    user: Identity = Depends(identity),
+):
+    if not user.can_coach and (not user.can_edit_stats or "title" in payload.model_fields_set):
+        raise HTTPException(403, "Play editing access required.")
+    film = editable_film(db, film_id)
     values = payload.model_dump(exclude_unset=True)
     # Compare against the locked row using the same normalization as play-result.ts.
     # A legacy classification only applies to the result it was recorded for.
@@ -915,26 +922,24 @@ def list_clips(film_id: str, db: Session = Depends(get_db)):
     dependencies=[Depends(coach)],
 )
 def create_clip(film_id: str, payload: ClipInput, db: Session = Depends(get_db)):
-    if db.get(Film, film_id) is None:
-        raise HTTPException(404, "Film not found.")
+    editable_film(db, film_id)
     clip = Clip(id=str(uuid4()), film_id=film_id, **payload.model_dump())
     db.add(clip)
-    try:
-        db.commit()
-        db.refresh(clip)
-    except Exception:
-        db.rollback()
-        raise
-    return clip
+    return save_clip(db, clip)
+
+
+def save_clip(db: Session, clip: Clip) -> ClipOut:
+    # Capture the stored timestamp and response before cleanup can remove it.
+    db.flush()
+    db.refresh(clip)
+    response = ClipOut.model_validate(clip)
+    db.commit()
+    return response
 
 
 def editable_clip(db: Session, film_id: str, clip_id: str) -> Clip:
-    clip = db.scalar(
-        select(Clip)
-        .join(Film, Clip.film_id == Film.id)
-        .where(Film.id == film_id, Clip.id == clip_id, Film.status != "deleting")
-        .with_for_update()
-    )
+    editable_film(db, film_id)
+    clip = db.scalar(select(Clip).where(Clip.film_id == film_id, Clip.id == clip_id))
     if clip is None:
         raise HTTPException(404, "Excerpt not found.")
     return clip
@@ -947,9 +952,7 @@ def edit_clip(film_id: str, clip_id: str, payload: ClipInput, db: Session = Depe
     clip = editable_clip(db, film_id, clip_id)
     for field, value in payload.model_dump().items():
         setattr(clip, field, value)
-    db.commit()
-    db.refresh(clip)
-    return clip
+    return save_clip(db, clip)
 
 
 @api.delete("/api/films/{film_id}/clips/{clip_id}", status_code=204, dependencies=[Depends(coach)])
@@ -1072,8 +1075,7 @@ def create_comment(
     user: Identity = Depends(identity),
     db: Session = Depends(get_db),
 ):
-    if db.get(Film, film_id) is None:
-        raise HTTPException(404, "Film not found.")
+    editable_film(db, film_id)
     comment = Comment(
         id=str(uuid4()),
         film_id=film_id,
@@ -1082,9 +1084,11 @@ def create_comment(
         body=payload.body,
     )
     db.add(comment)
-    db.commit()
+    db.flush()
     db.refresh(comment)
-    return comment_out(comment, user)
+    response = comment_out(comment, user)
+    db.commit()
+    return response
 
 
 @api.delete("/api/films/{film_id}/comments/{comment_id}", status_code=204)
@@ -1094,8 +1098,7 @@ def delete_comment(
     user: Identity = Depends(identity),
     db: Session = Depends(get_db),
 ):
-    if db.get(Film, film_id) is None:
-        raise HTTPException(404, "Film not found.")
+    editable_film(db, film_id)
     comment = db.scalar(select(Comment).where(Comment.id == comment_id, Comment.film_id == film_id))
     if comment is None:
         raise HTTPException(404, "Comment not found.")

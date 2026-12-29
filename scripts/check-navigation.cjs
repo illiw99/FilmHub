@@ -9537,6 +9537,236 @@ test('comments connect directly to tabs without an empty panel for coaches and p
   }
 });
 
+for (const status of [404,409]) {
+  test(`stale comment posts keep a copyable draft when the play is unavailable (${status})`, async t => {
+    const {page} = await fixture(t,true,'player',true);
+    let posts=0, restores=0;
+    await page.route('**/mock-api/api/films/fixture-play-1/comments',route=>{
+      if (route.request().method() !== 'POST') {
+        if (posts && status===404 && !restores++) return route.fulfill({status:404,json:{detail:'Film not found.'}});
+        return route.fallback();
+      }
+      posts++;
+      const detail=status===404 ? 'Film not found.' : 'Film is being deleted.';
+      return route.fulfill({status,json:{detail}});
+    });
+    await page.setViewportSize({width:320,height:740});
+    await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');
+    await page.getByRole('button',{name:'Discussion',exact:true}).tap();
+    const panel=page.locator('.playComments');
+    const draft=panel.locator('textarea'), submit=panel.locator('button[type="submit"]');
+    const original='  Check the late safety rotation.  ';
+    await draft.fill(original);
+    await submit.tap();
+    await panel.getByRole('alert').getByText('This play is unavailable. Copy your draft before refreshing.').waitFor();
+    assert.equal(await draft.inputValue(),original);
+    assert.ok(await submit.isDisabled());
+    assert.equal(await panel.locator('.commentList article').count(),0);
+    assert.equal(await panel.getByText('Start the discussion above.').count(),0);
+    await page.getByLabel('Language').selectOption('de');
+    await panel.getByRole('alert').getByText(/Kopiere deinen Entwurf/).waitFor();
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
+    await draft.focus();
+    await draft.press('Control+a');
+    assert.equal(await draft.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd)),original);
+    await page.getByLabel('Sprache').selectOption('en');
+    await page.getByRole('button',{name:'Next play',exact:true}).tap();
+    await page.waitForURL(/play=fixture-play-2/);
+    await panel.locator('textarea:enabled').waitFor();
+    await page.getByRole('button',{name:'Previous play',exact:true}).tap();
+    await page.waitForURL(/play=fixture-play-1/);
+    await page.getByRole('button',{name:'Discussion',exact:true}).tap();
+    if (status===404) await panel.getByRole('button',{name:'Retry comments'}).waitFor();
+    else await panel.getByText('No comments on this play yet.').waitFor();
+    assert.ok(await panel.getByRole('alert').getByText(/Copy your draft/).isVisible());
+    assert.equal(await draft.inputValue(),original);
+    assert.ok(await draft.isEnabled() && await submit.isDisabled());
+    await draft.fill('');
+    await panel.getByRole('alert').getByText(/Refresh Film Hub/).waitFor();
+    assert.ok(await draft.isDisabled());
+    assert.equal(posts,1);
+    if (status===404) {
+      await panel.getByRole('button',{name:'Retry comments'}).tap();
+      await panel.locator('textarea:enabled').waitFor();
+      assert.ok(await submit.isEnabled());
+    } else {
+      await page.evaluate(()=>window.dispatchEvent(new Event('filmhub-session-expired')));
+      await page.locator('#account-email').fill('fixture@example.test');
+      await page.locator('#account-password').fill('synthetic fixture password');
+      await page.getByRole('button',{name:'Sign in',exact:true}).click();
+      await page.getByRole('button',{name:'Discussion',exact:true}).tap();
+      await panel.locator('textarea:enabled').waitFor();
+      assert.ok(await submit.isEnabled());
+    }
+  });
+}
+
+test('a processing poll preserves a rejected comment separately until explicit discard', async t=>{
+  const {page,films}=await fixture(t,true,'player',true);
+  films[2].status='processing';
+  await page.route('**/mock-api/api/films/fixture-play-1/comments',route=>{
+    if(route.request().method()!=='POST') return route.fallback();
+    films[0].status='deleting';
+    return route.fulfill({status:409,json:{detail:'Film is being deleted.'}});
+  });
+  await page.setViewportSize({width:320,height:540});
+  await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');
+  await page.getByRole('button',{name:'Discussion',exact:true}).tap();
+  const panel=page.locator('.playComments');
+  const original='  Check the late rotation.\nThe safety starts 12 yards deep.  ';
+  await panel.getByLabel('Your comment').fill(original);
+  await panel.getByRole('button',{name:'Post comment'}).tap();
+  await page.waitForURL(/play=fixture-play-2/);
+  const notice=page.getByRole('complementary',{name:'Practice Fixture · First play'});
+  const saved=notice.getByRole('textbox',{name:/Unsent comment.*First play/});
+  await notice.getByRole('alert').getByText(/Copy your draft/).waitFor();
+  await page.waitForFunction(()=>{
+    const box=document.querySelector('.commentDraftNotice textarea')?.getBoundingClientRect();
+    return box && box.top>=0 && box.bottom<=innerHeight;
+  });
+  assert.ok(await saved.evaluate(el=>el.readOnly && !el.disabled));
+  await saved.focus();
+  await saved.press('Control+a');
+  assert.equal(await saved.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd)),original);
+  const composer=panel.locator('textarea:enabled');
+  await composer.waitFor();
+  assert.equal(await composer.inputValue(),'');
+  await composer.fill('Draft for the second play');
+  const refreshed=page.waitForResponse(r=>r.url().endsWith('/api/films'));
+  films.shift(); // Worker completed deletion. The recovery field must remain.
+  await refreshed;
+  await page.getByLabel('Language').selectOption('de');
+  await notice.getByRole('alert').getByText(/Kopiere deinen Entwurf/).waitFor();
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  const discard=notice.getByRole('button',{name:/Entwurf verwerfen.*First play/});
+  await discard.tap();
+  assert.match(await answerConfirmation(page,'Entwurf verwerfen',false),/First play/);
+  assert.equal(await notice.getByRole('textbox').inputValue(),original);
+  await discard.tap();
+  await answerConfirmation(page,'Entwurf verwerfen');
+  await notice.waitFor({state:'detached'});
+  assert.equal(await composer.inputValue(),'Draft for the second play');
+  const guardsUnload=()=>page.evaluate(()=>!window.dispatchEvent(new Event('beforeunload',{cancelable:true})));
+  assert.ok(await guardsUnload());
+  await composer.fill('');
+  assert.equal(await guardsUnload(),false);
+});
+
+test('an unsent comment survives failed polls, removal and restoration of its original play', async t=>{
+  const {page,films,identity}=await fixture(t,true,'player');
+  films[2].status='processing';
+  await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');
+  await selected(page,1);
+  const discussion=page.getByRole('tab',{name:'Discussion',exact:true});
+  await discussion.click();
+  const composer=page.getByLabel('Your comment');
+  await composer.fill('Look for the checkdown');
+  let valid=false;
+  await page.route('**/mock-api/api/films',route=>valid ? route.fallback() : route.fulfill({status:503}));
+  const first=films.shift();
+  await page.getByText('Could not refresh processing status.').waitFor();
+  assert.equal(await composer.inputValue(),'Look for the checkdown');
+  const saved=page.getByRole('textbox',{name:/Unsent comment.*First play/});
+  assert.equal(await saved.count(),0);
+  valid=true;
+  await saved.waitFor();
+  assert.equal(await saved.inputValue(),'Look for the checkdown');
+  await discussion.click();
+  assert.equal(await composer.inputValue(),'');
+  films.unshift(first);
+  await saved.waitFor({state:'detached'});
+  await page.getByRole('button',{name:'Previous play',exact:true}).click();
+  await selected(page,1);
+  await discussion.click();
+  assert.equal(await composer.inputValue(),'Look for the checkdown');
+  films.shift();
+  await saved.waitFor();
+  await page.evaluate(()=>window.dispatchEvent(new Event('filmhub-session-expired')));
+  identity.user_id='replacement-player';
+  identity.team_id='different-team';
+  await page.locator('#account-email').fill('other@example.test');
+  await page.locator('#account-password').fill('synthetic fixture password');
+  await page.getByRole('button',{name:'Sign in',exact:true}).click();
+  await discussion.click();
+  assert.equal(await composer.inputValue(),'');
+  assert.equal(await saved.count(),0);
+});
+
+test('comment deletion distinguishes missing comments, missing films and permanent deletion', async t=>{
+  const {page}=await fixture(t,true,'player',true);
+  const responses=[
+    [404,'Comment not found.'],[404,'Film not found.'],[409,'Film is being deleted.'],
+  ];
+  await page.route('**/mock-api/api/films/fixture-play-1/comments/*',route=>{
+    const [status,detail]=responses.shift();
+    return route.fulfill({status,json:{detail}});
+  });
+  await page.setViewportSize({width:390,height:844});
+  await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');
+  const panel=page.locator('.playComments');
+  const discussion=page.getByRole('button',{name:'Discussion',exact:true});
+  const draft=panel.getByLabel('Your comment');
+  const submit=panel.getByRole('button',{name:'Post comment'});
+  const remove=panel.getByRole('button',{name:'Delete comment'}).first();
+  const unavailable=panel.getByRole('alert').getByText(/Copy your draft/);
+  const reopen = async () => {
+    await page.getByRole('button',{name:'Next play',exact:true}).tap();
+    await page.waitForURL(/play=fixture-play-2/);
+    await panel.locator('textarea:enabled').waitFor();
+    assert.ok(await submit.isEnabled());
+    await page.getByRole('button',{name:'Previous play',exact:true}).tap();
+    await page.waitForURL(/play=fixture-play-1/);
+    await discussion.tap();
+    await panel.getByText('Second note',{exact:true}).waitFor();
+    assert.equal(await draft.inputValue(),'Unsent draft');
+  };
+  await discussion.tap();
+  await draft.fill('First note');
+  await submit.tap();
+  await panel.getByText('First note',{exact:true}).waitFor();
+  await remove.tap();
+  await panel.getByText('No comments on this play yet.').waitFor();
+  assert.ok(await submit.isEnabled());
+  assert.equal(await panel.getByRole('alert').count(),0);
+  await draft.fill('Second note');
+  await submit.tap();
+  await panel.getByText('Second note',{exact:true}).waitFor();
+  await draft.fill('Unsent draft');
+  await remove.tap();
+  await unavailable.waitFor();
+  assert.ok(await submit.isDisabled() && await remove.isDisabled());
+  await reopen(); // Restored after a temporary 404.
+  assert.ok(await submit.isEnabled() && await remove.isEnabled());
+  await remove.tap();
+  await unavailable.waitFor();
+  assert.ok(await submit.isDisabled() && await remove.isDisabled());
+  await reopen(); // The worker has not removed readable comments after a permanent 409.
+  assert.ok(await unavailable.isVisible());
+  assert.ok(await submit.isDisabled() && await remove.isDisabled());
+  assert.deepEqual(responses,[]);
+});
+
+test('a transient comment failure allows retry and clears the draft only on success', async t => {
+  const {page}=await fixture(t,true,'player');
+  let posts=0;
+  await page.route('**/mock-api/api/films/fixture-play-1/comments',route=>{
+    if (route.request().method()==='POST' && !posts++) return route.fulfill({status:503});
+    return route.fallback();
+  });
+  await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');
+  await page.getByRole('tab',{name:'Discussion',exact:true}).click();
+  const panel=page.locator('.playComments');
+  const draft=panel.getByLabel('Your comment'), post=panel.getByRole('button',{name:'Post comment'});
+  await draft.fill('Read the safety');
+  await post.click();
+  await panel.getByRole('alert').getByText('Could not post your comment. Try again.').waitFor();
+  assert.equal(await draft.inputValue(),'Read the safety');
+  await post.click();
+  await panel.locator('article').getByText('Read the safety').waitFor();
+  assert.equal(await draft.inputValue(),'');
+  assert.equal(posts,2);
+});
+
 test('comment deletion updates count and retains the comment after a failed request', async t => {
   const {page} = await fixture(t,true,'player');
   await page.goto(base + '/sessions/fixture-session?play=fixture-play-1'); await selected(page,1);

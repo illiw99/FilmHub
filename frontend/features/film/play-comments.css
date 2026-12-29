@@ -1,0 +1,31 @@
+.commentDraftNotice {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--ui-space-2);
+  margin-block: var(--ui-space-2);
+  padding: var(--ui-space-3);
+  border-inline-start: 3px solid var(--theme-accent);
+  border-radius: var(--ui-radius-control);
+  background: var(--theme-selected);
+  color: var(--theme-text);
+  overflow-wrap: anywhere;
+}
+.commentDraftNotice :is(strong, p) {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.commentDraftNotice textarea {
+  min-width: 0;
+  width: 100%;
+  resize: vertical;
+}
+@media (max-width: 540px) {
+  .commentDraftNotice {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .commentDraftNotice button {
+    justify-self: end;
+    min-height: 44px;
+  }
+}

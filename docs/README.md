@@ -114,6 +114,12 @@ for older clips, expired links and browser storage limits.
 
 Film Hub keeps the uploaded source alongside its playback copy. The playback copy is H.264 video capped at 1080p with AAC audio and fast-start metadata; retaining the source supports recovery and future re-encoding. Deleting a play removes both copies.
 
+Once permanent deletion starts, Film Hub stops accepting changes to the
+play, including discussion comments and saved excerpts. If the player
+advances while you're writing about a deleted play, your unsent comment
+appears above the next play with its original label. Copy it before
+refreshing or switching teams. For a temporary connection error, retry the post.
+
 **Acceptance check.** Create a game, add three clips and play the first ready one while the others process. Move one to a second game, reorder the remaining two and refresh. Both games show the correct clips, counts and order.
 
 ## 3. Turn play breakdown into game statistics

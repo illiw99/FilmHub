@@ -908,3 +908,45 @@ def test_session_trash_serializes_upload_transfer_and_expiry(app_clients, monkey
         assert db.get(Game, game["id"]) is None
         assert db.get(Film, film["id"]) is None
     assert not list(config.MEDIA_ROOT.iterdir())
+
+
+@pytest.mark.parametrize(
+    "endpoint,payload",
+    [
+        ("comments", {"body": "Late read"}),
+        ("clips", {"title": "Throw", "start_seconds": 0, "end_seconds": 1}),
+    ],
+)
+def test_deletion_serializes_with_pending_child_writes(app_clients, endpoint, payload):
+    from app import worker
+
+    engine, sessions, admin, coach, _, _ = app_clients
+    film = coach.post(
+        "/api/films",
+        headers=ORIGIN,
+        data={"title": "Snapshot"},
+        files={"video": ("play.mp4", b"fixture", "video/mp4")},
+    ).json()
+    path = "/api/films/" + film["id"]
+    child_path = path + "/" + endpoint
+    deleting = threading.Event()
+    writing = threading.Event()
+
+    @event.listens_for(engine, "before_cursor_execute")
+    def pause_deletion(conn, cursor, statement, params, context, many):
+        sql = " ".join(statement.lower().split())
+        if sql.startswith("update films set status"):
+            deleting.set()
+            assert writing.wait(5)
+        elif deleting.is_set() and sql.startswith("select films.") and "for update" in sql:
+            writing.set()
+
+    with ThreadPoolExecutor(2) as pool:
+        deletion = pool.submit(admin.delete, path, headers=ORIGIN)
+        assert deleting.wait(5)
+        write = pool.submit(coach.post, child_path, headers=ORIGIN, json=payload)
+        assert deletion.result(10).status_code == 202
+        assert write.result(10).status_code == 409
+    assert coach.get(child_path).json() == []
+    assert worker.process_next(sessions)
+    assert coach.post(child_path, headers=ORIGIN, json=payload).status_code == 404

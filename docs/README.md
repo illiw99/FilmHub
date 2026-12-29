@@ -188,8 +188,11 @@ percentage format.
 Use **Catch TD** or **Run TD** when you know how a touchdown was scored.
 **TD** alone counts as a touchdown, not proof of a catch. Film Hub can
 use a previously saved pass classification for an ambiguous result.
-Changing the result clears that old classification. No separate pass entry
-is required. A **PAT** is not a touchdown or a first down. An explicitly logged pass on a PAT still counts in this passing breakdown.
+Changing the result clears that old classification, including when an API
+client updates only `result`. Changing just spacing or capitalization keeps it.
+Clients that supply an explicit `pass_outcome` can still update or clear it.
+No separate pass entry is required. A **PAT** is not a touchdown or a first down.
+An explicitly logged pass on a PAT still counts in this passing breakdown.
 
 **Acceptance check.** On four offensive snaps, log two completions and one incompletion, then leave the fourth result blank. Stats shows **2/3 complete (67%)**. Select *Incomplete* to replay that one snap. Logging the fourth as an incomplete pass changes the figure to **2/4 (50%)**. Replaying a clip leaves the counts intact.
 

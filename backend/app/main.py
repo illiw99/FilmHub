@@ -609,8 +609,18 @@ def update_film_metadata(
         raise HTTPException(404, "Film not found.")
     if film.status == "deleting":
         raise HTTPException(409, "Film is being deleted.")
+    values = payload.model_dump(exclude_unset=True)
+    # Compare against the locked row using the same normalization as play-result.ts.
+    # A legacy classification only applies to the result it was recorded for.
+    if (
+        film.pass_outcome is not None
+        and "result" in values
+        and "pass_outcome" not in values
+        and " ".join(values["result"].split()).lower() != " ".join(film.result.split()).lower()
+    ):
+        values["pass_outcome"] = None
     changes = {}
-    for key, value in payload.model_dump(exclude_unset=True).items():
+    for key, value in values.items():
         if key == "scout":
             updated = dict(film.scout)
             for field, new_value in value.items():

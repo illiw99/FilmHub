@@ -1,9 +1,10 @@
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 from app import config
+from app.account_models import Audit
 from app.db import Base, get_db
 from app.main import app
 from app.models import Film
@@ -667,6 +668,47 @@ def test_play_metadata_partial_update_persists_and_preserves_notes_comments(clie
         db.get(Film, film["id"]).status = "deleting"
         db.commit()
     assert client.patch(url, json={"comment": "No"}).status_code == 409
+
+
+@pytest.mark.parametrize("new_result", ["Incomplete", "", "TD called back"])
+def test_result_change_clears_legacy_pass_outcome_and_audits(client, new_result):
+    film_id = upload(client).json()["id"]
+    url = f"/api/films/{film_id}"
+    assert client.patch(url, json={"result": "TD", "pass_outcome": "complete"}).status_code == 200
+    response = client.patch(url, json={"result": new_result})
+    assert response.status_code == 200
+    assert response.json()["pass_outcome"] is None
+    saved = client.get("/api/films").json()[0]
+    assert saved["result"] == new_result and saved["pass_outcome"] is None
+    for db in app.dependency_overrides[get_db]():
+        events = db.scalars(
+            select(Audit).where(Audit.target == film_id, Audit.action == "film.metadata.update")
+        ).all()
+        assert len(events) == 2
+        assert {
+            "pass_outcome": {"before": "complete", "after": None},
+            "result": {"before": "TD", "after": new_result},
+        } in [event.details["changes"] for event in events]
+
+
+def test_result_cosmetic_and_explicit_legacy_updates_preserve_outcome(client):
+    film_id = upload(client).json()["id"]
+    url = f"/api/films/{film_id}"
+    initial = {"result": "Custom TD", "pass_outcome": "complete"}
+    assert client.patch(url, json=initial).status_code == 200
+    for bad in [{"result": None}, {"result": "Inc", "pass_outcome": "unknown"}]:
+        assert client.patch(url, json=bad).status_code == 422
+    assert (
+        client.patch(url, json={"result": "  custom   td  "}).json()["pass_outcome"] == "complete"
+    )
+    assert client.patch(url, json={"comment": "Review"}).json()["pass_outcome"] == "complete"
+    explicit = {"result": "TD", "pass_outcome": "incomplete"}
+    assert client.patch(url, json=explicit).json()["pass_outcome"] == "incomplete"
+    assert client.get("/api/films").json()[0]["pass_outcome"] == "incomplete"
+    assert (
+        client.patch(url, json={"result": "td", "pass_outcome": None}).json()["pass_outcome"]
+        is None
+    )
 
 
 @pytest.mark.parametrize("down", [0, 1, 2, 3, 4, None])

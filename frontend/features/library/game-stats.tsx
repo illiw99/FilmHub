@@ -6,6 +6,7 @@ import { Button } from "../../components/ui";
 import SegmentedChoice, { playChoices } from "../../components/segmented-choice";
 
 import { type CSSProperties, useRef } from "react";
+import { useSessionLabels } from "./session-labels";
 import { useLocale, type TranslationKey } from "../../lib/locale";
 import type { Film, Game, PassOutcome, ScoutData } from "../../lib/types";
 
@@ -313,6 +314,9 @@ export default function GameStats({
   function selectReport(next: Field, nextUnit = unit) {
     onSettings({ ...settings, field: next, unit: offenseOnly(next) ? "O" : nextUnit });
   }
+  const { names: sessionNames, hints: sessionHints } = useSessionLabels(games);
+  const columnName = (item: Game) =>
+    [sessionHints.get(item.id), item.title].filter(Boolean).join(" · ");
   const compare = games.find((item) => item.id === compareId);
   const columns = allGames
     ? [game, ...games.filter((other) => other.id !== game.id)]
@@ -396,7 +400,7 @@ export default function GameStats({
     const csv = [
       [
         reportFields[field],
-        ...columns.map((item) => [item.title, item.played_on].filter(Boolean).join(" · ")),
+        ...columns.map((item) => [columnName(item), item.played_on].filter(Boolean).join(" · ")),
         "Total",
       ],
       ...rows.map(({ label, values }) => [statLabel({ field, value: label }), ...cells(values)]),
@@ -471,8 +475,10 @@ export default function GameStats({
                 .filter((item) => item.id !== game.id)
                 .map((item) => (
                   <option key={item.id} value={item.id}>
-                    {item.title}
-                    {item.played_on ? ` · ${item.played_on}` : ""}
+                    {sessionNames.get(item.id)}
+                    {item.played_on && sessionNames.get(item.id) === item.title
+                      ? ` · ${item.played_on}`
+                      : ""}
                   </option>
                 ))}
             </select>
@@ -564,8 +570,8 @@ export default function GameStats({
                 <th scope="col">{t(reportFields[field] as TranslationKey)}</th>
                 {columns.map((item, index) => (
                   <th key={item.id} scope="col">
-                    <span className="reportName" title={item.title}>
-                      {item.title}
+                    <span className="reportName" title={columnName(item)}>
+                      {columnName(item)}
                     </span>
                     {columns.length > 1 && item.played_on && <small>{item.played_on}</small>}
                     {columns.length > 1 && (
@@ -663,7 +669,7 @@ export default function GameStats({
                               rowLabel,
                               count,
                               totals[index],
-                              columns[index].title,
+                              sessionNames.get(columns[index].id) ?? columns[index].title,
                             )}
                             onClick={() =>
                               onSelect(columns[index].id, { field, value: label, unit })

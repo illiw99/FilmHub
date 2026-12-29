@@ -45,9 +45,15 @@ import {
 import SessionForm, {
   matchupName,
   matchesSessionWeek,
-  sessionDate,
   sessionTypes,
 } from "../features/library/session-form";
+import {
+  matchesSessionDate,
+  sessionDate,
+  useClipNames,
+  gameOrder,
+  useSessionLabels,
+} from "../features/library/session-labels";
 import SessionTrash from "../features/library/session-trash";
 import SessionDialog from "../features/library/session-dialog";
 import {
@@ -488,16 +494,18 @@ function FilmRoom({
   const [pollFailed, setPollFailed] = useState(false);
   const [message, setMessage] = useState("");
 
+  const { names: sessionNames, hints: sessionHints } = useSessionLabels(games);
   const game = games.find((item) => item.id === gameId);
   const gameKind = game ? sessionTypes.find((item) => item.value === game.session_type)?.label : "";
   const matchup = game && matchupName(game);
   const sessionSummary = game
     ? [
+        sessionHints.get(game.id)?.startsWith("#") ? sessionHints.get(game.id) : "",
+        game.played_on ? sessionDate(game.played_on, locale) : "",
         game.season,
         game.week != null ? `${t("Week")} ${game.week}` : "",
         game.event,
         (matchup || game.participants) !== game.title ? matchup || game.participants : "",
-        game.played_on ? sessionDate(game.played_on) : "",
         ...game.tags,
         game.notes,
       ]
@@ -505,17 +513,10 @@ function FilmRoom({
         .join(" · ")
     : "";
   const plays = useMemo(
-    () =>
-      films
-        .filter((film) => (film.game_id || "") === gameId)
-        .sort(
-          (a, b) =>
-            a.position - b.position ||
-            a.created_at.localeCompare(b.created_at) ||
-            a.id.localeCompare(b.id),
-        ),
+    () => films.filter((film) => (film.game_id || "") === gameId).sort(gameOrder),
     [films, gameId],
   );
+  const clipName = useClipNames(plays);
   const visiblePlays = plays
     .map((film, index) => ({ film, index }))
     .filter(({ film }) => matchesPlay(film, clipTerms, clipFields, exactClipFields))
@@ -1253,7 +1254,7 @@ function FilmRoom({
       blocked: sessionBlocked(session.id, clips),
       onComplete: () => {
         removeSession(session.id);
-        setMessage(t("Session moved to Trash") + " · " + session.title);
+        setMessage(t("Session moved to Trash") + " · " + sessionNames.get(session.id));
       },
     };
   }
@@ -1487,6 +1488,8 @@ function FilmRoom({
     .filter(
       (item) =>
         matchesSessionWeek(item.week, libraryQuery) ||
+        matchesSessionDate(item.played_on, libraryQuery.trim().toLowerCase(), locale) ||
+        sessionHints.get(item.id)?.toLowerCase().includes(libraryQuery.toLowerCase()) ||
         (seasonQuery && seasonByGame.get(item.id)?.name.toLowerCase().includes(seasonQuery)) ||
         `${item.title} ${item.opponent} ${matchupName(item)} ${item.season || ""} ${item.event} ${item.participants} ${item.tags.join(" ")} ${item.notes}`
           .toLowerCase()
@@ -1639,12 +1642,7 @@ function FilmRoom({
         onSelect={(target, selection) => {
           const first = films
             .filter((film) => film.game_id === target && matchesStat(film, selection))
-            .sort(
-              (a, b) =>
-                a.position - b.position ||
-                a.created_at.localeCompare(b.created_at) ||
-                a.id.localeCompare(b.id),
-            )[0];
+            .sort(gameOrder)[0];
           if (first) {
             const location: FilmLocation = {
               screen: "watch",
@@ -1824,8 +1822,9 @@ function FilmRoom({
     >
       {focusedEntry && !accountPage && (
         <p className="entryCurrentClip" role="status">
-          {t("Current clip")}: <strong>{currentFilm?.title || t("No clip selected")}</strong>
-          {game?.title ? ` · ${game.title}` : ""}
+          {t("Current clip")}:{" "}
+          <strong>{currentFilm ? clipName(currentFilm) : t("No clip selected")}</strong>
+          {game ? ` · ${sessionNames.get(game.id)}` : ""}
         </p>
       )}
       {topbar}
@@ -2322,22 +2321,27 @@ function FilmRoom({
                                 <ControlIcon name="play" />
                               </span>
                               <span className="gameRowTitle">
-                                <strong>{item.title}</strong>
+                                <strong>
+                                  {sessionHints.has(item.id) && sessionHints.get(item.id) + " · "}
+                                  {item.title}
+                                </strong>
                                 <small>
                                   {item.played_on
-                                    ? sessionDate(item.played_on)
+                                    ? sessionDate(item.played_on, locale)
                                     : item.id
                                       ? t("Date not set")
                                       : t("Assign to a session")}
-                                  {!sortByWeek && week != null && (
-                                    <>
-                                      {" "}
-                                      ·{" "}
-                                      <span className="gameRowWeek">
-                                        {t("Week")} {week}
-                                      </span>
-                                    </>
-                                  )}
+                                  {!sortByWeek &&
+                                    week != null &&
+                                    sessionHints.get(item.id) !== `${t("Week")} ${week}` && (
+                                      <>
+                                        {" "}
+                                        ·{" "}
+                                        <span className="gameRowWeek">
+                                          {t("Week")} {week}
+                                        </span>
+                                      </>
+                                    )}
                                   {teams && teams !== item.title ? ` · ${teams}` : ""}
                                 </small>
                                 {issues && (
@@ -2372,7 +2376,7 @@ function FilmRoom({
                               <IconButton
                                 label={t("Edit session details")}
                                 className="gameRowEdit"
-                                aria-description={item.title}
+                                aria-description={sessionNames.get(item.id)}
                                 aria-haspopup="dialog"
                                 aria-expanded={librarySession?.id === item.id}
                                 disabled={busy || loading}
@@ -2509,6 +2513,7 @@ function FilmRoom({
                     identity.team_id &&
                     (identity.role === "manager" || identity.is_maintainer || activeClub?.is_admin)
                       ? {
+                          sessionHint: sessionHints.get(game.id),
                           source: {
                             id: identity.team_id,
                             name: identity.team_name || t("Team library"),
@@ -2544,7 +2549,7 @@ function FilmRoom({
                 aria-labelledby="add-plays-heading"
               >
                 <h2 id="add-plays-heading" className="srOnly">
-                  {game?.title || t("Ungrouped uploads")}
+                  {sessionNames.get(gameId) || t("Ungrouped uploads")}
                 </h2>
                 <UploadPlays
                   key={uploadKey}
@@ -2670,7 +2675,7 @@ function FilmRoom({
                       ) : (
                         <>
                           <div className="processingPlayer" role="status">
-                            <h2>{currentFilm.title}</h2>
+                            <h2>{clipName(currentFilm)}</h2>
                             <p>
                               {currentFilm.status === "failed"
                                 ? currentFilm.processing_error
@@ -2959,7 +2964,7 @@ function FilmRoom({
                                   <button
                                     className="secondary reviewStar"
                                     aria-pressed={markedForReview(film)}
-                                    aria-label={`${t(markedForReview(film) ? "Remove from review" : "Mark for review")}: ${film.title}`}
+                                    aria-label={`${t(markedForReview(film) ? "Remove from review" : "Mark for review")}: ${clipName(film)}`}
                                     title={t("Mark for team review")}
                                     disabled={busy || film.status === "deleting"}
                                     onClick={() => toggleReview(film)}
@@ -3055,8 +3060,8 @@ function FilmRoom({
                                   disabled={busy || film.status === "deleting"}
                                   aria-label={
                                     locale === "de"
-                                      ? `${film.title} verwalten`
-                                      : `Manage ${film.title}`
+                                      ? `${clipName(film)} verwalten`
+                                      : `Manage ${clipName(film)}`
                                   }
                                   title={t("Video actions")}
                                   onClick={() => setActionFilmId(film.id)}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { datedSessionName } from "./session-labels";
 import ActionIcon from "../../components/action-icon";
 import { useConfirm } from "../../components/confirmation";
 import SegmentedChoice from "../../components/segmented-choice";
@@ -13,6 +14,7 @@ type Team = { id: string; name: string };
 type Action = "move" | "copy";
 export type TransferOptions = {
   source: Team;
+  sessionHint?: string;
   blocked: boolean;
   onComplete: (action: Action, team: Team) => void;
 };
@@ -20,6 +22,7 @@ export type TransferOptions = {
 export default function SessionTransfer({
   api,
   session,
+  sessionHint,
   source,
   blocked,
   onComplete,
@@ -32,7 +35,8 @@ export default function SessionTransfer({
   onBusyChange: (busy: boolean) => void;
 }) {
   const { t, locale } = useLocale();
-  const confirm = useConfirm(session.id);
+  const name = [sessionHint, datedSessionName(session, locale)].filter(Boolean).join(" · ");
+  const confirm = useConfirm(JSON.stringify([session.id, name]));
   const [action, setAction] = useState<Action>("move");
   const [teams, setTeams] = useState<Team[]>();
   const [target, setTarget] = useState("");
@@ -78,13 +82,13 @@ export default function SessionTransfer({
     const prompt =
       locale === "de"
         ? "„" +
-          session.title +
+          name +
           "“ inklusive aller Videos, Spieldaten, Kommentare und Zeichnungen " +
           (action === "move" ? "verschieben" : "kopieren") +
           "?"
         : (action === "move" ? "Move" : "Copy") +
           " “" +
-          session.title +
+          name +
           "” including all videos, play data, comments and drawings?";
     if (!(await confirm(label, route + "\n" + prompt + " " + t(effect), action === "move"))) return;
     setError(undefined);
@@ -143,7 +147,7 @@ export default function SessionTransfer({
         {t("Session details")}
       </button>
       <div className="transferSource">
-        <strong>{session.title}</strong>
+        <strong>{name}</strong>
         <span>{source.name}</span>
       </div>
       {blocked ? (

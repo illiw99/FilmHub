@@ -10,6 +10,7 @@ import { apiJson, ApiResponseError, ApiResponseFallbackError } from "../../lib/a
 import { resultChoices, resultPatch } from "./play-result";
 import type { WorkbookGroup } from "./film-navigation";
 import { scoutLabels } from "./game-stats";
+import { useClipNames, useSessionLabels } from "./session-labels";
 import { useLocale, type TranslationKey } from "../../lib/locale";
 import type { Film, Game, ScoutData } from "../../lib/types";
 import "../../app/scout-sheet.css";
@@ -188,10 +189,11 @@ export default function ScoutSheet({
   // Cross-session rows share the session workbook's draft and save lock. A
   // filter can hide a row while its debounce is still pending.
   const source = allFilms ?? films;
+  const clipTitle = useClipNames(source);
   const byId = useMemo(() => new Map(source.map((film) => [film.id, film])), [source]);
   const latestFilms = useRef(byId);
   latestFilms.current = byId;
-  const sessionNames = useMemo(() => new Map(games?.map((game) => [game.id, game.title])), [games]);
+  const { names: sessionNames } = useSessionLabels(games);
   const drafts = useMemo(() => {
     if (!canEdit) return {};
     if (gameId !== undefined) return draftStore.drafts[gameId] ?? {};
@@ -627,7 +629,8 @@ export default function ScoutSheet({
                 const draft = drafts[film.id];
                 const sessionName =
                   games && (sessionNames.get(film.game_id || "") || t("Ungrouped"));
-                const clipName = sessionName ? sessionName + " · " + film.title : film.title;
+                const title = clipTitle(film);
+                const clipName = sessionName ? sessionName + " · " + title : title;
                 const error = canEdit && errors[film.id];
                 const state = error
                   ? "Not saved"
@@ -647,7 +650,7 @@ export default function ScoutSheet({
                           onClick={() => onSelect(film.id)}
                         >
                           {sessionName && <span className="scoutSessionName">{sessionName}</span>}
-                          <span>{film.title}</span>
+                          <span>{title}</span>
                           <small>
                             <ActionIcon name="play" />
                             {index + 1}

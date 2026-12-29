@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { datedSessionName } from "./session-labels";
 import ActionIcon from "../../components/action-icon";
 import { useConfirm } from "../../components/confirmation";
 import { Button } from "../../components/ui";
@@ -139,7 +140,7 @@ export default function SessionTrash({
     onBusyChange(true);
     try {
       await changeRetention(api, row, { deleted_at: row.deleted_at });
-      await onRestored(row.title);
+      await onRestored(datedSessionName(row, locale));
       setOpen(false);
     } catch (reason) {
       setError(retentionError(reason));
@@ -214,7 +215,7 @@ export default function SessionTrash({
                   <Button
                     type="button"
                     variant="secondary"
-                    aria-description={row.title}
+                    aria-description={datedSessionName(row, locale)}
                     disabled={disabled || !!pending}
                     onClick={() => void restore(row)}
                   >

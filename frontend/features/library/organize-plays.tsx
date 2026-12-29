@@ -4,6 +4,7 @@ import { useState } from "react";
 import { apiJson } from "../../lib/api-client";
 import SessionForm from "./session-form";
 import SessionDialog from "./session-dialog";
+import { useClipNames, gameOrder, useSessionLabels } from "./session-labels";
 import { useLocale } from "../../lib/locale";
 import type { Film, Game } from "../../lib/types";
 
@@ -27,6 +28,8 @@ export default function OrganizePlays({
   onBusyChange: (busy: boolean) => void;
 }) {
   const { t, locale } = useLocale();
+  const { names: sessionNames } = useSessionLabels(sessions);
+  const clipName = useClipNames(films);
   const [selected, setSelected] = useState<string[]>([]);
   const [target, setTarget] = useState("");
   const [createNew, setCreateNew] = useState(false);
@@ -34,12 +37,7 @@ export default function OrganizePlays({
   const [message, setMessage] = useState("");
   const candidates = films
     .filter((film) => !film.game_id && film.status !== "deleting")
-    .sort(
-      (a, b) =>
-        a.position - b.position ||
-        a.created_at.localeCompare(b.created_at) ||
-        a.id.localeCompare(b.id),
-    );
+    .sort(gameOrder);
   const available = new Set(candidates.map((film) => film.id));
   const chosen = selected.filter((id) => available.has(id));
   async function assign() {
@@ -121,7 +119,7 @@ export default function OrganizePlays({
                     )
                   }
                 />
-                <span>{film.title}</span>
+                <span>{clipName(film)}</span>
               </label>
             ))
           )}
@@ -131,7 +129,7 @@ export default function OrganizePlays({
           <option value="">{t("Choose a session")}</option>
           {sessions.map((session) => (
             <option key={session.id} value={session.id}>
-              {session.title}
+              {sessionNames.get(session.id)}
             </option>
           ))}
         </select>

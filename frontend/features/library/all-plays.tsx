@@ -1,12 +1,13 @@
 "use client";
 import { EmptyState, LoadingState } from "../../components/content-state";
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { WorkbookGroup } from "./film-navigation";
 import ScoutSheet, { type ScoutDraftStore } from "./scout-sheet";
 import { usePlaylistPosition } from "./use-playlist-position";
 import FilmReview, { ControlIcon, ShortcutHelp } from "../film/film-review";
 import { matchesPlay } from "./play-filters";
 import type { Film, Game } from "../../lib/types";
+import { useClipNames, useSessionLabels } from "./session-labels";
 import { useLocale } from "../../lib/locale";
 import LibraryFilters, { type LibraryPlayFilters } from "./library-filters";
 
@@ -66,9 +67,12 @@ export default function AllPlays({
   useEffect(() => {
     if (breakdown) setPlayIntent(false);
   }, [breakdown]);
+  const { names: sessionNames } = useSessionLabels(games);
+  const clipName = useClipNames(films);
+  const gamesById = useMemo(() => new Map(games.map((game) => [game.id, game])), [games]);
   const hasClips = films.some((film) => film.status !== "deleting");
   const visible = films.filter((film) => {
-    const game = games.find((item) => item.id === film.game_id);
+    const game = gamesById.get(film.game_id || "");
     return (
       film.status !== "deleting" &&
       matchesPlay(film, f.query, f.fields, f.exact) &&
@@ -119,9 +123,9 @@ export default function AllPlays({
   const playerHeader = selected && (
     <div className="sectionTitle allPlaysHeader">
       <h3>
-        <span>{games.find((game) => game.id === selected.game_id)?.title || t("Ungrouped")}</span>
+        <span>{sessionNames.get(selected.game_id || "") || t("Ungrouped")}</span>
         {" · "}
-        {selected.title}
+        {clipName(selected)}
       </h3>
       <div className="playTitleMeta">
         <small className="playPosition" aria-label={positionLabel} title={positionLabel}>
@@ -278,7 +282,6 @@ export default function AllPlays({
             aria-label={t("Clips")}
           >
             {visible.map((film) => {
-              const game = games.find((item) => item.id === film.game_id);
               return (
                 <li key={film.id}>
                   <button
@@ -289,9 +292,9 @@ export default function AllPlays({
                     aria-current={selected?.id === film.id ? "true" : undefined}
                     onClick={() => choose(film, false)}
                   >
-                    <strong>{film.title}</strong>
+                    <strong>{clipName(film)}</strong>
                     <span>
-                      {game?.title || t("Ungrouped")} · {t(film.status)}
+                      {sessionNames.get(film.game_id || "") || t("Ungrouped")} · {t(film.status)}
                     </span>
                   </button>
                 </li>

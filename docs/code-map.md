@@ -8,6 +8,7 @@ when moving responsibilities; read only the paths needed for a task.
 | Product plan for the game library, clips, replay and game statistics | `docs/README.md` |
 | Repeatable coach, device, cloud and session acceptance checks | `docs/film-room-recheck.md` |
 | Game library, all-plays library, game views, selected clip and filtered playback | `frontend/app/page.tsx`, `frontend/features/library/all-plays.tsx`, `frontend/features/library/play-filters.tsx` |
+| Session dates, duplicate session and clip labels, game order | `frontend/features/library/session-labels.ts` |
 | Shared play results, offensive pass classification and scoring highlights | `frontend/features/library/play-result.ts`, `frontend/features/library/game-stats.tsx` |
 | Workbook and report layout, keyboard focus, shortcut help and comparison bars | `frontend/app/scout-sheet.css`, `frontend/features/library/game-stats.css`, `frontend/features/library/report-tools.tsx` |
 | Session and cross-session workbook rows, cross-game reports, CSV export, stat sample sizes and trend markers, clip actions | `frontend/features/library/scout-sheet.tsx`, `frontend/features/library/game-stats.tsx`, `frontend/features/film/play-metadata.tsx`, `frontend/features/library/clip-actions.tsx` |

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button, IconButton } from "../../components/ui";
 import { apiJson } from "../../lib/api-client";
 import type { Film, Game } from "../../lib/types";
+import { useClipNames, useSessionLabels } from "./session-labels";
 import { useLocale } from "../../lib/locale";
 
 export default function ClipActions({
@@ -24,7 +25,13 @@ export default function ClipActions({
   onClose: () => void;
 }) {
   const { t, locale } = useLocale();
-  const confirm = useConfirm(JSON.stringify([film.id, film.status, film.title]));
+  const { names: sessionNames } = useSessionLabels(games);
+  const clipTitle = useClipNames(plays);
+  const clipName = clipTitle(film);
+  const source = sessionNames.get(film.game_id || "") || t("Ungrouped");
+  const confirm = useConfirm(
+    JSON.stringify([film.id, film.status, clipName, film.game_id, source]),
+  );
   const dialog = useRef<HTMLDialogElement>(null);
   const [title, setTitle] = useState(film.title);
   const [tags, setTags] = useState(film.tags.join(", "));
@@ -69,17 +76,19 @@ export default function ClipActions({
       className="clipActionsDialog"
       ref={dialog}
       aria-labelledby="clip-action-title"
+      aria-describedby="clip-action-session"
       onCancel={(e) => {
         e.preventDefault();
         if (!busy) onClose();
       }}
     >
       <div className="dialogHeading">
-        <h2 id="clip-action-title">{film.title}</h2>
+        <h2 id="clip-action-title">{clipName}</h2>
         <IconButton label={t("Close clip actions")} disabled={busy} onClick={onClose}>
           <ActionIcon name="close" />
         </IconButton>
       </div>
+      <small id="clip-action-session">{source}</small>
       <fieldset disabled={busy}>
         <form
           onSubmit={(e) => {
@@ -155,8 +164,10 @@ export default function ClipActions({
                 .filter((game) => game.id !== film.game_id)
                 .map((game) => (
                   <option key={game.id} value={game.id}>
-                    {game.title}
-                    {game.played_on ? ` · ${game.played_on}` : ""}
+                    {sessionNames.get(game.id)}
+                    {game.played_on && sessionNames.get(game.id) === game.title
+                      ? ` · ${game.played_on}`
+                      : ""}
                   </option>
                 ))}
             </select>
@@ -172,9 +183,11 @@ export default function ClipActions({
             if (
               !(await confirm(
                 "Delete clip",
-                locale === "de"
-                  ? `„${film.title}“ dauerhaft löschen? Originalvideo, bearbeitete Kopie, Segmente und Kommentare werden entfernt. Dies kann nicht rückgängig gemacht werden.`
-                  : `Permanently delete “${film.title}”? Its original video, processed copy, saved segments and comments will be removed. This cannot be undone.`,
+                source +
+                  "\n\n" +
+                  (locale === "de"
+                    ? `„${clipName}“ dauerhaft löschen? Originalvideo, bearbeitete Kopie, Segmente und Kommentare werden entfernt. Dies kann nicht rückgängig gemacht werden.`
+                    : `Permanently delete “${clipName}”? Its original video, processed copy, saved segments and comments will be removed. This cannot be undone.`),
               ))
             )
               return;

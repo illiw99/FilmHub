@@ -4,6 +4,7 @@ import ActionIcon from "../../components/action-icon";
 import SegmentedChoice from "../../components/segmented-choice";
 import SessionSelect from "../../components/session-select";
 import { IconButton } from "../../components/ui";
+import { useSessionLabels, matchesSessionDate } from "./session-labels";
 import { useLocale } from "../../lib/locale";
 import type { Film, Game } from "../../lib/types";
 import {
@@ -90,10 +91,13 @@ export default function LibraryFilters({
     set(key, (current) =>
       current.includes(value) ? current.filter((item) => item !== value) : [...current, value],
     );
+  const { names: sessionNames, hints: sessionHints } = useSessionLabels(games);
   const sessionQuery = sessionSearch.trim().toLocaleLowerCase();
   const matchingGames = games.filter(
     (game) =>
       matchesSessionWeek(game.week, sessionQuery) ||
+      matchesSessionDate(game.played_on, sessionQuery, locale) ||
+      sessionNames.get(game.id)?.toLowerCase().includes(sessionQuery) ||
       `${game.title} ${matchupName(game)}`.toLocaleLowerCase().includes(sessionQuery),
   );
   const showUngrouped =
@@ -110,7 +114,7 @@ export default function LibraryFilters({
   );
   for (const session of f.sessions) {
     const name = session
-      ? (games.find((game) => game.id === session)?.title ?? `${t("Missing session")}: ${session}`)
+      ? (sessionNames.get(session) ?? `${t("Missing session")}: ${session}`)
       : t("Ungrouped");
     active.push({
       key: "session:" + session,
@@ -308,12 +312,15 @@ export default function LibraryFilters({
                               checked={f.sessions.includes(game.id)}
                               onChange={() => toggle("sessions", game.id)}
                             />{" "}
-                            {game.title}
-                            {game.week != null ? ` · ${t("Week")} ${game.week}` : ""}
+                            {sessionNames.get(game.id)}
+                            {game.week != null &&
+                            sessionHints.get(game.id) !== `${t("Week")} ${game.week}`
+                              ? ` · ${t("Week")} ${game.week}`
+                              : ""}
                           </label>
                         ))}
                         {f.sessions
-                          .filter((id) => id && !games.some((game) => game.id === id))
+                          .filter((id) => id && !sessionNames.has(id))
                           .map((id) => (
                             <label key={id}>
                               <input

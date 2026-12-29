@@ -33,6 +33,16 @@ Use familiar symbols where the action is recognizable. **▶ / ⏸** controls pl
 
 **Acceptance check.** On a phone and with a keyboard, a first-time coach can identify the active team, open the correct one of two sessions against the same opponent, and find New session without instructions. A player opening the library sees actions available to their role.
 
+For repeat matchups, search by the displayed date or type a date such as
+`2026-10-17` in **Search sessions** or **Find session**. Session pickers
+show the date alongside repeated titles. If both title and date match,
+look for the week, season or a short session ID.
+
+When clips in a session share a name, use the play number to tell them
+apart. It follows the full game order even in a filtered list. In
+**Manage videos**, check the clip and session names before confirming
+deletion. Moving a selection skips clips already in the destination.
+
 ## 2. Create a game and put clips straight into it
 
 Choose **＋** (New session) and a kind. The date starts at today and can be changed.

@@ -8018,6 +8018,194 @@ test('compact video toolbar exposes move and delete only for selected videos', a
   }
 });
 
+function repeatMatchups(games) {
+  const match = {title:'RIV vs LAK',session_type:'match',home_team:'RIV',away_team:'LAK'};
+  Object.assign(games[0], match, {played_on:'2026-10-03'});
+  Object.assign(games[1], match, {played_on:'2026-10-17'});
+  games.push({...games[0],id:'undated',played_on:null}, {...games[0],id:'other',title:'Unique game'});
+}
+
+test('repeat matchups stay distinct when filtering clips, opening workbook rows and comparing stats', async t => {
+  const {page,games,films} = await fixture(t,true,'player',true);
+  repeatMatchups(games);
+  // Identical titles, clip names, formation and counts must still produce distinct buttons.
+  films[2].formation = 'Spread';
+  await page.setViewportSize({width:390,height:844});
+  await page.goto(base);
+  const search = page.getByLabel('Search library');
+  await search.fill('2026-10-17');
+  await page.getByRole('button',{name:/RIV vs LAK.*Oct 17, 2026/}).waitFor();
+  assert.equal(await page.locator('.gameRow').count(),1);
+  await page.getByRole('tab',{name:'Clips',exact:true}).tap();
+  await showLibraryPanel(page,'Filters','Sessions');
+  const before = 'Oct 3, 2026 · RIV vs LAK';
+  const after = 'Oct 17, 2026 · RIV vs LAK';
+  const option = name => page.getByRole('checkbox',{name,exact:true});
+  await option(before).waitFor();
+  await option('RIV vs LAK').waitFor();
+  await option('Unique game').waitFor();
+  const find = page.getByLabel('Find session');
+  for (const query of ['oct 17, 2026','2026-10-17']) {
+    await find.fill(query);
+    assert.equal(await page.locator('.allPlaysFilterChoices input').count(),1);
+    await option(after).waitFor();
+  }
+  await option(after).check();
+  await page.getByRole('button',{name:'Filters',exact:true}).tap();
+  await page.getByRole('button',{name:'Remove filter: Sessions: '+after,exact:true}).waitFor();
+  assert.equal(await page.locator('.allPlaysList li').count(),1);
+  assert.match(await page.locator('.allPlaysList li').innerText(),/Oct 17, 2026 · RIV vs LAK/);
+  const clip = after+' · First play';
+  await page.getByRole('heading',{name:clip,exact:true}).waitFor();
+  await page.locator('.libraryBreakdownToggle').tap();
+  const workbook = page.locator('.allPlays .scoutSheet');
+  await workbook.getByLabel('Formation for '+clip,{exact:true}).waitFor();
+  await workbook.getByRole('button',{name:clip,exact:true}).tap();
+  await page.getByRole('button',{name:'Open in session'}).tap();
+  await page.waitForURL(base+'/sessions/comparison?play=compare-1');
+  await page.getByRole('button',{name:'Stats',exact:true}).tap();
+  await page.getByLabel('Compare game').selectOption('fixture-session');
+  const drill = name => page.getByRole('button',{name:'Formations / motions: Trips, 1 clip in '+name,exact:true});
+  await drill(after).waitFor();
+  await drill(before).tap();
+  await page.waitForURL(base+'/sessions/fixture-session?play=fixture-play-1');
+  assert.match(await page.locator('.watchSessionSummary').innerText(),/Oct 3, 2026/);
+});
+
+test('repeat matchups identify the source and destination for video management on phones', async t => {
+  const {page,games,films} = await fixture(t,true,'coach',true);
+  repeatMatchups(games);
+  const first = 'Oct 3, 2026 · RIV vs LAK', last = 'Oct 17, 2026 · RIV vs LAK';
+  const existing = films.at(-1);
+  // After earlier moves, the next upload is stored in position 10 but is Play 4.
+  films.push({...existing,id:'compare-2',title:'Snap 2',position:7},
+    {...existing,id:'compare-3',title:'Snap 3',position:9});
+  const moves = [], deletes = [];
+  await page.route('**/mock-api/api/films/assign-session',route=>{
+    const body = route.request().postDataJSON();
+    moves.push(body);
+    const updated = body.film_ids.map(id=>{
+      const film = films.find(item=>item.id===id);
+      if (film.game_id !== body.game_id) {
+        film.position = 1 + Math.max(0,...films.filter(item=>item.game_id===body.game_id).map(item=>item.position));
+        film.game_id = body.game_id;
+      }
+      return film;
+    });
+    return route.fulfill({json:updated});
+  });
+  await page.route('**/mock-api/api/films/*',route=>{
+    if (route.request().method() !== 'DELETE') return route.fallback();
+    const id = new URL(route.request().url()).pathname.split('/').pop();
+    deletes.push(id);
+    return route.fulfill({status:202,json:{...films.find(item=>item.id===id),status:'deleting'}});
+  });
+  await page.setViewportSize({width:320,height:740});
+  await page.goto(base);
+  await page.locator('.organizePlays summary').tap();
+  const assign = page.locator('#organize-session');
+  await assign.selectOption({label:last});
+  assert.equal(await assign.inputValue(),'comparison');
+  await page.getByRole('tab',{name:'Manage videos'}).tap();
+  const manager = page.locator('.videoManager');
+  const filter = manager.getByRole('combobox',{name:'Sessions',exact:true});
+  const box = label => manager.getByRole('checkbox',{name:'Select video: '+label,exact:true});
+  const actions = label => manager.getByRole('button',{name:'Video actions: '+label,exact:true});
+  const destination = manager.getByLabel('Destination session');
+  const move = manager.getByRole('button',{name:'Move selected videos'});
+  await filter.selectOption({label:first});
+  assert.equal(await filter.getAttribute('title'),first);
+  await actions('First play · '+first).tap();
+  const dialog = page.locator('.clipActionsDialog');
+  await dialog.getByText(first,{exact:true}).waitFor();
+  await dialog.getByRole('button',{name:'Delete clip'}).tap();
+  assert.ok((await answerConfirmation(page,'Delete',false)).includes(first));
+  await dialog.getByRole('button',{name:'Close clip actions'}).tap();
+  await box('First play · '+first).check();
+  await destination.selectOption({label:first});
+  assert.ok(await move.isDisabled());
+  await destination.selectOption({label:last});
+  assert.ok(await move.isEnabled());
+  assert.equal(await destination.getAttribute('title'),last);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
+  await filter.selectOption('*');
+  await box('First play · '+first).check();
+  assert.equal(await destination.inputValue(),'');
+  await destination.selectOption({label:last});
+  await manager.getByRole('button',{name:'Clear selection'}).tap();
+  await box('First play · '+last).check();
+  assert.equal(await destination.inputValue(),'');
+  await destination.selectOption({label:last});
+  assert.ok(await move.isDisabled());
+  await box('First play · '+first).check();
+  await move.tap();
+  await manager.getByText('1 video moved.').waitFor();
+  assert.deepEqual(moves,[{game_id:'comparison',film_ids:['fixture-play-1']}]);
+  await box('Play 4 · First play · '+last).check();
+  assert.equal(await destination.inputValue(),'');
+  await manager.getByRole('button',{name:'Delete selected videos'}).tap();
+  assert.ok((await answerConfirmation(page,'Delete',false)).includes('Play 4 · First play · '+last));
+  await page.getByLabel('Language').selectOption('de');
+  await manager.getByRole('combobox',{name:'Einheiten',exact:true}).selectOption({label:'17.10.2026 · RIV vs LAK'});
+  for (const number of [1,4]) {
+    const row = manager.getByRole('checkbox',{name:`Video auswählen: Spielzug ${number} · First play · 17.10.2026 · RIV vs LAK`,exact:true});
+    await row.waitFor();
+    assert.equal(await row.locator('..').locator('strong').innerText(),`Spielzug ${number} · First play`);
+  }
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
+  await page.getByLabel('Sprache').selectOption('en');
+  await page.getByRole('tab',{name:'Clips',exact:true}).tap();
+  await page.getByLabel('Search plays',{exact:true}).fill('First play');
+  await page.locator('.libraryBreakdownToggle').tap();
+  const sheet = page.locator('.allPlays .scoutSheet');
+  await sheet.getByRole('button',{name:last+' · Play 1 · First play',exact:true}).waitFor();
+  await sheet.getByRole('button',{name:last+' · Play 4 · First play',exact:true}).tap();
+  await page.getByRole('heading',{name:last+' · Play 4 · First play',exact:true}).waitFor();
+  await page.getByRole('tab',{name:'Manage videos'}).tap();
+  await actions('Play 4 · First play · '+last).tap();
+  await dialog.getByRole('heading',{name:'Play 4 · First play',exact:true}).waitFor();
+  await dialog.getByRole('button',{name:'Delete clip'}).tap();
+  const message = await answerConfirmation(page,'Delete');
+  assert.ok(message.includes(last) && message.includes('Play 4 · First play'));
+  await box('Play 4 · First play · '+last).locator('..').getByText(/deleting/i).waitFor();
+  assert.deepEqual(deletes,['fixture-play-1']);
+});
+
+test('same-day and undated sessions use week, season and stable labels across views', async t => {
+  const {page,games}=await fixture(t);
+  const title='RIV vs LAK';
+  Object.assign(games[0],{title,week:7,played_on:'2026-10-03'});
+  Object.assign(games[1],{title,week:8,played_on:'2026-10-03'});
+  games.push({...games[0],id:'fall',played_on:null,week:null,season:'Fall'},
+    {...games[0],id:'spring',played_on:null,week:null,season:'Spring'},
+    {...games[0],id:'season-ae3100',played_on:null,week:null,season:''},
+    {...games[0],id:'season-3bd000',played_on:null,week:null,season:''});
+  const labels = ['Week 7 · Oct 3, 2026','Week 8 · Oct 3, 2026','Fall','Spring','#ae3100','#3bd000']
+    .map(hint=>hint+' · '+title);
+  await page.goto(base);
+  await page.locator('.gameRowEdit').first().waitFor();
+  assert.deepEqual((await page.locator('.gameRowEdit').evaluateAll(rows=>rows.map(row=>row.getAttribute('aria-description')))).sort(),[...labels].sort());
+  await page.getByRole('tab',{name:'Manage videos'}).click();
+  const manager=page.locator('.videoManager');
+  await manager.getByRole('button',{name:'Video actions: First play · '+labels[0],exact:true}).click();
+  const destination=page.locator('.clipActionsDialog').getByLabel('Destination game');
+  for(let i=1;i<labels.length;i++) {
+    await destination.selectOption({label:labels[i]});
+    assert.equal(await destination.inputValue(),games[i].id);
+  }
+  await page.getByRole('button',{name:'Close clip actions'}).click();
+  await page.getByRole('tab',{name:'Clips',exact:true}).click();
+  await showLibraryPanel(page,'Filters','Sessions');
+  for (const label of labels) await page.getByRole('checkbox',{name:label,exact:true}).waitFor();
+  await page.getByLabel('Find session').fill('Spring');
+  assert.equal(await page.locator('.allPlaysFilterChoices input').count(),1);
+  await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');
+  await page.getByRole('button',{name:'Stats',exact:true}).click();
+  await page.getByLabel('Compare game').selectOption({label:labels[1]});
+  await page.getByRole('button',{name:'Formations / motions: Trips, 1 clip in '+labels[1],exact:true}).click();
+  await page.waitForURL(base+'/sessions/comparison?play=compare-1');
+});
+
 test('video manager selects ranges and applies bulk actions safely', async t => {
   const {page, films} = await fixture(t);
   let moved, deletes = [];
@@ -8026,6 +8214,7 @@ test('video manager selects ranges and applies bulk actions safely', async t => 
     moved = route.request().postDataJSON();
     const updated = moved.film_ids.map(id => {
       const film = films.find(item => item.id === id);
+      film.position = 1 + Math.max(0,...films.filter(item=>item.game_id===moved.game_id).map(item=>item.position));
       film.game_id = moved.game_id;
       return film;
     });
@@ -8074,14 +8263,14 @@ test('video manager selects ranges and applies bulk actions safely', async t => 
   assert.equal(await checked(), 1);
   await manager.getByRole('combobox', {name:'Sessions',exact:true}).selectOption('*');
   assert.equal(await checked(), 0);
-  await manager.getByRole('checkbox', {name:'Select video: First play · Comparison Game'}).last().check();
+  await manager.getByRole('checkbox', {name:'Select video: Play 2 · First play · Comparison Game',exact:true}).check();
   await manager.getByRole('checkbox', {name:'Select video: Second play · Comparison Game'}).check();
   await manager.getByRole('button', {name:'Delete selected videos'}).click();
   assert.match(await answerConfirmation(page, 'Delete', false), /Permanently delete 2 videos/);
   assert.deepEqual(deletes, []);
   await manager.getByRole('button', {name:'Delete selected videos'}).click();
   await answerConfirmation(page, 'Delete');
-  await manager.getByRole('alert').getByText('1 videos queued for deletion; 1 failed. Please try again.').waitFor();
+  await manager.getByRole('alert').getByText('1 video queued for deletion; 1 failed. Please try again.').waitFor();
   assert.deepEqual(deletes, ['fixture-play-1','fixture-play-2']);
   assert.equal(await checked(), 1);
   assert.equal(await manager.getByRole('checkbox', {name:'Select video: Second play · Comparison Game'}).isChecked(), true);

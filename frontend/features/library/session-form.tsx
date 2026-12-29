@@ -18,13 +18,6 @@ export const sessionTypes: { value: SessionType; label: Choice["label"] }[] = [
   { value: "scout", label: "Scout" },
   { value: "other", label: "Other" },
 ];
-export function sessionDate(value: string) {
-  return new Date(`${value}T12:00:00`).toLocaleDateString(undefined, {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
-}
 
 export function matchesSessionWeek(week: number | null, query: string) {
   const match = /^(?:week|woche)\s+(\d+)$/i.exec(query.trim());

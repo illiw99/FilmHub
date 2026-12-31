@@ -107,3 +107,22 @@ disclose which model or independent check could not be used.
 - Agent configuration check: `python scripts/check-agents.py`.
 - Docker commands run on the host; the editor container has no Docker socket.
   Report unavailable tools/services as unverified, never as passing.
+
+## Film Hub Studio goals
+
+For Studio implementation or resume requests, read [the Studio brief](docs/studio/README.md)
+after the code map. Follow the [roadmap](docs/studio/roadmap.md) within the
+requested scope and use the [verification guide](docs/studio/verification.md).
+The plan alone does not start a programming task.
+
+- Keep Studio work on `feat/film-hub-studio`. Check the branch and upstream
+  before writing or pushing. Never commit, merge or push Studio work to `main`.
+- One uploaded video represents one play. Support batches of separate files.
+  Keep flag football useful for existing teams. New teams must be able to
+  use the same flow without football fields, vocabulary or scoring rules.
+- Respect the [feature decisions](docs/studio/decisions.md). Treat player
+  records, account permissions and personal preferences as separate concerns.
+- Work through the requested items in dependency order. Verify correctness
+  and quality independently, update the roadmap with test evidence alongside
+  the implementation, then follow the commit and CI workflow above. On resume,
+  reconcile the branch, tests and outstanding CI before taking the next item.

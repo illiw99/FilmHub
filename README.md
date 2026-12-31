@@ -76,6 +76,7 @@ FastAPI. PostgreSQL stores metadata; a separate volume stores footage.
 
 - [Contributing and validation](CONTRIBUTING.md)
 - [Agent workflow](docs/multi-agent-workflow.md)
+- [Film Hub Studio development plan](docs/studio/README.md) and [copyable Codex goals](docs/studio/goals.md)
 - [Accounts and invitations](docs/accounts.md)
 - [Home-server hosting](docs/home-server.md)
 - [Portainer deployment](docs/portainer.md)

@@ -6,6 +6,7 @@ when moving responsibilities; read only the paths needed for a task.
 | Concern | Start here |
 | --- | --- |
 | Product plan for the game library, clips, replay and game statistics | `docs/README.md` |
+| Film Hub Studio implementation goals, scope and acceptance checks | [Studio brief](studio/README.md), [roadmap](studio/roadmap.md), [goal prompts](studio/goals.md) |
 | Repeatable coach, device, cloud and session acceptance checks | `docs/film-room-recheck.md` |
 | Game library, all-plays library, game views, selected clip and filtered playback | `frontend/app/page.tsx`, `frontend/features/library/all-plays.tsx`, `frontend/features/library/play-filters.tsx` |
 | Session dates, duplicate session and clip labels, game order | `frontend/features/library/session-labels.ts` |

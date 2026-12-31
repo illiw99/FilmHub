@@ -1,0 +1,130 @@
+# Studio implementation roadmap
+
+The 38 checkboxes track delivered behavior. **Must** marks the five highest priorities. All other boxes are **Want** and belong to the full goal. Unchecked means the complete outcome still needs verification, even when some behavior already exists. See [decisions](decisions.md) for the other 62 ideas.
+
+Work in order within the chosen [goal](goals.md). Each numbered group may take several commits. Record test evidence under the group as described in the [brief](README.md). Use the [shared scenarios](verification.md) to check the whole workflow.
+
+| Phase | Depends on |
+| --- | --- |
+| 1. Customization | Existing team access, uploads and play metadata. |
+| 2. Presentation | Authorized play references and team permissions. The phone remote controls the presentation built in 2.2. |
+| 3. Rosters | The field definitions and access rules from Phase 1. Logging can advance independently of presentation work. |
+| 4. Scouting | Typed fields and permissions. Player attribution also needs 3.1. Use the same selection logic for adding report results to playlists. |
+| 5. Player review | Playlist items for questions, roster tags for personal film and access checks for every view and export. |
+| 6. Playback | Existing media and worker contracts. Measure the impact of all enabled derivatives, including highlight exports when present. |
+
+## Phase 1 — Customizable workspaces and access
+
+**Demonstration.** Two teams review separate batches in the same app. One keeps the familiar flag football breakdown. The other defines a rally outcome, saves a view and runs a report without football inputs.
+
+### 1.1 Fields across the application
+
+Start with one choice field called “Drill”. Create it for a team, enter it beside a video, edit it in Breakdown, reload, filter, save the filter, count the matches, replay them and export the values. Prove team isolation and old-client compatibility before expanding the field types.
+
+- [ ] **A02 Team-defined columns · Must** — Support choice, number (including decimals), checkbox, text and participant fields. Use stable IDs, team-scoped definitions, validation and distinct unset, false and zero values. Support current participant text first, then connect roster IDs in 3.1.
+- [ ] **G01 Consistent fields** — Use the same values and permissions across the logger, Breakdown, filters, saved views, Stats and CSV. Specifically exercise editing defensive call and coverage beside video and grouping by quarterback. Preserve unknown historical values on unrelated edits.
+
+### 1.2 Names and history
+
+- [ ] **A03 Terminology and aliases** — Give teams control of terms, display names and call abbreviations. Search by an alias and group by canonical ID. Reject ambiguous mappings without changing counts.
+- [ ] **A07 Bilingual field labels** — Provide English and German field labels, a predictable fallback and unchanged team-entered call names. Switching language must preserve saved filters, selections and totals.
+- [ ] **A08 Season-safe templates · Must** — Copy a setup forward. Rename a field and retire an option for the next season while old plays, filters, exports and reports remain interpretable. Keep prior versions readable. Never rewrite historical values just to change a label.
+
+### 1.3 Access before workspace defaults
+
+- [ ] **J05 Scoped staff access · Must** — Allow an authorized manager to grant and revoke upload or tagging access to specific sessions. Demonstrate an upload-only operator and an assigned analyst. Enforce each action on the server, including media, imports, exports and direct API calls. Keep existing memberships, manager rights and the member editing toggle compatible.
+- [ ] **A10 Role-specific workspaces · Must** — Configure starting views and available tools for coaches, analysts and players. Recompute the workspace when team or access changes. Hiding or showing UI cannot grant access.
+
+### 1.4 Personal layouts
+
+- [ ] **A01 Saved coaching layouts** — Save, name, switch and reset a film-heavy meeting layout and a compact scouting layout. Remember column visibility, order and applicable panels. Handle narrow screens and retired fields gracefully.
+- [ ] **J04 Private cross-device workspace** — Restore personal layouts, filters and last watched play on another signed-in device for the same account and team. Protect shared team presets. Handle deleted plays, offline saves and existing browser preferences safely.
+
+## Phase 2 — Playlists and presentation studio
+
+**Demonstration.** Put six plays from three sessions in teaching order. Open a clean projection, control it from a phone, step back into the original sequence and return to the same lesson item. No source file or session order changes.
+
+### 2.1 Organize and teach
+
+- [ ] **B01 Teaching playlists** — Create, name, reorder, persist and remove ordered references to permitted plays. Give each occurrence its own item ID so a repeated play can teach two points. Handle unavailable sources without exposing private metadata or inflating Stats.
+- [ ] **J09 Folders and collections** — Group sessions by week, opponent or tournament. Allow a session in multiple collections. Removing a reference or collection leaves the session and footage intact.
+- [ ] **B09 Quick add from anywhere** — Add a play, selected rows or an existing report result to a playlist without losing focus, filters, scroll or playback context. Show what was added and handle accidental retries.
+- [ ] **B08 Return to the drive** — Visit the original preceding and following plays, then return to the right playlist occurrence and position. Respect session boundaries and authorization. This works even without drive metadata.
+
+### 2.2 Present on two screens
+
+- [ ] **B05 Presenter view** — Show the coach private prompts, next item, remaining time and controls. Show the audience clean film and only the material deliberately revealed. Keep private notes out of the audience data and UI.
+- [ ] **B10 Animated drawing reveals** — Step through lesson-specific drawing layers, replay and reset them per occurrence. Preserve the original play drawings. Offer instant steps for reduced motion.
+
+### 2.3 Phone remote
+
+- [ ] **B12 Phone presentation remote · Must** — Pair an authorized phone browser to one presentation with a short-lived, single-use QR challenge. Support play, pause, previous, next and reveal. Synchronize state on reconnect, handle duplicate inputs, show who controls the session and allow immediate revocation. Test stale, expired and unauthorized commands. Use the existing trusted origin and no native app.
+
+## Phase 3 — Rosters and faster breakdown
+
+**Demonstration.** A coach logs a catch for a guest with no account, disambiguates two players wearing 12 and fixes historic entries without destroying the original text.
+
+### 3.1 Players without accounts
+
+- [ ] **D01 Season rosters** — Keep a stable player ID within a team and season-specific name, number, position and active status. Support incomplete records, number changes and duplicate names. A roster entry grants no login or film access.
+- [ ] **D02 Quick add while logging** — Search by name or number inside an existing participant field, disambiguate matches or create a minimal roster entry without leaving the play. Preserve drafts and the existing plain-text path. Do not silently link a name or number.
+- [ ] **D04 Match old entries to players** — Preview matches by team, season, label and actual plays. Confirm a subset, leave ambiguous entries unresolved and undo the links. Preserve raw `scout.receiver` and other original labels. Prevent cross-team references during moves and copies.
+
+### 3.2 Reduce repeated entry
+
+- [ ] **G02 Copy selected fields** — Carry chosen values such as formation and motion to the next play with one action. Leave unselected fields alone, guard existing values and stop at session or incompatible template boundaries.
+- [ ] **G03 Missing-data queue** — Let a coach select a scope and fields to review, then jump between incomplete plays. A saved correction removes the play from the queue. Zero and false count as filled.
+- [ ] **G06 Personal shortcut pad** — Map personal keys and touch buttons to allowed field actions. Prevent keyboard collisions, respect input focus and permissions, support reset and make shortcuts discoverable.
+- [ ] **J01 Import existing breakdowns** — Map tabular breakdown columns to team fields and rows to stable play IDs. Preview changes, invalid values, conflicts, duplicates and unmatched rows. Confirm explicitly, report results and make retry safe. A title alone cannot identify a play.
+
+## Phase 4 — Advanced scouting reports
+
+**Demonstration.** Filter a session to a subset, inspect a tendency and replay exactly its contributing plays. Change the team being studied without reversing the meaning of offense. Repeat on a neutral team using only its mapped fields.
+
+### 4.1 Report scope and metrics
+
+- [ ] **C01 Stats for selected snaps** — Make “whole session” and “current selection” explicit. Keep the same authorized, unique play IDs across totals, detail, replay, return navigation and CSV. An empty selection stays empty. Support existing cross-session reporting.
+- [ ] **A09 Custom statistics** — Choose qualifying plays and the subset counted using a bounded list of typed conditions and operations. Show numerator, denominator, missing cases and supporting plays. Reject invalid or inaccessible references and executable expressions. Display unavailable for a zero denominator.
+
+### 4.2 Opponents and tendencies
+
+- [ ] **J02 Opponent directory** — Resolve abbreviations, aliases and renames to a team-scoped opponent record. Review linked scout sessions and notes. Avoid automatic merges on similar names.
+- [ ] **C04 Scout either side** — Select either participant in a matchup, including games between other teams. Preserve that perspective across reversed home and away listings. Surface missing or ambiguous side mappings.
+- [ ] **C05 How predictable are we?** — Compare a formation's pass rate to the team's baseline at the same down and distance. Show both sample sizes, percentage-point difference, exclusions and small-sample warnings. Use logged data and hide the metric when the concepts are unmapped.
+
+### 4.3 Drives, sequences and players
+
+- [ ] **C07 Drive chart** — For a team using possessions, capture start, field position, gain, score and outcome. Open each drive's plays in original order and find empty red-zone drives using team-defined rules. Distinguish incomplete records from failed drives.
+- [ ] **C11 Play sequence reports** — Find what immediately followed a selected event in source order. Break at session and possession boundaries. Filtering out an intervening play must never invent adjacency.
+- [ ] **C09 Targets and catches by player** — Report catches, documented targets, drops, unknown attribution and rates linked to film. Use confirmed receiver meaning on eligible attempts. Exclude runs, sacks, spikes and throwaways from target counts. Never treat a missing target as a miss or fabricate a rate from catch-only data.
+
+## Phase 5 — Personal player review
+
+**Demonstration.** On a phone, revisit a tagged play, answer at a pause, ask about a specific moment and nominate the clip for a clean highlight.
+
+### 5.1 Review and learn
+
+- [ ] **E03 My snaps** — Tag several participants and roles on a play, including off-ball roles. Let a user privately select a roster entry as a saved filter on film they may already view. Count the play once and never infer identity or access from a tag.
+- [ ] **E02 Pause and answer** — Pause a lesson item at a local timestamp, show the coach's question, accept an answer, then reveal the explanation and continue. Support phone controls and replay without premature disclosure.
+- [ ] **E05 Time-linked questions** — Ask at the current timestamp, notify the appropriate authorized coach in the app and jump back from a reply. Recheck access on notifications and deep links. Handle unavailable film and invalid timestamps.
+
+### 5.2 Approved highlights
+
+- [ ] **J07 Approved highlight reels** — Allow nominations. Require coach approval and a recorded consent check for each item before export. Recheck access and approval at processing and download. Render clean footage without private overlays using a bounded job. Report failures and clean temporary files safely.
+
+## Phase 6 — Playback and storage
+
+**Demonstration.** Review an uploaded batch on a slow connection during processing, inspect a single decoded frame and estimate whether the next batch fits.
+
+### 6.1 Playback
+
+- [ ] **I04 Fast mobile previews** — Offer a lightweight derivative while normal playback prepares. Preserve the original, timestamp, permissions and byte-range seeking. Recover from preview failure or low disk without losing the source or blocking normal playback.
+- [ ] **I06 Frame stepping** — Step to actual adjacent video frames while paused, including variable frame rates and boundaries. Keep the existing quarter-second shortcut distinct. Explain unsupported playback instead of claiming approximate time steps are exact.
+
+### 6.2 Capacity
+
+- [ ] **J08 Storage forecast** — Estimate the next batch from recent source, playback and derivative sizes. Distinguish logical usage, physical storage, linked copies, trash, temporary work space and available capacity. Show assumptions, unknowns and a low-space warning to authorized staff without exposing other teams.
+
+## Finish the chosen scope
+
+Rerun the affected [verification scenarios](verification.md), reconcile checked items with evidence and report the last pushed SHA, workflow link and any gaps. A full Studio run finishes when all 38 outcomes are verified and the branch checks are accounted for. A phase run finishes at the end of that phase. Leave the feature branch checked out.

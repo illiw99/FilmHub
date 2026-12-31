@@ -4,7 +4,7 @@ import { useConfirm } from "../../components/confirmation";
 import ActionIcon from "../../components/action-icon";
 import { Button, IconButton } from "../../components/ui";
 import { apiFetch } from "../../lib/api-client";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useLocale, type TranslationKey } from "../../lib/locale";
 import "./play-comments.css";
 
@@ -57,6 +57,7 @@ export function CommentDraftNotice({
 
 export default function PlayComments({
   readOnly = false,
+  question,
   api,
   filmId,
   drafts,
@@ -64,6 +65,7 @@ export default function PlayComments({
   deletingFilms,
 }: {
   readOnly?: boolean;
+  question?: ReactNode;
   api: string;
   filmId: string;
   drafts: Map<string, CommentDraft>;
@@ -223,6 +225,7 @@ export default function PlayComments({
         <h3>{t("Team comments")}</h3>
         <span>{comments.length}</span>
       </div>
+      {question}
       {(error || unavailable) && (
         <p role="alert" className="inlineError">
           {unavailable

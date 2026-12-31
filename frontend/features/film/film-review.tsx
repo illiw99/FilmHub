@@ -1,4 +1,5 @@
 "use client";
+import { useLearningPlayer } from "../studio/learning-room";
 import ActionIcon from "../../components/action-icon";
 import "./player-viewport.css";
 import { isIphoneTab, prefersInlineControls } from "./iphone-fullscreen";
@@ -270,6 +271,7 @@ export default function FilmReview({
   const { t, locale } = useLocale();
   const { terms } = useFields();
   const player = useRef<HTMLVideoElement>(null);
+  useLearningPlayer(player, film.id);
   const fullscreenPlayer = useRef<HTMLDivElement>(null);
   const drawingTimeline = useRef<HTMLDivElement>(null);
   const drawingStopTime = useRef<number | null>(null);

@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -24,6 +25,7 @@ import {
   type CollectionKind,
 } from "./teaching-api";
 import LessonReview from "./lesson-review";
+import { QuizDrafts, type Quiz } from "./lesson-quiz";
 import Meeting from "./meeting";
 import "./teaching.css";
 
@@ -50,6 +52,9 @@ export function TeachingRoom({
   ...catalog
 }: Catalog & { owner: string | null; enabled: boolean; children: ReactNode }) {
   const [task, show] = useState<Task & { owner: string | null }>();
+  // Keep author edits through occurrence changes and temporary list failures.
+  // No quiz text is persisted on the device or shared across access changes.
+  const drafts = useMemo(() => new Map<string, Quiz>(), [owner, enabled, catalog.edit]);
   useEffect(() => {
     if (!enabled || task?.owner !== owner) show(undefined);
   }, [enabled, task?.owner, owner]);
@@ -59,7 +64,9 @@ export function TeachingRoom({
     >
       {children}
       {enabled && task && task.owner === owner && (
-        <TeachingDialog {...catalog} task={task} close={() => show(undefined)} />
+        <QuizDrafts.Provider value={drafts}>
+          <TeachingDialog {...catalog} task={task} close={() => show(undefined)} />
+        </QuizDrafts.Provider>
       )}
     </Teaching.Provider>
   );
@@ -611,6 +618,7 @@ function TeachingDialog({
           <section className={playlist ? "lessonStage" : "collectionStage"}>
             {playlist && active && (
               <LessonReview
+                teacher={edit}
                 api={api}
                 films={visible}
                 current={current}

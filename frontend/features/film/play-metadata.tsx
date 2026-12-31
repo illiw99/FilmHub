@@ -1,4 +1,5 @@
 "use client";
+import { TagPlayers, AskCoach } from "../studio/learning-room";
 import ShortcutPad from "../studio/shortcut-pad";
 import { Participant, useRoster } from "../studio/roster";
 import {
@@ -671,6 +672,7 @@ export default function PlayMetadata({
               aria-label={t("General")}
             >
               <h3>{t("General")}</h3>
+              {!focusedEntry && canEdit && <TagPlayers film={film} />}
               <div className="playMetadataFields">
                 {customFields()}
                 {football ? (
@@ -845,6 +847,7 @@ export default function PlayMetadata({
       {!focusedEntry && tools.includes("comments") && (
         <div className="playCommentsPanel" hidden={tab !== "Discussion"}>
           <PlayComments
+            question={!readOnlyDiscussion && <AskCoach film={film} />}
             readOnly={readOnlyDiscussion}
             key={film.id}
             api={api}

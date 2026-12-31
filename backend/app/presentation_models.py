@@ -18,6 +18,7 @@ from sqlalchemy.orm import Mapped, column_property, mapped_column
 
 from .account_models import LoginSession
 from .db import Base
+from .player_review_models import TeachingQuiz
 
 
 class TeachingCue(Base):
@@ -146,3 +147,6 @@ def retire_items(db, items, *, permanent=False):
     db.execute(delete(Presentation).where(Presentation.item_id.in_(items)))
     if permanent:
         db.execute(delete(TeachingCue).where(TeachingCue.item_id.in_(items)))
+        # A removed occurrence may reference film currently hidden in Trash.
+        quizzes = TeachingQuiz.__table__
+        db.execute(delete(quizzes).where(quizzes.c.item_id.in_(items)))

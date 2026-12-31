@@ -248,6 +248,33 @@ the linked IDs. Moving a play to another session, changing its season,
 or moving or copying a session to another team leaves its text available
 for matching again. A whole-team merge moves the roster with its clips.
 
+### Personal review and coaching questions
+
+In a session, choose **Tag players** in the General tab. Select a season
+roster entry, describe the role and choose **Add role**. Repeat for
+teammates or a second role, then save. A decoy, blocker or covering
+player can be included without a Film Hub login.
+
+**My snaps** in the session library remembers your own roster selection
+for this team. It combines tags with existing linked participants and
+includes each accessible clip once. Selecting someone does not link them
+to your account or change permissions. Choose the empty option to clear
+your selection.
+
+Open a playlist, pause on a teaching moment and choose **Add question
+at current time**. Check the time in seconds, write a question and its
+explanation, and save. This applies to one occurrence even if the same
+clip appears twice. A player enters an answer before the explanation
+appears. Continue the lesson or replay the question. Film Hub does not
+grade answers.
+
+For a question of your own, pause a clip and open **Discussion**.
+**Ask at this moment** sends the question and its local time to team
+coaches in Film Hub. See open questions or new replies under
+**Questions** in the session library. Opening a reply returns to that
+moment. Links work only while the person viewing them can still open
+the question and its clip.
+
 ### Log a session
 
 Open **Breakdown tools** in the session's Breakdown tab. Finish pending

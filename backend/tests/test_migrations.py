@@ -1521,3 +1521,101 @@ def test_play_field_upgrade_preserves_legacy_data_and_guards_downgrade(tmp_path)
         assert "custom_fields" not in {col["name"] for col in inspect(db).get_columns("films")}
         assert json.loads(db.scalar(text("SELECT scout FROM films"))) == original
     engine.dispose()
+
+
+def test_player_review_upgrade_preserves_participants_cues_and_scoped_children(tmp_path):
+    import pytest
+
+    url = f"sqlite:///{tmp_path / 'player-review.db'}"
+    env = {**os.environ, "DATABASE_URL": url}
+    backend = Path(__file__).resolve().parents[1]
+
+    def migrate(*args):
+        subprocess.run([sys.executable, "-m", "alembic", *args], cwd=backend, env=env, check=True)
+
+    migrate("upgrade", "0043")
+    engine = create_engine(url)
+    with engine.begin() as db:
+        db.execute(text("PRAGMA foreign_keys=ON"))
+        db.execute(
+            text(
+                "INSERT INTO users (id,email,name,password_hash,disabled,is_maintainer) VALUES ('u','u@example.test','A','hash',0,0)"
+            )
+        )
+        db.execute(
+            text(
+                "INSERT INTO films (id,title,opponent,notes,filename,content_type,size_bytes,created_at) VALUES ('f','Practice','','','f.webm','video/webm',1,'2026-01-01')"
+            )
+        )
+        db.execute(text("INSERT INTO roster_players (id,team_id) SELECT 'p',id FROM teams"))
+        db.execute(
+            text(
+                "INSERT INTO roster_entries (id,season,revision,name,number,position,active) VALUES ('p','',1,'','12','',1)"
+            )
+        )
+        db.execute(
+            text(
+                "INSERT INTO film_player_links (film_id,field,player_id,season) VALUES ('f','receiver','p','')"
+            )
+        )
+        db.execute(
+            text(
+                "INSERT INTO teaching_boards (id,team_id,kind,name,revision) SELECT 'b',id,'playlist','Practice',1 FROM teams"
+            )
+        )
+        db.execute(
+            text("INSERT INTO teaching_items (id,board_id,position,film_id) VALUES ('i','b',0,'f')")
+        )
+        db.execute(
+            text(
+                "INSERT INTO teaching_cues (item_id, owner, film_id, revision, prompt, layers) VALUES ('i','u','f',1,'private','[]')"
+            )
+        )
+    migrate("upgrade", "0044")
+    tables = (
+        "participant_sets",
+        "participant_tags",
+        "personal_participants",
+        "teaching_quizzes",
+        "film_questions",
+    )
+    with engine.begin() as db:
+        db.execute(text("PRAGMA foreign_keys=ON"))
+        assert db.scalar(text("SELECT player_id FROM film_player_links")) == "p"
+        assert db.scalar(text("SELECT prompt FROM teaching_cues")) == "private"
+        assert all(not db.scalar(text(f"SELECT count(*) FROM {table}")) for table in tables)
+        db.execute(text("INSERT INTO participant_sets (film_id,revision) VALUES ('f',1)"))
+        db.execute(
+            text(
+                "INSERT INTO participant_tags (film_id,position,player_id,season,role) VALUES ('f',0,'p','','Corner')"
+            )
+        )
+        db.execute(
+            text(
+                "INSERT INTO personal_participants (owner,team_id,player_id) SELECT 'u',id,'p' FROM teams"
+            )
+        )
+        db.execute(
+            text(
+                "INSERT INTO teaching_quizzes (item_id,film_id,seconds,question,explanation,revision) VALUES ('i','f',4,'Where?','Look',1)"
+            )
+        )
+        db.execute(
+            text(
+                "INSERT INTO film_questions (id,team_id,film_id,owner,created_at,seconds,question,read) SELECT 'q',id,'f','u','2026-01-01',4,'Why?',0 FROM teams"
+            )
+        )
+    with pytest.raises(subprocess.CalledProcessError):
+        migrate("downgrade", "0043")
+    with engine.begin() as db:
+        db.execute(text("PRAGMA foreign_keys=ON"))
+        assert db.scalar(text("SELECT seconds FROM film_questions")) == 4
+        db.execute(text("DELETE FROM users"))
+        assert not db.scalar(text("SELECT count(*) FROM personal_participants"))
+        assert not db.scalar(text("SELECT count(*) FROM film_questions"))
+        assert db.scalar(text("SELECT question FROM teaching_quizzes")) == "Where?"
+        db.execute(text("DELETE FROM films"))
+        assert all(not db.scalar(text(f"SELECT count(*) FROM {table}")) for table in tables)
+    migrate("downgrade", "0043")
+    assert set(inspect(engine).get_table_names()).isdisjoint(tables)
+    engine.dispose()

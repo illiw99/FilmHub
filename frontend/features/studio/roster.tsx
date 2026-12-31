@@ -26,6 +26,8 @@ import MatchPlayers from "./match-players";
 import "./roster.css";
 
 type Base = {
+  user?: string | null;
+  leaveRoom: () => void;
   owner: string | null;
   coach: boolean;
   api: string;
@@ -34,7 +36,7 @@ type Base = {
   update: (changes: Film[]) => void;
   reload: () => Promise<void>;
 };
-function useDirectory({ api, owner, coach, films, games, update, reload }: Base) {
+function useDirectory({ api, owner, user, leaveRoom, coach, films, games, update, reload }: Base) {
   const lifetime = useRef<AbortController | null>(null);
   useEffect(() => {
     const controller = new AbortController();
@@ -106,6 +108,8 @@ function useDirectory({ api, owner, coach, films, games, update, reload }: Base)
   }
   return {
     api,
+    user,
+    leaveRoom,
     reload,
     owner,
     entries,

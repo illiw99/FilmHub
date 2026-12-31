@@ -1,0 +1,148 @@
+.learningDialog {
+  width: min(660px, calc(100vw - 24px));
+  max-width: 100%;
+  padding: clamp(12px, 2.4vw, 24px);
+  max-height: calc(100dvh - 26px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: var(--theme-text);
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-border);
+  border-radius: 16px;
+  margin: auto;
+  box-shadow: 0 12px 60px #03142644;
+  overflow-wrap: anywhere;
+}
+.learningDialog::backdrop {
+  background: #071226a3;
+}
+.learningDialog h2 {
+  flex: 1 1 165px;
+  margin: 0;
+  letter-spacing: normal;
+  font-size: clamp(17px, 2.5vw, 22px);
+}
+.learningDialog header,
+.learningDialog li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.learningDialog header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--theme-surface);
+  border-bottom: 1px solid var(--theme-border);
+  padding-bottom: 10px;
+}
+.learningDialog ol,
+.learningDialog ul {
+  list-style: none;
+  padding-inline-start: 0;
+  display: grid;
+  gap: 7px;
+}
+.learningDialog ol button.secondary {
+  width: 100%;
+  text-align: left;
+  display: block;
+}
+.learningDialog .snapRoles:not(:empty) {
+  display: block;
+  margin-top: 4px;
+  font-weight: 400;
+}
+.learningDialog ol button.secondary[aria-pressed="true"] {
+  color: var(--theme-primary-text);
+  background: var(--theme-primary);
+}
+.learningDialog video {
+  display: block;
+  width: 100%;
+  max-height: 42dvh;
+  object-fit: contain;
+  background: #050609;
+  border-radius: 8px;
+  margin: 12px auto;
+}
+.learningDialog fieldset,
+.teaching fieldset.lessonQuiz {
+  min-inline-size: 0;
+  padding: 0;
+  border: 0;
+  margin: 10px 0;
+}
+.learningDialog button,
+.teaching .lessonQuiz button,
+.participantButton,
+.askCoach {
+  min-height: 42px;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.learningDialog :is(button, input, select, textarea),
+.lessonQuiz :is(button, textarea, input) {
+  max-width: 100%;
+  margin-block: 4px;
+}
+.learningDialog :is(input, select, textarea),
+.teaching .lessonQuiz :is(input, textarea) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  font: inherit;
+  font-weight: 400;
+}
+.learningDialog :is(label, legend),
+.teaching .lessonQuiz :is(label, legend) {
+  font-size: 14px;
+  font-weight: 600;
+  display: block;
+  margin-block: 8px;
+}
+.learningDialog p,
+.teaching .lessonQuiz p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.learningDialog :is(button + button),
+.teaching .lessonQuiz button + button {
+  margin-inline-start: 6px;
+}
+.learningDialog :is(button, input, textarea, select),
+.teaching .lessonQuiz textarea,
+.playMetadata button.participantButton,
+.playCommentsPanel button.askCoach {
+  background: var(--theme-input);
+  color: var(--theme-text);
+  border: 1px solid var(--theme-border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 14px;
+  min-height: 42px;
+  max-width: 100%;
+}
+.learningDialog button.primary {
+  color: var(--theme-primary-text);
+  background: var(--theme-primary);
+  border-color: var(--theme-primary-border);
+}
+.learningDialog button.secondary,
+.playMetadata button.participantButton,
+.playCommentsPanel button.askCoach {
+  background: var(--theme-raised);
+  font-weight: 600;
+}
+.learningDialog button:disabled {
+  opacity: 0.55;
+}
+.learningDialog :is(button, input, textarea, select):focus-visible,
+.teaching .lessonQuiz textarea:focus-visible,
+.playMetadata button.participantButton:focus-visible,
+.playCommentsPanel button.askCoach:focus-visible {
+  outline: 2px solid var(--theme-focus);
+  outline-offset: -2px;
+}

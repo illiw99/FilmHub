@@ -363,9 +363,30 @@ order changes, season, transfer and Trash.
 
 ### 5.1 Review and learn
 
-- [ ] **E03 My snaps** — Tag several participants and roles on a play, including off-ball roles. Let a user privately select a roster entry as a saved filter on film they may already view. Count the play once and never infer identity or access from a tag.
-- [ ] **E02 Pause and answer** — Pause a lesson item at a local timestamp, show the coach's question, accept an answer, then reveal the explanation and continue. Support phone controls and replay without premature disclosure.
-- [ ] **E05 Time-linked questions** — Ask at the current timestamp, notify the appropriate authorized coach in the app and jump back from a reply. Recheck access on notifications and deep links. Handle unavailable film and invalid timestamps.
+- [x] **E03 My snaps** — Tag several participants and roles on a play, including off-ball roles. Let a user privately select a roster entry as a saved filter on film they may already view. Count the play once and never infer identity or access from a tag.
+- [x] **E02 Pause and answer** — Pause a lesson item at a local timestamp, show the coach's question, accept an answer, then reveal the explanation and continue. Support phone controls and replay without premature disclosure.
+- [x] **E05 Time-linked questions** — Ask at the current timestamp, notify the appropriate authorized coach in the app and jump back from a reply. Recheck access on notifications and deep links. Handle unavailable film and invalid timestamps.
+
+**E03, E02 and E05 — verified.** `scripts/check-learning.cjs` used
+a coach, player, manager and separate team on the disposable API. Morgan
+played Setter and Decoy and Rae played Cover on the same rally. Each
+personal queue contained the clip once. A reload restored the private
+selection without changing the coach's filter or unlocking another team.
+
+The first of two occurrences paused at four seconds. The API response
+excluded the explanation. Seeking forward, an empty answer and a 503
+could not reveal it. A submitted answer did. Playback continued and
+replay asked again. The second occurrence remained independent. The
+teacher's draft survived switching items. A question at 5.999 seconds
+on a six-second play stayed at the end until explicit replay.
+
+A phone question notified the coach, and a reply and bookmark returned
+to four seconds. Revoking membership removed the open video, denied the
+inbox, link and media endpoints, and kept the bookmark closed on a
+fresh visit. Two replies racing in separate tabs left the unsent draft
+available to copy or discard. Changing account on the same team blocked
+the old draft. Tests included German at 320 px, invalid timestamps,
+legacy migration and PostgreSQL write races.
 
 ### 5.2 Approved highlights
 

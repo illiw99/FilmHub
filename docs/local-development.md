@@ -361,6 +361,10 @@ exercise a session edit with the directory open. The possession checks
 compare a blank score with zero, replay the original drive, remove a
 middle play from view and confirm receiver attribution before calculating
 a rate. They also follow a Drill value on the rally team.
+The personal review checks tag two people and two roles on one clip,
+pause one of two repeated occurrences, answer before the explanation
+and return to a reply at the same local time. Revoking the test account's
+membership must hide both the notification and linked film.
 Separate presenter and audience contexts check the projection responses
 for private information. Set `STUDIO_SCREENSHOTS` to an output directory
 to inspect the rendered desktop and emulated phone views.

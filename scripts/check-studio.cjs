@@ -22,12 +22,15 @@ async function login(browser, user, mobile = false) {
   });
   page.setDefaultTimeout(7500);
   page.on("pageerror", (error) => errors.push(error.message));
+  await signIn(page, user);
+  return page;
+}
+async function signIn(page, user) {
   const result = await page.request.post(api + "/auth/login", {
     headers: { Origin: base },
     data: { email: user + "@example.com", password },
   });
   assert.equal(result.status(), 200);
-  return page;
 }
 const button = (page, name) => page.getByRole("button", { name, exact: true });
 const combo = (page, name) => page.getByRole("combobox", { name, exact: true });
@@ -1422,6 +1425,17 @@ async function run(browser) {
     fits,
   });
   await staffScenarios(browser);
+  await require("./check-learning.cjs")(browser, {
+    api,
+    base,
+    login,
+    signIn,
+    get,
+    button,
+    combo,
+    watch,
+    fits,
+  });
   await workspaceScenarios(browser);
   assert.deepEqual(errors, []);
   console.log(

@@ -12,7 +12,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from . import config, possession_links
+from . import config, possession_links, participants
 from .account_models import Membership, OrganizationAdmin, Team
 from .accounts import Identity, account_mode, audit, identity
 from .db import get_db
@@ -29,6 +29,7 @@ from .models import (
 )
 from .organizations import organization
 from .presentation_models import TeachingCue
+from .player_review_models import TeachingQuiz, FilmQuestion
 from .team_memberships import lock_selection
 from .staff_access import revoke_assignments
 
@@ -155,6 +156,7 @@ def detach_teaching(db: Session, team_id: str, game_id: str):
     boards = select(TeachingBoard.id).where(TeachingBoard.team_id == team_id)
     films = select(Film.id).where(Film.team_id == team_id, Film.game_id == game_id)
     db.execute(delete(TeachingCue).where(TeachingCue.film_id.in_(films)))
+    db.execute(delete(TeachingQuiz).where(TeachingQuiz.film_id.in_(films)))
     affected = set(
         db.scalars(
             update(TeachingItem)
@@ -225,7 +227,14 @@ def transfer_session(
                 # The raw matchup text travels with the session. A destination
                 # coach must confirm participants and unit meaning independently.
                 db.execute(delete(GameMatchup).where(GameMatchup.id == game_id))
-                possession_links.detach(db, select(Film.id).where(*scope), [game_id], reset=True)
+                transferred = select(Film.id).where(*scope)
+                possession_links.detach(db, transferred, [game_id], reset=True)
+                participants.detach_tags(db, transferred)
+                db.execute(
+                    delete(FilmQuestion).where(
+                        FilmQuestion.team_id == actor.team_id, FilmQuestion.film_id.in_(transferred)
+                    )
+                )
                 # The roster stays behind. The original text still travels with the play.
                 db.execute(
                     delete(FilmPlayerLink).where(

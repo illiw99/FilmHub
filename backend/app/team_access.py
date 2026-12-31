@@ -14,6 +14,13 @@ from .accounts import (
 from .db import get_db as raw_db
 from .staff_access import staff_access
 from .team_memberships import lock_selection
+from .player_review_models import (
+    FilmQuestion,
+    ParticipantSet,
+    ParticipantTag,
+    PersonalParticipant,
+    TeachingQuiz,
+)
 from .models import (
     TEAM_CONTENT,
     Clip,
@@ -52,7 +59,35 @@ def scope_reads(state):
             )
         boards = select(TeachingBoard.id).where(TeachingBoard.team_id == team).correlate(None)
         players = select(RosterPlayer.id).where(RosterPlayer.team_id == team).correlate(None)
+        visible_films = select(Film.id).where(Film.status != "deleting").correlate(None)
+        actor = state.session.info.get("audit_identity")
+        owner = actor.user_id if actor else None
+        inbox = (FilmQuestion.team_id == team) & FilmQuestion.film_id.in_(visible_films)
+        if not actor or actor.staff_access or not owner:
+            inbox = False
+        elif not actor.can_coach:
+            inbox &= FilmQuestion.owner == owner
         state.statement = state.statement.options(
+            with_loader_criteria(FilmQuestion, inbox, include_aliases=True),
+            with_loader_criteria(
+                PersonalParticipant,
+                (PersonalParticipant.team_id == team) & (PersonalParticipant.owner == owner),
+                include_aliases=True,
+            ),
+            with_loader_criteria(
+                ParticipantSet, ParticipantSet.film_id.in_(visible_films), include_aliases=True
+            ),
+            with_loader_criteria(
+                ParticipantTag,
+                ParticipantTag.film_id.in_(visible_films) & ParticipantTag.player_id.in_(players),
+                include_aliases=True,
+            ),
+            with_loader_criteria(
+                TeachingQuiz,
+                TeachingQuiz.film_id.in_(visible_films)
+                & TeachingQuiz.item_id.in_(select(TeachingItem.id).correlate(None)),
+                include_aliases=True,
+            ),
             with_loader_criteria(
                 GameMatchup,
                 GameMatchup.id.in_(select(Game.id).correlate(None)),

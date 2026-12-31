@@ -1,4 +1,5 @@
 "use client";
+import LessonQuiz from "./lesson-quiz";
 import { useEffect, useRef, useState } from "react";
 import type { Film } from "../../lib/types";
 import { useLocale } from "../../lib/locale";
@@ -12,6 +13,7 @@ type ReviewProps = {
   at: number;
   select: (id: string) => void;
   name: (id: string | null) => string;
+  teacher: boolean;
   checking: boolean;
   onMediaError: () => void;
 };
@@ -23,6 +25,7 @@ export default function LessonReview({
   at,
   select,
   name,
+  teacher,
   checking,
   onMediaError,
 }: ReviewProps) {
@@ -102,6 +105,26 @@ export default function LessonReview({
           {t(!source || failed === source.id ? "Source unavailable" : "This clip is not ready.")}
         </p>
       )}
+      {!context &&
+        source &&
+        ["ready", "original"].includes(source.status) &&
+        failed !== source.id && (
+          <LessonQuiz
+            key={JSON.stringify([current.id, occurrence, source.id, teacher])}
+            source={source.id}
+            url={
+              api +
+              "/api/teaching/" +
+              encodeURIComponent(current.id) +
+              "/items/" +
+              encodeURIComponent(occurrence) +
+              "/quiz"
+            }
+            teacher={teacher}
+            checking={checking}
+            video={video}
+          />
+        )}
       <div className="lessonSteps">
         <button
           type="button"

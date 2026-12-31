@@ -45,7 +45,7 @@ app.add_middleware(
     allow_origins=config.CORS_ORIGINS,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "DELETE", "PATCH"],
-    allow_headers=["Content-Type", "Range", "X-Filmhub-Team"],
+    allow_headers=["Content-Type", "Range", "X-Filmhub-Team", "X-Filmhub-Actor"],
     expose_headers=["Content-Range", "Accept-Ranges"],
 )
 
@@ -68,7 +68,7 @@ from .remote import router as remote_router
 from .breakdown import router as breakdown_router
 from .metrics import router as metrics_router
 from . import scouting
-from . import possessions, possession_links
+from . import possessions, possession_links, participants, quizzes, questions
 from . import roster
 from .playback import playback_path
 from .account_models import PersonalDesk
@@ -460,6 +460,7 @@ def update_game(game_id: str, payload: GameInput, db: Session = Depends(configur
     scouting.reconcile_session(db, game, data)
     if data["season"] != game.season:
         possession_links.invalidate_sessions(db, [game.id])
+        participants.detach_tags(db, select(Film.id).where(Film.game_id == game.id))
         db.execute(
             delete(FilmPlayerLink).where(
                 FilmPlayerLink.film_id.in_(select(Film.id).where(Film.game_id == game.id))
@@ -514,6 +515,7 @@ def assign_session(payload: AssignSessionInput, db: Session = Depends(configurat
             position += 1
     if moved:
         possession_links.detach(db, moved, sessions)
+        participants.detach_tags(db, moved)
         forget_last(db, PersonalDesk.team_id == db.info["team_id"], PersonalDesk.last.in_(moved))
     result = [FilmOut.model_validate(film) for film in films]
     db.commit()
@@ -536,6 +538,7 @@ def assign_film_game(film_id: str, payload: FilmGameInput, db: Session = Depends
         raise HTTPException(404, "Game not found.")
     if film.game_id != payload.game_id:
         possession_links.detach(db, [film.id], [film.game_id, payload.game_id])
+        participants.detach_tags(db, [film.id])
         film.position = append_position(db, payload.game_id)
         film.participants.clear()
         film.game_id = payload.game_id
@@ -1126,6 +1129,9 @@ app.include_router(breakdown_router)
 app.include_router(metrics_router)
 app.include_router(scouting.router)
 app.include_router(possessions.router)
+app.include_router(participants.router)
+app.include_router(quizzes.router)
+app.include_router(questions.router)
 app.include_router(roster.router)
 app.include_router(filter_preset_router)
 from .session_trash import router as session_trash_router

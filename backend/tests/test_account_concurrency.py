@@ -1662,3 +1662,124 @@ def test_possessions_serialize_retries_competing_edits_reorder_and_target_change
         final = get(first)
         assert final["film_ids"] == ["second", "first"]
         assert final["plays"] == [row(drive="B" if status == 200 else "A")]
+
+
+def review_fixture(sessions):
+    from app.models import Film, Game
+
+    with sessions.begin() as db:
+        db.add(Game(id="match", title="Review", season="2026"))
+        db.flush()
+        db.add(
+            Film(
+                id="first",
+                game_id="match",
+                title="Review play",
+                filename="first.webm",
+                size_bytes=5,
+                status="original",
+                content_type="video/webm",
+            )
+        )
+    (config.MEDIA_ROOT / "first.webm").write_bytes(b"video")
+
+
+def test_review_tags_quizzes_and_exclusive_replies_serialize(app_clients, monkeypatch):
+    from app import worker
+    from test_player_review import (
+        ASK,
+        QUESTIONS,
+        TAGS,
+        bind_review,
+        play,
+        quiz,
+        quiz_url,
+        question,
+        tags,
+    )
+    from test_roster import entry, save as register
+    from test_teaching import HEADERS, board, save
+    from test_team_memberships import choose
+
+    _, sessions, first, second, member, _ = app_clients
+    review_fixture(sessions)
+    with sessions.begin() as db:
+        db.add(Membership(id="member", user_id="coach2", team_id=INITIAL_TEAM, role="player"))
+    assert choose(member, INITIAL_TEAM).is_success
+    bind_review(first, "owner")
+    bind_review(second, "coach1")
+    bind_review(member, "coach2")
+    key = register(first, entry())["id"]
+    url = quiz_url(save(first, board("first")))
+    monkeypatch.setattr(worker, "probe_duration", lambda path: 6.0)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        jobs = [pool.submit(tags, client, play(key)) for client in (first, second)]
+        for job in jobs:
+            response = job.result(timeout=10)
+            assert response.status_code == 200 and response.json() == play(key, revision=1), (
+                response.text
+            )
+        jobs = [
+            pool.submit(tags, client, play(key, role, revision=1))
+            for client, role in ((first, "GK"), (second, "Defender"))
+        ]
+        assert sorted(job.result(timeout=10).status_code for job in jobs) == [200, 409]
+        assert first.get(TAGS).json()["plays"][0]["revision"] == 2
+        jobs = [
+            pool.submit(c.put, url, json=quiz(question=q), headers=HEADERS)
+            for c, q in ((first, "What?"), (second, "Where?"))
+        ]
+        assert sorted(job.result(timeout=10).status_code for job in jobs) == [200, 409]
+        assert first.get(url).json()["revision"] == 1
+        question_data = question()
+        asked = member.post(ASK, json=question_data, headers=HEADERS)
+        assert asked.status_code == 200, asked.text
+        path = QUESTIONS + "/" + question_data["id"] + "/reply"
+        jobs = [
+            pool.submit(c.put, path, json={"answer": answer}, headers=HEADERS)
+            for c, answer in ((first, "Yes"), (second, "No"))
+        ]
+        assert sorted(job.result(timeout=10).status_code for job in jobs) == [200, 409]
+        assert member.get(QUESTIONS).json()[0]["answer"] in ("Yes", "No")
+
+
+def test_review_duration_probe_releases_lock_then_rechecks_login_and_source(
+    app_clients, monkeypatch
+):
+    from app import worker
+    from test_player_review import ASK, QUESTIONS, bind_review, question
+    from test_teaching import HEADERS
+
+    _, sessions, admin, coach, _, _ = app_clients
+    review_fixture(sessions)
+    bind_review(admin, "owner")
+    bind_review(coach, "coach1")
+    started, finish = threading.Event(), threading.Event()
+
+    def probe(path):
+        started.set()
+        assert finish.wait(timeout=10)
+        return 6.0
+
+    monkeypatch.setattr(worker, "probe_duration", probe)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        job = pool.submit(coach.post, ASK, json=question(), headers=HEADERS)
+        assert started.wait(timeout=10)
+        # Revocation must not wait on FFprobe, and a completed probe cannot
+        # authorize a write on the old login.
+        revoked = pool.submit(admin.post, "/admin/users/coach1/revoke-sessions", headers=HEADERS)
+        try:
+            assert revoked.result(timeout=5).is_success
+        finally:
+            finish.set()
+        assert job.result(timeout=10).status_code in (401, 403, 409)
+        assert admin.get(QUESTIONS).json() == []
+        started.clear()
+        finish.clear()
+        (config.MEDIA_ROOT / "first.webm").write_bytes(b"new local content")
+        job = pool.submit(admin.post, ASK, json=question(), headers=HEADERS)
+        assert started.wait(timeout=10)
+        (config.MEDIA_ROOT / "first.webm").write_bytes(b"another source")
+        finish.set()
+        assert job.result(timeout=10).status_code == 409
+        assert admin.get(QUESTIONS).json() == []

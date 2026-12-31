@@ -1,4 +1,5 @@
 "use client";
+import { LearningRoom, LearningButtons } from "../features/studio/learning-room";
 import { RosterProvider, RosterButton } from "../features/studio/roster";
 import { AddToPlaylist, TeachingRoom, TeachingButton } from "../features/studio/teaching";
 import { DeskContext, usePrivateDesk } from "../features/studio/private-desk";
@@ -2403,7 +2404,7 @@ function FilmRoom({
             >
               {libraryTab === "games" && (
                 <>
-                  <TeachingButton /> <RosterButton />
+                  <TeachingButton /> <RosterButton /> <LearningButtons />
                   {lastWatched && (
                     <button
                       type="button"
@@ -3450,6 +3451,8 @@ function FilmRoom({
         <DeskContext.Provider value={desk}>
           <RosterProvider
             api={api}
+            user={identity?.mode === "accounts" ? identity.user_id : null}
+            leaveRoom={leaveTeam}
             coach={coach}
             owner={identity?.role && !uploadOnly && !accountPage && !switching ? ownerKey : null}
             films={films}
@@ -3457,25 +3460,41 @@ function FilmRoom({
             update={assignedPlays}
             reload={() => load()}
           >
-            <TeachingRoom
-              owner={ownerKey}
-              api={api}
-              films={films}
-              games={games}
+            <LearningRoom
+              library={screen === "library" && libraryTab === "games"}
               enabled={
-                !!identity?.role &&
-                !identity.staff_access &&
-                !accountPage &&
-                !focusedEntry &&
-                !switching
+                !!identity?.role && !uploadOnly && !switching && !focusedEntry && !accountPage
               }
-              edit={coach}
-              accounts={identity?.mode === "accounts"}
-              openSession={selectGame}
-              refreshSources={load}
+              account={
+                identity?.mode === "accounts" &&
+                identity.user_id &&
+                identity.team_id &&
+                !identity.staff_access
+                  ? { owner: identity.user_id, team_id: identity.team_id }
+                  : undefined
+              }
+              edit={canEditStats}
             >
-              {room}
-            </TeachingRoom>
+              <TeachingRoom
+                owner={ownerKey}
+                api={api}
+                films={films}
+                games={games}
+                enabled={
+                  !!identity?.role &&
+                  !identity.staff_access &&
+                  !accountPage &&
+                  !focusedEntry &&
+                  !switching
+                }
+                edit={coach}
+                accounts={identity?.mode === "accounts"}
+                openSession={selectGame}
+                refreshSources={load}
+              >
+                {room}
+              </TeachingRoom>
+            </LearningRoom>
           </RosterProvider>
         </DeskContext.Provider>
       </FieldContext.Provider>

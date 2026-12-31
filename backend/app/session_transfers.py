@@ -12,7 +12,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from . import config, possession_links, participants
+from . import config, possession_links, participants, preview_media
 from .account_models import Membership, OrganizationAdmin, Team
 from .accounts import Identity, account_mode, audit, identity
 from .db import get_db
@@ -89,10 +89,10 @@ def transfer_targets(
     return [dict(row) for row in db.execute(targets.order_by(Team.name, Team.id)).mappings()]
 
 
-def link_media(undo, source, destination):
+def link_media(undo, source, destination, *, root=None):
     # Uploads are immutable and the worker installs playback with os.replace.
     # Different paths allow either film to be deleted without removing the other.
-    root = config.MEDIA_ROOT
+    root = config.MEDIA_ROOT if root is None else root
     if Path(source).name != source or source in {".", ".."} or "\x00" in source:
         raise HTTPException(409, "Session media is unavailable for copying.")
     original = root / source
@@ -134,9 +134,14 @@ def copy_session(db, game, scope, destination, undo):
         if film.status == "ready":
             link_media(undo, film.id + ".playback.mp4", new_film + ".playback.mp4")
         film_ids[film.id] = new_film
-        copies.append(
-            dict(film, id=new_film, team_id=destination, game_id=new_id, filename=filename)
-        )
+        copy = dict(film, id=new_film, team_id=destination, game_id=new_id, filename=filename)
+        if film.preview_status == "ready":
+            # A missing optional derivative must not prevent a playable copy.
+            if preview := preview_media.ready(film):
+                link_media(undo, preview.name, new_film + ".mp4", root=preview.parent)
+            else:
+                copy.update(preview_status="failed", preview_stamp=None)
+        copies.append(copy)
     if copies:
         db.execute(Film.__table__.insert(), copies)
         for model in (Clip, Comment, DrawingScene):
@@ -211,7 +216,13 @@ def transfer_session(
     game = source_game(db, game_id, actor.team_id)
     scope = (Film.game_id == game_id, Film.team_id == actor.team_id)
     if db.scalar(
-        select(Film.id).where(*scope, Film.status.not_in(["ready", "original", "failed"])).limit(1)
+        select(Film.id)
+        .where(
+            *scope,
+            Film.status.not_in(["ready", "original", "failed"])
+            | (Film.preview_status == "processing"),
+        )
+        .limit(1)
     ):
         raise HTTPException(409, "Wait until video processing and deletion are complete.")
     # Team-specific IDs cannot follow a single session to an unrelated template.

@@ -1,4 +1,6 @@
 "use client";
+import FrameControls from "./frame-controls";
+import type { Film } from "../../lib/types";
 import { useLearningPlayer } from "../studio/learning-room";
 import ActionIcon from "../../components/action-icon";
 import "./player-viewport.css";
@@ -24,7 +26,7 @@ type WebKitVideo = HTMLVideoElement & {
 };
 
 type Props = {
-  playerHeader?: ReactNode;
+  playerHeader?: (toggle: ReactNode) => ReactNode;
   playNumber?: number;
   totalPlays?: number;
   forReview?: boolean;
@@ -45,7 +47,16 @@ type Props = {
   canPrevious?: boolean;
   onDuration?: (seconds: number) => void;
   api: string;
-  film: { id: string; title: string; notes: string };
+  film: { id: string; title: string; notes: string } & Partial<
+    Pick<Film, "status" | "preview_status">
+  >;
+  preview?: boolean;
+  previewError?: boolean;
+  onQuality?: (preview: boolean) => void;
+  onPreviewError?: () => void;
+  preparePreview?: () => void;
+  retryProcessing?: () => void;
+  processingCheck?: ReactNode;
   canEdit?: boolean;
   drawingAuthor?: string;
   autoPlay?: boolean;
@@ -238,6 +249,13 @@ export function ShortcutHelp({ canEdit = false }: { canEdit?: boolean }) {
 
 export default function FilmReview({
   playerHeader,
+  preview = false,
+  previewError = false,
+  onQuality,
+  onPreviewError,
+  preparePreview,
+  retryProcessing,
+  processingCheck,
   playNumber,
   totalPlays,
   forReview = false,
@@ -341,6 +359,25 @@ export default function FilmReview({
   const [speed, setSpeed] = useState(1);
   const [repeat, setRepeat] = useState(false);
   const [error, setError] = useState("");
+  const [frames, inspectFrames] = useState(false);
+  const resume = useRef<{ id: string; time: number; rate: number; play: boolean } | null>(null);
+  function changingSource() {
+    const video = player.current;
+    if (!video) return;
+    const restore = resume.current;
+    if (restore?.id !== film.id)
+      resume.current = {
+        id: film.id,
+        time: video.readyState >= 1 ? video.currentTime : currentTime,
+        rate: speed,
+        play: !video.paused,
+      };
+    video.pause();
+    pendingSeek.current = null;
+    inspectFrames(false);
+    setDuration(0);
+    setError("");
+  }
 
   useEffect(() => {
     const container = fullscreenPlayer.current;
@@ -562,6 +599,8 @@ export default function FilmReview({
     setDrawingStopped(false);
     setDuration(0);
     setCurrentTime(0);
+    inspectFrames(false);
+    resume.current = null;
     setPaused(true);
     setError("");
     pendingSeek.current = null;
@@ -714,6 +753,33 @@ export default function FilmReview({
     return () => window.removeEventListener("keydown", keyboard);
   }, [canNext, canPrevious, onNext, onPrevious, onMutedChange, soundOff, duration, drawingEditing]);
 
+  const frameToggle = (
+    <button
+      type="button"
+      className="secondary frameToggle"
+      disabled={!duration || drawingEditing}
+      aria-pressed={frames}
+      aria-label={t("Frame stepping")}
+      title={t("Frame stepping")}
+      onClick={() => {
+        if (!frames) player.current?.pause();
+        inspectFrames(!frames);
+      }}
+    >
+      <svg
+        aria-hidden="true"
+        width="18"
+        height="18"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+      >
+        <rect x="2" y="4" width="20" height="16" rx="2" />
+        <path d="M6 4v16M18 4v16M2 9h4M2 15h4M18 9h4M18 15h4M10 9l4 3-4 3Z" />
+      </svg>
+    </button>
+  );
   return (
     <div
       className={`viewer ${focusMode ? "focusPlayer" : ""}`}
@@ -727,10 +793,11 @@ export default function FilmReview({
         aria-label={viewportFullscreen ? t("Play preview") : undefined}
         tabIndex={viewportFullscreen ? -1 : undefined}
       >
-        {playerHeader ?? (
+        {playerHeader?.(frameToggle) ?? (
           <div className="sectionTitle">
             <h3>{film.title}</h3>
             <div className="playTitleMeta">
+              {frameToggle}
               {playNumber !== undefined && totalPlays !== undefined && (
                 <small
                   className="playPosition"
@@ -770,6 +837,84 @@ export default function FilmReview({
             </div>
           </div>
         )}
+        {onQuality &&
+          film.preview_status !== undefined &&
+          (preview || previewError || film.preview_status === "ready" || preparePreview) && (
+            <div className="previewChoice">
+              {previewError && <span role="alert">{t("Preview unavailable.")}</span>}
+              {preview && <strong>{t("Mobile preview")}</strong>}
+              {preview && film.status === "failed" ? (
+                <>
+                  <span role="status">{t("Full-quality processing failed.")}</span>
+                  {processingCheck}
+                  {retryProcessing && (
+                    <button
+                      type="button"
+                      className="secondary"
+                      disabled={reviewDisabled}
+                      onClick={retryProcessing}
+                    >
+                      {t("Retry processing")}
+                    </button>
+                  )}
+                </>
+              ) : preview && film.status !== "ready" && film.status !== "original" ? (
+                <span role="status">{t("Preparing this play for playback…")}</span>
+              ) : film.preview_status === "ready" ? (
+                <>
+                  <button
+                    type="button"
+                    className="secondary"
+                    disabled={drawingEditing}
+                    onClick={() => {
+                      changingSource();
+                      onQuality(!preview);
+                    }}
+                  >
+                    {t(
+                      preview
+                        ? "Use full quality"
+                        : previewError
+                          ? "Retry preview"
+                          : "Use mobile preview",
+                    )}
+                  </button>
+                  {previewError && preparePreview && (
+                    <button type="button" className="secondary" onClick={preparePreview}>
+                      {t("Rebuild missing preview")}
+                    </button>
+                  )}
+                </>
+              ) : film.preview_status === "processing" || film.preview_status === "queued" ? (
+                <span role="status">{t("Preparing mobile preview…")}</span>
+              ) : (
+                preparePreview && (
+                  <>
+                    {film.preview_status === "failed" && <span>{t("Preview unavailable.")}</span>}
+                    {film.preview_status === "skipped" && (
+                      <span>{t("Preview skipped. Check clip length and free space.")}</span>
+                    )}
+                    <button type="button" className="secondary" onClick={preparePreview}>
+                      {t(film.preview_status ? "Retry preview" : "Prepare mobile preview")}
+                    </button>
+                  </>
+                )
+              )}
+            </div>
+          )}
+        {frames && (
+          <FrameControls
+            key={film.id + ":" + preview}
+            api={api}
+            film={film.id}
+            video={player}
+            seek={seek}
+            paused={paused}
+            duration={duration}
+            time={currentTime}
+            preview={preview}
+          />
+        )}
         <video
           data-film-id={film.id}
           aria-label={t("Play preview")}
@@ -787,16 +932,23 @@ export default function FilmReview({
             if (onMutedChange) onMutedChange(value);
             else setLocalMuted(value);
           }}
-          autoPlay={autoPlay}
+          autoPlay={autoPlay && !resume.current}
           playsInline
           preload="metadata"
-          src={`${api}/api/films/${film.id}/video`}
+          src={`${api}/api/films/${film.id}/${preview ? "preview" : "video"}`}
           onLoadedMetadata={(event) => {
-            event.currentTarget.playbackRate = speed;
+            const restore = resume.current?.id === film.id ? resume.current : null;
+            resume.current = null;
+            event.currentTarget.playbackRate = restore?.rate ?? speed;
             const seconds = event.currentTarget.duration;
             setDuration(Number.isFinite(seconds) && seconds > 0 ? seconds : 0);
             if (Number.isFinite(seconds) && seconds > 0) onDuration?.(seconds);
-            if (autoPlay)
+            if (restore && Number.isFinite(seconds))
+              event.currentTarget.currentTime = Math.max(
+                0,
+                Math.min(seconds - 0.001, restore.time),
+              );
+            if (restore ? restore.play : autoPlay)
               event.currentTarget
                 .play()
                 .catch(() =>
@@ -844,6 +996,11 @@ export default function FilmReview({
           }}
           onError={() => {
             setDuration(0);
+            if (preview && onPreviewError) {
+              changingSource();
+              onPreviewError();
+              return;
+            }
             setError(t("Playback failed. Try MP4 with H.264/AAC or browser-compatible WebM."));
             onPlaybackError?.();
           }}

@@ -10,7 +10,7 @@ import subprocess
 import time
 
 from sqlalchemy import case, delete, func, select
-from . import config, highlight_worker
+from . import config, highlight_worker, preview_media
 from .db import SessionLocal
 from .health import safe_worker_lock
 from .models import Clip, Comment, DrawingScene, Film, Game, outside_session_trash
@@ -180,6 +180,10 @@ def recover_interrupted(sessions=SessionLocal):
         for film in db.scalars(select(Film).where(Film.status == "processing")):
             film.status = "queued"
             film.processing_progress = None
+        for film in db.scalars(select(Film).where(Film.preview_status == "processing")):
+            preview_media.recover(film.id)
+            film.preview_status = "queued"
+            film.preview_stamp = None
         db.commit()
 
 
@@ -221,6 +225,8 @@ def cleanup_film(db, film):
         raise ValueError("Refusing to delete shared or reserved media")
     # Durable 'deleting' status or the team purge claim survives a failure.
     # Missing files are harmless on a retry after partial cleanup.
+    if film.preview_status:
+        preview_media.cleanup(film.id)
     for path in paths:
         path.unlink(missing_ok=True)
     audit(
@@ -363,10 +369,14 @@ def process_next(sessions=SessionLocal, deletion_cooldowns=None, heartbeat=None)
             .where(
                 Team.deleted_at.is_(None),
                 outside_session_trash(),
-                Film.status.in_(["queued", "deleting"]),
+                Film.status.in_(["queued", "deleting"]) | (Film.preview_status == "queued"),
                 Film.id.not_in(list(cooldowns)),
             )
-            .order_by(case((Film.status == "deleting", 0), else_=1), Film.created_at, Film.id)
+            .order_by(
+                case((Film.status == "deleting", 0), (Film.status == "queued", 1), else_=2),
+                Film.created_at,
+                Film.id,
+            )
             .limit(1)
             .with_for_update(skip_locked=True)
         )
@@ -385,10 +395,19 @@ def process_next(sessions=SessionLocal, deletion_cooldowns=None, heartbeat=None)
                 logger.exception("Permanent deletion failed; will retry for film %s", deleting_id)
                 return False
         film_id, filename = film.id, film.filename
-        film.status = "processing"
-        film.processing_progress = None
-        film.processing_error = ""
+        normal = film.status == "queued"
+        preview = film.preview_status == "queued"
+        if normal:
+            film.status = "processing"
+            film.processing_progress = None
+            film.processing_error = ""
+        if preview:
+            film.preview_status = "processing"
         db.commit()
+    if preview:
+        preview_media.process(sessions, film_id, filename, heartbeat)
+    if not normal:
+        return True
     temporary = config.MEDIA_ROOT / f"{film_id}.pending.mp4"
     destination = config.MEDIA_ROOT / f"{film_id}.playback.mp4"
     try:

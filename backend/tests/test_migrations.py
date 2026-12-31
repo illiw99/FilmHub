@@ -1673,3 +1673,40 @@ def test_highlight_upgrade_never_infers_permission_or_drops_export_history(tmp_p
         assert not db.scalar(text("SELECT count(*) FROM highlight_nominations"))
     migrate("downgrade", "0044")
     assert "highlight_jobs" not in inspect(engine).get_table_names()
+
+
+def test_preview_upgrade_preserves_existing_status_and_source(tmp_path):
+    import pytest
+    from sqlalchemy.exc import IntegrityError
+
+    url = f"sqlite:///{tmp_path / 'preview.db'}"
+    env = {**os.environ, "DATABASE_URL": url}
+    backend = Path(__file__).resolve().parents[1]
+
+    def migrate(*args):
+        subprocess.run([sys.executable, "-m", "alembic", *args], cwd=backend, env=env, check=True)
+
+    migrate("upgrade", "0045")
+    engine = create_engine(url)
+    with engine.begin() as db:
+        db.execute(
+            text(
+                "INSERT INTO films (id,title,opponent,notes,filename,status,content_type,size_bytes,created_at) VALUES ('f','Practice','','private','f.webm','ready','video/webm',1,'2026-01-01')"
+            )
+        )
+    migrate("upgrade", "0046")
+    with engine.begin() as db:
+        assert db.execute(
+            text("SELECT status,filename,notes,preview_status,preview_stamp FROM films")
+        ).one() == ("ready", "f.webm", "private", None, None)
+        with pytest.raises(IntegrityError):
+            db.execute(text("UPDATE films SET preview_status='bad'"))
+        db.execute(text("UPDATE films SET preview_status='processing'"))
+    with pytest.raises(subprocess.CalledProcessError):
+        migrate("downgrade", "0045")
+    with engine.begin() as db:
+        assert db.scalar(text("SELECT preview_status FROM films")) == "processing"
+        db.execute(text("UPDATE films SET preview_status=NULL"))
+    migrate("downgrade", "0045")
+    with engine.begin() as db:
+        assert db.scalar(text("SELECT filename FROM films")) == "f.webm"

@@ -2,6 +2,30 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
 const german = {
+  "Check status": "Status prüfen",
+  "Full-quality processing failed.": "Verarbeitung in voller Qualität fehlgeschlagen.",
+  "Full-quality processing failed. Check the original file and free space.":
+    "Verarbeitung in voller Qualität fehlgeschlagen. Prüfe die Originaldatei und den freien Speicherplatz.",
+  "Rebuild missing preview": "Fehlende Vorschau neu erstellen",
+  "Preview skipped. Check clip length and free space.":
+    "Vorschau übersprungen. Prüfe Cliplänge und freien Speicher.",
+  "Prepare mobile preview": "Mobile Vorschau erstellen",
+  "Preparing mobile preview…": "Mobile Vorschau wird erstellt…",
+  "Preview unavailable. Normal playback is still preparing.":
+    "Vorschau nicht verfügbar. Die normale Wiedergabe wird weiter vorbereitet.",
+  "Retry preview": "Vorschau erneut versuchen",
+  "Watch mobile preview": "Mobile Vorschau ansehen",
+  "Frame stepping": "Einzelbildsteuerung",
+  Frame: "Bild",
+  "Pause to step through frames": "Für Einzelbilder pausieren",
+  "Next frame": "Nächstes Bild",
+  "Previous frame": "Vorheriges Bild",
+  "Exact frame timing is unavailable for this video.":
+    "Genaue Bildzeiten sind für dieses Video nicht verfügbar.",
+  "Could not verify the decoded frame.": "Das dekodierte Bild konnte nicht bestätigt werden.",
+  "Mobile preview": "Mobile Vorschau",
+  "Use full quality": "Volle Qualität verwenden",
+  "Use mobile preview": "Mobile Vorschau verwenden",
   "The review changed. Your unsaved choices are shown below. Discard them to see the new review.":
     "Die Prüfung wurde geändert. Unten siehst du deine ungespeicherte Auswahl. Verwirf sie, um die neue Prüfung zu sehen.",
   "Another highlight export is active.": "Ein anderer Highlight-Export läuft noch.",

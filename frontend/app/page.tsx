@@ -178,6 +178,41 @@ function columnText(film: Film, label: string): string {
   }
 }
 
+function ProcessingStatusCheck({
+  disabled,
+  refresh,
+}: {
+  disabled: boolean;
+  refresh: () => Promise<void>;
+}) {
+  const { t } = useLocale();
+  const [state, setState] = useState<"idle" | "checking" | "failed">("idle");
+  async function check() {
+    setState("checking");
+    try {
+      await refresh();
+      setState("idle");
+    } catch {
+      setState("failed");
+      window.dispatchEvent(new Event("filmhub-access-changed"));
+    }
+  }
+  return (
+    <>
+      <button
+        type="button"
+        className="secondary"
+        disabled={disabled || state === "checking"}
+        aria-busy={state === "checking"}
+        onClick={() => void check()}
+      >
+        {t("Check status")}
+      </button>
+      {state === "failed" && <span role="alert">{t("Could not refresh processing status.")}</span>}
+    </>
+  );
+}
+
 export default function Home() {
   const { t } = useLocale();
   const [phase, setPhase] = useState<"idle" | "switching" | "leaving">("idle");
@@ -694,6 +729,16 @@ function FilmRoom({
   const selectedIndex = visiblePlays.findIndex(({ film }) => film.id === selectedId);
   const currentIndex = selectedIndex >= 0 ? selectedIndex : 0;
   const currentFilm = visiblePlays[currentIndex]?.film;
+  const [previewId, choosePreview] = useState<string>();
+  const [previewFailed, failPreview] = useState<string>();
+  const canWatchPreview =
+    !!currentFilm && currentFilm.status !== "deleting" && currentFilm.preview_status === "ready";
+  // Full-quality processing and its retries do not change the selected preview stream.
+  const watchingPreview = canWatchPreview && previewId === currentFilm.id;
+  useEffect(() => {
+    choosePreview(undefined);
+    failPreview(undefined);
+  }, [currentFilm?.id]);
   useConfirmationScope(
     JSON.stringify([
       ownerKey,
@@ -720,7 +765,11 @@ function FilmRoom({
   const missingSession = !!gameId && !game;
   const hasPending = films.some(
     (film) =>
-      film.status === "queued" || film.status === "processing" || film.status === "deleting",
+      film.status === "queued" ||
+      film.status === "processing" ||
+      film.status === "deleting" ||
+      film.preview_status === "queued" ||
+      film.preview_status === "processing",
   );
 
   function applyLocation(location: FilmLocation, restore = false) {
@@ -1511,15 +1560,24 @@ function FilmRoom({
     setFilms((items) => items.map((film) => byId.get(film.id) || film));
   }
 
-  async function retry(film: Film) {
+  async function retry(film: Film, previewOnly = false) {
     setBusy(true);
     setError("");
     try {
-      const response = await apiFetch(`${api}/api/films/${film.id}/retry`, { method: "POST" });
+      const response = await apiFetch(
+        `${api}/api/films/${film.id}/${previewOnly ? "preview/" : ""}retry`,
+        { method: "POST" },
+      );
+      if (previewOnly && response.status === 409) {
+        // A second tab may have already repaired the same file.
+        await load();
+        failPreview(undefined);
+        return;
+      }
       if (!response.ok)
         throw new Error(t("Could not queue this video. Refresh and check your coach access."));
       const updated: Film = await response.json();
-      updateDraft(film.id);
+      if (previewOnly) failPreview(undefined);
       revision.current += 1;
       setFilms((items) => items.map((item) => (item.id === updated.id ? updated : item)));
     } catch (e) {
@@ -1747,6 +1805,11 @@ function FilmRoom({
       const dateOrder = (a.played_on || a.created_at).localeCompare(b.played_on || b.created_at);
       return librarySort === "oldest" ? dateOrder : -dateOrder;
     });
+  // Another coach may have retried this play. Revalidate identity and the
+  // library once, keeping the player and any unsaved editors mounted.
+  const processingCheck = currentFilm?.status === "failed" && (
+    <ProcessingStatusCheck key={currentFilm.id} disabled={busy} refresh={load} />
+  );
   const transport = (
     <div className="replayBar" aria-label={t("Step through plays")}>
       <button
@@ -2952,10 +3015,27 @@ function FilmRoom({
                 {currentFilm && showPlayer && (
                   <div className={`reviewWorkspace${wideView ? " wideVideoView" : ""}`}>
                     <section className="cinemaPlayer" aria-label={t("Selected play")}>
-                      {currentFilm.status === "ready" || currentFilm.status === "original" ? (
+                      {currentFilm.status === "ready" ||
+                      currentFilm.status === "original" ||
+                      watchingPreview ? (
                         <FilmReview
                           api={api}
                           film={currentFilm}
+                          preview={watchingPreview}
+                          previewError={previewFailed === currentFilm.id}
+                          preparePreview={
+                            coach && !busy ? () => void retry(currentFilm, true) : undefined
+                          }
+                          retryProcessing={coach ? () => void retry(currentFilm) : undefined}
+                          processingCheck={processingCheck}
+                          onQuality={(usePreview) => {
+                            choosePreview(usePreview ? currentFilm.id : undefined);
+                            failPreview(undefined);
+                          }}
+                          onPreviewError={() => {
+                            failPreview(currentFilm.id);
+                            choosePreview(undefined);
+                          }}
                           muted={muted}
                           onMutedChange={setMuted}
                           focusMode={true}
@@ -2994,7 +3074,9 @@ function FilmRoom({
                             <h2>{clipName(currentFilm)}</h2>
                             <p>
                               {currentFilm.status === "failed"
-                                ? currentFilm.processing_error
+                                ? t(
+                                    "Full-quality processing failed. Check the original file and free space.",
+                                  )
                                 : currentFilm.status === "deleting"
                                   ? t("Permanently deleting this play and its video files…")
                                   : currentFilm.status === "processing"
@@ -3002,11 +3084,77 @@ function FilmRoom({
                                     : t("Waiting for video processing…")}
                             </p>
                             <ConversionProgress film={currentFilm} />
+                            {currentFilm.status !== "deleting" &&
+                              (previewFailed === currentFilm.id ||
+                                currentFilm.preview_status === "failed") && (
+                                <p>
+                                  {t(
+                                    currentFilm.status === "failed"
+                                      ? "Preview unavailable."
+                                      : "Preview unavailable. Normal playback is still preparing.",
+                                  )}
+                                </p>
+                              )}
+                            {canWatchPreview && (
+                              <button
+                                type="button"
+                                className="secondary"
+                                onClick={() => {
+                                  failPreview(undefined);
+                                  choosePreview(currentFilm.id);
+                                }}
+                              >
+                                {t(
+                                  previewFailed === currentFilm.id
+                                    ? "Retry preview"
+                                    : "Watch mobile preview",
+                                )}
+                              </button>
+                            )}
+                            {canWatchPreview && previewFailed === currentFilm.id && coach && (
+                              <button
+                                type="button"
+                                className="secondary"
+                                disabled={busy}
+                                onClick={() => void retry(currentFilm, true)}
+                              >
+                                {t("Rebuild missing preview")}
+                              </button>
+                            )}
+                            {currentFilm.status === "failed" &&
+                              !canWatchPreview &&
+                              (currentFilm.preview_status === "queued" ||
+                              currentFilm.preview_status === "processing" ? (
+                                <p>{t("Preparing mobile preview…")}</p>
+                              ) : (
+                                coach && (
+                                  <>
+                                    {currentFilm.preview_status === "skipped" && (
+                                      <p>
+                                        {t("Preview skipped. Check clip length and free space.")}
+                                      </p>
+                                    )}
+                                    <button
+                                      type="button"
+                                      className="secondary"
+                                      disabled={busy}
+                                      onClick={() => void retry(currentFilm, true)}
+                                    >
+                                      {t(
+                                        currentFilm.preview_status
+                                          ? "Retry preview"
+                                          : "Prepare mobile preview",
+                                      )}
+                                    </button>
+                                  </>
+                                )
+                              ))}
                             {playIntent &&
                               currentFilm.status !== "failed" &&
                               currentFilm.status !== "deleting" && (
                                 <p>{t("The sequence will continue when this play is ready.")}</p>
                               )}
+                            {processingCheck}
                             {currentFilm.status === "failed" && coach && (
                               <button
                                 className="secondary"

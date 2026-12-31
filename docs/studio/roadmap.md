@@ -414,8 +414,46 @@ in MP4 and WebM. PostgreSQL tests covered competing submissions.
 
 ### 6.1 Playback
 
-- [ ] **I04 Fast mobile previews** — Offer a lightweight derivative while normal playback prepares. Preserve the original, timestamp, permissions and byte-range seeking. Recover from preview failure or low disk without losing the source or blocking normal playback.
-- [ ] **I06 Frame stepping** — Step to actual adjacent video frames while paused, including variable frame rates and boundaries. Keep the existing quarter-second shortcut distinct. Explain unsupported playback instead of claiming approximate time steps are exact.
+- [x] **I04 Fast mobile previews** — Offer a lightweight derivative while normal playback prepares. Preserve the original, timestamp, permissions and byte-range seeking. Recover from preview failure or low disk without losing the source or blocking normal playback.
+- [x] **I06 Frame stepping** — Step to actual adjacent video frames while paused, including variable frame rates and boundaries. Keep the existing quarter-second shortcut distinct. Explain unsupported playback instead of claiming approximate time steps are exact.
+
+**I04 and I06 — verified.** `tests/test_previews.py`, concurrency,
+transfer, worker and migration checks covered authorized 206 responses,
+grant and file changes during frame lookup, missing derivatives, process
+recovery, simulated low space, copy and delete. The full PostgreSQL and
+FFmpeg run passed 501 tests. In the [real Chrome and worker
+check](../local-development.md#frame-and-preview-checks) at 240,000 bytes/s
+and 80 ms latency a teammate could view the preview and an outsider
+received 404. A forced full encode failure and coach retry kept a paused
+preview at 4.25 s and 0.75× through the return to full quality. The test
+also recovered from preview errors and prepared an older play without
+switching away from its original.
+
+Chrome decoded the numbered markings on all eight frames forward and
+backward, checking both ends, 0.1 s intervals and the variable sequence 0,
+0.1, 0.4, 0.5, 1.1, 1.3, 1.8 and 2.7 s. Independent probes exercised nine
+extra seeks and switching while playing. Quarter-second shortcuts,
+unsupported timing and German phone controls were checked separately.
+Navigation passed 318 tests with 11 archived skips. After the correction 48
+related navigation tests passed with one archived skip, along with the
+extended retry regression. A teammate also kept a paused frame at 2.25 s
+after a failed status refresh, then picked up the coach’s successful retry.
+Six related polling and help checks passed again. The full two-team HTTPS workflow, formatting,
+type check and production build passed.
+
+On this Linux container (i7-11700F, overlay with 49,903,570,944 bytes free,
+two worker CPUs and a 2 GiB process limit),
+`scripts/check-playback-load.py` uploaded six separate synthetic 12 s 720p
+files of 3,999,541 bytes each. Chrome's median startup/seek measured 30/16
+ms idle (3 trials), 31/17 ms while uploading five more files and processing
+them (40 trials) and 23/16 ms for the first preview. Queue delay ranged
+from 2.84 to 14.62 s and processing took 2.53–3.23 s. The first preview was
+available after 3.73 s and full playback after 6.07 s, against 5.10 s for
+full playback before previews. The fifth took 15.29/17.16 s. Sampled worker
+and child RSS peaked at 259,559,424 bytes. Allocated media grew by
+46,743,552 bytes with a 46,747,648-byte peak. The earlier run without
+previews used 44,900,352 bytes and had the same loaded medians. These
+figures characterize the test container only.
 
 ### 6.2 Capacity
 

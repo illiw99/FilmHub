@@ -412,7 +412,34 @@ For new uploads, identical content already saved in that session shows as
 **Already saved**. See [upload recovery and duplicate checks](upload-recovery.md)
 for older clips, expired links and browser storage limits.
 
-Film Hub keeps the uploaded source alongside its playback copy. The playback copy is H.264 video capped at 1080p with AAC audio and fast-start metadata; retaining the source supports recovery and future re-encoding. Deleting a play removes both copies.
+Film Hub keeps the uploaded source alongside its playback copy. Full
+playback uses fast-start H.264 video up to 1080p with AAC audio. An
+optional mobile preview of the same play can be ready sooner. Permanently
+deleting a play also removes its playback copy and preview.
+
+#### Reviewing individual frames and watching on slow connections
+
+While a play is processing, choose **Watch mobile preview** when it
+appears. You can keep watching while the full copy finishes. **Use full
+quality** and **Use mobile preview** keep the position and playback
+speed, including when paused. The preview is limited to 640 × 360 and
+24 frames per second. It shares the play's permissions.
+
+If a preview fails, wait for normal playback or retry it. A coach can
+request a preview for an older play or rebuild a missing preview. Long
+clips, low free space and unsupported files can prevent generation.
+A preview failure leaves the original intact. If full processing fails,
+you can keep watching a ready preview while a coach retries processing.
+Use **Check status** to see whether full quality is available again
+without losing your place.
+
+Select the filmstrip beside the title to pause and open **Frame
+stepping**. Choose **Previous frame** or **Next frame**. The frame
+number and time refer to the current video. Switch to full quality to
+see frames omitted from the preview. The arrows on the keyboard still
+move a quarter second, or half a second with Ctrl. If Film Hub cannot
+confirm a frame, it explains the problem and leaves ordinary seeking
+available.
 
 Once permanent deletion starts, Film Hub stops accepting changes to the
 play, including discussion comments and saved excerpts. If the player

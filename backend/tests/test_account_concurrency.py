@@ -1833,3 +1833,37 @@ def test_highlight_approval_single_export_and_mid_render_revocation(app_clients,
     assert first.get(video(data)).status_code == 404
     assert submit(first, data).json()["reason"] == "approval"
     assert not list((config.MEDIA_ROOT / ".highlights").iterdir())
+
+
+def test_frame_decode_drops_locks_and_rechecks_login_and_source(app_clients, monkeypatch):
+    from app import frame_times
+    from test_previews import FRAMES, HEADERS, RETRY
+
+    _, sessions, admin, coach, _, _ = app_clients
+    review_fixture(sessions)
+    started, finish = threading.Event(), threading.Event()
+
+    def probe(*_):
+        started.set()
+        assert finish.wait(timeout=10)
+        return {"times": [0, 0.5], "duration": 1}
+
+    monkeypatch.setattr(frame_times, "timing", probe)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        retries = [pool.submit(c.post, RETRY, headers=HEADERS) for c in (admin, coach)]
+        assert all(r.result(timeout=10).json()["preview_status"] == "queued" for r in retries)
+        pending = pool.submit(coach.get, FRAMES)
+        assert started.wait(timeout=10)
+        try:
+            revoke = pool.submit(admin.post, "/admin/users/coach1/revoke-sessions", headers=ORIGIN)
+            assert revoke.result(timeout=5).is_success
+        finally:
+            finish.set()
+        assert pending.result(timeout=10).status_code in (401, 403, 409)
+        started.clear()
+        finish.clear()
+        changed = pool.submit(admin.get, FRAMES)
+        assert started.wait(timeout=10)
+        (config.MEDIA_ROOT / "first.webm").write_bytes(b"replacement")
+        finish.set()
+        assert changed.result(timeout=10).status_code == 409

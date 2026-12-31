@@ -382,6 +382,43 @@ the decoded link in another browser context. This tests browser behavior
 under emulation. Physical camera scanning and network reachability
 require a separate device on a trusted network.
 
+#### Frame and preview checks
+
+Run these checks on Linux with a local H.264-capable Chrome executable
+and the browser packages above. The standard Playwright Chromium build
+can lack H.264 support. Provide FFmpeg 7 and FFprobe on the path or set
+the two executable variables above. Build the production UI first.
+
+```bash
+export NODE_PATH=/tmp/filmhub-browser-check/node_modules
+export STUDIO_CHROME=/path/to/chrome
+STUDIO_PLAYBACK=1 STUDIO_HTTPS_PROXY=1 python scripts/check-studio.py
+python scripts/check-playback-load.py
+```
+
+The first command waits for the real preview, fails the first normal
+encode on the disposable worker and checks the retry. It exercises an
+emulated 240,000 byte/s connection with 80 ms latency, authenticated
+ranges, a failed request, quality changes and an older clip. The browser
+reads the binary markings on each numbered frame to check constant and
+variable frame rates. Each
+successful step also needs a matching decoded timestamp from the browser.
+
+The load check uses a fresh SQLite library on temporary storage with a
+two-logical-CPU worker and a 2 GiB virtual memory limit per process.
+It samples total resident memory for the worker and children every 50 ms
+and checks that the peak stays under 2 GiB. This approximates the home
+worker limits. It does not duplicate the target hardware or Docker's
+aggregate memory enforcement.
+
+The output includes cache-disabled browser startup and seek times to
+the first decoded frame, upload times, observed queue delay, preview
+and full playback availability, and media volume growth in allocated
+bytes. Timing observations poll at roughly 100 ms. Six synthetic 12 s
+720p sources supply one baseline viewing clip and five more files
+uploaded in sequence while viewing continues. The worker executes
+one job at a time.
+
 ### Database migrations
 
 The backend runs `alembic upgrade head` before starting. Initial schema is

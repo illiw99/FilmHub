@@ -50,6 +50,7 @@ class FilmOut(BaseModel):
     comment: str
     size_bytes: int
     status: str
+    preview_status: Literal["queued", "processing", "ready", "failed", "skipped"] | None
     processing_error: str
     processing_progress: float | None
     created_at: datetime

@@ -197,6 +197,15 @@ class Film(Base):
     content_type: Mapped[str] = mapped_column(String(40))
     size_bytes: Mapped[int] = mapped_column(BigInteger)
     status: Mapped[str] = mapped_column(String(20), default="queued", server_default="original")
+    preview_status: Mapped[str | None] = mapped_column(
+        String(12),
+        CheckConstraint(
+            "preview_status IN ('queued','processing','ready','failed','skipped')",
+            name="ck_preview_status",
+        ),
+        index=True,
+    )
+    preview_stamp: Mapped[str | None] = mapped_column(String(64))
     processing_progress: Mapped[float | None] = mapped_column(Float, nullable=True)
     processing_error: Mapped[str] = mapped_column(String(200), default="", server_default="")
     created_at: Mapped[datetime] = mapped_column(

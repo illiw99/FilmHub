@@ -37,6 +37,7 @@ export type ScoutData = Partial<
   >
 >;
 export type Film = {
+  preview_status?: "queued" | "processing" | "ready" | "failed" | "skipped" | null;
   player_links?: Record<string, string>;
   custom_fields?: Record<string, string | boolean | number>;
   scout: ScoutData;

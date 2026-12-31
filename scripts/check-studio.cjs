@@ -1453,9 +1453,16 @@ async function run(browser) {
   );
 }
 (async () => {
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({
+    executablePath: process.env.STUDIO_CHROME,
+  });
   try {
-    await run(browser);
+    if (process.env.STUDIO_PLAYBACK === "1") {
+      const helpers = { api, base, login, get, button, watch, fits };
+      await require("./check-frames.cjs")(browser, helpers);
+      await require("./check-preview.cjs")(browser, helpers);
+      assert.deepEqual(errors, []);
+    } else await run(browser);
   } catch (error) {
     for (const context of browser.contexts())
       for (const page of context.pages()) {

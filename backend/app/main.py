@@ -71,6 +71,7 @@ from . import scouting
 from . import possessions, possession_links, participants, quizzes, questions, highlights
 from . import roster
 from .playback import playback_path
+from .preview_api import router as preview_router
 from .account_models import PersonalDesk
 from .desk_history import forget_last
 from .template_names import check_call_name, check_call_removal
@@ -781,6 +782,7 @@ def save_video(
             notes=notes,
             filename=path.name,
             source_sha256=digest,
+            preview_status="queued",
             content_type=content_type,
             size_bytes=size,
         )
@@ -1132,6 +1134,7 @@ app.include_router(possessions.router)
 app.include_router(participants.router)
 app.include_router(quizzes.router)
 app.include_router(questions.router)
+app.include_router(preview_router)
 app.include_router(highlights.router)
 app.include_router(roster.router)
 app.include_router(filter_preset_router)

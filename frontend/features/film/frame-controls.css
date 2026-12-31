@@ -1,0 +1,63 @@
+.playTitleMeta .frameToggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  min-height: 32px;
+  min-width: 32px;
+  padding: 4px;
+}
+.playTitleMeta .frameToggle[aria-pressed="true"] {
+  background: var(--theme-primary);
+  color: var(--theme-primary-text);
+}
+.frameSteps,
+.previewChoice {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px 8px;
+  color: var(--theme-text);
+  background: var(--theme-raised);
+  min-width: 0;
+  font-size: 13px;
+}
+.frameSteps output {
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  font-weight: 600;
+  min-width: 0;
+  flex: 0 1 190px;
+}
+.frameSteps button.secondary,
+.previewChoice button.secondary {
+  min-height: 36px;
+  min-width: 36px;
+  margin: 0;
+  padding: 6px 9px;
+  font-size: 13px;
+}
+.frameSteps p {
+  margin: 0;
+}
+:is(.fullscreenPlayer:fullscreen, .cinemaPlayer:fullscreen .fullscreenPlayer, .viewportFullscreen)
+  > .frameSteps {
+  position: absolute;
+  top: calc(env(safe-area-inset-top, 0px) + 60px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 8;
+  border-radius: 12px;
+  width: min(calc(100% - 20px), 390px);
+}
+:is(.fullscreenPlayer:fullscreen, .cinemaPlayer:fullscreen .fullscreenPlayer, .viewportFullscreen)
+  > .previewChoice {
+  display: none;
+}
+@media (max-width: 420px) {
+  .frameSteps output {
+    flex: 1;
+  }
+}

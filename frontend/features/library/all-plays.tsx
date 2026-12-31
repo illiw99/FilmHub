@@ -7,7 +7,7 @@ import { FieldManager, useFields, matchesCustom } from "../studio/fields";
 import { useExportCheck } from "../studio/access";
 import { exportPlays } from "../studio/csv";
 import { EmptyState, LoadingState } from "../../components/content-state";
-import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type RefObject, type ReactNode } from "react";
 import type { WorkbookGroup } from "./film-navigation";
 import ScoutSheet, { type ScoutDraftStore } from "./scout-sheet";
 import { usePlaylistPosition } from "./use-playlist-position";
@@ -132,32 +132,34 @@ export default function AllPlays({
     selected &&
     (selected.status === "original" || selected.status === "ready") &&
     mediaErrorId !== selected.id;
-  const playerHeader = selected && (
-    <div className="sectionTitle allPlaysHeader">
-      <h3>
-        <span>{sessionNames.get(selected.game_id || "") || t("Ungrouped")}</span>
-        {" · "}
-        {clipName(selected)}
-      </h3>
-      <div className="playTitleMeta">
-        <AddToPlaylist compact films={[selected]} />
-        <small className="playPosition" aria-label={positionLabel} title={positionLabel}>
-          {selectedIndex + 1} / {visible.length}
-        </small>
-        <button
-          type="button"
-          className="secondary"
-          onClick={() => {
-            if (list.current) playlistPosition.current = list.current.scrollTop;
-            onOpen(selected);
-          }}
-        >
-          {t("Open in session")}
-        </button>
-        {previewAvailable && <ShortcutHelp />}
+  const playerHeader = (toggle?: ReactNode) =>
+    selected && (
+      <div className="sectionTitle allPlaysHeader">
+        <h3>
+          <span>{sessionNames.get(selected.game_id || "") || t("Ungrouped")}</span>
+          {" · "}
+          {clipName(selected)}
+        </h3>
+        <div className="playTitleMeta">
+          <AddToPlaylist compact films={[selected]} />
+          {toggle}
+          <small className="playPosition" aria-label={positionLabel} title={positionLabel}>
+            {selectedIndex + 1} / {visible.length}
+          </small>
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => {
+              if (list.current) playlistPosition.current = list.current.scrollTop;
+              onOpen(selected);
+            }}
+          >
+            {t("Open in session")}
+          </button>
+          {previewAvailable && <ShortcutHelp />}
+        </div>
       </div>
-    </div>
-  );
+    );
   return (
     <section className="allPlays">
       <LibraryFilters
@@ -250,7 +252,7 @@ export default function AllPlays({
               <>
                 {!previewAvailable ? (
                   <>
-                    {playerHeader}
+                    {playerHeader()}
                     <div className="allPlaysUnavailable">
                       <p role="status">{t("Preview unavailable.")}</p>
                       <div className="allPlaysTransport">

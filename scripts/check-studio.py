@@ -19,10 +19,12 @@ FRONTEND = ROOT / "frontend"
 HOST = "127.0.0.1"
 
 
-def port():
-    with socket.socket() as sock:
-        sock.bind((HOST, 0))
-        return str(sock.getsockname()[1])
+def reserve(reservations):
+    # Keep ports distinct and reserved while media and TLS fixtures are
+    # prepared. Concurrent checks each launch an independent stack.
+    sock = reservations.enter_context(socket.socket())
+    sock.bind((HOST, 0))
+    return str(sock.getsockname()[1]), sock
 
 
 @contextmanager
@@ -51,13 +53,17 @@ def serve(command, path, health, verify=True):
 
 
 @contextmanager
-def worker(directory):
+def worker(directory, playback=False):
     from app.config import MEDIA_ROOT
     from app.db import engine
 
     if MEDIA_ROOT != directory / "films" or engine.url.database != str(directory / "test.db"):
         raise RuntimeError("The browser check requires an isolated worker and test database")
-    process = subprocess.Popen([sys.executable, "-m", "app.worker"], cwd=BACKEND)
+    process = subprocess.Popen(
+        [sys.executable, "-m", "app.worker"],
+        cwd=BACKEND,
+        env=playback_worker(directory) if playback else None,
+    )
     try:
         for _ in range(150):
             if process.poll() is not None:
@@ -117,6 +123,189 @@ def seed():
         db.flush()
         db.add(OrganizationAdmin(organization_id=INITIAL_ORGANIZATION, user_id="manager"))
         db.add(Membership(id="visitor", user_id="coach", team_id=INITIAL_TEAM, role="player"))
+
+
+def numbered_clips(directory):
+    """Eight numbered frames. Bars encode the zero-based index for the browser."""
+    from app.config import FFMPEG_PATH
+
+    # Seven segments. The lower binary bars let a browser canvas read the
+    # actual decoded frame without relying on HTMLMediaElement.currentTime.
+    frames = bytearray()
+    for number, segments in enumerate(
+        ["bc", "abdeg", "abcdg", "bcfg", "acdfg", "acdefg", "abc", "abcdefg"]
+    ):
+        data = bytearray([24] * (160 * 90))
+
+        def box(x, y, width, height):
+            for row in range(y, y + height):
+                start = row * 160 + x
+                data[start : start + width] = bytes([236] * width)
+
+        for key, rect in zip(
+            "abcdefg",
+            [
+                (67, 6, 26, 6),
+                (90, 9, 6, 24),
+                (90, 33, 6, 24),
+                (67, 54, 26, 6),
+                (64, 33, 6, 24),
+                (64, 9, 6, 24),
+                (67, 30, 26, 6),
+            ],
+            strict=True,
+        ):
+            if key in segments:
+                box(*rect)
+        for bit in range(3):
+            if number & (1 << bit):
+                box(16 + bit * 48, 69, 32, 16)
+        frames.extend(data)
+    for name, ticks in [("constant", range(8)), ("variable", [0, 1, 4, 5, 11, 13, 18, 27])]:
+        path = directory / (name + ".webm")
+        points = "+".join(f"{tick}*eq(N\\,{i})" for i, tick in enumerate(ticks))
+        subprocess.run(
+            [
+                FFMPEG_PATH,
+                "-v",
+                "error",
+                "-f",
+                "rawvideo",
+                "-s",
+                "160x90",
+                "-framerate",
+                "10",
+                "-pix_fmt",
+                "gray",
+                "-i",
+                "pipe:0",
+                "-vf",
+                "setpts=" + points + ",format=yuv420p",
+                "-fps_mode",
+                "vfr",
+                "-c:v",
+                "libvpx",
+                "-bsf:v",
+                "setts=duration=1",
+                "-threads",
+                "1",
+                str(path),
+            ],
+            input=frames,
+            check=True,
+            timeout=35,
+        )
+        os.environ["STUDIO_" + name.upper()] = str(path)
+
+
+def frame_fixtures(directory, verify):
+    from app.db import SessionLocal
+    from app.models import Film
+
+    numbered_clips(directory)
+    with httpx.Client(
+        base_url=os.environ["API_PUBLIC_URL"],
+        verify=verify,
+        headers={"Origin": os.environ["CORS_ORIGINS"]},
+        trust_env=False,
+    ) as client:
+        client.post(
+            "/auth/login",
+            json={"email": "coach@example.com", "password": os.environ["STUDIO_PASSWORD"]},
+        ).raise_for_status()
+        game = (
+            client.post(
+                "/api/games", json={"title": "Frames", "session_type": "training", "season": "2026"}
+            )
+            .raise_for_status()
+            .json()
+        )
+        for name in ("constant", "variable"):
+            path = directory / (name + ".webm")
+            result = (
+                client.post(
+                    "/api/films",
+                    data={"title": name, "game_id": game["id"]},
+                    files={"video": (path.name, path.read_bytes(), "video/webm")},
+                )
+                .raise_for_status()
+                .json()
+            )
+            with SessionLocal.begin() as db:
+                clip = db.get(Film, result["id"])
+                clip.status = "original"
+                clip.preview_status = None
+
+
+def playback_worker(directory):
+    """Fail the first full encode after the preview opens, then allow a real retry."""
+    executable = directory / "wait-for-preview"
+    executable.write_text(
+        """#!/usr/bin/env python3
+import os,sys,time
+if "-progress" in sys.argv and any(arg.endswith(".pending.mp4") for arg in sys.argv):
+    for _ in range(600):
+        gate = os.environ["STUDIO_RELEASE"]
+        if os.path.exists(gate + ".failed"):
+            break
+        if os.path.exists(gate):
+            os.rename(gate, gate + ".failed")
+            sys.exit(1)
+        time.sleep(0.1)
+    else:
+        sys.exit(2)
+worker = os.environ["STUDIO_FFMPEG"]
+os.execvp(worker, [worker, *sys.argv[1:]])
+"""
+    )
+    executable.chmod(0o700)
+    return dict(
+        os.environ,
+        STUDIO_FFMPEG=os.environ.get("FFMPEG_PATH", "ffmpeg"),
+        FFMPEG_PATH=str(executable),
+    )
+
+
+def playback_sample(directory):
+    source = directory / "scrimmage.mp4"
+    os.environ.update(STUDIO_SAMPLE=str(source), STUDIO_RELEASE=str(directory / "release"))
+    subprocess.run(
+        [
+            os.environ.get("FFMPEG_PATH", "ffmpeg"),
+            "-v",
+            "error",
+            "-nostdin",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=size=1280x720:rate=30:duration=12",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "veryfast",
+            "-threads",
+            "2",
+            "-pix_fmt",
+            "yuv420p",
+            "-movflags",
+            "+faststart",
+            str(source),
+        ],
+        check=True,
+        timeout=60,
+    )
+
+
+def verify_playback_source(directory):
+    from app.db import SessionLocal
+    from app.models import Film
+
+    with SessionLocal() as db:
+        film = db.query(Film).filter_by(title="Scrimmage").one()
+        assert film.status == "ready"
+        assert (directory / "films" / film.filename).read_bytes() == (
+            directory / "scrimmage.mp4"
+        ).read_bytes()
 
 
 def fixtures(directory, verify=True):
@@ -190,7 +379,9 @@ def fixtures(directory, verify=True):
                 )
                 # Exercise the supported original-WebM streaming path before the disposable worker starts.
                 with SessionLocal.begin() as db:
-                    db.get(Film, play["id"]).status = "original"
+                    clip = db.get(Film, play["id"])
+                    clip.status = "original"
+                    clip.preview_status = None
                 if user == "flag" and number <= 3:
                     client.patch(
                         "/api/films/" + play["id"],
@@ -208,10 +399,10 @@ def fixtures(directory, verify=True):
 
 def main():
     sys.path.insert(0, str(BACKEND))
-    with TemporaryDirectory(prefix="studio-") as temp:
+    with TemporaryDirectory(prefix="studio-") as temp, ExitStack() as reservations:
         directory = Path(temp)
-        api_port = port()
-        ui_port = port()
+        api_port, api_socket = reserve(reservations)
+        ui_port, ui_socket = reserve(reservations)
         api = f"http://{HOST}:{api_port}"
         ui = f"http://{HOST}:{ui_port}"
         # Match the trusted accounts deployment without binding outside loopback.
@@ -219,7 +410,7 @@ def main():
         verify = True
         origin = ui
         if tls:
-            proxy_port = port()
+            proxy_port, proxy_socket = reserve(reservations)
             origin = f"https://{HOST}:{proxy_port}"
             cert = directory / "local.pem"
             key = directory / "local.key"
@@ -263,6 +454,7 @@ def main():
             [sys.executable, "-m", "alembic", "upgrade", "head"], cwd=BACKEND, check=True
         )
         seed()
+        api_socket.close()
         with serve(
             [
                 sys.executable,
@@ -280,6 +472,7 @@ def main():
         ):
             with ExitStack() as proxy:
                 if tls:
+                    proxy_socket.close()
                     proxy.enter_context(
                         serve(
                             [
@@ -296,8 +489,14 @@ def main():
                             verify,
                         )
                     )
-                fixtures(directory, verify)
-                proxy.enter_context(worker(directory))
+                playback = os.environ.get("STUDIO_PLAYBACK") == "1"
+                if playback:
+                    frame_fixtures(directory, verify)
+                    playback_sample(directory)
+                else:
+                    fixtures(directory, verify)
+                proxy.enter_context(worker(directory, playback))
+                ui_socket.close()
                 with serve(
                     [
                         "node",
@@ -312,6 +511,8 @@ def main():
                     ui + "/health",
                 ):
                     subprocess.run(["node", "scripts/check-studio.cjs"], cwd=ROOT, check=True)
+                    if playback:
+                        verify_playback_source(directory)
 
 
 if __name__ == "__main__":

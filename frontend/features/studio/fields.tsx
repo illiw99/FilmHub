@@ -1,7 +1,16 @@
 "use client";
 
 import { createContext, useContext, useEffect, useEffectEvent, useMemo, useState } from "react";
-import type { Film } from "../../lib/types";
+import {
+  defaultCatalog,
+  profiles,
+  validCatalog,
+  playTerms,
+  type Catalog,
+  type Setup,
+} from "./templates";
+import TemplateManager from "./template-manager";
+import type { Film, Game } from "../../lib/types";
 import { apiJson, ApiResponseError } from "../../lib/api-client";
 import { useLocale } from "../../lib/locale";
 import "./fields.css";
@@ -26,17 +35,29 @@ import {
   type TeamField,
 } from "../../lib/play-fields";
 
-export function useFieldCatalog(api: string, owner: string | null, films: Film[]) {
+export function useFieldCatalog(
+  api: string,
+  owner: string | null,
+  films: Film[],
+  games: Game[],
+  gameId: string,
+) {
+  const { locale } = useLocale();
   const [catalog, setCatalog] = useState<{
     owner: string;
     fields: TeamField[];
+    templates: Catalog;
     failed?: boolean;
+    refreshing?: boolean;
   }>();
   const current = catalog?.owner === owner ? catalog : undefined;
   // A PATCH, poll or detached editor can bring back values created by another coach.
   // Block exports in that very render, before the refresh request starts.
   const loading = useMemo(
-    () => !current || (!current.failed && !coversPlayFields(current.fields, films)),
+    () =>
+      !current ||
+      !!current.refreshing ||
+      (!current.failed && !coversPlayFields(current.fields, films)),
     [current, films],
   );
   const checkCatalog = useEffectEvent(
@@ -47,27 +68,92 @@ export function useFieldCatalog(api: string, owner: string | null, films: Film[]
     if (!owner || !loading) return;
     const controller = new AbortController();
     const { signal } = controller;
-    apiJson<TeamField[]>(api + "/api/fields", { signal })
-      .then((fields) => {
+    Promise.all([
+      apiJson<TeamField[]>(api + "/api/fields", { signal }),
+      apiJson<Catalog>(api + "/api/templates", { signal }),
+    ])
+      .then(([fields, templates]) => {
         if (signal.aborted) return;
-        if (!checkCatalog(fields)) throw new Error();
-        setCatalog({ owner, fields });
+        if (!checkCatalog(fields) || !validCatalog(templates)) throw new Error();
+        setCatalog({ owner, fields, templates });
       })
       .catch(() => {
         if (!signal.aborted)
           setCatalog((previous) => ({
             owner,
             fields: previous?.owner === owner ? previous.fields : [],
+            templates: previous?.owner === owner ? previous.templates : defaultCatalog,
             failed: true,
           }));
       });
     return () => controller.abort();
   }, [api, owner, loading]);
+  const templates = current?.templates ?? defaultCatalog;
+  const ready = !loading && !current?.failed;
+  const profileFor = useMemo(
+    () => profiles(templates, current?.fields ?? [], games, locale, ready),
+    [templates, current?.fields, games, locale, ready],
+  );
+  const profile = profileFor(gameId);
+  async function saveSetup(setup: Setup, season: string, source: string) {
+    const next = await apiJson<Catalog>(api + "/api/templates" + (season ? "/seasons" : ""), {
+      method: season ? "POST" : "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        revision: templates.revision,
+        ...setup,
+        ...(season ? { season, source_season: source } : {}),
+      }),
+    });
+    if (!validCatalog(next)) throw new Error();
+    setCatalog((previous) =>
+      previous?.owner === owner ? { ...previous, templates: next } : previous,
+    );
+  }
+  useEffect(() => {
+    if (!owner) return;
+    const controller = new AbortController();
+    const refresh = () => {
+      apiJson<Catalog>(api + "/api/templates", { signal: controller.signal })
+        .then((next) => {
+          if (!controller.signal.aborted && validCatalog(next))
+            setCatalog((previous) =>
+              previous?.owner === owner && previous.templates.revision <= next.revision
+                ? { ...previous, templates: next }
+                : previous,
+            );
+        })
+        .catch(() => {
+          /* Keep the last complete catalog. A stale write fails its revision check. */
+        });
+    };
+    window.addEventListener("filmhub-calls", refresh);
+    return () => {
+      controller.abort();
+      window.removeEventListener("filmhub-calls", refresh);
+    };
+  }, [api, owner]);
   return {
-    fields: current?.fields ?? [],
+    templates,
+    async previousSetup(revision: number) {
+      const data = await apiJson<Catalog>(api + "/api/templates?revision=" + revision);
+      if (!validCatalog(data) || data.revision !== revision) throw new Error();
+      return data;
+    },
+    saveSetup,
+    definitions: current?.fields ?? [],
+    profileFor,
+    profile,
+    terms: playTerms(profile, locale),
+    fields: profile.fields,
+    ready,
     failed: !!current?.failed,
     loading,
-    retry: () => setCatalog(undefined),
+    // Keep known labels and field IDs for any selections and pending edits during retry.
+    retry: () =>
+      setCatalog((previous) =>
+        previous?.owner === owner ? { ...previous, failed: false, refreshing: true } : previous,
+      ),
     async create(label: string, kind: TeamField["kind"], options: string[]) {
       const field = await apiJson<TeamField>(api + "/api/fields", {
         method: "POST",
@@ -164,9 +250,9 @@ export function TeamFieldControl({
         />
       );
     }
-    const choices =
+    const choices: TeamField["options"] =
       field.kind === "choice"
-        ? field.options
+        ? field.options.filter((option) => filter || !option.retired || option.id === value)
         : field.kind === "checkbox"
           ? [
               { id: "true", label: t("Yes") },
@@ -196,8 +282,9 @@ export function TeamFieldControl({
           </option>
         )}
         {choices.map((option) => (
-          <option key={option.id} value={option.id}>
+          <option key={option.id} value={option.id} disabled={!filter && option.retired}>
             {option.label}
+            {option.retired ? " · " + t("Retired") : ""}
           </option>
         ))}
       </select>
@@ -244,7 +331,17 @@ const kindLabels = {
 } as const;
 export function FieldManager() {
   const [kind, setKind] = useState<TeamField["kind"]>("choice");
-  const { fields, create, loading, failed } = useFields();
+  const {
+    fields,
+    create,
+    loading,
+    failed,
+    definitions,
+    templates,
+    saveSetup,
+    previousSetup,
+    retry,
+  } = useFields();
   const { t } = useLocale();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -345,6 +442,15 @@ export function FieldManager() {
         <p role="status">
           {t("Saved")} · {saved}
         </p>
+      )}
+      {!failed && !loading && (
+        <TemplateManager
+          previousSetup={previousSetup}
+          catalog={templates}
+          definitions={definitions}
+          save={saveSetup}
+          reload={retry}
+        />
       )}
     </details>
   );

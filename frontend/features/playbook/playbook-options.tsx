@@ -84,6 +84,8 @@ export function usePlaybookOptions(api: string, scope?: "season") {
       });
       setOptions((current) => [...current.filter((option) => option.id !== item.id), item]);
       setError(null);
+      if (field === "offense_call" || field === "defense_call")
+        window.dispatchEvent(new Event("filmhub-calls"));
       return item;
     } catch (e) {
       setError(choiceError(e, "Could not save choice."));
@@ -96,6 +98,13 @@ export function usePlaybookOptions(api: string, scope?: "season") {
       await apiJson(`${api}/api/playbook-options/${id}`, { method: "DELETE" });
       setOptions((current) => current.filter((option) => option.id !== id));
       setError(null);
+      if (
+        options.some(
+          (item) =>
+            item.id === id && (item.field === "offense_call" || item.field === "defense_call"),
+        )
+      )
+        window.dispatchEvent(new Event("filmhub-calls"));
       return true;
     } catch (e) {
       setError(choiceError(e, "Could not remove choice."));

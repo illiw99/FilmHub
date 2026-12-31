@@ -31,6 +31,7 @@ from app.models import (
     PlayPreset,
     FilterPreset,
     PlayField,
+    TeamTemplate,
 )
 
 pytest_plugins = ("test_accounts",)
@@ -53,6 +54,8 @@ def test_archive_hides_every_team_surface_without_erasing_film_roles_or_club(acc
     with TestClient(app) as coach, TestClient(app) as club:
         login(coach, "other")
         login(club, "player")
+        setup = coach.put("/api/templates", headers=ORIGIN, json={"revision": 0, "football": False})
+        assert setup.status_code == 200
         assert coach.get("/api/films/other-film/video").content == b"video"
         for action in ["trash", "restore"]:
             assert coach.post(OTHER + "/" + action, headers=ORIGIN).status_code == 403
@@ -105,6 +108,7 @@ def test_archive_hides_every_team_surface_without_erasing_film_roles_or_club(acc
         for path in [
             "/api/games",
             "/api/fields",
+            "/api/templates",
             "/api/team/members",
             "/api/films",
             "/api/films/other-film/video",
@@ -224,6 +228,7 @@ def test_archive_hides_every_team_surface_without_erasing_film_roles_or_club(acc
         restored = club.post(OTHER + "/restore", headers=ORIGIN)
         assert restored.status_code == 200 and restored.json()["active_team_id"] == INITIAL_TEAM
         assert coach.get("/api/me").json()["role"] == "coach"
+        assert coach.get("/api/templates").json() == setup.json()
         assert coach.get("/api/films/other-film/video").content == b"video"
         assert accept(platform, pending).status_code == 400
         assert (
@@ -319,6 +324,7 @@ def test_worker_purges_only_owned_data_at_deadline_and_retains_history(accounts,
             )
         )
         db.add(FilterPreset(id="filters", team_id="other", name="A", filters={}))
+        db.add(TeamTemplate(id="winter", team_id="other", revision=1, season="", setup={}))
         db.add(
             PlayField(
                 id="field",
@@ -359,6 +365,7 @@ def test_worker_purges_only_owned_data_at_deadline_and_retains_history(accounts,
             (PlayPreset, "preset"),
             (FilterPreset, "filters"),
             (PlayField, "field"),
+            (TeamTemplate, "winter"),
             (PlaybookOption, "option"),
             (Team, "other"),
             (Membership, "other"),

@@ -5,7 +5,7 @@ export type TeamField = {
   version: number;
   label: string;
   kind: "choice" | "number" | "checkbox" | "text" | "participant";
-  options: { id: string; label: string }[];
+  options: { id: string; label: string; retired?: boolean; aliases?: string[] }[];
 };
 export type CustomKey = `custom:${string}`;
 export type CustomValues = NonNullable<Film["custom_fields"]>;

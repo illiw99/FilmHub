@@ -145,8 +145,23 @@ class PlayField(Base):
     options: Mapped[list[dict[str, str]]] = mapped_column(JSON)
 
 
+class TeamTemplate(Base):
+    __tablename__ = "team_templates"
+    __table_args__ = (
+        UniqueConstraint("team_id", "revision", name="uq_team_template_revision"),
+        UniqueConstraint("team_id", "season_key", name="uq_team_template_season"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    team_id: Mapped[str] = mapped_column(ForeignKey("teams.id"))
+    revision: Mapped[int] = mapped_column(Integer)
+    season: Mapped[str] = mapped_column(String(120))
+    # NULL allows multiple historical revisions of the team default.
+    season_key: Mapped[str | None] = mapped_column(String(360))
+    setup: Mapped[dict] = mapped_column(JSON)
+
+
 # Scope the entire library consistently for requests, team merges and removal.
-TEAM_CONTENT = (Game, Film, PlayPreset, PlaybookOption, FilterPreset, PlayField)
+TEAM_CONTENT = (Game, Film, PlayPreset, PlaybookOption, FilterPreset, PlayField, TeamTemplate)
 
 
 class Clip(Base):

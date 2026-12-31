@@ -950,3 +950,36 @@ def test_deletion_serializes_with_pending_child_writes(app_clients, endpoint, pa
     assert coach.get(child_path).json() == []
     assert worker.process_next(sessions)
     assert coach.post(child_path, headers=ORIGIN, json=payload).status_code == 404
+
+
+def test_concurrent_template_updates_and_call_alias_reservation(app_clients):
+    _, _, admin, coach, _, _ = app_clients
+    path = "/api/templates"
+    book = "/api/playbook-options"
+    call = admin.post(book, headers=ORIGIN, json={"field": "offense_call", "value": "Mesh"}).json()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        copies = [
+            pool.submit(
+                client.post,
+                path + "/seasons",
+                json={"revision": 0, "season": season},
+                headers=ORIGIN,
+            )
+            for client, season in [(admin, "Winter"), (coach, "Summer")]
+        ]
+        assert sorted(job.result(timeout=10).status_code for job in copies) == [201, 409]
+        assert len(admin.get(path).json()["seasons"]) == 1
+        mapping = {"revision": 1, "calls": {call["id"]: {"aliases": ["M"]}}}
+        alias = pool.submit(admin.put, path, json=mapping, headers=ORIGIN)
+        canonical = pool.submit(
+            coach.post, book, json={"field": "offense_call", "value": "M"}, headers=ORIGIN
+        )
+        assert sorted(job.result(timeout=10).status_code for job in (alias, canonical)) == [
+            200,
+            409,
+        ]
+    catalog = coach.get(path).json()
+    assert bool(catalog["base"]["calls"]) != any(
+        item["value"] == "M" for item in catalog["call_options"]
+    )

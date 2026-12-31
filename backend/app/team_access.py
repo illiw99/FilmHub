@@ -17,6 +17,7 @@ from .models import (
     Film,
     Game,
     PlayField,
+    TeamTemplate,
     PlayPreset,
     PlaybookOption,
     FilterPreset,
@@ -56,19 +57,29 @@ def get_db(request: Request, user: Identity = Depends(identity), db: Session = D
     return scoped_db(request, user, db, session_trash=False)
 
 
-def scoped_db(request, user, db, *, session_trash):
+def configuration_db(
+    request: Request, user: Identity = Depends(identity), db: Session = Depends(raw_db)
+):
+    # Serializes changes to definitions, aliases and availability with film writes.
+    if not user.can_coach:
+        raise HTTPException(403, "Coach access required.")
+    return scoped_db(request, user, db, session_trash=False, exclusive=True)
+
+
+def scoped_db(request, user, db, *, session_trash, exclusive=False):
     if not user.team_id:
         raise HTTPException(403, "Team membership required.")
     writing = request.method not in {"GET", "HEAD", "OPTIONS"}
     # Trash/restore serialize with transfers, team removal, worker claims and
     # every library writer (including proxy uploads). Never upgrade a shared
     # lock: acquire the required mode before inspecting any games or films.
-    if writing and not session_trash and user.mode == "accounts":
+    exclusive = exclusive or session_trash
+    if writing and not exclusive and user.mode == "accounts":
         team = lock_team_for_reference(db, user.team_id)
     else:
         query = select(Team).where(Team.id == user.team_id)
         if writing:
-            query = query.with_for_update(read=not session_trash, key_share=not session_trash)
+            query = query.with_for_update(read=not exclusive, key_share=not exclusive)
         team = db.scalar(query)
         if team and team.deleted_at is not None:
             raise HTTPException(403, "Team membership required.")
@@ -139,6 +150,7 @@ _FIELDS = {
     # Never copy free-form searches or filter values into audit history.
     FilterPreset: {"name", "revision"},
     PlayField: {"label", "kind", "version", "options"},
+    TeamTemplate: {"revision", "season"},
     PlayPreset: {"unit", "name", "fields", "position"},
     PlaybookOption: {"field", "value"},
     Clip: {"film_id", "title", "start_seconds", "end_seconds", "tag", "notes"},

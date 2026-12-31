@@ -1,5 +1,5 @@
 "use client";
-import { useCustomChips, type CustomValues } from "../studio/fields";
+import { useFields, useCustomChips, type CustomValues } from "../studio/fields";
 import { useId, useRef, useState } from "react";
 import ActionIcon from "../../components/action-icon";
 import SegmentedChoice from "../../components/segmented-choice";
@@ -71,6 +71,7 @@ export default function LibraryFilters({
   breakdown,
   onToggleBreakdown,
 }: Props) {
+  const { terms } = useFields();
   const { t, locale } = useLocale();
   const id = useId();
   const [panel, setPanel] = useState<"filters" | "saved" | null>(null);
@@ -178,10 +179,10 @@ export default function LibraryFilters({
           <ActionIcon name="search" />
           <input
             type="search"
-            aria-label={t("Search plays")}
+            aria-label={terms.search}
             value={f.query}
             onChange={(event) => set("query", event.target.value)}
-            placeholder={t("Search plays")}
+            placeholder={terms.search}
             title={t("Search plays, calls, tags or comments")}
           />
         </label>

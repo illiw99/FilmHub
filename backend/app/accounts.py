@@ -19,6 +19,7 @@ from . import config, health, health_alerts
 from .db import get_db
 from .organization_memberships import ensure_affiliation, registration_scope
 from .models import TEAM_CONTENT, outside_session_trash, Film, PlayField, PlaybookOption
+from .template_names import check_template_merge
 from .account_models import (
     INITIAL_TEAM,
     ORGANIZATION_AUDIT_PREFIXES,
@@ -929,10 +930,16 @@ def delete_team(
             select(PlaybookOption).where(PlaybookOption.team_id == payload.destination_team_id)
         )
     }
+    duplicates = {
+        option.id
+        for option in source_options
+        if (option.field, option.value.casefold()) in destination_options
+    }
+    check_template_merge(db, team_id, payload.destination_team_id, duplicates)
     try:
-        # Choices have no metadata beyond field and value; retain destination duplicates.
+        # Retain destination duplicates only if no template needs the source ID.
         for option in source_options:
-            if (option.field, option.value.casefold()) in destination_options:
+            if option.id in duplicates:
                 db.delete(option)
         db.flush()
         # Existing invitation links must not silently grant access to another team.

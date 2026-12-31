@@ -52,9 +52,26 @@ options atomically. Independent correctness and quality review passed.
 
 ### 1.2 Names and history
 
-- [ ] **A03 Terminology and aliases** — Give teams control of terms, display names and call abbreviations. Search by an alias and group by canonical ID. Reject ambiguous mappings without changing counts.
-- [ ] **A07 Bilingual field labels** — Provide English and German field labels, a predictable fallback and unchanged team-entered call names. Switching language must preserve saved filters, selections and totals.
-- [ ] **A08 Season-safe templates · Must** — Copy a setup forward. Rename a field and retire an option for the next season while old plays, filters, exports and reports remain interpretable. Keep prior versions readable. Never rewrite historical values just to change a label.
+- [x] **A03 Terminology and aliases** — Give teams control of terms, display names and call abbreviations. Search by an alias and group by canonical ID. Reject ambiguous mappings without changing counts.
+- [x] **A07 Bilingual field labels** — Provide English and German field labels, a predictable fallback and unchanged team-entered call names. Switching language must preserve saved filters, selections and totals.
+- [x] **A08 Season-safe templates · Must** — Copy a setup forward. Rename a field and retire an option for the next season while old plays, filters, exports and reports remain interpretable. Keep prior versions readable. Never rewrite historical values just to change a label.
+
+**A03, A07, A08 — verified.** `scripts/check-studio.cjs` searched FRX,
+grouped FRX with Flood Right and replayed P1 and P2 in German. Both
+original strings survived. A conflicting choice alias returned 409 and
+left the revision unchanged. For the rally team, a 2027 season copy
+renamed Drill to Skill and Serve to Service. The retired Return remained
+visible on a prior entry and was unavailable for new entries. The old
+Serve preset, CSV and German Übung report still identified Q1 and Q3.
+The phone-sized browser opened version 2 read-only and returned to 3.
+
+`backend/tests/test_templates.py`, `test_migrations.py` and
+`test_account_concurrency.py` covered historical reads, retirement, team
+boundaries, merge conflicts, upgrade safety and competing edits.
+Independent correctness and quality review passed.
+Two consecutive template failures blocked football edits and export.
+Retry restored Q3. Composed and decomposed accents and Straße / STRASSE
+returned the same two matches in the browser.
 
 ### 1.3 Access before workspace defaults
 

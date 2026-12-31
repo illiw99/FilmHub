@@ -1005,6 +1005,31 @@ def test_play_field_upgrade_preserves_legacy_data_and_guards_downgrade(tmp_path)
             ),
             {"team": INITIAL_TEAM, "options": json.dumps([{"id": "serve", "label": "Serve"}])},
         )
+        db.execute(
+            text("UPDATE films SET custom_fields=:values WHERE id='film'"),
+            {"values": json.dumps({"drill": "serve"})},
+        )
+    engine.dispose()
+    migrate("upgrade", "0033")
+    with engine.begin() as db:
+        assert inspect(db).get_foreign_keys("team_templates")[0]["referred_table"] == "teams"
+        assert json.loads(db.scalar(text("SELECT custom_fields FROM films"))) == {"drill": "serve"}
+        assert db.scalar(text("SELECT label FROM play_fields")) == "Drill"
+        assert json.loads(db.scalar(text("SELECT filters FROM filter_presets"))) == FILTERS
+        db.execute(
+            text(
+                "INSERT INTO team_templates (id,team_id,revision,season,season_key,setup) "
+                "VALUES ('winter',:team,1,'Winter','winter','{}')"
+            ),
+            {"team": INITIAL_TEAM},
+        )
+    with pytest.raises(subprocess.CalledProcessError):
+        migrate("downgrade", "0032")
+    with engine.begin() as db:
+        assert db.scalar(text("SELECT season FROM team_templates")) == "Winter"
+        db.execute(text("DELETE FROM team_templates"))
+    engine.dispose()
+    migrate("downgrade", "0032")
     with pytest.raises(subprocess.CalledProcessError):
         migrate("downgrade", "0031")
     with engine.begin() as db:

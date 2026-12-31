@@ -2,6 +2,8 @@
 
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import ActionIcon from "../../components/action-icon";
+import { useFields } from "../studio/fields";
+import { normalizeName } from "../studio/templates";
 import { useLocale } from "../../lib/locale";
 import type { Film } from "../../lib/types";
 import { fieldLabel } from "./active-filters";
@@ -16,11 +18,12 @@ type Props = {
   onSelect: (option: Suggestion) => void;
 };
 
-function sessionOptions(films: Film[], t: ReturnType<typeof useLocale>["t"]) {
+function sessionOptions(films: Film[], t: ReturnType<typeof useLocale>["t"], football: boolean) {
   const options: Suggestion[] = [];
   const clips = films.filter((film) => film.status !== "deleting");
   for (const [field, label] of Object.values(filterGroups).flat()) {
     // Comments are searchable as text, not discrete values to suggest.
+    if (!football && field !== "review") continue;
     if (field === "comment" || field === "defense_note") continue;
     const values = new Set(clips.map((film) => filterValue(film, field)));
     for (const value of values) {
@@ -42,15 +45,15 @@ function suggestions(
   search: string,
 ) {
   const value = query.trim();
-  const text = value.toLowerCase();
-  let duplicate = terms.some((term) => term.toLowerCase() === text);
+  const text = normalizeName(value);
+  let duplicate = terms.some((term) => normalizeName(term) === text);
   const general: Suggestion = { field: "search", value, label: search + ": " + value };
   const exact: Suggestion[] = [];
   const prefix: Suggestion[] = [];
   const partial: Suggestion[] = [];
   for (const option of options) {
-    const raw = option.value.toLowerCase();
-    const label = option.label.toLowerCase();
+    const raw = normalizeName(option.value);
+    const label = normalizeName(option.label);
     const match = raw === text || label === text || label.endsWith(": " + text);
     const current =
       option.field === "tag" ? tag : option.field !== "search" && fields[option.field];
@@ -75,13 +78,20 @@ export default function ClipSearch(props: Props) {
   // Draft text only drives suggestions; the player sees committed filters only.
   const [query, setQuery] = useState("");
   const { t } = useLocale();
+  const {
+    profile: { football },
+    terms,
+  } = useFields();
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [index, setIndex] = useState<number | null>(null);
   const searching = !!query.trim();
-  const options = useMemo(() => (searching ? sessionOptions(films, t) : []), [searching, films, t]);
+  const options = useMemo(
+    () => (searching ? sessionOptions(films, t, football) : []),
+    [searching, films, t, football],
+  );
   const { choices, duplicate } = searching
     ? suggestions(options, query, props, t("Search"))
     : { choices: [], duplicate: false };
@@ -154,7 +164,7 @@ export default function ClipSearch(props: Props) {
         aria-activedescendant={expanded && active >= 0 ? id + "-" + active : undefined}
         autoComplete="off"
         placeholder={t("Search clips")}
-        title={t("Search plays, calls, tags or comments")}
+        title={football ? t("Search plays, calls, tags or comments") : terms.search}
         value={query}
         onFocus={() => setOpen(true)}
         onClick={() => setOpen(true)}

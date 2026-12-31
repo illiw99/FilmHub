@@ -305,7 +305,6 @@ function FilmRoom({
   const scoutDraftStore = useScoutDraftStore(canEditStats ? (ownerKey ?? "") : "");
   const [games, setGames] = useState<Game[]>([]);
   const [films, setFilms] = useState<Film[]>([]);
-  const fieldCatalog = useFieldCatalog(api, identity?.role ? ownerKey : null, films);
   useEffect(() => {
     if (!deletingFilms.size && !commentDrafts.size) {
       setUnavailableCommentDrafts((previous) => (previous.length ? [] : previous));
@@ -325,6 +324,8 @@ function FilmRoom({
     );
   }, [commentDrafts, deletingFilms, films]);
   const [gameId, setGameId] = useState("");
+  const fieldCatalog = useFieldCatalog(api, identity?.role ? ownerKey : null, films, games, gameId);
+  const { profile, terms } = fieldCatalog;
   const [selectedId, setSelectedId] = useState<string | null>(null);
   latestGameId.current = gameId;
   latestSelectedId.current = selectedId;
@@ -478,12 +479,16 @@ function FilmRoom({
     ...extraColumns.map(([label]) => label),
   ];
   const [hiddenColumns, setHiddenColumns] = useState<TranslationKey[]>(defaultHiddenColumns);
-  const optionalColumns = [...baseColumns, ...extraColumns.map(([label]) => label)];
+  const optionalColumns: TranslationKey[] = profile.football
+    ? [...baseColumns, ...extraColumns.map(([label]) => label)]
+    : ["Tags", "Comment"];
   const [sortColumn, setSortColumn] = useState<{
     label: TranslationKey;
     direction: "asc" | "desc";
   } | null>(null);
-  const columnVisible = (label: TranslationKey) => !hiddenColumns.includes(label);
+  const columnVisible = (label: TranslationKey) =>
+    (profile.football || ["Actions", "Play", "Tags", "Comment"].includes(label)) &&
+    !hiddenColumns.includes(label);
   function updateDraft(id: string, draft?: PlayDraft) {
     setDrafts((items) => {
       const next = { ...items };
@@ -551,18 +556,18 @@ function FilmRoom({
     () => films.filter((film) => (film.game_id || "") === gameId).sort(gameOrder),
     [films, gameId],
   );
-  const clipName = useClipNames(plays);
+  const clipName = useClipNames(plays, terms.singular);
   const visiblePlays = plays
     .map((film, index) => ({ film, index }))
     .filter(
       ({ film }) =>
-        matchesPlay(film, clipTerms, clipFields, exactClipFields, fieldCatalog.fields) &&
+        matchesPlay(film, clipTerms, clipFields, exactClipFields, profile) &&
         matchesCustom(film, customFilters),
     )
     .filter(
       ({ film }) =>
         film.status !== "deleting" &&
-        (!statFilter || matchesStat(film, statFilter)) &&
+        (!statFilter || matchesStat(film, statFilter, profile)) &&
         (!clipTag || film.tags.includes(clipTag)),
     );
   const displayedPlays = sortColumn
@@ -1573,8 +1578,8 @@ function FilmRoom({
         className="secondary"
         disabled={!canPrevious}
         onClick={previousPlay}
-        aria-label={t("Previous play")}
-        title={t("Previous play")}
+        aria-label={terms.previous}
+        title={terms.previous}
       >
         <ControlIcon name="previous" />
       </button>
@@ -1583,8 +1588,8 @@ function FilmRoom({
         className="secondary"
         disabled={!canNext}
         onClick={nextPlay}
-        aria-label={t("Next play")}
-        title={t("Next play")}
+        aria-label={terms.next}
+        title={terms.next}
       >
         <ControlIcon name="next" />
       </button>
@@ -1699,7 +1704,11 @@ function FilmRoom({
         games={games}
         onSelect={(target, selection) => {
           const first = films
-            .filter((film) => film.game_id === target && matchesStat(film, selection))
+            .filter(
+              (film) =>
+                film.game_id === target &&
+                matchesStat(film, selection, fieldCatalog.profileFor(target)),
+            )
             .sort(gameOrder)[0];
           if (first) {
             const location: FilmLocation = {
@@ -2992,7 +3001,9 @@ function FilmRoom({
                               <th
                                 scope="col"
                                 key={label}
-                                aria-label={t(label as TranslationKey)}
+                                aria-label={
+                                  label === "Play" ? terms.singular : t(label as TranslationKey)
+                                }
                                 aria-sort={
                                   sortColumn?.label === label
                                     ? sortColumn.direction === "asc"
@@ -3007,7 +3018,7 @@ function FilmRoom({
                                   <button
                                     type="button"
                                     className="columnSort"
-                                    aria-label={`${t("Sort by")} ${t(label as TranslationKey)}`}
+                                    aria-label={`${t("Sort by")} ${label === "Play" ? terms.singular : t(label as TranslationKey)}`}
                                     onClick={() =>
                                       setSortColumn((current) => ({
                                         label,
@@ -3018,7 +3029,7 @@ function FilmRoom({
                                       }))
                                     }
                                   >
-                                    {t(label as TranslationKey)}
+                                    {label === "Play" ? terms.singular : t(label as TranslationKey)}
                                     <span className="columnSortIndicator" aria-hidden="true">
                                       {sortColumn?.label === label &&
                                         (sortColumn.direction === "asc" ? "↑" : "↓")}
@@ -3073,7 +3084,7 @@ function FilmRoom({
                                 <button
                                   className="playListSelect"
                                   aria-current={currentFilm?.id === film.id ? "true" : undefined}
-                                  aria-label={`${locale === "de" ? "Spielzug" : "Play"} ${index + 1}: ${film.title}`}
+                                  aria-label={`${terms.singular} ${index + 1}: ${film.title}`}
                                   aria-describedby={
                                     drafts[film.id] ? `draft-${film.id}` : undefined
                                   }

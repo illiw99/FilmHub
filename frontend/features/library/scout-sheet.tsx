@@ -105,7 +105,7 @@ type Props = {
   | { gameId: string; games?: never; allFilms?: never }
   | { gameId?: never; games: Game[]; allFilms: Film[] }
 );
-const columns: { label: WorkbookGroup; fields: EditableField[] }[] = [
+const footballColumns: { label: WorkbookGroup; fields: EditableField[] }[] = [
   { label: "Overview", fields: ["unit", "down", "formation", "offense_call", "result"] },
   {
     label: "Situation",
@@ -140,6 +140,7 @@ const columns: { label: WorkbookGroup; fields: EditableField[] }[] = [
   },
   { label: "Outcome", fields: ["result", "tags", "comment"] },
 ];
+const genericColumns: typeof footballColumns = [{ label: "Overview", fields: ["tags", "comment"] }];
 const labels: Record<EditableField, string> = {
   down: "Down",
   distance: "Distance",
@@ -199,10 +200,11 @@ export default function ScoutSheet({
   const { t, locale } = useLocale();
   // Cross-session rows share the session workbook's draft and save lock. A
   // filter can hide a row while its debounce is still pending.
-  const { fields } = useFields();
-  const teamFields = workbookGroup === "Overview" ? fields : [];
+  const { fields, profile, profileFor, terms } = useFields();
+  const columns = profile.football ? footballColumns : genericColumns;
+  const teamFields = !profile.football || workbookGroup === "Overview" ? fields : [];
   const source = allFilms ?? films;
-  const clipTitle = useClipNames(source);
+  const clipTitle = useClipNames(source, terms.singular);
   const byId = useMemo(() => new Map(source.map((film) => [film.id, film])), [source]);
   const latestFilms = useRef(byId);
   latestFilms.current = byId;
@@ -239,7 +241,7 @@ export default function ScoutSheet({
         ].sort();
       }
     return result;
-  }, [films]);
+  }, [films, columns]);
   const dirtyCount = Object.values(drafts).reduce(
     (sum, draft) => sum + Object.keys(draft).length,
     0,
@@ -724,7 +726,7 @@ export default function ScoutSheet({
                           label={
                             field.label + " " + (locale === "de" ? "für" : "for") + " " + clipName
                           }
-                          field={field}
+                          field={profileFor(film.game_id).byId.get(field.id) ?? field}
                           disabled={!canEdit || saving.has(film.id)}
                           value={value(film, fieldKey(field.id))}
                           onChange={(next) => change(film, fieldKey(field.id), next)}

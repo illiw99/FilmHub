@@ -62,8 +62,8 @@ export default function AllPlays({
   teamKey: string;
   canEdit: boolean;
 }) {
-  const { t, locale } = useLocale();
-  const { fields, failed, loading: fieldsLoading } = useFields();
+  const { t } = useLocale();
+  const { fields, ready, profileFor, terms } = useFields();
   const [mediaErrorId, setMediaErrorId] = useState<string | null>(null);
   const [playIntent, setPlayIntent] = useState(false);
   const [playRequest, setPlayRequest] = useState(0);
@@ -71,14 +71,14 @@ export default function AllPlays({
     if (breakdown) setPlayIntent(false);
   }, [breakdown]);
   const { names: sessionNames } = useSessionLabels(games);
-  const clipName = useClipNames(films);
+  const clipName = useClipNames(films, terms.singular);
   const gamesById = useMemo(() => new Map(games.map((game) => [game.id, game])), [games]);
   const hasClips = films.some((film) => film.status !== "deleting");
   const visible = films.filter((film) => {
     const game = gamesById.get(film.game_id || "");
     return (
       film.status !== "deleting" &&
-      matchesPlay(film, f.query, f.fields, f.exact, fields) &&
+      matchesPlay(film, f.query, f.fields, f.exact, profileFor(film.game_id)) &&
       matchesCustom(film, f.custom_fields) &&
       (!f.sessions.length || f.sessions.includes(film.game_id || "")) &&
       (!f.type || game?.session_type === f.type) &&
@@ -116,10 +116,7 @@ export default function AllPlays({
     if (film) choose(film, autoplay);
     else setPlayIntent(false);
   }
-  const positionLabel =
-    locale === "de"
-      ? `Spielzug ${selectedIndex + 1} von ${visible.length}`
-      : `Play ${selectedIndex + 1} of ${visible.length}`;
+  const positionLabel = terms.position(selectedIndex + 1, visible.length);
   const previewAvailable =
     selected &&
     (selected.status === "original" || selected.status === "ready") &&
@@ -173,8 +170,8 @@ export default function AllPlays({
         <button
           type="button"
           className="secondary"
-          disabled={!visible.length || failed || fieldsLoading || loading}
-          onClick={() => exportPlays(visible, fields)}
+          disabled={!visible.length || !ready || loading}
+          onClick={() => exportPlays(visible, fields, profileFor)}
         >
           {t("Export clips as CSV")}
         </button>
@@ -239,8 +236,8 @@ export default function AllPlays({
                           className="secondary"
                           disabled={selectedIndex <= 0}
                           onClick={() => move(-1)}
-                          aria-label={t("Previous play")}
-                          title={t("Previous play")}
+                          aria-label={terms.previous}
+                          title={terms.previous}
                         >
                           <ControlIcon name="previous" />
                         </button>
@@ -258,8 +255,8 @@ export default function AllPlays({
                           className="secondary"
                           disabled={selectedIndex >= visible.length - 1}
                           onClick={() => move(1)}
-                          aria-label={t("Next play")}
-                          title={t("Next play")}
+                          aria-label={terms.next}
+                          title={terms.next}
                         >
                           <ControlIcon name="next" />
                         </button>

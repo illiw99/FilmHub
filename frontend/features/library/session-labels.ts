@@ -84,7 +84,7 @@ export function gameOrder(a: Film, b: Film) {
 
 // Stored positions can have gaps after moves and deletions. Count in the
 // complete session's playback order before filtering or sorting a view.
-export function useClipNames(films: Film[]) {
+export function useClipNames(films: Film[], term?: string) {
   const { t } = useLocale();
   return useMemo(() => {
     const key = (film: Film) => JSON.stringify([film.game_id, normalize(film.title)]);
@@ -95,9 +95,10 @@ export function useClipNames(films: Film[]) {
       for (const film of [...films].sort(gameOrder)) {
         const rank = (ranks.get(film.game_id) ?? 0) + 1;
         ranks.set(film.game_id, rank);
-        if (repeated.has(key(film))) names.set(film.id, `${t("Play")} ${rank} · ${film.title}`);
+        if (repeated.has(key(film)))
+          names.set(film.id, `${term ?? t("Play")} ${rank} · ${film.title}`);
       }
     }
     return (film: Film) => names.get(film.id) ?? film.title;
-  }, [films, t]);
+  }, [films, term, t]);
 }

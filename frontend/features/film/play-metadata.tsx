@@ -121,7 +121,12 @@ export default function PlayMetadata({
       active = false;
     };
   }, [api]);
-  const { fields: teamFields } = useFields();
+  const {
+    fields: teamFields,
+    ready,
+    profile: { football },
+    terms,
+  } = useFields();
   const saved = playDraft(film);
   const values = canEdit ? { ...saved, ...draft } : saved;
   const pass = offensivePass({
@@ -143,7 +148,8 @@ export default function PlayMetadata({
   const tab =
     compactPanel === "comments"
       ? "Discussion"
-      : compactPanel && section === "Discussion"
+      : (compactPanel && section === "Discussion") ||
+          (!football && (section === "Offense" || section === "Defense"))
         ? "General"
         : section;
   // Only one Result input, including in the three-column detached editor.
@@ -436,8 +442,8 @@ export default function PlayMetadata({
         onSubmit={(event) => event.preventDefault()}
         aria-label={
           locale === "de"
-            ? `Spielzuginformationen für ${film.title}`
-            : `Play information for ${film.title}`
+            ? `${terms.singular}informationen für ${film.title}`
+            : `${terms.singular} information for ${film.title}`
         }
       >
         <div className="playLogHeader">
@@ -445,8 +451,7 @@ export default function PlayMetadata({
             {(
               [
                 "General",
-                "Offense",
-                "Defense",
+                ...(football ? ["Offense" as const, "Defense" as const] : []),
                 ...(!focusedEntry && !compactPanel ? ["Discussion" as const] : []),
               ] as const
             ).map((name) => (
@@ -499,7 +504,7 @@ export default function PlayMetadata({
         {tab !== "Discussion" && optionsError && (
           <p role="alert">{formatChoiceError(optionsError, locale, t)}</p>
         )}
-        <fieldset disabled={disabled || !canEdit} hidden={tab === "Discussion"}>
+        <fieldset disabled={disabled || !canEdit || !ready} hidden={tab === "Discussion"}>
           {!canEdit && (
             <small className="statsReadOnly">
               <ActionIcon name="eye" />
@@ -521,83 +526,93 @@ export default function PlayMetadata({
                     onChange={(next) => changeField(fieldKey(field.id), next)}
                   />
                 ))}
-                {fixed("unit", "O/D", "unitToggle")}
-                {fixed("down", "Down", "downToggle")}
-                <label>
-                  {t("Distance")}
-                  <input
-                    name="distance"
-                    type="number"
-                    min="0"
-                    max="2147483647"
-                    step="1"
-                    value={values.distance}
-                    onChange={(e) => changeField("distance", e.target.value)}
-                  />
-                </label>
-                <label>
-                  {t("Situation")}
-                  <input
-                    name="situation"
-                    maxLength={120}
-                    value={values.situation ?? ""}
-                    onChange={(e) => changeField("situation", e.target.value)}
-                  />
-                </label>
-                {fixed("line_to_gain", "Distance to", "distanceToggle")}
-                {resultSection === "General" && choice("result")}
+                {football ? (
+                  <>
+                    {fixed("unit", "O/D", "unitToggle")}
+                    {fixed("down", "Down", "downToggle")}
+                    <label>
+                      {t("Distance")}
+                      <input
+                        name="distance"
+                        type="number"
+                        min="0"
+                        max="2147483647"
+                        step="1"
+                        value={values.distance}
+                        onChange={(e) => changeField("distance", e.target.value)}
+                      />
+                    </label>
+                    <label>
+                      {t("Situation")}
+                      <input
+                        name="situation"
+                        maxLength={120}
+                        value={values.situation ?? ""}
+                        onChange={(e) => changeField("situation", e.target.value)}
+                      />
+                    </label>
+                    {fixed("line_to_gain", "Distance to", "distanceToggle")}
+                    {resultSection === "General" && choice("result")}
+                  </>
+                ) : (
+                  comment("comment")
+                )}
               </div>
             </section>
-            <section
-              className={`playLogSection${tab === "Offense" || (tab === "General" && values.unit === "O") ? " active" : ""}`}
-              aria-label={t("Offense")}
-            >
-              <h3>{t("Offense")}</h3>
-              <div className="playMetadataFields">
-                {choice("formation")}
-                {choice("motion")}
-                {fixed("side", "Strong side")}
-                {choice("offense_call")}
-                {choice("modifier")}
-                {resultSection === "Offense" && choice("result")}
-                {choice("quarterback")}
-                {choice("receiver")}
-                {choice("position")}
-                {comment("comment")}
-              </div>
-              {pass && (
-                <p className="scoutFact">
-                  {t("Offensive pass")}: {t(passLabels[pass] as TranslationKey)}
-                </p>
-              )}
-              {canManageOptions && (
-                <p className="choiceHint">
-                  {t("Type a new choice and press Enter to add it to the playbook.")}
-                </p>
-              )}
-            </section>
-            <section
-              className={`playLogSection${tab === "Defense" || (tab === "General" && values.unit === "D") ? " active" : ""}`}
-              aria-label={t("Defense")}
-            >
-              <h3>{t("Defense")}</h3>
-              <div className="playMetadataFields">
-                {choice("alignment")}
-                {choice("defense_call")}
-                {choice("coverage")}
-                {choice("blitz")}
-                {choice("assignment")}
-                {resultSection === "Defense" && choice("result")}
-                {comment("defense_note")}
-              </div>
-              {canManageOptions && (
-                <p className="choiceHint">
-                  {t("Type a new choice and press Enter to add it to the playbook.")}
-                </p>
-              )}
-            </section>
+            {football && (
+              <>
+                <section
+                  className={`playLogSection${tab === "Offense" || (tab === "General" && values.unit === "O") ? " active" : ""}`}
+                  aria-label={t("Offense")}
+                >
+                  <h3>{t("Offense")}</h3>
+                  <div className="playMetadataFields">
+                    {choice("formation")}
+                    {choice("motion")}
+                    {fixed("side", "Strong side")}
+                    {choice("offense_call")}
+                    {choice("modifier")}
+                    {resultSection === "Offense" && choice("result")}
+                    {choice("quarterback")}
+                    {choice("receiver")}
+                    {choice("position")}
+                    {comment("comment")}
+                  </div>
+                  {pass && (
+                    <p className="scoutFact">
+                      {t("Offensive pass")}: {t(passLabels[pass] as TranslationKey)}
+                    </p>
+                  )}
+                  {canManageOptions && (
+                    <p className="choiceHint">
+                      {t("Type a new choice and press Enter to add it to the playbook.")}
+                    </p>
+                  )}
+                </section>
+                <section
+                  className={`playLogSection${tab === "Defense" || (tab === "General" && values.unit === "D") ? " active" : ""}`}
+                  aria-label={t("Defense")}
+                >
+                  <h3>{t("Defense")}</h3>
+                  <div className="playMetadataFields">
+                    {choice("alignment")}
+                    {choice("defense_call")}
+                    {choice("coverage")}
+                    {choice("blitz")}
+                    {choice("assignment")}
+                    {resultSection === "Defense" && choice("result")}
+                    {comment("defense_note")}
+                  </div>
+                  {canManageOptions && (
+                    <p className="choiceHint">
+                      {t("Type a new choice and press Enter to add it to the playbook.")}
+                    </p>
+                  )}
+                </section>
+              </>
+            )}
           </div>
-          {tab === "General" && film.scout.distance_band && (
+          {football && tab === "General" && film.scout.distance_band && (
             <p className="scoutFact">
               {t("Distance category")}: {film.scout.distance_band}
             </p>

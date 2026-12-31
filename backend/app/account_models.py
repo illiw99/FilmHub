@@ -163,6 +163,7 @@ ORGANIZATION_AUDIT_PREFIXES = (
     "drawing.",
     "filter_presets.",
     "play_fields.",
+    "team_templates.",
     "play_presets.",
     "playbook_options.",
 )

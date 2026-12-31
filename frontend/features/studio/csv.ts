@@ -1,3 +1,4 @@
+import type { Profile } from "./templates";
 import type { Film } from "../../lib/types";
 import { choiceLabel, type TeamField } from "../../lib/play-fields";
 
@@ -16,25 +17,36 @@ export function downloadCsv(name: string, rows: (string | number)[][]) {
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-export function exportPlays(films: Film[], fields: TeamField[]) {
+export function exportPlays(
+  films: Film[],
+  fields: TeamField[],
+  profileFor: (id: string | null) => Profile,
+) {
+  const versions = new Set(films.map((film) => profileFor(film.game_id)));
+  const football = [...versions].some((profile) => profile.football);
+  if (versions.size === 1) fields = [...versions][0].fields;
   const scoutKeys = Array.from(
     new Set(films.flatMap((film) => Object.keys(film.scout) as (keyof Film["scout"])[])),
   ).sort();
-  const base = [
-    "id",
-    "game_id",
-    "position",
-    "title",
-    "down",
-    "distance",
-    "formation",
-    "offense_call",
-    "defense_call",
-    "result",
-    "pass_outcome",
-    "comment",
-    "tags",
-  ] as const;
+  const base = (
+    [
+      "id",
+      "game_id",
+      "position",
+      "title",
+      "down",
+      "distance",
+      "formation",
+      "offense_call",
+      "defense_call",
+      "result",
+      "pass_outcome",
+      "comment",
+      "tags",
+    ] as const
+  ).filter(
+    (key) => football || ["id", "game_id", "position", "title", "comment", "tags"].includes(key),
+  );
   // Keep the canonical play identifiers intact even when a team calls a column
   // "id" or uses the qualified name of another column. Compare as exported.
   const used = new Set<string>(base);
@@ -58,7 +70,9 @@ export function exportPlays(films: Film[], fields: TeamField[]) {
       ...scoutKeys.map((key) => film.scout[key] ?? ""),
       ...columns.map((field) => {
         const value = film.custom_fields?.[field.id] ?? "";
-        return typeof value === "number" ? value : choiceLabel(field, value);
+        return typeof value === "number"
+          ? value
+          : choiceLabel(profileFor(film.game_id).byId.get(field.id), value);
       }),
     ]),
   ]);

@@ -58,7 +58,9 @@ from .accounts import (
     PrivateValidationRoute,
 )
 from .avatars import router as avatar_router
-from .team_access import get_db
+from .team_access import configuration_db, get_db
+from .template_names import check_call_name, check_call_removal
+from .templates import router as templates_router
 from .play_fields import FieldPatch, FieldValue, router as play_fields_router, validate_values
 
 
@@ -392,6 +394,7 @@ def ensure_choice(db: Session, field: str, value: str):
     existing = db.scalar(lookup)
     if existing:
         return existing
+    check_call_name(db, field, value)
     option = PlaybookOption(id=str(uuid4()), field=field, value=value, season_key=key)
     # SQLite's legacy transaction mode does not start a transaction for SELECT.
     # An outer BEGIN keeps releasing the first savepoint from committing the choice
@@ -415,19 +418,20 @@ def ensure_choice(db: Session, field: str, value: str):
     return option
 
 
-@api.post("/api/playbook-options", response_model=PlaybookOptionOut, dependencies=[Depends(coach)])
-def add_playbook_option(payload: PlaybookOptionInput, db: Session = Depends(get_db)):
+@api.post("/api/playbook-options", response_model=PlaybookOptionOut)
+def add_playbook_option(payload: PlaybookOptionInput, db: Session = Depends(configuration_db)):
     option = ensure_choice(db, payload.field, payload.value)
     db.commit()
     db.refresh(option)
     return option
 
 
-@api.delete("/api/playbook-options/{option_id}", status_code=204, dependencies=[Depends(coach)])
-def delete_playbook_option(option_id: str, db: Session = Depends(get_db)):
+@api.delete("/api/playbook-options/{option_id}", status_code=204)
+def delete_playbook_option(option_id: str, db: Session = Depends(configuration_db)):
     option = db.get(PlaybookOption, option_id)
     if option is None:
         raise HTTPException(404, "Playbook option not found.")
+    check_call_removal(db, option)
     db.delete(option)
     db.commit()
 
@@ -622,7 +626,7 @@ def update_film_metadata(
         raise HTTPException(403, "Play editing access required.")
     film = editable_film(db, film_id)
     values = payload.model_dump(exclude_unset=True)
-    validate_values(db, payload.custom_fields)
+    validate_values(db, payload.custom_fields, film=film)
     # Compare against the locked row using the same normalization as play-result.ts.
     # A legacy classification only applies to the result it was recorded for.
     if (
@@ -1154,6 +1158,7 @@ def delete_film(film_id: str, db: Session = Depends(get_db), user: Identity = De
 from .filter_presets import router as filter_preset_router
 
 app.include_router(play_fields_router)
+app.include_router(templates_router)
 app.include_router(filter_preset_router)
 from .session_trash import router as session_trash_router
 

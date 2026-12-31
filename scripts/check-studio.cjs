@@ -2,7 +2,11 @@
 const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
-const { API_PUBLIC_URL: api, CORS_ORIGINS: base, STUDIO_PASSWORD: password } = process.env;
+const {
+  API_PUBLIC_URL: api,
+  CORS_ORIGINS: base,
+  STUDIO_PASSWORD: password,
+} = process.env;
 for (const url of [api, base]) assert.equal(new URL(url).hostname, "127.0.0.1");
 const errors = [];
 async function login(browser, user, mobile = false) {
@@ -30,7 +34,8 @@ const get = async (page, path) =>
   (await page.request.get(api + path, { failOnStatusCode: true })).json();
 async function save(page, id, action) {
   const response = page.waitForResponse(
-    (r) => r.url() === api + "/api/films/" + id && r.request().method() === "PATCH",
+    (r) =>
+      r.url() === api + "/api/films/" + id && r.request().method() === "PATCH",
   );
   await action();
   const updated = await response;
@@ -47,7 +52,9 @@ async function watch(page, id) {
   );
 }
 function fits(page) {
-  return page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+  return page.evaluate(
+    () => document.documentElement.scrollWidth <= innerWidth,
+  );
 }
 async function concurrentEdits(browser, page, session, play) {
   const editor = await login(browser, "coach");
@@ -55,7 +62,11 @@ async function concurrentEdits(browser, page, session, play) {
   async function create(label, option) {
     const response = await editor.request.post(api + "/api/fields", {
       headers,
-      data: { label, kind: "choice", options: [option] },
+      data: {
+        label,
+        kind: "choice",
+        options: label === "Outcome" ? [option, "Lost"] : [option],
+      },
     });
     assert.equal(response.status(), 201);
     const field = await response.json();
@@ -75,7 +86,10 @@ async function concurrentEdits(browser, page, session, play) {
   await edit(await create("Outcome", "Won"));
   await save(page, play.id, () => drill.selectOption({ label: "Return" }));
   await combo(logger, "Outcome").waitFor();
-  assert.equal(await combo(logger, "Outcome").locator("option:checked").innerText(), "Won");
+  assert.equal(
+    await combo(logger, "Outcome").locator("option:checked").innerText(),
+    "Won",
+  );
 
   // A stale successful response must block partial downloads until a retry resolves the gap.
   const snapshot = await get(page, "/api/fields");
@@ -87,7 +101,11 @@ async function concurrentEdits(browser, page, session, play) {
     },
     { position: "Center" },
   );
-  await page.route(api + "/api/fields", (route) => route.fulfill({ json: snapshot }), { times: 1 });
+  await page.route(
+    api + "/api/fields",
+    (route) => route.fulfill({ json: snapshot }),
+    { times: 1 },
+  );
   await save(page, play.id, () => drill.selectOption({ label: "Serve" }));
   await page.getByText("Could not load team fields.").waitFor();
   await button(page, "← Library").click();
@@ -137,7 +155,7 @@ async function revertNumber(browser, session, plays) {
 
 async function typedFields(browser, page, session, [first, second, third]) {
   await page.goto(base + "/?view=clips");
-  await page.locator(".teamFieldManager summary").click();
+  await page.locator(".teamFieldManager > summary").click();
   const values = [
     ["Tempo", "number"],
     ["Ready", "checkbox"],
@@ -148,9 +166,14 @@ async function typedFields(browser, page, session, [first, second, third]) {
     await page.getByLabel("Field name").fill(label);
     await page.getByLabel("Field type").selectOption(kind);
     await button(page, "Add field").click();
-    await page.locator(".teamFieldManager li").getByText(label, { exact: true }).waitFor();
+    await page
+      .locator(".teamFieldManager li")
+      .getByText(label, { exact: true })
+      .waitFor();
   }
-  const fields = Object.fromEntries((await get(page, "/api/fields")).map((f) => [f.label, f.id]));
+  const fields = Object.fromEntries(
+    (await get(page, "/api/fields")).map((f) => [f.label, f.id]),
+  );
   // An unlogged checkbox is distinct from false. Keep the exact play when
   // a filter temporarily hides every result, including across clearing it.
   await page.goto(session + "?play=" + third.id);
@@ -186,7 +209,10 @@ async function typedFields(browser, page, session, [first, second, third]) {
   ]);
   await input("Tempo").fill("-");
   await form.getByRole("alert").waitFor();
-  assert.equal((await get(page, "/api/films"))[0].custom_fields[fields.Tempo], 0);
+  assert.equal(
+    (await get(page, "/api/films"))[0].custom_fields[fields.Tempo],
+    0,
+  );
   await save(page, first.id, () => input("Tempo").fill("0.0"));
   await button(page, "Breakdown").click();
   const row = page.locator(".scoutSheet tbody tr").nth(1);
@@ -219,7 +245,11 @@ async function typedFields(browser, page, session, [first, second, third]) {
   await combo(page, "Breakdown").selectOption({ label: "Tempo" });
   const reportDownload = page.waitForEvent("download");
   await button(page, "Export CSV").click();
-  assert.ok(fs.readFileSync(await (await reportDownload).path(), "utf8").includes('"-12.75"'));
+  assert.ok(
+    fs
+      .readFileSync(await (await reportDownload).path(), "utf8")
+      .includes('"-12.75"'),
+  );
   await page.getByRole("button", { name: /Tempo: 0.5, 1 clip/ }).click();
   await watch(page, second.id);
   await page.goto(base + "/?view=clips");
@@ -242,7 +272,9 @@ async function typedFields(browser, page, session, [first, second, third]) {
   assert.equal(await page.locator(".allPlaysList li").count(), 1);
   const download = page.waitForEvent("download");
   await button(page, "Export clips as CSV").click();
-  const csv = fs.readFileSync(await (await download).path(), "utf8").split("\r\n");
+  const csv = fs
+    .readFileSync(await (await download).path(), "utf8")
+    .split("\r\n");
   assert.equal(csv.length, 2);
   assert.ok(csv[1].includes(first.id));
   for (const cell of ['"0"', '"false"', '"#12"', '"\'=Über, ""quoted"""'])
@@ -251,7 +283,9 @@ async function typedFields(browser, page, session, [first, second, third]) {
   await page.getByText("Ready: Nein", { exact: false }).first().waitFor();
   assert.equal(await page.locator(".allPlaysList li").count(), 1);
   if (process.env.STUDIO_SCREENSHOTS)
-    await page.screenshot({ path: process.env.STUDIO_SCREENSHOTS + "/typed.png" });
+    await page.screenshot({
+      path: process.env.STUDIO_SCREENSHOTS + "/typed.png",
+    });
 }
 async function footballFields(page, first) {
   const form = page.locator(".playMetadata");
@@ -268,7 +302,9 @@ async function footballFields(page, first) {
   await page.reload();
   await button(page, "Stats").click();
   await combo(page, "Breakdown").selectOption("quarterback");
-  await page.getByRole("button", { name: /Quarterbacks: QB 7, 1 clip/ }).click();
+  await page
+    .getByRole("button", { name: /Quarterbacks: QB 7, 1 clip/ })
+    .click();
   await watch(page, first.id);
   await page.goto(base + "/?view=clips");
   await button(page, "Filters").click();
@@ -278,6 +314,298 @@ async function footballFields(page, first) {
   assert.equal(await page.locator(".allPlaysList li").count(), 1);
 }
 
+async function unavailableTemplates(browser, play) {
+  const page = await login(browser, "coach", true);
+  const session = base + "/sessions/" + play.game_id + "?play=" + play.id;
+  const failed = page.getByText("Could not load team fields.");
+  for (const view of ["stats", "data"]) {
+    await page.route(
+      api + "/api/templates",
+      (route) => route.fulfill({ status: 503, json: { detail: "Offline" } }),
+      { times: 1 },
+    );
+    await page.goto(session + "&view=" + view);
+    await failed.waitFor();
+    await watch(page, play.id);
+    if (view === "stats") {
+      assert.equal(await page.locator(".statHighlights").count(), 0);
+      assert.equal(await button(page, "Export CSV").count(), 0);
+      assert.equal(await combo(page, "Breakdown").count(), 0);
+    } else {
+      const log = page.locator(".playMetadata");
+      await log.waitFor();
+      assert.equal(await log.getByRole("tab", { name: "Offense" }).count(), 0);
+      assert.equal(await log.getByLabel("Down").count(), 0);
+      assert.ok(await button(log, "Reset play statistics").isDisabled());
+      await button(page, "Clips").click();
+      await button(page, "Filters").click();
+      assert.equal(await page.getByRole("tab", { name: "Defense" }).count(), 0);
+      assert.equal(
+        await page
+          .locator(".clipMetadataTable th")
+          .filter({ hasText: "Down" })
+          .count(),
+        0,
+      );
+      await button(page, "Play data").click();
+    }
+    await button(page, "Retry").click();
+    await failed.waitFor({ state: "detached" });
+    if (view === "stats") {
+      await combo(page, "Breakdown").selectOption({ label: "Drill" });
+      await page
+        .getByRole("button", { name: /Drill: Serve, 2 clips/ })
+        .waitFor();
+      assert.ok(await button(page, "Export CSV").isEnabled());
+    } else {
+      const drill = combo(page.locator(".playMetadata"), "Drill");
+      await drill.waitFor();
+      assert.equal(await drill.locator("option:checked").innerText(), "Serve");
+      assert.ok(await drill.isEnabled());
+    }
+    assert.equal(new URL(page.url()).searchParams.get("play"), play.id);
+    await watch(page, play.id);
+  }
+  await page.close();
+}
+
+async function templateScenarios(browser, page, flag, [q1, q2, q3]) {
+  const headers = { Origin: base };
+  async function send(user, path, data, method = "POST") {
+    const response = await user.request.fetch(api + path, {
+      method,
+      headers,
+      data,
+    });
+    assert.ok(response.ok(), await response.text());
+    return response.json();
+  }
+  async function manager(user) {
+    await user.goto(base + "/?view=clips");
+    await user.locator(".teamFieldManager > summary").click();
+    const settings = user.locator(".templateManager");
+    await settings.locator(":scope > summary").click();
+    return settings;
+  }
+  async function submit(user, copy = false, status = copy ? 201 : 200) {
+    const response = user.waitForResponse(
+      (r) =>
+        r.request().method() === (copy ? "POST" : "PUT") &&
+        r.url() === api + "/api/templates" + (copy ? "/seasons" : ""),
+    );
+    await button(
+      user,
+      copy ? "Save season copy" : "Save team defaults",
+    ).click();
+    const saved = await response;
+    assert.equal(saved.status(), status, await saved.text());
+    return saved.json();
+  }
+  await page.getByLabel("Sprache").selectOption("en");
+  const fields = await get(page, "/api/fields");
+  const drill = fields.find((item) => item.label === "Drill");
+  const outcome = fields.find((item) => item.label === "Outcome");
+  const [serve, receive] = drill.options;
+  const lost = outcome.options.find((item) => item.label === "Lost");
+  for (const play of [q2, q3])
+    await send(
+      page,
+      "/api/films/" + play.id,
+      { custom_fields: { [outcome.id]: lost.id } },
+      "PATCH",
+    );
+  const before = await get(page, "/api/films");
+  const settings = await manager(page);
+  await settings.getByLabel("Show flag football").uncheck();
+  for (const [name, value] of [
+    ["enSingular", "Rally"],
+    ["enPlural", "Rallies"],
+    ["deSingular", "Ballwechsel"],
+    ["dePlural", "Ballwechsel"],
+  ])
+    await settings.locator('[name="' + name + '"]').fill(value);
+  await settings
+    .locator("summary")
+    .filter({ hasText: /^Drill$/ })
+    .click();
+  await settings.getByLabel("Drill (DE)").fill("Übung");
+  await settings
+    .getByLabel("Aliases · Serve")
+    .fill("SvAux\nStraße\nCafé   Nord");
+  await settings.getByLabel("Aliases · Return").fill("sVAux");
+  await submit(page, false, 409);
+  await settings.getByRole("alert").waitFor();
+  assert.equal((await get(page, "/api/templates")).revision, 0);
+  await settings.getByLabel("Aliases · Return").fill("");
+  await submit(page);
+  const search = page.getByRole("searchbox", { name: "Search rallies" });
+  for (const alias of ["svaux", "STRASSE", "Cafe\u0301 Nord"]) {
+    await search.fill(alias);
+    assert.equal(await page.locator(".allPlaysList li").count(), 2, alias);
+  }
+  await search.fill("");
+  await unavailableTemplates(browser, q3);
+  for (const season of ["2026", "2027"]) {
+    const setup = await manager(page);
+    if (season === "2027")
+      await setup.getByLabel("Start from").selectOption("2026");
+    await setup.getByLabel("Copy to a new season").check();
+    await setup.getByLabel("New season", { exact: true }).fill(season);
+    if (season === "2027") {
+      await setup
+        .locator("summary")
+        .filter({ hasText: /^Drill$/ })
+        .click();
+      await setup.getByLabel("Drill (EN)").fill("Skill");
+      await setup.getByLabel("Drill (DE)").fill("");
+      await setup.getByLabel("Display name · Serve").fill("Service");
+      await setup.getByLabel("Retired · Return").check();
+      if (process.env.STUDIO_SCREENSHOTS)
+        await page.screenshot({
+          path: process.env.STUDIO_SCREENSHOTS + "/season.png",
+        });
+    }
+    await submit(page, true);
+  }
+  assert.deepEqual(
+    (await get(page, "/api/films")).map((f) => f.custom_fields),
+    before.map((f) => f.custom_fields),
+  );
+  await page.goto(base + "/?view=clips");
+  await button(page, "Filter presets").click();
+  await button(page, "Coach filters").click();
+  await combo(page, "Filter presets").selectOption({ label: "Serves" });
+  await button(page, "Apply preset").click();
+  await page.getByLabel("Language").selectOption("de");
+  await page.getByText("Übung: Serve", { exact: false }).first().waitFor();
+  assert.equal(await page.locator(".allPlaysList li").count(), 2);
+  await page.getByLabel("Sprache").selectOption("en");
+  const download = page.waitForEvent("download");
+  await button(page, "Export clips as CSV").click();
+  const csv = fs
+    .readFileSync(await (await download).path(), "utf8")
+    .split("\r\n");
+  assert.equal(csv.length, 3);
+  assert.match(csv[0], /"Drill"/);
+  assert.ok(!csv[0].includes('"down"'));
+  for (const [i, play] of [q1, q3].entries()) {
+    assert.ok(csv[i + 1].includes(play.id));
+    assert.ok(csv[i + 1].includes('"Serve"'));
+  }
+  await page.goto(base + "/sessions/" + q1.game_id + "?play=" + q1.id);
+  await watch(page, q1.id);
+  await button(page, "Next rally").waitFor();
+  const form = page.locator(".playMetadata");
+  assert.equal(await form.getByRole("tab", { name: "Offense" }).count(), 0);
+  assert.equal(await form.getByLabel("Down").count(), 0);
+  await button(page, "Filters").click();
+  assert.equal(await page.getByRole("tab", { name: "Defense" }).count(), 0);
+  await button(page, "Breakdown").click();
+  assert.equal(
+    await page
+      .locator(".scoutSheet")
+      .getByText("Down", { exact: true })
+      .count(),
+    0,
+  );
+  await button(page, "Stats").click();
+  await combo(page, "Breakdown").selectOption({ label: "Drill" });
+  await page.getByRole("button", { name: /Drill: Serve, 2 clips/ }).waitFor();
+  assert.equal(await page.locator(".statHighlights").count(), 0);
+  await page.getByLabel("Language").selectOption("de");
+  await page.getByRole("button", { name: /Übung: Serve, 2 Clips/ }).click();
+  await watch(page, q1.id);
+  await button(page, "Nächster Ballwechsel").click();
+  await watch(page, q3.id);
+  const next = await send(page, "/api/games", {
+    title: "Next season",
+    session_type: "training",
+    season: "2027",
+  });
+  await send(page, "/api/films/" + q2.id + "/game", { game_id: next.id });
+  await page.goto(base + "/sessions/" + next.id + "?view=data");
+  const skill = combo(form, "Skill");
+  await skill.waitFor();
+  assert.equal(await skill.inputValue(), receive.id);
+  assert.ok(
+    await skill
+      .locator("option:checked")
+      .evaluate((option) => option.disabled && option.matches(":disabled")),
+  );
+  await save(page, q2.id, () => skill.selectOption({ label: "Service" }));
+  assert.equal(await skill.inputValue(), serve.id);
+  assert.equal(
+    await skill.locator('option[value="' + receive.id + '"]').count(),
+    0,
+  );
+  const phone = await login(browser, "coach", true);
+  const compact = await manager(phone);
+  await compact.getByLabel("Start from").selectOption("2027");
+  await compact
+    .locator("summary")
+    .filter({ hasText: /^Drill$/ })
+    .click();
+  assert.ok(await compact.getByLabel("Drill (EN)").isDisabled());
+  assert.ok(await fits(phone));
+  if (process.env.STUDIO_SCREENSHOTS)
+    await phone.screenshot({
+      path: process.env.STUDIO_SCREENSHOTS + "/season-mobile.png",
+    });
+  await button(phone, "Previous version").tap();
+  await compact.locator("summary").filter({ hasText: "Version 2" }).waitFor();
+  assert.ok(await compact.getByLabel("Show flag football").isDisabled());
+  assert.equal(
+    await compact
+      .getByLabel("Start from")
+      .locator('option[value="2027"]')
+      .count(),
+    0,
+  );
+  await button(phone, "Current version").tap();
+  await compact.locator("summary").filter({ hasText: "Version 3" }).waitFor();
+  await phone.close();
+  const [first, second] = await get(flag, "/api/films");
+  await send(flag, "/api/playbook-options", {
+    field: "offense_call",
+    value: "Flood Right",
+  });
+  await send(
+    flag,
+    "/api/films/" + first.id,
+    { offense_call: "Flood Right" },
+    "PATCH",
+  );
+  await send(flag, "/api/films/" + second.id, { offense_call: "FRX" }, "PATCH");
+  const calls = await manager(flag);
+  await calls
+    .locator("summary")
+    .filter({ hasText: "Call abbreviations" })
+    .click();
+  await calls.getByLabel("O# Call · Flood Right").fill("FRX\nStraße   Süd");
+  await submit(flag);
+  await flag.getByRole("searchbox", { name: "Search plays" }).fill("FRX");
+  assert.equal(await flag.locator(".allPlaysList li").count(), 2);
+  await flag.getByRole("searchbox", { name: "Search plays" }).fill("");
+  await button(flag, "Filters").click();
+  await flag.getByRole("tab", { name: "Offense" }).click();
+  await combo(flag, "Play").fill("STRASSE SU\u0308D");
+  assert.equal(await flag.locator(".allPlaysList li").count(), 2);
+  await flag.goto(base + "/sessions/" + first.game_id + "?view=stats");
+  await combo(flag, "Breakdown").selectOption("offense_call");
+  await flag
+    .getByRole("button", { name: /Play calls: Flood Right, 2 clips/ })
+    .waitFor();
+  await flag.getByLabel("Language").selectOption("de");
+  await flag.getByRole("button", { name: /Flood Right, 2 Clips/ }).click();
+  await watch(flag, first.id);
+  await button(flag, "Nächster Spielzug").click();
+  await watch(flag, second.id);
+  assert.equal((await get(flag, "/api/films"))[1].offense_call, "FRX");
+  console.log(
+    "PASS bilingual templates, season labels, retired option, unchanged history, conflicting aliases, call groups, generic rallies and old saved filter",
+  );
+}
+
 async function run(browser) {
   const page = await login(browser, "coach");
   const [q1, q2, q3] = await get(page, "/api/films");
@@ -285,7 +613,7 @@ async function run(browser) {
   assert.equal(q1.title, q3.title);
   const session = base + "/sessions/" + q1.game_id;
   await page.goto(base + "/?view=clips");
-  await page.locator(".teamFieldManager summary").click();
+  await page.locator(".teamFieldManager > summary").click();
   await page.getByLabel("Field name").fill("Drill");
   await page.getByLabel("Choices, one per line").fill("Serve\nReturn");
   await button(page, "Add field").click();
@@ -304,12 +632,15 @@ async function run(browser) {
     await page.screenshot({
       path: process.env.STUDIO_SCREENSHOTS + "/logger.png",
     });
-  const saved = await save(page, q1.id, () => log.selectOption({ label: "Serve" }));
+  const saved = await save(page, q1.id, () =>
+    log.selectOption({ label: "Serve" }),
+  );
   assert.deepEqual(saved.custom_fields, { [drill.id]: serve.id });
   await button(page, "Next play").click();
   await watch(page, q2.id);
   assert.equal(
-    (await save(page, q2.id, () => log.selectOption({ label: "Return" }))).custom_fields[drill.id],
+    (await save(page, q2.id, () => log.selectOption({ label: "Return" })))
+      .custom_fields[drill.id],
     receive.id,
   );
   await button(page, "Breakdown").click();
@@ -317,11 +648,10 @@ async function run(browser) {
   await save(page, q3.id, () => cells.nth(2).selectOption({ label: "Serve" }));
   await page.reload();
   await cells.nth(2).waitFor();
-  assert.deepEqual(await cells.evaluateAll((nodes) => nodes.map((el) => el.value)), [
-    serve.id,
-    receive.id,
-    serve.id,
-  ]);
+  assert.deepEqual(
+    await cells.evaluateAll((nodes) => nodes.map((el) => el.value)),
+    [serve.id, receive.id, serve.id],
+  );
   await button(page, "Stats").click();
   await combo(page, "Breakdown").selectOption({ label: "Drill" });
   await page.getByRole("button", { name: /Drill: Serve, 2 clips/ }).click();
@@ -337,7 +667,9 @@ async function run(browser) {
   await button(page, "Coach filters").click();
   await page.getByLabel("Preset name").fill("Serves");
   await button(page, "Save new preset").click();
-  await page.locator(".savedViews option", { hasText: "Serves" }).waitFor({ state: "attached" });
+  await page
+    .locator(".savedViews option", { hasText: "Serves" })
+    .waitFor({ state: "attached" });
   await page.reload();
   await button(page, "Filter presets").click();
   await button(page, "Coach filters").click();
@@ -346,7 +678,9 @@ async function run(browser) {
   assert.equal(await page.locator(".allPlaysList li").count(), 2);
   const download = page.waitForEvent("download");
   await button(page, "Export clips as CSV").click();
-  const csv = fs.readFileSync(await (await download).path(), "utf8").split("\r\n");
+  const csv = fs
+    .readFileSync(await (await download).path(), "utf8")
+    .split("\r\n");
   assert.equal(csv.length, 3);
   assert.match(csv[0], /"Drill"/);
   for (const [index, play] of [q1, q3].entries()) {
@@ -367,17 +701,25 @@ async function run(browser) {
       fullPage: true,
     });
   await button(mobile, "Breakdown").tap();
-  assert.ok(await mobile.locator(".scoutSheet tbody tr select").first().isDisabled());
+  assert.ok(
+    await mobile.locator(".scoutSheet tbody tr select").first().isDisabled(),
+  );
   await concurrentEdits(browser, page, session, q1);
   const flag = await login(browser, "flag");
   assert.deepEqual(await get(flag, "/api/fields"), []);
-  assert.equal((await flag.request.get(api + "/api/films/" + q1.id + "/video")).status(), 404);
+  assert.equal(
+    (await flag.request.get(api + "/api/films/" + q1.id + "/video")).status(),
+    404,
+  );
   const [p1] = await get(flag, "/api/films");
   await flag.goto(base + "/sessions/" + p1.game_id + "?view=stats");
-  await flag.getByRole("button", { name: /Formations \/ motions: Trips, 2 clips/ }).click();
+  await flag
+    .getByRole("button", { name: /Formations \/ motions: Trips, 2 clips/ })
+    .click();
   await watch(flag, p1.id);
   await footballFields(flag, p1);
   await typedFields(browser, page, session, [q1, q2, q3]);
+  await templateScenarios(browser, page, flag, [q1, q2, q3]);
   assert.deepEqual(errors, []);
   console.log(
     "PASS typed values, defensive fields, QB grouping, Drill edits, reload, preset, Q1/Q3 replay and CSV, concurrent fields, retry, unique headers, mobile read-only and flag team separation",
@@ -390,7 +732,10 @@ async function run(browser) {
   } catch (error) {
     for (const context of browser.contexts())
       for (const page of context.pages()) {
-        console.error(page.url(), (await page.locator("body").innerText()).slice(0, 1200));
+        console.error(
+          page.url(),
+          (await page.locator("body").innerText()).slice(0, 1200),
+        );
       }
     throw error;
   } finally {

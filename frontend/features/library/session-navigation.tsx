@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
+import { useFields } from "../studio/fields";
 import ActionIcon from "../../components/action-icon";
 import { useLocale } from "../../lib/locale";
 
@@ -34,7 +35,8 @@ export default function SessionNavigation({
   onSelect: (view: SessionView) => void;
   children?: ReactNode;
 }) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
+  const { terms } = useFields();
   const breakdown = grouped && (
     <button
       type="button"
@@ -60,7 +62,7 @@ export default function SessionNavigation({
       {compact && current && (
         <>
           <button type="button" aria-pressed={view === "data"} onClick={() => onSelect("data")}>
-            {t("Play data")}
+            {locale === "de" ? t("Play data") : terms.singular + " data"}
           </button>
           <button
             type="button"

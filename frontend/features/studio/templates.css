@@ -1,0 +1,64 @@
+.templateManager {
+  border-top: 1px solid var(--theme-border);
+  margin-top: 16px;
+  padding-top: 4px;
+  max-width: 860px;
+}
+.templateManager form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+}
+.templateManager form > button {
+  justify-self: start;
+}
+.templateManager p {
+  margin: 6px 0 10px;
+}
+.templateManager fieldset {
+  display: grid;
+  min-inline-size: 0;
+  gap: 10px;
+  padding: 12px;
+  margin: 0;
+  border: 1px solid var(--theme-border);
+  border-radius: var(--ui-radius-control);
+}
+.templateManager .templateGrid {
+  display: grid;
+  align-items: center;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+}
+.templateManager .templateToggle {
+  display: flex;
+  align-items: center;
+  flex-direction: row;
+  margin: 0;
+  min-height: 40px;
+  cursor: pointer;
+  gap: 8px;
+}
+.templateManager input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  min-width: 18px;
+  min-height: 18px;
+  margin: 0;
+}
+.templateManager .optionSettings {
+  border-top: 1px solid var(--theme-border);
+  padding-top: 8px;
+}
+
+.templateManager .versionTools {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 4px 0 12px;
+}
+.templateManager form details {
+  border-bottom: 1px solid var(--theme-border);
+  padding-bottom: 4px;
+}

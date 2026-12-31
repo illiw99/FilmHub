@@ -1,3 +1,4 @@
+import type { Profile } from "../studio/templates";
 import { downloadCsv } from "../studio/csv";
 import {
   useFields,
@@ -92,7 +93,17 @@ function fieldValue(film: Film, field: Field) {
       return film.scout?.[field]?.trim() || "";
   }
 }
-function groupKey(field: Field, value: string) {
+function canonicalCall(field: Field, value: string, profile?: Profile) {
+  return field === "offense_call" || field === "defense_call"
+    ? profile?.call(field, value)
+    : undefined;
+}
+function groupKey(field: Field, value: string, profile?: Profile) {
+  if (field === "offense_call" || field === "defense_call") {
+    if (!value) return "";
+    const call = canonicalCall(field, value, profile);
+    return call ? "call:" + call.id : "text:" + value.toLowerCase();
+  }
   return customKey(field) ? value : value.toLowerCase();
 }
 function inReport(film: Film, field: Field, unit: Unit) {
@@ -103,7 +114,7 @@ function inReport(film: Film, field: Field, unit: Unit) {
     (field !== "catches" || offensivePass(film) === "complete")
   );
 }
-export function matchesStat(film: Film, selection: StatSelection) {
+export function matchesStat(film: Film, selection: StatSelection, profile: Profile) {
   if (selection.field === "highlight") {
     return (
       film.status !== "deleting" &&
@@ -113,8 +124,8 @@ export function matchesStat(film: Film, selection: StatSelection) {
   }
   return (
     inReport(film, selection.field, selection.unit) &&
-    groupKey(selection.field, fieldValue(film, selection.field)) ===
-      groupKey(selection.field, selection.value)
+    groupKey(selection.field, fieldValue(film, selection.field), profile) ===
+      groupKey(selection.field, selection.value, profile)
   );
 }
 export function statLabel({ field, value }: Pick<StatSelection, "field" | "value">) {
@@ -124,14 +135,17 @@ export function statLabel({ field, value }: Pick<StatSelection, "field" | "value
   if (field === "down") return value === "0" ? "PAT" : `Down ${value}`;
   return value;
 }
-function counts(films: Film[], field: Field, unit: Unit) {
+function counts(films: Film[], field: Field, unit: Unit, profile?: Profile) {
   const result = new Map<string, { label: string; count: number }>();
   for (const film of films) {
     if (!inReport(film, field, unit)) continue;
     const label = fieldValue(film, field);
-    const key = groupKey(field, label);
+    const key = groupKey(field, label, profile);
     const prior = result.get(key);
-    result.set(key, { label: prior?.label ?? label, count: (prior?.count ?? 0) + 1 });
+    result.set(key, {
+      label: prior?.label ?? canonicalCall(field, label, profile)?.value ?? label,
+      count: (prior?.count ?? 0) + 1,
+    });
   }
   return result;
 }
@@ -329,8 +343,12 @@ export default function GameStats({
   games: Game[];
   onSelect: (gameId: string, selection: StatSelection) => void;
 }) {
-  const { field, unit, compareId, percent } = settings;
-  const { fields } = useFields();
+  const { compareId, percent } = settings;
+  const { fields, profile, profileFor, loading, failed } = useFields();
+  const { football } = profile;
+  const unit = football ? settings.unit : "";
+  const field =
+    football || customKey(settings.field) ? settings.field : fieldKey(fields[0]?.id ?? "");
   const definition = customKey(field)
     ? fields.find((item) => fieldKey(item.id) === field)
     : undefined;
@@ -361,12 +379,19 @@ export default function GameStats({
     : compare
       ? [game, compare]
       : [game];
+  // The room already shows the catalog error and Retry action. No report,
+  // including a built-in football report, is valid until the setup is known.
+  if (failed) return null;
+  if (loading) return <EmptyState title={t("Loading fields…")} />;
+  if (customKey(field) && !definition)
+    return <EmptyState title={t("Add a team field in Clips to start a report.")} />;
   const current = films.filter((film) => film.game_id === game.id && film.status !== "deleting");
   const reports = columns.map((item) =>
     counts(
       item.id === game.id ? current : films.filter((film) => film.game_id === item.id),
       field,
       unit,
+      profileFor(item.id),
     ),
   );
   const ranked = current
@@ -380,7 +405,7 @@ export default function GameStats({
   const rankOf = new Map(ranked.map((film, index) => [film.id, index + 1]));
   const trendFor = (key: string) =>
     rowTrend(
-      ranked.filter((film) => groupKey(field, fieldValue(film, field)) === key),
+      ranked.filter((film) => groupKey(field, fieldValue(film, field), profile) === key),
       rankOf,
       ranked.length,
     );
@@ -389,7 +414,7 @@ export default function GameStats({
       key,
       label: reports.find((report) => report.has(key))!.get(key)!.label,
       values: reports.map((report) => report.get(key)?.count ?? 0),
-      trend: trendFor(key),
+      trend: football ? trendFor(key) : null,
     }))
     .sort(
       (a, b) =>
@@ -456,21 +481,23 @@ export default function GameStats({
   );
   return (
     <section className="gameStats" aria-label={t("Game statistics")}>
-      <div className="statHighlights">
-        {(["O", "D"] as const).map((side) => (
-          <UnitSummary
-            key={side}
-            unit={side}
-            plays={current.filter((film) => film.scout?.unit === side)}
-            replay={(selection) => onSelect(game.id, selection)}
-            breakdown={(next) => {
-              selectReport(next, side);
-              reportField.current?.focus({ preventScroll: true });
-              reportField.current?.scrollIntoView({ block: "nearest" });
-            }}
-          />
-        ))}
-      </div>
+      {football && (
+        <div className="statHighlights">
+          {(["O", "D"] as const).map((side) => (
+            <UnitSummary
+              key={side}
+              unit={side}
+              plays={current.filter((film) => film.scout?.unit === side)}
+              replay={(selection) => onSelect(game.id, selection)}
+              breakdown={(next) => {
+                selectReport(next, side);
+                reportField.current?.focus({ preventScroll: true });
+                reportField.current?.scrollIntoView({ block: "nearest" });
+              }}
+            />
+          ))}
+        </div>
+      )}
       <div className="reportControls" data-compare={games.length > 1}>
         <label className="reportField">
           {t("Breakdown")}
@@ -484,21 +511,24 @@ export default function GameStats({
                 {item.label}
               </option>
             ))}
-            {Object.entries(reportFields).map(([key, name]) => (
-              <option key={key} value={key}>
-                {t(name as TranslationKey)}
-              </option>
-            ))}
+            {football &&
+              Object.entries(reportFields).map(([key, name]) => (
+                <option key={key} value={key}>
+                  {t(name as TranslationKey)}
+                </option>
+              ))}
           </select>
         </label>
-        <SegmentedChoice
-          label={t("Unit")}
-          value={unit}
-          options={[{ value: "", label: "All snaps" }, ...playChoices.unit]}
-          onChange={(next) =>
-            selectReport(offenseOnly(field) && next !== "O" ? "formation" : field, next as Unit)
-          }
-        />
+        {football && (
+          <SegmentedChoice
+            label={t("Unit")}
+            value={unit}
+            options={[{ value: "", label: "All snaps" }, ...playChoices.unit]}
+            onChange={(next) =>
+              selectReport(offenseOnly(field) && next !== "O" ? "formation" : field, next as Unit)
+            }
+          />
+        )}
         {games.length > 1 && (
           <label className="reportCompare">
             {t("Compare game")}
@@ -546,24 +576,32 @@ export default function GameStats({
             <span>{t("Export CSV")}</span>
           </Button>
           <ReportHelp label={t("Reading the report")}>
-            <p>
-              {t(
-                "Cards use this session’s logged units. Select a snap, incomplete pass, touchdown, first down or interception count to replay clips. Select completions, catches by receiver or snaps by down to change the report.",
-              )}
-            </p>
-            <p>
-              {t(
-                "Catch FD and Run FD count as first downs. Catch TD and Run TD identify the play type; TD alone does not. PAT passes count for passing, not touchdowns or first downs.",
-              )}
-            </p>
+            {football && (
+              <>
+                <p>
+                  {t(
+                    "Cards use this session’s logged units. Select a snap, incomplete pass, touchdown, first down or interception count to replay clips. Select completions, catches by receiver or snaps by down to change the report.",
+                  )}
+                </p>
+                <p>
+                  {t(
+                    "Catch FD and Run FD count as first downs. Catch TD and Run TD identify the play type; TD alone does not. PAT passes count for passing, not touchdowns or first downs.",
+                  )}
+                </p>
+              </>
+            )}
             <p>
               {t(
                 "Bars show each value’s share of its column. Select a count to watch those clips.",
               )}
             </p>
-            <p>
-              {t("Markers show the most frequent down, situation and game phase in this session.")}
-            </p>
+            {football && (
+              <p>
+                {t(
+                  "Markers show the most frequent down, situation and game phase in this session.",
+                )}
+              </p>
+            )}
           </ReportHelp>
         </div>
       </div>

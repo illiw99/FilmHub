@@ -2,6 +2,38 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
 const german = {
+  "Previous version": "Vorherige Version",
+  "Next version": "Nächste Version",
+  "Current version": "Aktuelle Version",
+  "Could not load this version.": "Diese Version konnte nicht geladen werden.",
+  Version: "Version",
+  "Names and seasons": "Namen und Saisons",
+  "Start from": "Vorlage",
+  "Team defaults": "Teamstandard",
+  "Copy to a new season": "In eine neue Saison kopieren",
+  "New season": "Neue Saison",
+  "Season copies are fixed. Sessions without a copy use team defaults.":
+    "Saisonkopien bleiben unverändert. Einheiten ohne Kopie nutzen den Teamstandard.",
+  "Team terminology": "Teambegriffe",
+  "Show flag football fields and reports": "Felder und Berichte für Flag Football anzeigen",
+  Singular: "Einzahl",
+  Plural: "Mehrzahl",
+  Aliases: "Alternative Namen",
+  Retired: "Nicht mehr aktiv",
+  "Call abbreviations": "Spielzugkürzel",
+  "Save team defaults": "Teamstandard speichern",
+  "Save season copy": "Saisonkopie speichern",
+  "Reload setup": "Einstellungen neu laden",
+  "Enter a new season.": "Gib eine neue Saison ein.",
+  "Check for duplicate names, aliases or seasons. Reload if another coach changed the setup.":
+    "Prüfe Namen, Kürzel und Saisons auf Duplikate. Lade die Einstellungen bei Änderungen durch andere Coaches neu.",
+  "Could not save the setup. Check your labels and try again.":
+    "Einstellungen konnten nicht gespeichert werden. Prüfe die Namen und versuche es erneut.",
+  "Blank translations use the English label, then the original name. Enter one alias per line.":
+    "Bei fehlender Übersetzung gilt der englische Name, danach der ursprüngliche Name. Gib je Zeile einen alternativen Namen ein.",
+  "Add a team field in Clips to start a report.":
+    "Füge unter Clips ein Teamfeld hinzu, um einen Bericht zu erstellen.",
+
   "Field type": "Feldtyp",
   Choice: "Auswahl",
   Number: "Zahl",

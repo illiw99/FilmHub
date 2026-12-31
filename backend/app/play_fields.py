@@ -1,7 +1,6 @@
 """One definition and validation contract for play editing and team filters."""
 
 from typing import Annotated, Literal
-from unicodedata import normalize
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -19,17 +18,11 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from .accounts import Identity, identity
-from .models import PlayField
-from .team_access import get_db
+from .models import Film, Game, PlayField, TeamTemplate
+from .team_access import configuration_db, get_db
+from .template_names import Label, check_field_name, label_key
 
 router = APIRouter(prefix="/api/fields")
-Label = Annotated[
-    str,
-    StringConstraints(
-        strip_whitespace=True, min_length=1, max_length=120, pattern=r"^[^\x00-\x1f\x7f]+$"
-    ),
-]
 FieldId = Annotated[str, Field(min_length=36, max_length=36, pattern=r"^[0-9a-f-]+$")]
 FieldKind = Literal["choice", "number", "checkbox", "text", "participant"]
 FieldText = Annotated[
@@ -43,10 +36,6 @@ FieldValue = FieldText | StrictInt | StrictFloat | StrictBool
 FieldFilters = Annotated[dict[FieldId, FieldValue], Field(max_length=500)]
 FieldPatch = Annotated[dict[FieldId, FieldValue | None], Field(max_length=500)]
 MAX_SAFE_NUMBER = 2**53 - 1  # Bound integers to the exact range of browser numbers.
-
-
-def label_key(value: str) -> str:
-    return normalize("NFC", " ".join(value.split()).casefold())
 
 
 class CreateField(BaseModel, extra="forbid"):
@@ -77,12 +66,31 @@ class FieldOut(BaseModel):
     options: list[FieldOption]
 
 
-def validate_values(db: Session, values: dict[str, FieldValue | None]) -> None:
+def available_fields(db: Session, film: Film) -> dict:
+    season = ""
+    if film.game_id:
+        season = db.scalar(
+            select(Game.season).where(Game.id == film.game_id).with_for_update(read=True)
+        )
+    default = TeamTemplate.season_key.is_(None)
+    setup = db.scalar(
+        select(TeamTemplate.setup)
+        .where(default | (TeamTemplate.season_key == label_key(season or "")))
+        .order_by(default, TeamTemplate.revision.desc())
+        .limit(1)
+    )
+    return setup["fields"] if setup else {}
+
+
+def validate_values(
+    db: Session, values: dict[str, FieldValue | None], *, film: Film | None = None
+) -> None:
     if not values:
         return
     definitions = {
         field.id: field for field in db.scalars(select(PlayField).where(PlayField.id.in_(values)))
     }
+    settings = None
     for key, value in values.items():
         field = definitions.get(key)
         if not field:
@@ -92,6 +100,13 @@ def validate_values(db: Session, values: dict[str, FieldValue | None]) -> None:
         if field.kind == "choice":
             if not any(option["id"] == value for option in field.options):
                 raise HTTPException(422, "Unknown field option.")
+            # Saved filters and unchanged historical values may use a retired option.
+            if film is not None and value != film.custom_fields.get(key):
+                if settings is None:
+                    settings = available_fields(db, film)
+                options = settings.get(key, {}).get("options", {})
+                if options.get(value, {}).get("retired"):
+                    raise HTTPException(422, "This option is retired for this season.")
             continue
         # bool subclasses int in Python. Never substitute 0/1 for false/true.
         if field.kind == "number":
@@ -112,11 +127,8 @@ def list_fields(db: Session = Depends(get_db)):
 
 
 @router.post("", response_model=FieldOut, status_code=201)
-def create_field(
-    payload: CreateField, db: Session = Depends(get_db), user: Identity = Depends(identity)
-):
-    if not user.can_coach:
-        raise HTTPException(403, "Coach access required.")
+def create_field(payload: CreateField, db: Session = Depends(configuration_db)):
+    check_field_name(db, label_key(payload.label))
     field = PlayField(
         id=str(uuid4()),
         version=1,

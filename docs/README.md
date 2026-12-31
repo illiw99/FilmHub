@@ -51,6 +51,28 @@ compare the logged names.
 A single session with team-specific values cannot be copied or moved to
 another team. Export the data before deciding whether to clear those values.
 
+### Names and seasons
+
+Open **Clips → Team fields → Names and seasons**. Enter the singular and
+plural in English and German. A team that calls its clips *rallies* can
+turn off **Show flag football fields and reports**. Its own fields remain
+available in the logger, filters, Breakdown, Stats and CSV. Existing teams
+keep the flag football defaults.
+
+Expand a field to translate its name. A blank translation falls back to
+English and then to the original name. Use **Call abbreviations** for
+saved offensive and defensive calls. Search finds a call by its name or
+abbreviation. Stats groups both under the same saved call. A name already
+used by another choice in this field stays reserved, including in history.
+
+**Save team defaults** applies to sessions without a season copy. To keep
+this year's names, choose **Copy to a new season**, enter the season exactly
+as it appears on the session and save. Choose that copy under **Start from**
+to prepare next year. Rename fields and options, mark old choices **Retired**
+and save under the new season. A saved season copy is read-only. Retired
+choices remain readable and filterable. **Previous version** shows earlier
+settings without changing the current setup or the recorded values.
+
 ## 1. Make the game library easy to scan
 
 Show the active team, a compact list of recent sessions and one primary action, **＋** (New session). Each row shows the session title, date, optional week and an aligned session type. Leave clip totals out of this list; show processing and failure notices when needed. Put search at the top, filters behind a filter button, and team and user administration under **My profile** (the photo or initials in the upper right).

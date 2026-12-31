@@ -14,6 +14,7 @@ import {
   type ReactNode,
   type CSSProperties,
 } from "react";
+import { useFields } from "../studio/fields";
 import { useLocale } from "../../lib/locale";
 
 type WebKitVideo = HTMLVideoElement & {
@@ -175,12 +176,13 @@ export function ControlIcon({
 
 export function ShortcutHelp({ canEdit = false }: { canEdit?: boolean }) {
   const { t } = useLocale();
+  const { terms } = useFields();
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const shortcuts = [
     [t("Space"), t("Play / pause")],
-    ["↑", t("Previous play")],
-    ["↓", t("Next play")],
+    ["↑", terms.previous],
+    ["↓", terms.next],
     ["← / →", t("Back / forward 0.25 s")],
     [t("Ctrl") + " + ← / →", t("Back / forward 0.5 s")],
     ["R", t("Replay")],
@@ -266,6 +268,7 @@ export default function FilmReview({
   onPlaybackError,
 }: Props) {
   const { t, locale } = useLocale();
+  const { terms } = useFields();
   const player = useRef<HTMLVideoElement>(null);
   const fullscreenPlayer = useRef<HTMLDivElement>(null);
   const drawingTimeline = useRef<HTMLDivElement>(null);
@@ -729,16 +732,8 @@ export default function FilmReview({
               {playNumber !== undefined && totalPlays !== undefined && (
                 <small
                   className="playPosition"
-                  aria-label={
-                    locale === "de"
-                      ? `Spielzug ${playNumber} von ${totalPlays}`
-                      : `Play ${playNumber} of ${totalPlays}`
-                  }
-                  title={
-                    locale === "de"
-                      ? `Spielzug ${playNumber} von ${totalPlays}`
-                      : `Play ${playNumber} of ${totalPlays}`
-                  }
+                  aria-label={terms.position(playNumber, totalPlays)}
+                  title={terms.position(playNumber, totalPlays)}
                 >
                   {playNumber} / {totalPlays}
                 </small>
@@ -996,8 +991,8 @@ export default function FilmReview({
                   className="secondary"
                   disabled={!canPrevious}
                   onClick={onPrevious}
-                  aria-label={t("Previous play")}
-                  title={t("Previous play")}
+                  aria-label={terms.previous}
+                  title={terms.previous}
                 >
                   <ControlIcon name="previous" />
                 </button>
@@ -1038,8 +1033,8 @@ export default function FilmReview({
                   className="secondary"
                   disabled={!canNext}
                   onClick={onNext}
-                  aria-label={t("Next play")}
-                  title={t("Next play")}
+                  aria-label={terms.next}
+                  title={terms.next}
                 >
                   <ControlIcon name="next" />
                 </button>

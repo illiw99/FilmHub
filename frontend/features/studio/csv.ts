@@ -47,10 +47,11 @@ export function exportPlays(
   ).filter(
     (key) => football || ["id", "game_id", "position", "title", "comment", "tags"].includes(key),
   );
+  const linked = [...new Set(films.flatMap((f) => Object.keys(f.player_links ?? {})))].sort();
   // Keep the canonical play identifiers intact even when a team calls a column
   // "id" or uses the qualified name of another column. Compare as exported.
   const used = new Set<string>(base);
-  function header(label: string, source: "scout" | "custom") {
+  function header(label: string, source: "scout" | "custom" | "player") {
     const key = (name: string) => safeCell(name).normalize().toLowerCase();
     let name = label;
     if (used.has(key(name))) name = source + "." + label;
@@ -64,6 +65,7 @@ export function exportPlays(
       ...base,
       ...scoutKeys.map((key) => header(key, "scout")),
       ...columns.map((field) => header(field.label, "custom")),
+      ...linked.map((key) => header("player_id." + key, "player")),
     ],
     ...films.map((film) => [
       ...base.map((key) => String(film[key] ?? "")),
@@ -74,6 +76,7 @@ export function exportPlays(
           ? value
           : choiceLabel(profileFor(film.game_id).byId.get(field.id), value);
       }),
+      ...linked.map((key) => film.player_links?.[key] ?? ""),
     ]),
   ]);
 }

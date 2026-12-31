@@ -20,6 +20,7 @@ from .models import (
     Comment,
     DrawingScene,
     Film,
+    FilmPlayerLink,
     Game,
     PlayField,
     TeamTemplate,
@@ -28,6 +29,8 @@ from .models import (
     PlayPreset,
     PlaybookOption,
     FilterPreset,
+    RosterEntry,
+    RosterPlayer,
     outside_session_trash,
 )
 
@@ -43,10 +46,15 @@ def scope_reads(state):
                 with_loader_criteria(model, model.team_id == team, include_aliases=True)
             )
         boards = select(TeachingBoard.id).where(TeachingBoard.team_id == team).correlate(None)
+        players = select(RosterPlayer.id).where(RosterPlayer.team_id == team).correlate(None)
         state.statement = state.statement.options(
+            with_loader_criteria(RosterEntry, RosterEntry.id.in_(players), include_aliases=True),
+            with_loader_criteria(
+                FilmPlayerLink, FilmPlayerLink.player_id.in_(players), include_aliases=True
+            ),
             with_loader_criteria(
                 TeachingItem, TeachingItem.board_id.in_(boards), include_aliases=True
-            )
+            ),
         )
 
         if not state.session.info.get("session_trash"):
@@ -56,14 +64,22 @@ def scope_reads(state):
             )
         scope = state.session.info.get("staff_access")
         if scope is not None:
+            seasons = (
+                select(Game.season)
+                .where(Game.team_id == team, Game.deleted_at.is_(None), Game.id.in_(scope.game_ids))
+                .correlate(None)
+            )
             state.statement = state.statement.options(
+                with_loader_criteria(
+                    RosterEntry, RosterEntry.season.in_(seasons), include_aliases=True
+                ),
                 with_loader_criteria(Game, Game.id.in_(scope.game_ids), include_aliases=True),
                 with_loader_criteria(Film, Film.game_id.in_(scope.game_ids), include_aliases=True),
             )
             # A coach can reassign a play after the parent check but before its
             # child query. Require the same visible parent in both statements.
             visible = select(Film.id)
-            for child in (Clip, Comment, DrawingScene):
+            for child in (Clip, Comment, DrawingScene, FilmPlayerLink):
                 state.statement = state.statement.options(
                     with_loader_criteria(child, child.film_id.in_(visible), include_aliases=True)
                 )
@@ -197,6 +213,7 @@ _FIELDS = {
     FilterPreset: {"name", "revision"},
     PlayField: {"label", "kind", "version", "options"},
     TeamTemplate: {"revision", "season"},
+    RosterPlayer: set(),
     PlayPreset: {"unit", "name", "fields", "position"},
     PlaybookOption: {"field", "value"},
     Clip: {"film_id", "title", "start_seconds", "end_seconds", "tag", "notes"},

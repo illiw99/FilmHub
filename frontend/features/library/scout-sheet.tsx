@@ -9,6 +9,7 @@ import {
   useFields,
   type CustomKey,
 } from "../studio/fields";
+import { LinkedName } from "../studio/roster";
 import { AddToPlaylist, useTeaching } from "../studio/teaching";
 import ActionIcon from "../../components/action-icon";
 import { EmptyState } from "../../components/content-state";
@@ -767,10 +768,18 @@ export default function ScoutSheet({
                           value={value(film, fieldKey(field.id))}
                           onChange={(next) => change(film, fieldKey(field.id), next)}
                         />
+                        {field.kind === "participant" &&
+                          draft?.[fieldKey(field.id)] === undefined && (
+                            <LinkedName film={film} field={fieldKey(field.id)} />
+                          )}
                       </td>
                     ))}
                     {group.fields.map((field) => (
-                      <td key={field}>{cell(film, field, clipName)}</td>
+                      <td key={field}>
+                        {cell(film, field, clipName)}
+                        {(field === "quarterback" || field === "receiver") &&
+                          draft?.[field] === undefined && <LinkedName film={film} field={field} />}
+                      </td>
                     ))}
                   </tr>
                 );

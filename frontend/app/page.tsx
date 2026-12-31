@@ -1,4 +1,5 @@
 "use client";
+import { RosterProvider, RosterButton } from "../features/studio/roster";
 import { AddToPlaylist, TeachingRoom, TeachingButton } from "../features/studio/teaching";
 import { usePrivateDesk } from "../features/studio/private-desk";
 import { fieldKey } from "../lib/play-fields";
@@ -98,7 +99,7 @@ import ConversionProgress from "../features/film/conversion-progress";
 import { AppearanceMenu, ModeToggle } from "../components/theme-toggle";
 import BrandHome from "../components/brand-home";
 import PlaybookManager from "../features/playbook/playbook-manager";
-import PlayMetadata, { type PlayDraft } from "../features/film/play-metadata";
+import PlayMetadata, { type PlayDraft, withoutAttribution } from "../features/film/play-metadata";
 import { CommentDraftNotice, type CommentDraft } from "../features/film/play-comments";
 import UploadPlays from "../features/film/upload-plays";
 import { readPending, savePending, uploadStorageKey } from "../features/film/upload-recovery";
@@ -1407,6 +1408,20 @@ function FilmRoom({
 
   function saveSession(session: Game) {
     revision.current += 1;
+    const previous = games.find((item) => item.id === session.id);
+    if (previous && previous.season !== session.season) {
+      // The server removes season-specific attributions in the same transaction.
+      // Ignore late saves and keep unrelated edits in the local draft.
+      for (const film of films)
+        if (film.game_id === session.id) {
+          playSaveTokens.current.delete(film.id);
+          const draft = latestDrafts.current[film.id];
+          if (draft) updateDraft(film.id, withoutAttribution(draft));
+        }
+      setFilms((items) =>
+        items.map((film) => (film.game_id === session.id ? { ...film, player_links: {} } : film)),
+      );
+    }
     setGames((items) =>
       items.some((item) => item.id === session.id)
         ? items.map((item) => (item.id === session.id ? session : item))
@@ -2362,7 +2377,7 @@ function FilmRoom({
             >
               {libraryTab === "games" && (
                 <>
-                  <TeachingButton />
+                  <TeachingButton /> <RosterButton />
                   {lastWatched && (
                     <button
                       type="button"
@@ -3404,25 +3419,35 @@ function FilmRoom({
   return (
     <WorkspaceContext.Provider value={workspace}>
       <FieldContext.Provider value={fieldCatalog}>
-        <TeachingRoom
-          owner={ownerKey}
+        <RosterProvider
           api={api}
+          coach={coach}
+          owner={identity?.role && !uploadOnly && !accountPage && !switching ? ownerKey : null}
           films={films}
           games={games}
-          enabled={
-            !!identity?.role &&
-            !identity.staff_access &&
-            !accountPage &&
-            !focusedEntry &&
-            !switching
-          }
-          edit={coach}
-          accounts={identity?.mode === "accounts"}
-          openSession={selectGame}
-          refreshSources={load}
+          update={assignedPlays}
+          reload={() => load()}
         >
-          {room}
-        </TeachingRoom>
+          <TeachingRoom
+            owner={ownerKey}
+            api={api}
+            films={films}
+            games={games}
+            enabled={
+              !!identity?.role &&
+              !identity.staff_access &&
+              !accountPage &&
+              !focusedEntry &&
+              !switching
+            }
+            edit={coach}
+            accounts={identity?.mode === "accounts"}
+            openSession={selectGame}
+            refreshSources={load}
+          >
+            {room}
+          </TeachingRoom>
+        </RosterProvider>
       </FieldContext.Provider>
     </WorkspaceContext.Provider>
   );

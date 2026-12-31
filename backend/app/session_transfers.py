@@ -16,7 +16,16 @@ from . import config
 from .account_models import Membership, OrganizationAdmin, Team
 from .accounts import Identity, account_mode, audit, identity
 from .db import get_db
-from .models import Clip, Comment, DrawingScene, Film, Game, TeachingBoard, TeachingItem
+from .models import (
+    Clip,
+    Comment,
+    DrawingScene,
+    Film,
+    FilmPlayerLink,
+    Game,
+    TeachingBoard,
+    TeachingItem,
+)
 from .organizations import organization
 from .presentation_models import TeachingCue
 from .team_memberships import lock_selection
@@ -212,6 +221,12 @@ def transfer_session(
                 result = game_id
                 revoke_assignments(db, actor.team_id, game_id)
                 detach_teaching(db, actor.team_id, game_id)
+                # The roster stays behind. The original text still travels with the play.
+                db.execute(
+                    delete(FilmPlayerLink).where(
+                        FilmPlayerLink.film_id.in_(select(Film.id).where(*scope))
+                    )
+                )
                 db.execute(
                     update(Game)
                     .where(Game.id == game_id, Game.team_id == actor.team_id)

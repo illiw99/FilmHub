@@ -2,6 +2,49 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
 const german = {
+  Name: "Name",
+  "Season roster": "Saisonkader",
+  "Added roster entry": "Kadereintrag hinzugefügt",
+  "Updated roster entry": "Kadereintrag aktualisiert",
+  "Participant changed. Reload the participant fields to discard these choices and keep other edits.":
+    "Teilnehmer geändert. Lade die Teilnehmerfelder neu, um diese Zuordnungen zu verwerfen und andere Änderungen zu behalten.",
+  "Reload participant fields": "Teilnehmerfelder neu laden",
+  "Choose player": "Spieler auswählen",
+  "Linked player": "Verknüpfter Spieler",
+  Roster: "Kader",
+  "Match old entries": "Alte Einträge zuordnen",
+  "Edit player": "Spieler bearbeiten",
+  "New player": "Neuer Spieler",
+  Inactive: "Inaktiv",
+  "Add season": "Saison hinzufügen",
+  "Search by name or number": "Nach Name oder Nummer suchen",
+  "Remove link": "Verknüpfung entfernen",
+  "Save and select": "Speichern und auswählen",
+  "A name or number is enough. This creates no account or invitation.":
+    "Name oder Nummer genügt. Es wird kein Konto erstellt und keine Einladung versendet.",
+  "No matching players.": "Keine passenden Spieler.",
+  "Roster unavailable.": "Kader nicht verfügbar.",
+  "Entry changed. Refresh the roster before saving.":
+    "Eintrag geändert. Aktualisiere vor dem Speichern den Kader.",
+  "Could not save player.": "Spieler konnte nicht gespeichert werden.",
+  "Back to roster": "Zurück zum Kader",
+  "No participant fields for this season.": "Keine Teilnehmerfelder für diese Saison.",
+  "Original label": "Ursprünglicher Eintrag",
+  "Links removed": "Verknüpfungen entfernt",
+  "Linked clips": "Verknüpfte Clips",
+  "Check each original label and clip. Linking preserves the recorded text.":
+    "Prüfe jeden Eintrag und Clip. Der ursprüngliche Text bleibt erhalten.",
+  "Participant field": "Teilnehmerfeld",
+  "Link to player": "Mit Spieler verknüpfen",
+  "Could not confirm the links. Check the roster and clips, then retry.":
+    "Zuordnung nicht bestätigt. Prüfe Kader und Clips und versuche es erneut.",
+  "Confirm links": "Verknüpfungen bestätigen",
+  "Undo links": "Verknüpfungen rückgängig machen",
+  "No unlinked clips found.": "Keine Clips ohne Zuordnung gefunden.",
+  Selected: "Ausgewählt",
+  "Keep editing": "Weiter bearbeiten",
+  "Discard unsaved changes?": "Ungespeicherte Änderungen verwerfen?",
+  Select: "Auswählen",
   "This address works on this computer only. For a separate phone, open Film Hub at your team's HTTPS address.":
     "Diese Adresse funktioniert nur auf diesem Computer. Öffne Film Hub für ein separates Handy über die HTTPS-Adresse deines Teams.",
   "Phone remote": "Handy-Fernbedienung",

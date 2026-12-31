@@ -23,6 +23,7 @@ export type Audit = {
   created_at: string;
   details?: {
     title?: string;
+    season?: string;
     destination_team_id?: string;
     original_filename?: string;
     filename?: string;
@@ -95,6 +96,8 @@ const auditActions: Record<string, TranslationKey> = {
   "film.upload": "Uploaded play",
   "film.delete": "Requested play deletion",
   "film.metadata.update": "Updated play information",
+  "roster.create": "Added roster entry",
+  "roster.update": "Updated roster entry",
 };
 const auditFields: Record<string, string> = {
   role: "Team role",
@@ -150,6 +153,15 @@ export default function AuditHistory({
 }) {
   const { t, locale } = useLocale();
   function changeLabel(action: string, field: string) {
+    if (action.startsWith("roster.") && field === "revision") return t("Version");
+    if (action === "film.metadata.update" && field.startsWith("player_links.")) {
+      const role = field.slice("player_links.".length);
+      return (
+        t("Linked player") +
+        " · " +
+        (role === "receiver" ? t("Receiver") : role === "quarterback" ? t("Quarterback") : role)
+      );
+    }
     if (action !== "team.workspaces") return t(auditFields[field] as TranslationKey) || field;
     if (field === "revision") return t("Version");
     const [role, key] = field.split(".");
@@ -207,7 +219,9 @@ export default function AuditHistory({
       if (entry.membership_id) records.set(entry.membership_id, label);
   }
   const recordName = (item: Audit) =>
-    item.details?.title || records.get(item.target || item.target_id || "");
+    item.action.startsWith("roster.")
+      ? item.details?.season || t("No season")
+      : item.details?.title || records.get(item.target || item.target_id || "");
   const ids = [...new Set(scoped.flatMap((row) => (row.team_id ? [row.team_id] : [])))];
   const query = auditQuery.trim().toLocaleLowerCase();
   const visibleAudit = scoped.filter((row) => {

@@ -6,6 +6,57 @@ from pathlib import Path
 from sqlalchemy import BigInteger, create_engine, inspect, text
 
 
+def test_roster_upgrade_leaves_raw_labels_unlinked_and_players_separate_from_accounts(tmp_path):
+    import pytest
+    from sqlalchemy.exc import IntegrityError
+
+    url = f"sqlite:///{tmp_path / 'roster.db'}"
+    env = {**os.environ, "DATABASE_URL": url}
+    backend = Path(__file__).resolve().parents[1]
+
+    def migrate(*args):
+        subprocess.run([sys.executable, "-m", "alembic", *args], cwd=backend, env=env, check=True)
+
+    migrate("upgrade", "0039")
+    engine = create_engine(url)
+    original = json.dumps({"receiver": "#12", "legacy": "unknown"})
+    with engine.begin() as db:
+        db.execute(
+            text(
+                "INSERT INTO films (id,title,opponent,notes,filename,content_type,size_bytes,created_at,scout) "
+                "VALUES ('one','Play','','','one.webm','video/webm',10,'2026-01-01',:original)"
+            ),
+            {"original": original},
+        )
+    migrate("upgrade", "0040")
+    with engine.begin() as db:
+        db.execute(text("PRAGMA foreign_keys=ON"))
+        assert db.scalar(text("SELECT scout FROM films")) == original
+        assert not db.scalar(text("SELECT count(*) FROM film_player_links"))
+        db.execute(text("INSERT INTO roster_players (id,team_id) SELECT 'r',id FROM teams"))
+        db.execute(
+            text(
+                "INSERT INTO roster_entries (id,season,revision,name,number,position,active) "
+                "VALUES ('r','',1,'','12','',1),('r','2027',1,'Guest','23','',1)"
+            )
+        )
+        with pytest.raises(IntegrityError):
+            db.execute(text("INSERT INTO film_player_links VALUES ('one','receiver','r','wrong')"))
+        db.execute(text("INSERT INTO film_player_links VALUES ('one','receiver','r','')"))
+        assert not db.scalar(text("SELECT count(*) FROM users"))
+    with pytest.raises(subprocess.CalledProcessError):
+        migrate("downgrade", "0039")
+    with engine.begin() as db:
+        db.execute(text("PRAGMA foreign_keys=ON"))
+        db.execute(text("DELETE FROM roster_players"))
+        assert not db.scalar(text("SELECT count(*) FROM roster_entries"))
+        assert not db.scalar(text("SELECT count(*) FROM film_player_links"))
+        assert db.scalar(text("SELECT scout FROM films")) == original
+    migrate("downgrade", "0039")
+    assert "roster_players" not in inspect(engine).get_table_names()
+    engine.dispose()
+
+
 def test_presentation_upgrade_keeps_occurrences_and_expires_control_without_losing_cues(tmp_path):
     import pytest
 

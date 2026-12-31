@@ -1,4 +1,15 @@
 "use client";
+import { Participant, useRoster } from "../studio/roster";
+import {
+  type Person,
+  type ParticipantKey,
+  type LinkKey,
+  type ExpectedKey,
+  expectedKey,
+  linkKey,
+  originalPlayer,
+  token,
+} from "../studio/players";
 import { useWorkspace } from "../studio/workspaces";
 import {
   TeamFieldControl,
@@ -18,7 +29,7 @@ import SegmentedChoice, {
 } from "../../components/segmented-choice";
 
 import { useEffect, useRef, useState } from "react";
-import { apiJson } from "../../lib/api-client";
+import { apiJson, ApiResponseError } from "../../lib/api-client";
 import SearchableChoice from "../../components/searchable-choice";
 import { scoutLabels } from "../library/game-stats";
 import { offensivePass, passLabels, resultChoices, resultPatch } from "../library/play-result";
@@ -43,12 +54,26 @@ type LoggedFields = Record<
   string
 > &
   ScoutData &
-  Partial<Record<CustomKey, string>>;
+  Partial<Record<CustomKey | LinkKey | ExpectedKey, string>>;
 export type PlayDraft = Partial<LoggedFields>;
+export function withoutAttribution(draft: PlayDraft) {
+  const next = { ...draft };
+  for (const key of Object.keys(draft))
+    if (key.startsWith("link:")) {
+      const field = key.slice(5) as ParticipantKey;
+      delete next[field];
+      delete next[linkKey(field)];
+      delete next[expectedKey(field)];
+    }
+  return Object.keys(next).length ? next : undefined;
+}
 function playDraft(film: Film): LoggedFields {
   return {
     ...film.scout,
     ...customDraft(film),
+    ...Object.fromEntries(
+      Object.entries(film.player_links ?? {}).map(([field, id]) => ["link:" + field, id]),
+    ),
     down: String(film.down ?? ""),
     distance: String(film.distance ?? ""),
     formation: film.formation,
@@ -112,6 +137,7 @@ export default function PlayMetadata({
 }) {
   const { t, locale } = useLocale();
   const { tools } = useWorkspace();
+  const roster = useRoster();
   const { options, add, remove, error: optionsError } = usePlaybookOptions(api);
   const [presets, setPresets] = useState<PlayPreset[]>([]);
   useEffect(() => {
@@ -139,6 +165,7 @@ export default function PlayMetadata({
     scout: { unit: values.unit },
   });
   const [error, setError] = useState("");
+  const [stalePlayer, setStalePlayer] = useState(false);
   const [saveState, setSaveState] = useState<"saved" | "saving" | "error">("saved");
   const [retryCount, setRetryCount] = useState(0);
   const [resetFailed, setResetFailed] = useState(false);
@@ -173,16 +200,30 @@ export default function PlayMetadata({
   const autosaveEnabledRef = useRef(autosaveEnabled);
   autosaveEnabledRef.current = autosaveEnabled;
   latestDraft.current = draft;
-  function changeField(key: keyof PlayDraft, value: string) {
+  function changeField(key: keyof PlayDraft, value: string, player?: Person | null) {
     if (!canEdit) return;
-    const next = { ...draft };
-    if (value === (saved[key] ?? "") && !saving.current) delete next[key];
-    else next[key] = value;
+    const next = { ...latestDraft.current };
+    function update(key: keyof PlayDraft, raw: string) {
+      if (raw === (saved[key] ?? "") && !saving.current) delete next[key];
+      else next[key] = raw;
+    }
+    update(key, value);
+    if (key === "quarterback" || key === "receiver" || customKey(key)) {
+      const id = linkKey(key);
+      if (player !== undefined) update(id, player?.id ?? "");
+      else if (values[id] && value !== values[key]) update(id, "");
+      // Bind the choice to the original label, season and identity across
+      // retries, paired editors and library refreshes.
+      if (next[id] !== undefined)
+        next[expectedKey(key)] ??= originalPlayer(film, roster.season(film), key);
+      else delete next[expectedKey(key)];
+    }
     latestDraft.current = Object.keys(next).length ? next : undefined;
     onDraftChange(latestDraft.current);
     // Reverting the last edit drops the draft, so there is no later autosave
     // to clear its error. A new edit also supersedes any failed reset action.
     setError("");
+    setStalePlayer(false);
     setResetFailed(false);
     setSaveState(latestDraft.current || saving.current ? "saving" : "saved");
   }
@@ -200,10 +241,14 @@ export default function PlayMetadata({
   function toFields(snapshot: PlayDraft) {
     const fields: Record<string, unknown> = {};
     const scout: ScoutData = {};
+    const links: Record<string, string | null> = {};
+    const expected: Record<string, unknown> = {};
     for (const [key, raw] of Object.entries(snapshot)) {
       if (raw === undefined) continue;
       const value = raw.trim();
-      if (customKey(key)) {
+      if (key.startsWith("link:")) links[key.slice(5)] = value || null;
+      else if (key.startsWith("expected:")) expected[key.slice(9)] = JSON.parse(value);
+      else if (customKey(key)) {
         if (!patchCustom(fields, key, value, teamFields))
           throw new Error(t("Enter a valid number or clear the field."));
       } else if (key in scoutLabels) scout[key as keyof ScoutData] = value;
@@ -220,6 +265,10 @@ export default function PlayMetadata({
       else fields[key] = value;
     }
     if (Object.keys(scout).length) fields.scout = scout;
+    if (Object.keys(links).length) {
+      fields.player_links = links;
+      fields.expected_players = expected;
+    }
     return fields;
   }
   async function persist(snapshot: PlayDraft, advance: boolean, explicit = false) {
@@ -251,12 +300,41 @@ export default function PlayMetadata({
       if (stillCurrent) {
         latestDraft.current = undefined;
         onDraftChange(undefined);
+      } else if (latestDraft.current) {
+        // A second choice may have been queued while our own first edit
+        // was in flight. Advance only the fields this response confirmed.
+        const queued = { ...latestDraft.current };
+        let changed = false;
+        for (const key of Object.keys(queued)) {
+          if (!key.startsWith("expected:")) continue;
+          const field = key.slice(9) as ParticipantKey;
+          if (snapshot[field] === undefined && snapshot[linkKey(field)] === undefined) continue;
+          queued[expectedKey(field)] = originalPlayer(updated, roster.season(film), field);
+          changed = true;
+        }
+        if (changed) {
+          latestDraft.current = queued;
+          onDraftChange(queued);
+        }
       }
       setSaveState("saved");
     } catch (e) {
       if (controller.signal.aborted || !isCurrentWrite()) return;
       setSaveState("error");
-      setError(e instanceof Error ? e.message : t("Could not save play information."));
+      const stale =
+        e instanceof ApiResponseError &&
+        e.status === 409 &&
+        e.message === "Participant changed. Reload the play.";
+      setStalePlayer(stale);
+      setError(
+        stale
+          ? t(
+              "Participant changed. Reload the participant fields to discard these choices and keep other edits.",
+            )
+          : e instanceof Error
+            ? e.message
+            : t("Could not save play information."),
+      );
     } finally {
       saving.current = false;
       onSavingChange(false, !succeeded && !controller.signal.aborted);
@@ -283,6 +361,26 @@ export default function PlayMetadata({
   persistRef.current = (snapshot) => {
     void persist(snapshot, false);
   };
+  async function reloadParticipants() {
+    if (saving.current || !latestDraft.current) return;
+    const previous = latestDraft.current;
+    const current = beginSave();
+    onBusyChange(true);
+    try {
+      await roster.reload();
+      if (!current() || latestDraft.current !== previous) return;
+      latestDraft.current = withoutAttribution(previous);
+      onDraftChange(latestDraft.current);
+      roster.retry();
+      setError("");
+      setStalePlayer(false);
+      setSaveState(latestDraft.current ? "saving" : "saved");
+    } catch {
+      setError(t("Could not refresh the library. Please try again."));
+    } finally {
+      onBusyChange(false);
+    }
+  }
   useEffect(
     () => () => {
       const snapshot = latestDraft.current;
@@ -365,6 +463,38 @@ export default function PlayMetadata({
       onResetPendingChange(false);
     }
   }
+  function participant(key: ParticipantKey, label: string, control: React.ReactNode) {
+    if (!canEdit) return control;
+    const current = values[key] ?? "";
+    return (
+      <Participant
+        key={key}
+        film={film}
+        linked={values[linkKey(key)]}
+        label={label}
+        value={current}
+        choose={(person) =>
+          changeField(key, person && !current.trim() ? token(person) : current, person)
+        }
+      >
+        {control}
+      </Participant>
+    );
+  }
+  function customFields() {
+    return teamFields.map((field) => {
+      const key = fieldKey(field.id);
+      const control = (
+        <TeamFieldControl
+          key={key}
+          field={field}
+          value={values[key] ?? ""}
+          onChange={(next) => changeField(key, next)}
+        />
+      );
+      return field.kind === "participant" ? participant(key, field.label, control) : control;
+    });
+  }
   function choice(key: OptionField) {
     const label = optionFields.find(([field]) => field === key)![1];
     const value = values[key] ?? "";
@@ -386,7 +516,7 @@ export default function PlayMetadata({
       .filter(Boolean);
     const defaults = key === "result" ? resultChoices : [];
     const suggestions = [...new Set([...defaults, ...existing, ...presetValues])].sort();
-    return (
+    const control = (
       <SearchableChoice
         key={key}
         label={t(label as TranslationKey)}
@@ -422,6 +552,9 @@ export default function PlayMetadata({
         }}
       />
     );
+    return key === "receiver" || key === "quarterback"
+      ? participant(key, t(label as TranslationKey), control)
+      : control;
   }
   function comment(key: "comment" | "defense_note") {
     return (
@@ -501,9 +634,16 @@ export default function PlayMetadata({
             <button
               type="button"
               className="secondary"
-              onClick={() => (resetFailed ? void resetPlay() : setRetryCount((count) => count + 1))}
+              disabled={disabled}
+              onClick={() =>
+                stalePlayer
+                  ? void reloadParticipants()
+                  : resetFailed
+                    ? void resetPlay()
+                    : setRetryCount((count) => count + 1)
+              }
             >
-              {t("Retry")}
+              {t(stalePlayer ? "Reload participant fields" : "Retry")}
             </button>
           </p>
         )}
@@ -524,14 +664,7 @@ export default function PlayMetadata({
             >
               <h3>{t("General")}</h3>
               <div className="playMetadataFields">
-                {teamFields.map((field) => (
-                  <TeamFieldControl
-                    key={field.id}
-                    field={field}
-                    value={values[fieldKey(field.id)] ?? ""}
-                    onChange={(next) => changeField(fieldKey(field.id), next)}
-                  />
-                ))}
+                {customFields()}
                 {football ? (
                   <>
                     {fixed("unit", "O/D", "unitToggle")}

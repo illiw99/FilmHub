@@ -1,0 +1,194 @@
+.rosterDialog {
+  width: min(770px, calc(100vw - 24px));
+  max-width: 100%;
+  padding: clamp(12px, 2.4vw, 24px);
+  max-height: calc(100dvh - 26px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: var(--theme-text);
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-border);
+  border-radius: 16px;
+  margin: auto;
+  box-shadow: 0 12px 60px #03142644;
+  overflow-wrap: anywhere;
+}
+.rosterDialog::backdrop {
+  background: #071226a3;
+}
+.rosterDialog h2 {
+  font-size: clamp(17px, 2.5vw, 22px);
+  margin: 0;
+  letter-spacing: normal;
+}
+.rosterDialog header,
+.rosterDialog li,
+.rosterLine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.rosterDialog header {
+  margin: 0 0 14px;
+  padding: 0 0 12px;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--theme-border);
+}
+.rosterDialog label {
+  display: grid;
+  gap: 5px;
+  font-weight: 600;
+  min-width: 0;
+  font-size: 14px;
+  color: var(--theme-muted);
+}
+.rosterDialog .rosterLine {
+  align-items: flex-end;
+  margin-bottom: 12px;
+}
+.rosterDialog .rosterLine label {
+  flex: 1 1 200px;
+}
+.rosterDialog label.rosterLine {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 0;
+}
+.rosterDialog :is(button, input, select) {
+  width: auto;
+  max-width: 100%;
+  margin: 0;
+  padding: 8px 12px;
+  font-size: 14px;
+  border-radius: 8px;
+  background: var(--theme-input);
+  color: var(--theme-text);
+  border: 1px solid var(--theme-border);
+  min-height: 40px;
+  min-width: 0;
+}
+.rosterDialog :is(button, input, select):focus-visible,
+.participantPick:focus-visible {
+  outline: 2px solid var(--theme-focus);
+  outline-offset: -2px;
+}
+.rosterDialog input[type="checkbox"] {
+  accent-color: var(--theme-primary);
+  width: 20px;
+  height: 20px;
+  min-height: 20px;
+}
+.rosterDialog .primary {
+  background: var(--theme-primary);
+  color: var(--theme-primary-text);
+}
+.rosterDialog button:disabled {
+  opacity: 0.55;
+}
+.rosterDialog fieldset {
+  margin: 0;
+  border: 0;
+  min-width: 0;
+  padding: 0;
+}
+.rosterDialog ul {
+  list-style: none;
+  padding: 0;
+  max-height: 45dvh;
+  overflow-y: auto;
+}
+.rosterDialog li {
+  padding: 10px;
+  border-bottom: 1px solid var(--theme-border);
+}
+.rosterDialog li label.rosterLine {
+  flex: 1 1 235px;
+}
+.rosterDialog video {
+  width: 100%;
+  max-height: 31dvh;
+  background: #080f1c;
+  border-radius: 8px;
+}
+.rosterDialog li > span,
+.rosterDialog li label span {
+  flex: 1;
+  min-width: 110px;
+}
+.rosterDialog small {
+  font-size: 12px;
+  color: var(--theme-muted);
+  font-variant-numeric: tabular-nums;
+}
+.rosterDialog [role="alert"] {
+  padding: 10px;
+  border: 1px solid currentColor;
+  border-radius: 8px;
+}
+.rosterDialog [role="status"] {
+  padding: 10px;
+  background: var(--theme-raised);
+  border-radius: 8px;
+}
+.rosterForm {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(185px, 100%), 1fr));
+  align-items: end;
+  gap: 10px 12px;
+  margin: 12px 0;
+}
+.playMetadataFields .participantControl {
+  display: grid;
+  gap: 3px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.playMetadataFields button.participantPick {
+  background: var(--theme-raised);
+  color: var(--theme-text);
+  border: 1px solid var(--theme-border);
+  border-radius: 5px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  max-width: 100%;
+  padding: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  margin: 0;
+}
+.participantPick svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+@media (max-width: 520px) {
+  .rosterDialog li > span {
+    flex-basis: 100%;
+  }
+  .rosterDialog button {
+    min-height: 44px;
+  }
+  .playMetadataFields button.participantPick {
+    min-height: 36px;
+  }
+}
+
+.scoutSheet .linkedPlayer {
+  font-size: 11px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  color: var(--theme-muted);
+}
+.linkedPlayer svg {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}

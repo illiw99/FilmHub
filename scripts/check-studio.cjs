@@ -1356,6 +1356,16 @@ async function run(browser) {
     watch,
     fits,
   });
+  await require("./check-roster.cjs")(browser, {
+    api,
+    base,
+    login,
+    get,
+    button,
+    combo,
+    save,
+    fits,
+  });
   await staffScenarios(browser);
   await workspaceScenarios(browser);
   assert.deepEqual(errors, []);

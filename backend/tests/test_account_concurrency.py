@@ -1315,3 +1315,88 @@ def test_phone_single_winner_duplicate_delivery_and_revoke_with_live_commands(ap
         assert not host.get(private(meeting)).json()["controller"]
     with sessions() as db:
         assert db.get(PresentationControl, meeting["id"]) is None
+
+
+def test_roster_concurrent_edits_match_retries_and_season_changes_are_serialized(app_clients):
+    from app.models import Film, Game, FilmPlayerLink
+    from test_roster import change, entry, expected, match, patch, put, save
+    from test_teaching import HEADERS
+
+    _, sessions, first, second, _, _ = app_clients
+    with sessions.begin() as db:
+        db.add(Game(id="session", title="Team film", season="2026"))
+        db.flush()
+        db.add(
+            Film(
+                id="first",
+                game_id="session",
+                title="Play",
+                filename="first.webm",
+                size_bytes=5,
+                status="original",
+                content_type="video/webm",
+                scout={"receiver": "#12"},
+            )
+        )
+    (config.MEDIA_ROOT / "first.webm").write_bytes(b"video")
+    candidate = entry()
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        jobs = [pool.submit(put, client, candidate) for client in (first, second)]
+        for job in jobs:
+            response = job.result(timeout=10)
+            assert response.status_code == 200 and response.json() == {**candidate, "revision": 1}
+        saved = response.json()
+        jobs = [
+            pool.submit(put, client, {**saved, "name": label})
+            for client, label in ((first, "R"), (second, "Q"))
+        ]
+        results = [job.result(timeout=10) for job in jobs]
+        assert sorted(result.status_code for result in results) == [200, 409]
+        other = save(first, entry())["id"]
+        choices = [saved["id"], other]
+        jobs = [
+            pool.submit(match, client, change(player))
+            for client, player in zip((first, second), choices)
+        ]
+        results = [job.result(timeout=10) for job in jobs]
+        assert sorted(result.status_code for result in results) == [200, 409]
+        winner = next(
+            result.json()[0]["player_links"]["receiver"]
+            for result in results
+            if result.status_code == 200
+        )
+        jobs = [
+            pool.submit(match, client, change(None, expected=winner)) for client in (first, second)
+        ]
+        for job in jobs:
+            result = job.result(timeout=10)
+            assert result.status_code == 200 and result.json()[0]["player_links"] == {}
+        original = {"receiver": expected("#12")}
+        jobs = [
+            pool.submit(patch, client, player_links={"receiver": player}, expected_players=original)
+            for client, player in zip((first, second), choices)
+        ]
+        results = [job.result(timeout=10) for job in jobs]
+        assert sorted(result.status_code for result in results) == [200, 409]
+        winner = next(
+            result.json()["player_links"]["receiver"]
+            for result in results
+            if result.status_code == 200
+        )
+        assert match(first, change(None, expected=winner)).status_code == 200
+        # Whichever writer acquired the team lock first, no old-season link can survive.
+        link = pool.submit(
+            patch, first, player_links={"receiver": winner}, expected_players=original
+        )
+        switch = pool.submit(
+            second.put,
+            "/api/games/session",
+            headers=HEADERS,
+            json={"title": "New", "season": "2027"},
+        )
+        assert link.result(timeout=10).status_code in (200, 409)
+        assert switch.result(timeout=10).status_code == 200
+    with sessions() as db:
+        assert db.get(Game, "session").season == "2027"
+        assert not db.scalars(select(FilmPlayerLink)).all()
+        assert db.get(Film, "first").scout == {"receiver": "#12"}

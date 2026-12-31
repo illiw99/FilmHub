@@ -7,6 +7,7 @@ from sqlalchemy import (
     JSON,
     Float,
     ForeignKey,
+    ForeignKeyConstraint,
     Integer,
     Index,
     String,
@@ -14,7 +15,8 @@ from sqlalchemy import (
     UniqueConstraint,
     select,
 )
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm.collections import attribute_keyed_dict
 from .db import Base
 from .account_models import INITIAL_TEAM
 
@@ -50,6 +52,49 @@ class Game(Base):
     )
 
 
+class RosterPlayer(Base):
+    # A guest can have a history across seasons without ever holding an account.
+    __tablename__ = "roster_players"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    team_id: Mapped[str] = mapped_column(ForeignKey("teams.id", ondelete="CASCADE"), index=True)
+
+
+class RosterEntry(Base):
+    __tablename__ = "roster_entries"
+    __table_args__ = (
+        CheckConstraint("revision >= 1", name="ck_roster_revision"),
+        CheckConstraint("name <> '' OR number <> ''", name="ck_roster_identity"),
+    )
+    id: Mapped[str] = mapped_column(
+        ForeignKey("roster_players.id", ondelete="CASCADE"), primary_key=True
+    )
+    season: Mapped[str] = mapped_column(String(120), primary_key=True)
+    revision: Mapped[int] = mapped_column()
+    name: Mapped[str] = mapped_column(String(120))
+    number: Mapped[str] = mapped_column(String(120))
+    position: Mapped[str] = mapped_column(String(120))
+    active: Mapped[bool]
+    __mapper_args__ = {"version_id_col": revision, "version_id_generator": False}
+
+
+class FilmPlayerLink(Base):
+    __tablename__ = "film_player_links"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["player_id", "season"],
+            ["roster_entries.id", "roster_entries.season"],
+            ondelete="CASCADE",
+        ),
+        Index("ix_film_player_season", "player_id", "season"),
+    )
+    film_id: Mapped[str] = mapped_column(
+        ForeignKey("films.id", ondelete="CASCADE"), primary_key=True
+    )
+    field: Mapped[str] = mapped_column(String(43), primary_key=True)
+    player_id: Mapped[str] = mapped_column(String(36))
+    season: Mapped[str] = mapped_column(String(120))
+
+
 class Film(Base):
     __tablename__ = "films"
     team_id: Mapped[str] = mapped_column(
@@ -74,6 +119,9 @@ class Film(Base):
         JSON, default=dict, server_default="{}"
     )
     scout: Mapped[dict[str, str]] = mapped_column(JSON, default=dict, server_default="{}")
+    participants: Mapped[dict[str, FilmPlayerLink]] = relationship(
+        collection_class=attribute_keyed_dict("field"), cascade="all, delete-orphan"
+    )
     tags: Mapped[list[str]] = mapped_column(JSON, default=list, server_default="[]")
     comment: Mapped[str] = mapped_column(Text, default="", server_default="")
     filename: Mapped[str] = mapped_column(String(50), unique=True)
@@ -86,6 +134,10 @@ class Film(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
     )
+
+    @property
+    def player_links(self):
+        return {key: link.player_id for key, link in self.participants.items()}
 
 
 def outside_session_trash():
@@ -161,7 +213,16 @@ class TeamTemplate(Base):
 
 
 # Scope the entire library consistently for requests, team merges and removal.
-TEAM_CONTENT = (Game, Film, PlayPreset, PlaybookOption, FilterPreset, PlayField, TeamTemplate)
+TEAM_CONTENT = (
+    Game,
+    Film,
+    PlayPreset,
+    PlaybookOption,
+    FilterPreset,
+    PlayField,
+    TeamTemplate,
+    RosterPlayer,
+)
 
 
 class TeachingBoard(Base):

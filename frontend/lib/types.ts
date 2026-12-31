@@ -37,6 +37,7 @@ export type ScoutData = Partial<
   >
 >;
 export type Film = {
+  player_links?: Record<string, string>;
   custom_fields?: Record<string, string | boolean | number>;
   scout: ScoutData;
   id: string;

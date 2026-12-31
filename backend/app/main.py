@@ -22,13 +22,13 @@ from fastapi import (
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
-from sqlalchemy import func, select, text, update
-from sqlalchemy.orm import Session
+from sqlalchemy import delete, func, select, text, update
+from sqlalchemy.orm import Session, selectinload
 
 from . import config, pcloud
 from .db import engine, get_db as health_db
 from .health_alerts import monitoring
-from .models import Clip, Comment, Film, Game, PlayPreset, PlaybookOption
+from .models import Clip, Comment, Film, FilmPlayerLink, Game, PlayPreset, PlaybookOption
 
 
 @asynccontextmanager
@@ -65,6 +65,7 @@ from .desk import router as desk_router
 from .teaching import router as teaching_router
 from .presentations import router as presentation_router
 from .remote import router as remote_router
+from . import roster
 from .playback import playback_path
 from .account_models import PersonalDesk
 from .desk_history import forget_last
@@ -125,6 +126,7 @@ class FilmOut(BaseModel):
     pass_outcome: Literal["complete", "incomplete", "intercepted", "non_attempt"] | None
     scout: dict[str, str]
     custom_fields: dict[str, FieldValue]
+    player_links: dict[str, str]
     tags: list[str]
     comment: str
     size_bytes: int
@@ -474,13 +476,19 @@ def create_game(payload: GameInput, db: Session = Depends(get_db)):
 
 
 @api.put("/api/games/{game_id}", response_model=GameOut, dependencies=[Depends(coach)])
-def update_game(game_id: str, payload: GameInput, db: Session = Depends(get_db)):
+def update_game(game_id: str, payload: GameInput, db: Session = Depends(configuration_db)):
     game = db.get(Game, game_id)
     if game is None:
         raise HTTPException(404, "Game not found.")
     data = payload.game_fields(game)
     if data["season"] and data["season"] != game.season:
         data["season"] = ensure_choice(db, "season", data["season"]).value
+    if data["season"] != game.season:
+        db.execute(
+            delete(FilmPlayerLink).where(
+                FilmPlayerLink.film_id.in_(select(Film.id).where(Film.game_id == game.id))
+            )
+        )
     for key, value in data.items():
         setattr(game, key, value)
     db.commit()
@@ -503,13 +511,14 @@ class AssignSessionInput(BaseModel):
 
 
 @api.post("/api/films/assign-session", response_model=list[FilmOut], dependencies=[Depends(coach)])
-def assign_session(payload: AssignSessionInput, db: Session = Depends(get_db)):
+def assign_session(payload: AssignSessionInput, db: Session = Depends(configuration_db)):
     lock_order(db)
     if db.get(Game, payload.game_id) is None:
         raise HTTPException(404, "Game not found.")
     films = db.scalars(
         select(Film)
         .where(Film.id.in_(payload.film_ids))
+        .options(selectinload(Film.participants))
         .order_by(Film.position, Film.created_at, Film.id)
     ).all()
     if len(films) != len(payload.film_ids):
@@ -521,13 +530,15 @@ def assign_session(payload: AssignSessionInput, db: Session = Depends(get_db)):
     for film in films:
         if film.game_id != payload.game_id:
             moved.append(film.id)
+            film.participants.clear()
             film.game_id = payload.game_id
             film.position = position
             position += 1
     if moved:
         forget_last(db, PersonalDesk.team_id == db.info["team_id"], PersonalDesk.last.in_(moved))
+    result = [FilmOut.model_validate(film) for film in films]
     db.commit()
-    return films
+    return result
 
 
 class FilmGameInput(BaseModel):
@@ -535,7 +546,7 @@ class FilmGameInput(BaseModel):
 
 
 @api.post("/api/films/{film_id}/game", response_model=FilmOut, dependencies=[Depends(coach)])
-def assign_film_game(film_id: str, payload: FilmGameInput, db: Session = Depends(get_db)):
+def assign_film_game(film_id: str, payload: FilmGameInput, db: Session = Depends(configuration_db)):
     lock_order(db)
     film = db.get(Film, film_id)
     if film is None:
@@ -546,6 +557,7 @@ def assign_film_game(film_id: str, payload: FilmGameInput, db: Session = Depends
         raise HTTPException(404, "Game not found.")
     if film.game_id != payload.game_id:
         film.position = append_position(db, payload.game_id)
+        film.participants.clear()
         film.game_id = payload.game_id
         forget_last(db, PersonalDesk.team_id == film.team_id, PersonalDesk.last == film.id)
     db.commit()
@@ -567,8 +579,19 @@ class FilmMetadataInput(BaseModel):
     result: str = Field(default="", max_length=120)
     scout: dict[str, str] = Field(default_factory=dict)
     custom_fields: FieldPatch = Field(default_factory=dict)
+    player_links: roster.LinkPatch = Field(default_factory=dict)
+    expected_players: dict[roster.Role, roster.ExpectedPlayer] = Field(
+        default_factory=dict, max_length=502
+    )
     tags: list[str] = Field(default_factory=list)
     comment: str = Field(default="", max_length=4000)
+
+    @model_validator(mode="after")
+    def matching_players(self):
+        explicit = self.model_fields_set & {"player_links", "expected_players"}
+        if len(explicit) == 1 or self.player_links.keys() != self.expected_players.keys():
+            raise ValueError("Each player link requires the original participant.")
+        return self
 
     @field_validator(
         "title", "formation", "offense_call", "defense_call", "result", "comment", mode="before"
@@ -649,13 +672,17 @@ def editable_film(db: Session, film_id: str) -> Film:
 def update_film_metadata(
     film_id: str,
     payload: FilmMetadataInput,
-    db: Session = Depends(get_db),
+    request: Request,
+    db: Session = Depends(roster.metadata_db),
     user: Identity = Depends(identity),
 ):
     if not user.can_coach and (not user.can_edit_stats or "title" in payload.model_fields_set):
         raise HTTPException(403, "Play editing access required.")
+    if "player_links" in payload.model_fields_set:
+        roster.require_team(request, user)
     film = editable_film(db, film_id)
-    values = payload.model_dump(exclude_unset=True)
+    season = roster.check_participants(db, film, payload)
+    values = payload.model_dump(exclude_unset=True, exclude={"player_links", "expected_players"})
     validate_values(db, payload.custom_fields, film=film)
     # Compare against the locked row using the same normalization as play-result.ts.
     # A legacy classification only applies to the result it was recorded for.
@@ -689,6 +716,8 @@ def update_film_metadata(
         if before != value:
             changes[key] = {"before": before, "after": value}
             setattr(film, key, value)
+    with db.no_autoflush:
+        roster.patch_links(db, film, payload.player_links, changes, season)
     if changes:
         audit(
             db,
@@ -704,10 +733,19 @@ def update_film_metadata(
     return result
 
 
+@api.post("/api/roster/match", response_model=list[FilmOut])
+def match_players(payload: roster.Match, db: Session = Depends(roster.roster_db)):
+    result = [FilmOut.model_validate(film) for film in roster.match_plays(db, payload)]
+    db.commit()
+    return result
+
+
 @api.get("/api/films", response_model=list[FilmOut])
 def list_films(db: Session = Depends(get_db)):
     return db.scalars(
-        select(Film).order_by(Film.game_id, Film.position, Film.created_at, Film.id)
+        select(Film)
+        .options(selectinload(Film.participants))
+        .order_by(Film.game_id, Film.position, Film.created_at, Film.id)
     ).all()
 
 
@@ -1075,7 +1113,9 @@ def order_plays(payload: PlayOrderInput, db: Session = Depends(get_db)):
     lock_order(db)
     if payload.game_id is not None and db.get(Game, payload.game_id) is None:
         raise HTTPException(404, "Game not found.")
-    films = db.scalars(select(Film).where(Film.game_id == payload.game_id)).all()
+    films = db.scalars(
+        select(Film).where(Film.game_id == payload.game_id).options(selectinload(Film.participants))
+    ).all()
     by_id = {film.id: film for film in films}
     if len(payload.film_ids) != len(set(payload.film_ids)) or set(payload.film_ids) != set(by_id):
         raise HTTPException(
@@ -1086,8 +1126,9 @@ def order_plays(payload: PlayOrderInput, db: Session = Depends(get_db)):
     ordered = [by_id[film_id] for film_id in payload.film_ids]
     for position, film in enumerate(ordered, 1):
         film.position = position
+    result = [FilmOut.model_validate(film) for film in ordered]
     db.commit()
-    return ordered
+    return result
 
 
 class CommentInput(BaseModel):
@@ -1227,6 +1268,7 @@ app.include_router(desk_router)
 app.include_router(teaching_router)
 app.include_router(presentation_router)
 app.include_router(remote_router)
+app.include_router(roster.router)
 app.include_router(filter_preset_router)
 from .session_trash import router as session_trash_router
 

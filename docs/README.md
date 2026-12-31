@@ -148,6 +148,30 @@ the phone, select the presenting team and leave that browser signed in.
    to pair another phone. Each code works once. Ending the presentation,
    changing teams or signing out also ends control.
 
+### Keep a season roster
+
+Open **Season roster** on the active team. A coach or manager can add
+a player with just a name or number. This creates no account, invitation
+or access to clips. Use **Add season** on an existing row when a player
+returns with a new number. Mark a player inactive to keep earlier
+attributions and remove them from future selections.
+
+While logging, type a participant as usual or use the roster button
+under the field. Search by name or number. If two people share both,
+check their position and the short ID before selecting. **New player**
+and **Save and select** add a guest while keeping the play open.
+Selecting a player preserves existing text. Editing that text removes
+the link, and **Remove link** keeps the recorded text.
+
+To match old labels, choose a season and **Match old entries**. Pick a
+field, narrow the list by the original text, and preview the clips.
+Choose a player and check just the clips you recognize. **Confirm links**
+applies that selection. **Undo links** reverses the last batch while
+the matching screen is open. CSV includes both the original labels and
+the linked IDs. Moving a play to another session, changing its season,
+or moving or copying a session to another team leaves its text available
+for matching again. A whole-team merge moves the roster with its clips.
+
 ## 1. Make the game library easy to scan
 
 Show the active team, a compact list of recent sessions and one primary action, **＋** (New session). Each row shows the session title, date, optional week and an aligned session type. Leave clip totals out of this list; show processing and failure notices when needed. Put search at the top, filters behind a filter button, and team and user administration under **My profile** (the photo or initials in the upper right).

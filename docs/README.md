@@ -12,13 +12,19 @@ A club manager can limit a member to selected sessions under **Team members
 files or **Analyst** for review and tagging. See [staff access](accounts.md#session-access)
 for how to revoke access or restore full membership.
 
+Under **Team members → Team roster → Role workspaces**, a club manager can
+choose where coaches, analysts and players start and which tools appear.
+Sessions and playback stay available for everyone with review access.
+Use **Save workspaces** to apply the selected defaults to this team.
+
 Select the **Film Hub** mark or name to return to Sessions. Use the back arrow
 instead to return to your previous view. Opening a clip from the main **Clips** tab
 and returning keeps your filter choices and playlist position.
 
 On phones and tablets, use the row below the player to switch between **Clips**,
-**Play data**, **Discussion** and **Stats** without restarting the video. All members
-can also open **Breakdown** for a session. On a wide screen, the logger and
+**Play data**, **Discussion** and **Stats** without restarting the video. The
+team's role settings determine which tabs appear, including **Breakdown**.
+On a wide screen, the logger and
 comments sit beside the player. In **Clips**, search directly or open **Filters**
 for General, Offense, Defense, tags and **For review**. Close the filters to see
 more rows. Remove an active filter by its label or clear all filters.

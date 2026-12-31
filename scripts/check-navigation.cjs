@@ -801,6 +801,31 @@ test('history follows admin sections and club changes without carrying forms acr
   assert.ok(!page.url().includes('Unsaved'));
 });
 
+test('role workspace refresh preserves the permitted clip, removes disabled tools and cannot elevate a member', async t => {
+  const {page,identity,counts}=await fixture(t,true,'player');
+  Object.assign(identity,{user_id:'viewer',workspace:{revision:1,start:'clips',tools:['clips','stats','comments','upload','videos']}});
+  await page.goto(base);
+  await page.locator('#library-tab-plays[aria-selected=true]').waitFor();
+  assert.equal(await page.locator('#library-tab-videos').count(),0);
+  const clip=base+'/sessions/fixture-session?play=fixture-play-2';
+  await page.goto(clip+'&view=stats');
+  await page.getByRole('button',{name:'Stats',exact:true,pressed:true}).waitFor();
+  assert.equal(await page.getByRole('button',{name:'Add clips',exact:true}).count(),0);
+  assert.equal(await page.getByRole('button',{name:'Export CSV',exact:true}).count(),0);
+  const documents=counts.documents;
+  identity.workspace={revision:2,start:'sessions',tools:[]};
+  await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  await page.waitForURL(clip);
+  await page.locator('video[src*="fixture-play-2"]').waitFor();
+  assert.equal(counts.documents,documents);
+  assert.equal(await page.getByRole('button',{name:'Stats',exact:true}).count(),0);
+  assert.equal(await page.getByRole('tab',{name:'Discussion'}).count(),0);
+  await page.goto(base+'/?view=breakdown');
+  await page.waitForURL(base+'/');
+  await page.locator('#library-tab-games[aria-selected=true]').waitFor();
+  assert.equal(await page.locator('#library-tab-plays').count(),0);
+});
+
 test('direct clip URLs and refresh select the same play', async t => {
   const { page } = await fixture(t);
   await page.goto(`${base}/sessions/fixture-session?play=fixture-play-2`);
@@ -10585,6 +10610,36 @@ test('an invitation draft survives a cancelled switch from the maintainer consol
   await answerConfirmation(page,'Switch team',false);
   assert.equal(changes,0);
   assert.equal(await email.inputValue(),'draft@example.test');
+});
+
+test('role workspace audit shows before and after settings in both languages', async t => {
+  const {page,identity}=await fixture(t);
+  identity.is_maintainer=true;
+  await stubManagement(page);
+  await page.route('**/mock-api/admin/audit',route=>route.fulfill({json:[{
+    id:'settings',action:'team.workspaces',actor_name:'Alex',team_id:'fixture-team',
+    created_at:'2026-03-01T10:00:00Z',details:{changes:{
+      'coach.start':{before:'sessions',after:'videos'},
+      'player.tools':{before:['clips','stats'],after:['clips']},
+    }},
+  }]}));
+  await page.goto(base+'/profile/admin');
+  await page.locator('#admin-tab-audit').click();
+  const audit=page.locator('.adminAudit');
+  await audit.getByText('Alex').waitFor();
+  const english=await audit.innerText();
+  assert.match(english,/Coach.*Starting view/);
+  assert.match(english,/Player.*Available tools/);
+  assert.match(english,/Sessions → Manage videos/);
+  assert.match(english,/Clips, Stats → Clips/);
+  assert.doesNotMatch(english,/\[object Object\]|team\.workspaces/);
+  await page.getByLabel('Language').selectOption('de');
+  const german=await audit.innerText();
+  assert.match(german,/Coach.*Startansicht/);
+  assert.match(german,/Spieler.*Verfügbare Werkzeuge/);
+  assert.match(german,/Einheiten → Videos verwalten/);
+  assert.match(german,/Clips, Statistik → Clips/);
+  assert.doesNotMatch(german,/\[object Object\]|team\.workspaces/);
 });
 
 test('teamless maintainer can provision an organization and filter the platform audit before the event limit', async t => {

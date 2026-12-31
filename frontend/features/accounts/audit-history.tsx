@@ -8,6 +8,7 @@ import { EmptyState } from "../../components/content-state";
 import { apiJson } from "../../lib/api-client";
 import { memberLabel } from "./profile-avatar";
 import { scoutLabels } from "../library/game-stats";
+import { toolNames } from "../studio/workspaces";
 type AuditValue = string | number | boolean | string[] | null;
 export type Audit = {
   id: string;
@@ -44,6 +45,7 @@ const auditActions: Record<string, TranslationKey> = {
   "team.logo.update": "Changed logo",
   "team.logo.remove": "Logo removed",
   "team.brand": "Team updated",
+  "team.workspaces": "Updated role workspaces",
   "team.rename": "Team updated",
   "invitation.issue": "Invitation sent",
   "invitation.accept": "Invitation accepted",
@@ -120,6 +122,12 @@ function auditValue(field: string, value: AuditValue, locale: string) {
   if (field === "down" && value === 0) return "PAT";
   return (Array.isArray(value) ? value.join(", ") : value === null ? "" : String(value)) || "—";
 }
+const workspaceRoles: Record<string, TranslationKey> = {
+  coach: "Coach",
+  analyst: "Analyst",
+  player: "Player",
+};
+const workspaceViews: Record<string, TranslationKey> = { sessions: "Sessions", ...toolNames };
 
 export default function AuditHistory({
   api,
@@ -138,6 +146,23 @@ export default function AuditHistory({
   organization?: Organization;
 }) {
   const { t, locale } = useLocale();
+  function changeLabel(action: string, field: string) {
+    if (action !== "team.workspaces") return t(auditFields[field] as TranslationKey) || field;
+    if (field === "revision") return t("Version");
+    const [role, key] = field.split(".");
+    if (!workspaceRoles[role] || (key !== "start" && key !== "tools")) return field;
+    return (
+      t(workspaceRoles[role]) + " · " + t(key === "start" ? "Starting view" : "Available tools")
+    );
+  }
+  function changeValue(action: string, field: string, value: AuditValue) {
+    if (action === "team.workspaces") {
+      const label = (name: string) => (workspaceViews[name] ? t(workspaceViews[name]) : name);
+      if (typeof value === "string") return label(value);
+      if (Array.isArray(value)) return value.map(label).join(", ") || "—";
+    }
+    return auditValue(field, value, locale);
+  }
   const [auditQuery, setAuditQuery] = useState("");
   const [scope, setScope] = useState("");
   const [team, setTeam] = useState("");
@@ -357,9 +382,9 @@ export default function AuditHistory({
                       <ul>
                         {Object.entries(item.details.changes).map(([field, change]) => (
                           <li key={field}>
-                            <strong>{t(auditFields[field] as TranslationKey) || field}:</strong>{" "}
-                            {auditValue(field, change.before, locale)} →{" "}
-                            {auditValue(field, change.after, locale)}
+                            <strong>{changeLabel(item.action, field)}:</strong>{" "}
+                            {changeValue(item.action, field, change.before)} →{" "}
+                            {changeValue(item.action, field, change.after)}
                           </li>
                         ))}
                       </ul>

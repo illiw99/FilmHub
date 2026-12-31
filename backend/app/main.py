@@ -60,6 +60,7 @@ from .accounts import (
 from .avatars import router as avatar_router
 from .team_access import configuration_db, get_db, upload_db
 from .staff import router as staff_router
+from .workspaces import router as workspaces_router
 from .template_names import check_call_name, check_call_removal
 from .templates import router as templates_router
 from .play_fields import FieldPatch, FieldValue, router as play_fields_router, validate_values
@@ -1210,6 +1211,7 @@ from .filter_presets import router as filter_preset_router
 app.include_router(play_fields_router)
 app.include_router(templates_router)
 app.include_router(staff_router)
+app.include_router(workspaces_router)
 app.include_router(filter_preset_router)
 from .session_trash import router as session_trash_router
 

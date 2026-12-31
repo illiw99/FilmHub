@@ -76,7 +76,7 @@ returned the same two matches in the browser.
 ### 1.3 Access before workspace defaults
 
 - [x] **J05 Scoped staff access · Must** — Allow an authorized manager to grant and revoke upload or tagging access to specific sessions. Demonstrate an upload-only operator and an assigned analyst. Enforce each action on the server, including media, imports, exports and direct API calls. Keep existing memberships, manager rights and the member editing toggle compatible.
-- [ ] **A10 Role-specific workspaces · Must** — Configure starting views and available tools for coaches, analysts and players. Recompute the workspace when team or access changes. Hiding or showing UI cannot grant access.
+- [x] **A10 Role-specific workspaces · Must** — Configure starting views and available tools for coaches, analysts and players. Recompute the workspace when team or access changes. Hiding or showing UI cannot grant access.
 
 **J05 — verified.** `scripts/check-studio.cjs` assigned two members and
 checked the manager screen at 375 px. A phone-sized operator could select only the
@@ -95,6 +95,21 @@ reinstate old assignments. The member editing toggle remained independent.
 The 0034 upgrade retained existing roles. Independent correctness and
 quality review passed after correcting stale team menu refreshes and
 operator retry guidance.
+
+**A10 — verified.** `scripts/check-studio.cjs` saved three workspaces on
+a 375 px screen. German labels kept the draft. The coach opened Manage
+videos, the analyst opened Breakdown and the player opened Clips. A
+team switch restored the other team's defaults. A hidden Stats link kept
+the selected play. An analyst could not change defaults. A stale save
+prompted a refresh and left a concurrent manager's settings intact.
+
+`backend/tests/test_workspaces.py` and `test_account_concurrency.py`
+verified role changes, retained server permissions, team isolation and
+competing writes. The 0035 upgrade preserved restricted access.
+`scripts/check-navigation.cjs` verified that a refresh removed disabled
+tools without losing the clip, a fabricated tool list could not elevate
+a player and audit history displayed both languages. Independent review
+passed after the audit log was changed to show the old and new settings.
 
 ### 1.4 Personal layouts
 

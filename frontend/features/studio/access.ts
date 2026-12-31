@@ -16,9 +16,20 @@ export function accessKey(user: Identity) {
   ]);
 }
 // The existing room teardown clears players, unsaved editors, filters and account state together.
-export function useAccessChanges(api: string, identity: Identity | null, leave: () => void) {
+export function useAccessChanges(
+  api: string,
+  identity: Identity | null,
+  leave: () => void,
+  onWorkspace: (workspace: Identity["workspace"]) => void,
+) {
   const current = useEffectEvent((next?: Identity) => {
     if (identity && (!next || accessKey(identity) !== accessKey(next))) leave();
+    else if (
+      identity &&
+      next &&
+      (next.workspace?.revision ?? 0) > (identity.workspace?.revision ?? 0)
+    )
+      onWorkspace(next.workspace);
   });
   useEffect(() => {
     if (!api || identity?.mode !== "accounts" || !identity.user_id) return;

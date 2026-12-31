@@ -35,6 +35,14 @@
   width: 100%;
   min-width: 0;
 }
+.workspaceManager .workspaceChoices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  gap: 4px 10px;
+}
+.workspaceManager summary + p {
+  margin: 8px 0;
+}
 .staffAssignments .staffList {
   display: grid;
   gap: 4px;

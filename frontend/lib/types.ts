@@ -81,6 +81,7 @@ export type TeamMembership = Branding & {
 };
 export type StaffScope = { mode: "upload" | "analyst"; game_ids: string[]; revision: number };
 export type Identity = PersonalDetails & {
+  workspace?: import("../features/studio/workspaces").ActiveWorkspace | null;
   staff_access?: StaffScope | null;
   can_edit_stats?: boolean;
   user_id?: string | null;

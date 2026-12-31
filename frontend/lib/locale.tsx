@@ -2,6 +2,21 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
 const german = {
+  "Role workspaces": "Arbeitsbereiche nach Rolle",
+  "Updated role workspaces": "Arbeitsbereiche nach Rolle aktualisiert",
+  "Choose where each role starts and which tools it sees. Access rights stay the same.":
+    "Wähle die Startansicht und die sichtbaren Werkzeuge pro Rolle. Zugriffsrechte bleiben unverändert.",
+  Player: "Spieler",
+  "Starting view": "Startansicht",
+  "Available tools": "Verfügbare Werkzeuge",
+  "Sessions and clip playback are always available. To start in Breakdown, enable Clips and Breakdown.":
+    "Einheiten und Wiedergabe bleiben verfügbar. Für den Start in der Auswertung aktiviere Clips und Auswertung.",
+  "Reset this role": "Rolle zurücksetzen",
+  "Save workspaces": "Arbeitsbereiche speichern",
+  "Workspaces saved.": "Arbeitsbereiche gespeichert.",
+  "Workspaces changed. Refresh to load the latest settings and discard unsaved changes.":
+    "Die Arbeitsbereiche wurden geändert. Beim Aktualisieren werden die neuesten Einstellungen geladen und deine Änderungen verworfen.",
+  "Could not load workspaces.": "Arbeitsbereiche konnten nicht geladen werden.",
   "Loading…": "Wird geladen…",
   "Session access": "Zugriff auf Einheiten",
   "Switch session": "Einheit wechseln",

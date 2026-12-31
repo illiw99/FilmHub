@@ -6,6 +6,50 @@ from pathlib import Path
 from sqlalchemy import BigInteger, create_engine, inspect, text
 
 
+def test_workspace_upgrade_preserves_staff_and_guards_saved_settings(tmp_path):
+    import pytest
+
+    url = f"sqlite:///{tmp_path / 'workspaces.db'}"
+    env = {**os.environ, "DATABASE_URL": url}
+    backend = Path(__file__).resolve().parents[1]
+
+    def migrate(*args):
+        subprocess.run([sys.executable, "-m", "alembic", *args], cwd=backend, env=env, check=True)
+
+    migrate("upgrade", "0034")
+    engine = create_engine(url)
+    with engine.begin() as db:
+        db.execute(
+            text(
+                "INSERT INTO users (id,email,name,password_hash,disabled,is_maintainer) "
+                "VALUES ('u','u@example.com','U','hash',0,0)"
+            )
+        )
+        db.execute(
+            text(
+                "INSERT INTO memberships (id,user_id,team_id,role,staff_mode,staff_revision) "
+                "SELECT 'm','u',id,'player','analyst',7 FROM teams LIMIT 1"
+            )
+        )
+    migrate("upgrade", "0035")
+    with engine.begin() as db:
+        assert db.execute(text("SELECT workspace_defaults FROM teams")).one() == (None,)
+        assert db.execute(text("SELECT role,staff_mode,staff_revision FROM memberships")).one() == (
+            "player",
+            "analyst",
+            7,
+        )
+        db.execute(text("UPDATE teams SET workspace_defaults='{}'"))
+    with pytest.raises(subprocess.CalledProcessError):
+        migrate("downgrade", "0034")
+    with engine.begin() as db:
+        assert db.scalar(text("SELECT workspace_defaults FROM teams")) == "{}"
+        db.execute(text("UPDATE teams SET workspace_defaults=NULL"))
+    migrate("downgrade", "0034")
+    assert "workspace_defaults" not in {col["name"] for col in inspect(engine).get_columns("teams")}
+    engine.dispose()
+
+
 def test_membership_tags_upgrade_preserves_legacy_membership(tmp_path):
     import pytest
 

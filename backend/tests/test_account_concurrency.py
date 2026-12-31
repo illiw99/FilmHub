@@ -1036,3 +1036,26 @@ def test_staff_revocation_wins_against_queued_upload_and_stale_manager(app_clien
     with sessions() as db:
         assert not db.scalar(select(Film))
         assert not list(config.MEDIA_ROOT.iterdir())
+
+
+def test_workspace_edits_from_two_managers_serialize_at_revision_zero(app_clients):
+    _, sessions, admin, manager, _, _ = app_clients
+    appoint(admin, "owner", "coach1")
+    path = "/api/workspaces"
+    defaults = admin.get(path).json()
+    assert defaults == manager.get(path).json() and defaults["revision"] == 0
+    edits = [
+        {**defaults, role: {"start": "sessions", "tools": []}} for role in ("player", "analyst")
+    ]
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        writes = [
+            pool.submit(client.put, path, headers=ORIGIN, json=payload)
+            for client, payload in zip((admin, manager), edits)
+        ]
+        results = [job.result(timeout=10) for job in writes]
+    assert sorted(result.status_code for result in results) == [200, 409]
+    winner = next(result.json() for result in results if result.status_code == 200)
+    assert winner["revision"] == 1
+    assert {**winner, "revision": 0} in edits
+    with sessions() as db:
+        assert db.get(Team, INITIAL_TEAM).workspace_defaults == winner

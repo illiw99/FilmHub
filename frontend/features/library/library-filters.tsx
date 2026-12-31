@@ -1,4 +1,5 @@
 "use client";
+import { useWorkspace } from "../studio/workspaces";
 import { useFields, useCustomChips, type CustomValues } from "../studio/fields";
 import { useId, useRef, useState } from "react";
 import ActionIcon from "../../components/action-icon";
@@ -74,6 +75,7 @@ export default function LibraryFilters({
   onToggleBreakdown,
 }: Props) {
   const { terms } = useFields();
+  const { tools } = useWorkspace();
   const { t, locale } = useLocale();
   const id = useId();
   const [panel, setPanel] = useState<"filters" | "saved" | null>(null);
@@ -218,17 +220,19 @@ export default function LibraryFilters({
             <span>{t("Filter presets")}</span>
           </button>
         )}
-        <button
-          type="button"
-          className="secondary libraryBreakdownToggle"
-          aria-pressed={breakdown}
-          aria-label={t("Breakdown")}
-          title={t("Breakdown")}
-          onClick={onToggleBreakdown}
-        >
-          <ActionIcon name="breakdown" />
-          <span>{t("Breakdown")}</span>
-        </button>
+        {tools.includes("breakdown") && (
+          <button
+            type="button"
+            className="secondary libraryBreakdownToggle"
+            aria-pressed={breakdown}
+            aria-label={t("Breakdown")}
+            title={t("Breakdown")}
+            onClick={onToggleBreakdown}
+          >
+            <ActionIcon name="breakdown" />
+            <span>{t("Breakdown")}</span>
+          </button>
+        )}
         <span className="libraryResultCount" role="status">
           {resultCount !== null &&
             `${resultCount} ${resultCount === 1 ? (locale === "de" ? "Clip" : "clip") : locale === "de" ? "Clips" : "clips"}`}

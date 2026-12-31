@@ -1,3 +1,4 @@
+import { validWorkspace } from "../features/studio/workspaces";
 import { validValues } from "./play-fields";
 import { teamRoles, type Film, type Game, type Identity } from "./types";
 
@@ -6,6 +7,8 @@ import { teamRoles, type Film, type Game, type Identity } from "./types";
 export function validIdentity(me: Identity) {
   return (
     !!me &&
+    (me.workspace == null ||
+      (Number.isInteger(me.workspace.revision) && validWorkspace(me.workspace))) &&
     (me.staff_access == null ||
       (me.role === "player" &&
         me.mode === "accounts" &&

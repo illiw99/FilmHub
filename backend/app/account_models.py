@@ -57,6 +57,8 @@ class OrganizationAdmin(Base):
 
 class Team(Branding, Base):
     __tablename__ = "teams"
+    # Presentation stays with this team, even when film or memberships move.
+    workspace_defaults: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), deferred=True)
     members_can_edit_stats: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=false()
     )

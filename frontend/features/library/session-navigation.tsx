@@ -1,4 +1,5 @@
 "use client";
+import { useWorkspace } from "../studio/workspaces";
 
 import { useEffect, useState, type ReactNode } from "react";
 import { useFields } from "../studio/fields";
@@ -37,7 +38,8 @@ export default function SessionNavigation({
 }) {
   const { t, locale } = useLocale();
   const { terms } = useFields();
-  const breakdown = grouped && (
+  const { tools } = useWorkspace();
+  const breakdown = grouped && tools.includes("breakdown") && (
     <button
       type="button"
       className="sessionBreakdown"
@@ -64,17 +66,19 @@ export default function SessionNavigation({
           <button type="button" aria-pressed={view === "data"} onClick={() => onSelect("data")}>
             {locale === "de" ? t("Play data") : terms.singular + " data"}
           </button>
-          <button
-            type="button"
-            aria-pressed={view === "comments"}
-            onClick={() => onSelect("comments")}
-          >
-            {t("Discussion")}
-          </button>
+          {tools.includes("comments") && (
+            <button
+              type="button"
+              aria-pressed={view === "comments"}
+              onClick={() => onSelect("comments")}
+            >
+              {t("Discussion")}
+            </button>
+          )}
         </>
       )}
       {!compact && breakdown}
-      {grouped && (
+      {grouped && tools.includes("stats") && (
         <button type="button" aria-pressed={view === "stats"} onClick={() => onSelect("stats")}>
           {t("Stats")}
         </button>

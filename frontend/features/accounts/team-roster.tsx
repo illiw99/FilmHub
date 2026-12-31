@@ -1,4 +1,5 @@
 "use client";
+import WorkspaceManager from "../studio/workspace-manager";
 import { StaffAssignments } from "../studio/staff";
 import { useEffect, useState, type FormEvent } from "react";
 import ActionIcon from "../../components/action-icon";
@@ -177,6 +178,7 @@ export default function TeamRoster({
         </p>
       )}
       {!readOnly && !pending && !error && <StaffAssignments api={api} members={members} />}
+      {!readOnly && <WorkspaceManager api={api} />}
       {members.map((member) => (
         <div className="adminMembershipRow" key={member.membership_id}>
           <strong>{member.name}</strong>

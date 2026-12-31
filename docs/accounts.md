@@ -17,7 +17,7 @@ and role on each request, including video playback.
 
 - Open the team dropdown beside **Film Hub**. The check marks the current team;
   **Default team** marks the one that opens at sign-in. Choose a team to open
-  its **Sessions**. Finish uploads and save edits before switching.
+  its starting view, usually **Sessions**. Finish uploads and save edits before switching.
 - Under **My profile → Preferences → Default team**, choose the team that should
   open on your next sign-in. This setting follows the account across devices.
   Changing it does not switch the team you are currently watching.
@@ -83,6 +83,28 @@ their own IDs and need new assignments. The server checks new requests,
 including video ranges and CSV exports. An open film room rechecks on
 focus and every ten seconds while visible. Revocation cannot recall
 files already downloaded.
+
+### Role workspaces
+
+Open **Team members → Team roster → Role workspaces** as a club manager.
+Choose a role, select its tools and choose the starting view. You can edit
+several roles before saving. **Reset this role** restores Sessions and
+the default tools for the selected role. Save to apply it.
+
+- Managers share the Coach view and retain access to team settings.
+  Player covers ordinary team members. Assigned analysts have their own
+  view. An upload-only operator always opens the assigned upload screen.
+- **Clips** controls the cross-session library. For a Breakdown start,
+  enable both Clips and Breakdown. Inside a session, playback and play
+  data remain available. **Manage videos** and **Add clips** are separate
+  coach tools.
+- Your starting view applies when opening the home address or changing
+  teams. A permitted link opens its requested view. If the view is
+  hidden, a session link keeps its clip and a library link opens Sessions.
+
+Tool choices change navigation. Use **Session access**, team roles and the
+member editing setting to control actual access. For example, hiding Add
+clips leaves a coach's existing upload permission intact.
 
 ### Setup and upgrade
 

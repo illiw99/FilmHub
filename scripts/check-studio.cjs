@@ -623,7 +623,7 @@ async function staffScenarios(browser) {
     })
   ).json();
   await manager.goto(base + "/profile/team");
-  const panel = manager.locator(".staffAssignments");
+  const panel = manager.locator(".staffAssignments:not(.workspaceManager)");
   await panel.locator("summary").click();
   async function assign(id, mode, session) {
     await combo(panel, "Member").selectOption(id);
@@ -810,6 +810,155 @@ async function staffScenarios(browser) {
   );
 }
 
+async function workspaceScenarios(browser) {
+  const headers = { Origin: base };
+  const manager = await login(browser, "manager", true);
+  const films = await get(manager, "/api/films");
+  const play = films.find((film) => film.formation === "Trips");
+  const assigned = (await get(manager, "/api/staff")).find(
+    (item) => item.membership_id === "analyst",
+  );
+  const grant = async (mode, revision) => {
+    const response = await manager.request.put(api + "/api/staff/analyst", {
+      headers,
+      data: {
+        mode,
+        game_ids: mode === "member" ? [] : [play.game_id],
+        revision,
+      },
+    });
+    assert.equal(response.status(), 200, await response.text());
+    return response.json();
+  };
+  const granted = await grant("analyst", assigned.revision);
+  await manager.goto(base + "/profile/team");
+  const panel = manager.locator(".workspaceManager");
+  await manager.route(
+    api + "/api/workspaces",
+    (route) => route.fulfill({ status: 503 }),
+    { times: 1 },
+  );
+  await panel.locator("summary").tap();
+  await panel
+    .getByRole("alert")
+    .filter({ hasText: "Could not load workspaces." })
+    .waitFor();
+  await button(panel, "Retry").tap();
+  async function configure(role, start, hidden) {
+    await combo(panel, "Team role").selectOption(role);
+    await combo(panel, "Starting view").selectOption(start);
+    for (const name of hidden)
+      await panel.getByRole("checkbox", { name, exact: true }).uncheck();
+  }
+  await configure("coach", "videos", ["Add clips"]);
+  await configure("analyst", "breakdown", ["Export CSV"]);
+  await configure("player", "clips", ["Stats", "Discussion", "Breakdown"]);
+  await manager.getByLabel("Language").selectOption("de");
+  assert.equal(await combo(panel, "Startansicht").inputValue(), "clips");
+  assert.equal(
+    await panel.getByRole("checkbox", { name: "Auswertung" }).isChecked(),
+    false,
+  );
+  assert.ok(await fits(manager));
+  await manager.getByLabel("Sprache").selectOption("en");
+  if (process.env.STUDIO_SCREENSHOTS)
+    await panel.screenshot({
+      path: process.env.STUDIO_SCREENSHOTS + "/workspaces.png",
+    });
+  assert.ok(await fits(manager));
+  await button(panel, "Save workspaces").tap();
+  await panel.getByText("Workspaces saved.").waitFor();
+  const flag = await login(browser, "flag");
+  await flag.goto(base);
+  await flag.waitForURL(base + "/?view=videos");
+  await flag.locator("#library-tab-videos[aria-selected=true]").waitFor();
+  await flag.goto(base + "/sessions/" + play.game_id + "?play=" + play.id);
+  await watch(flag, play.id);
+  assert.equal(await button(flag, "Add clips").count(), 0);
+  await button(flag, "Stats").click();
+  await flag.goBack();
+  await watch(flag, play.id);
+  const analyst = await login(browser, "analyst");
+  await analyst.goto(base);
+  await analyst.waitForURL(base + "/?view=breakdown");
+  await analyst.locator(".libraryBreakdownToggle[aria-pressed=true]").waitFor();
+  assert.equal(await button(analyst, "Export clips as CSV").count(), 0);
+  assert.equal(await analyst.locator("#library-tab-videos").count(), 0);
+  assert.equal(
+    (
+      await analyst.request.put(api + "/api/workspaces", {
+        headers,
+        data: await get(manager, "/api/workspaces"),
+      })
+    ).status(),
+    403,
+  );
+  const viewer = await login(browser, "coach", true);
+  await viewer.goto(base);
+  await viewer.locator(".teamTrigger").tap();
+  await viewer.locator("button.teamChoice:not([aria-current])").tap();
+  await viewer.waitForURL(base + "/?view=clips");
+  await viewer.locator("#library-tab-plays[aria-selected=true]").waitFor();
+  assert.equal(await button(viewer, "Breakdown").count(), 0);
+  assert.equal(await viewer.locator("#library-tab-videos").count(), 0);
+  const session = base + "/sessions/" + play.game_id + "?play=" + play.id;
+  await viewer.goto(session + "&view=stats");
+  await watch(viewer, play.id);
+  await viewer.waitForURL(session);
+  assert.equal(await button(viewer, "Stats").count(), 0);
+  assert.equal(await button(viewer, "Discussion").count(), 0);
+  assert.equal(await button(viewer, "Breakdown").count(), 0);
+  assert.ok(await fits(viewer));
+  await grant("member", granted.revision);
+  await analyst.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await analyst.waitForURL(base + "/?view=clips");
+  await button(analyst, "Export clips as CSV").waitFor();
+  assert.equal(await button(analyst, "Breakdown").count(), 0);
+  await viewer.locator(".teamTrigger").tap();
+  await viewer.locator("button.teamChoice:not([aria-current])").tap();
+  await viewer.waitForURL(base + "/");
+  await viewer.locator("#library-tab-games[aria-selected=true]").waitFor();
+  await viewer.locator("#library-tab-videos").waitFor();
+  // Another manager changes the player defaults while the editor is still open.
+  const before = await get(manager, "/api/workspaces");
+  assert.equal(before.player.start, "clips");
+  const changed = await manager.request.put(api + "/api/workspaces", {
+    headers,
+    data: { ...before, player: { start: "sessions", tools: ["stats"] } },
+  });
+  assert.equal(changed.status(), 200);
+  await analyst.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await analyst.locator("#library-tab-games[aria-selected=true]").waitFor();
+  assert.equal(await analyst.locator("#library-tab-plays").count(), 0);
+  await button(panel, "Reset this role").tap();
+  await button(panel, "Save workspaces").tap();
+  await panel
+    .getByRole("alert")
+    .filter({ hasText: "Workspaces changed" })
+    .waitFor();
+  await button(panel, "Refresh").tap();
+  await panel.getByRole("checkbox", { name: "Stats", checked: true }).waitFor();
+  assert.equal(await combo(panel, "Starting view").inputValue(), "sessions");
+  assert.deepEqual((await get(manager, "/api/workspaces")).player.tools, [
+    "stats",
+  ]);
+  await button(panel, "Reset this role").tap();
+  await button(panel, "Save workspaces").tap();
+  await panel.getByText("Workspaces saved.").waitFor();
+  assert.ok(
+    (await get(manager, "/api/workspaces")).player.tools.includes("clips"),
+  );
+  await Promise.all([
+    viewer.close(),
+    flag.close(),
+    analyst.close(),
+    manager.close(),
+  ]);
+  console.log(
+    "PASS manager config, coach, analyst and player tools, team switch, role changes, direct links and Back",
+  );
+}
+
 async function run(browser) {
   const page = await login(browser, "coach");
   const [q1, q2, q3] = await get(page, "/api/films");
@@ -925,6 +1074,7 @@ async function run(browser) {
   await typedFields(browser, page, session, [q1, q2, q3]);
   await templateScenarios(browser, page, flag, [q1, q2, q3]);
   await staffScenarios(browser);
+  await workspaceScenarios(browser);
   assert.deepEqual(errors, []);
   console.log(
     "PASS typed values, defensive fields, QB grouping, Drill edits, reload, preset, Q1/Q3 replay and CSV, concurrent fields, retry, unique headers, mobile read-only and flag team separation",

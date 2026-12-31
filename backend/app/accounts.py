@@ -21,6 +21,7 @@ from .organization_memberships import ensure_affiliation, registration_scope
 from .models import TEAM_CONTENT, outside_session_trash, Film, PlayField, PlaybookOption
 from .template_names import check_template_merge
 from .staff_access import StaffAccess, invalidate_member, staff_access
+from .workspace_settings import ActiveWorkspace, active_workspace
 from .account_models import (
     INITIAL_TEAM,
     ORGANIZATION_AUDIT_PREFIXES,
@@ -173,6 +174,7 @@ class Identity(PersonalDetails):
     role: EffectiveRole | None
     can_edit_stats: bool = False
     staff_access: StaffAccess | None = None
+    workspace: ActiveWorkspace | None = None
     mode: str
     email: str = ""
     is_maintainer: bool = False
@@ -228,6 +230,7 @@ def profile_identity(user: Identity, db: Session):
             Organization.name.label("organization_name"),
             Team.color,
             Team.logo_version,
+            Team.workspace_defaults,
         )
         .join(Organization, Organization.id == Team.organization_id)
         .order_by(Organization.name, Organization.id, Team.name, Team.id)
@@ -285,6 +288,7 @@ def profile_identity(user: Identity, db: Session):
             "role": selected.role if selected else None,
             "can_edit_stats": can_edit_stats(active) if active else False,
             "staff_access": staff_access(db, active),
+            "workspace": active_workspace(active),
             "avatar_version": version,
         }
     )

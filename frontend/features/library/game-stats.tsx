@@ -1,3 +1,4 @@
+import { useWorkspace } from "../studio/workspaces";
 import { useExportCheck } from "../studio/access";
 import type { Profile } from "../studio/templates";
 import { downloadCsv } from "../studio/csv";
@@ -347,6 +348,7 @@ export default function GameStats({
   onSelect: (gameId: string, selection: StatSelection) => void;
 }) {
   const authorize = useExportCheck(api);
+  const { tools } = useWorkspace();
   const { compareId, percent } = settings;
   const { fields, profile, profileFor, loading, failed } = useFields();
   const { football } = profile;
@@ -569,27 +571,30 @@ export default function GameStats({
           </select>
         </label>
         <div className="reportActions">
-          <Button
-            variant="secondary"
-            aria-label={t("Export CSV")}
-            title={t("Export CSV")}
-            type="button"
-            disabled={authorize.busy}
-            onClick={() =>
-              void authorize.run(
-                films.filter(
-                  (film) =>
-                    columns.some((item) => item.id === film.game_id) && inReport(film, field, unit),
-                ),
-                exportReport,
-                columns.map((item) => item.id),
-              )
-            }
-          >
-            <ActionIcon name="download" />
-            <span>{t("Export CSV")}</span>
-          </Button>
-          {authorize.error && <p role="alert">{authorize.error}</p>}
+          {tools.includes("export") && (
+            <Button
+              variant="secondary"
+              aria-label={t("Export CSV")}
+              title={t("Export CSV")}
+              type="button"
+              disabled={authorize.busy}
+              onClick={() =>
+                void authorize.run(
+                  films.filter(
+                    (film) =>
+                      columns.some((item) => item.id === film.game_id) &&
+                      inReport(film, field, unit),
+                  ),
+                  exportReport,
+                  columns.map((item) => item.id),
+                )
+              }
+            >
+              <ActionIcon name="download" />
+              <span>{t("Export CSV")}</span>
+            </Button>
+          )}
+          {tools.includes("export") && authorize.error && <p role="alert">{authorize.error}</p>}
           <ReportHelp label={t("Reading the report")}>
             {football && (
               <>

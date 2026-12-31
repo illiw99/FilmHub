@@ -1,4 +1,5 @@
 "use client";
+import { useWorkspace } from "../studio/workspaces";
 import {
   TeamFieldControl,
   customKey,
@@ -110,6 +111,7 @@ export default function PlayMetadata({
   deletingFilms: Set<string>;
 }) {
   const { t, locale } = useLocale();
+  const { tools } = useWorkspace();
   const { options, add, remove, error: optionsError } = usePlaybookOptions(api);
   const [presets, setPresets] = useState<PlayPreset[]>([]);
   useEffect(() => {
@@ -148,9 +150,9 @@ export default function PlayMetadata({
         : saveState;
   const [section, setTab] = useState<"General" | "Offense" | "Defense" | "Discussion">("General");
   const tab =
-    compactPanel === "comments"
+    tools.includes("comments") && compactPanel === "comments"
       ? "Discussion"
-      : (compactPanel && section === "Discussion") ||
+      : ((compactPanel || !tools.includes("comments")) && section === "Discussion") ||
           (!football && (section === "Offense" || section === "Defense"))
         ? "General"
         : section;
@@ -454,7 +456,9 @@ export default function PlayMetadata({
               [
                 "General",
                 ...(football ? ["Offense" as const, "Defense" as const] : []),
-                ...(!focusedEntry && !compactPanel ? ["Discussion" as const] : []),
+                ...(!focusedEntry && !compactPanel && tools.includes("comments")
+                  ? ["Discussion" as const]
+                  : []),
               ] as const
             ).map((name) => (
               <button
@@ -697,7 +701,7 @@ export default function PlayMetadata({
           )}
         </fieldset>
       </form>
-      {!focusedEntry && (
+      {!focusedEntry && tools.includes("comments") && (
         <div className="playCommentsPanel" hidden={tab !== "Discussion"}>
           <PlayComments
             readOnly={readOnlyDiscussion}

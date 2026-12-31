@@ -1,4 +1,5 @@
 "use client";
+import { useWorkspace } from "../studio/workspaces";
 import { FieldManager, useFields, matchesCustom } from "../studio/fields";
 import { useExportCheck } from "../studio/access";
 import { exportPlays } from "../studio/csv";
@@ -67,6 +68,7 @@ export default function AllPlays({
 }) {
   const { t } = useLocale();
   const authorize = useExportCheck(api);
+  const { tools } = useWorkspace();
   const { fields, ready, profileFor, terms } = useFields();
   const [mediaErrorId, setMediaErrorId] = useState<string | null>(null);
   const [playIntent, setPlayIntent] = useState(false);
@@ -172,17 +174,19 @@ export default function AllPlays({
       />
       <div className="studioTools">
         {canEdit && <FieldManager />}
-        <button
-          type="button"
-          className="secondary"
-          disabled={!visible.length || !ready || loading || authorize.busy}
-          onClick={() =>
-            void authorize.run(visible, () => exportPlays(visible, fields, profileFor))
-          }
-        >
-          {t("Export clips as CSV")}
-        </button>
-        {authorize.error && <p role="alert">{authorize.error}</p>}
+        {tools.includes("export") && (
+          <button
+            type="button"
+            className="secondary"
+            disabled={!visible.length || !ready || loading || authorize.busy}
+            onClick={() =>
+              void authorize.run(visible, () => exportPlays(visible, fields, profileFor))
+            }
+          >
+            {t("Export clips as CSV")}
+          </button>
+        )}
+        {tools.includes("export") && authorize.error && <p role="alert">{authorize.error}</p>}
       </div>
       {error && (
         <div role="alert" className="notice error">
@@ -202,7 +206,11 @@ export default function AllPlays({
       ) : !hasClips && !error ? (
         <EmptyState
           title={t("No clips yet.")}
-          hint={t(canEdit ? "Open a session to add clips." : "Your team’s clips will appear here.")}
+          hint={t(
+            canEdit && tools.includes("upload")
+              ? "Open a session to add clips."
+              : "Your team’s clips will appear here.",
+          )}
         >
           <button type="button" className="secondary" onClick={onSessions}>
             {t("Back to Sessions")}
@@ -217,7 +225,7 @@ export default function AllPlays({
           games={games}
           api={api}
           canEdit={canEditStats}
-          canUpload={canEdit}
+          canUpload={canEdit && tools.includes("upload")}
           draftStore={draftStore}
           onUpdated={onUpdated}
           onSelect={(id) => {

@@ -1,4 +1,5 @@
 "use client";
+import { allowedLocation, resolveWorkspace, WorkspaceContext } from "../features/studio/workspaces";
 
 import { accessKey, useAccessChanges } from "../features/studio/access";
 import { UploadDesk, type UploadTarget } from "../features/studio/staff";
@@ -252,7 +253,9 @@ function FilmRoom({
   const [identity, setIdentity] = useState<Identity | null>(null);
   const [targets, setTargets] = useState<UploadTarget[]>([]);
   const [uploadTarget, setUploadTarget] = useState("");
-  useAccessChanges(api, identity, leaveTeam);
+  useAccessChanges(api, identity, leaveTeam, (workspace) => {
+    if (!busy && !pendingUploads) setIdentity((current) => current && { ...current, workspace });
+  });
   const [teamChanged, setTeamChanged] = useState(false);
   const [teamPending, setTeamPending] = useState(false);
   // Keep the access snapshot tied to the loaded films and upload targets.
@@ -309,6 +312,10 @@ function FilmRoom({
     : null;
   const uploadOnly = identity?.staff_access?.mode === "upload";
   const coach = identity?.role === "coach" || identity?.role === "manager";
+  const workspace = useMemo(() => resolveWorkspace(identity), [identity]);
+  const canUpload = coach && workspace.tools.includes("upload");
+  const showVideos = coach && workspace.tools.includes("videos");
+  const showLibraryClips = workspace.tools.includes("clips");
   const canEditStats = coach || identity?.can_edit_stats === true;
   const organizationAdmin = identity?.organizations?.some((org) => org.is_admin);
   const canManageClubs =
@@ -654,6 +661,13 @@ function FilmRoom({
   );
 
   function applyLocation(location: FilmLocation, restore = false) {
+    if (identity && !accountPath()) {
+      const allowed = allowedLocation(location, workspace);
+      if (allowed !== location) {
+        location = allowed;
+        writeFilmLocation(location, "replace");
+      }
+    }
     profileOrigin.current = null;
     setAccountPage(accountPath());
     setLibraryEditor(null);
@@ -881,18 +895,28 @@ function FilmRoom({
   }, []);
 
   useEffect(() => {
-    if (
-      !navigationReady ||
-      !identity ||
-      accountPage ||
-      screen !== "library" ||
-      libraryTab !== "videos" ||
-      coach
-    )
-      return;
-    setLibraryTab("games");
-    writeFilmLocation({ screen: "library", gameId: "", selectedId: null }, "replace");
-  }, [navigationReady, identity, accountPage, screen, libraryTab, coach]);
+    if (!navigationReady || !identity || accountPage || uploadOnly) return;
+    const current = readFilmLocation(new URL(window.location.href));
+    const allowed = allowedLocation(current, workspace);
+    if (current !== allowed) {
+      writeFilmLocation(allowed, "replace");
+      if (allowed.screen === "library") {
+        setLibraryTab("games");
+        setLibraryBreakdown(false);
+      } else setGameView("clips");
+    }
+    if (!canUpload) setShowUpload(false);
+  }, [
+    navigationReady,
+    identity,
+    accountPage,
+    screen,
+    libraryTab,
+    gameView,
+    workspace,
+    canUpload,
+    uploadOnly,
+  ]);
 
   useEffect(() => {
     if (!accountPage && libraryTab === "playbook") setPlaybookMounted(true);
@@ -1024,6 +1048,7 @@ function FilmRoom({
   ]);
 
   const reviewView =
+    (gameView !== "clips" && gameView !== "data" && !workspace.tools.includes(gameView)) ||
     (compact && wideView) ||
     ((gameView === "data" || gameView === "comments") && (!compact || !currentFilm))
       ? "clips"
@@ -1237,6 +1262,20 @@ function FilmRoom({
     )
       throw new Error(t("Could not load the library. Check the API and database migrations."));
     if (snapshot === revision.current) {
+      // Honor direct links and browser history. The team default applies to a fresh landing only.
+      if (!identity && location.pathname === "/" && !location.search && !location.hash) {
+        const { start } = resolveWorkspace(me);
+        if (start !== "sessions") {
+          const next: FilmLocation = {
+            screen: "library",
+            gameId: "",
+            selectedId: null,
+            view: start,
+          };
+          writeFilmLocation(next, "replace");
+          applyLocation(next);
+        }
+      }
       // Only reveal the signed-in workspace once both collections are usable.
       setIdentity(me);
       setNeedsLogin(false);
@@ -1742,7 +1781,7 @@ function FilmRoom({
         films={plays.filter((film) => film.status !== "deleting")}
         gameId={game.id}
         canEdit={canEditStats}
-        canUpload={coach}
+        canUpload={canUpload}
         draftStore={scoutDraftStore}
         onUpdated={assignedPlays}
         onSelect={(id) => {
@@ -2187,20 +2226,22 @@ function FilmRoom({
               >
                 {t("Sessions")}
               </button>
-              <button
-                type="button"
-                role="tab"
-                id="library-tab-plays"
-                aria-controls="library-panel-plays"
-                tabIndex={libraryTab === "plays" ? 0 : -1}
-                className="allPlaysTab"
-                disabled={playbookBusy || busy}
-                aria-selected={libraryTab === "plays"}
-                onClick={() => chooseLibraryTab("plays")}
-              >
-                {t("Clips")}
-              </button>
-              {coach && (
+              {showLibraryClips && (
+                <button
+                  type="button"
+                  role="tab"
+                  id="library-tab-plays"
+                  aria-controls="library-panel-plays"
+                  tabIndex={libraryTab === "plays" ? 0 : -1}
+                  className="allPlaysTab"
+                  disabled={playbookBusy || busy}
+                  aria-selected={libraryTab === "plays"}
+                  onClick={() => chooseLibraryTab("plays")}
+                >
+                  {t("Clips")}
+                </button>
+              )}
+              {showVideos && (
                 <button
                   type="button"
                   role="tab"
@@ -2225,10 +2266,10 @@ function FilmRoom({
               aria-labelledby="library-tab-plays"
               hidden={libraryTab !== "plays"}
             >
-              {libraryTab === "plays" && (
+              {showLibraryClips && libraryTab === "plays" && (
                 <AllPlays
                   scoped={!!identity.staff_access}
-                  breakdown={libraryBreakdown}
+                  breakdown={libraryBreakdown && workspace.tools.includes("breakdown")}
                   setBreakdown={(active) => openLibraryView(active ? "breakdown" : "clips")}
                   workbookGroup={workbookGroup}
                   onGroup={(group) => openLibraryView("breakdown", group)}
@@ -2313,7 +2354,7 @@ function FilmRoom({
                                 return;
                               }
                               selectGame(session.id);
-                              setShowUpload(true);
+                              setShowUpload(canUpload);
                               setMessage("");
                             }}
                           />
@@ -2620,7 +2661,7 @@ function FilmRoom({
               </div>
               <div className="watchHeaderActions">
                 {compact && editSession}
-                {coach && (plays.length > 0 || !!report || missingSession) && (
+                {canUpload && (plays.length > 0 || !!report || missingSession) && (
                   <button
                     className="secondary uploadIconButton"
                     disabled={!api || loading || busy || missingSession}
@@ -2704,7 +2745,7 @@ function FilmRoom({
                 />
               </SessionDialog>
             )}
-            {coach && !missingSession && (
+            {canUpload && !missingSession && (
               <section
                 id="add-plays-panel"
                 className="libraryDetails watchUpload"
@@ -2770,12 +2811,12 @@ function FilmRoom({
               (!showUpload && (
                 <EmptyState
                   title={t(
-                    coach
+                    canUpload
                       ? "No clips yet. Add clips to start watching."
                       : "No clips in this session yet.",
                   )}
                 >
-                  {coach ? (
+                  {canUpload ? (
                     <button
                       type="button"
                       className="primary"
@@ -3270,7 +3311,7 @@ function FilmRoom({
           />
         </div>
       )}
-      {coach && (
+      {showVideos && (
         <div
           role="tabpanel"
           id="library-panel-videos"
@@ -3305,5 +3346,9 @@ function FilmRoom({
       )}
     </main>
   );
-  return <FieldContext.Provider value={fieldCatalog}>{room}</FieldContext.Provider>;
+  return (
+    <WorkspaceContext.Provider value={workspace}>
+      <FieldContext.Provider value={fieldCatalog}>{room}</FieldContext.Provider>
+    </WorkspaceContext.Provider>
+  );
 }

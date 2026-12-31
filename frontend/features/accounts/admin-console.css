@@ -1050,7 +1050,7 @@ html:has(.adminMemberships[open]) {
 .teamManagement .issuedLink {
   margin-top: 12px;
 }
-.teamManagement .teamRoster select {
+.teamManagement .teamRoster .adminMembershipRow select {
   max-width: 108px;
 }
 .teamManagement .teamRoster .adminStatus {

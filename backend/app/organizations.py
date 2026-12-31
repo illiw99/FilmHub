@@ -42,6 +42,7 @@ from .accounts import (
 from .avatars import read_logo
 from .db import get_db
 from .organization_memberships import ensure_affiliation
+from .staff_access import revoke_assignments
 from .team_trash import detach_members, retention_dates, change_retention
 from .models import TEAM_CONTENT
 from .team_memberships import (
@@ -375,6 +376,7 @@ def change_team(
             )
         )
         db.execute(delete(TeamJoinCode).where(TeamJoinCode.team_id == team_id))
+        revoke_assignments(db, team_id)
         audit(
             db,
             actor.user_id,

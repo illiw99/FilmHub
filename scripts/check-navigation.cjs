@@ -72,6 +72,7 @@ async function fixture(t, signedIn = true, role = 'coach', hasTouch = false) {
     if (path === '/auth/accept-invite') { signedIn = true; return route.fulfill({ json: identity }); }
     if (path === '/auth/reset-password') return route.fulfill({ json: { ok: true } });
     if (path === '/auth/logout') { signedIn = false; return route.fulfill({ json: { ok: true } }); }
+    if (path === '/api/exports/check' && route.request().method()==='POST') return route.fulfill({ status:204 });
     if (path === '/api/templates') return route.fulfill({ json: {
       revision: 0, seasons: [], call_options: [],
       base: { football: true, terms: { en: { singular: 'Play', plural: 'Plays' }, de: { singular: 'Spielzug', plural: 'Spielzüge' } }, fields: {}, calls: {} }

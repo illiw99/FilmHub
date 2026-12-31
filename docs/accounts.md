@@ -63,6 +63,27 @@ Coaches and club managers can always edit. The API retains the value
 `player` for Member; `manager` describes effective club access, not an
 assignable team role. Development and proxy modes keep their single-library behavior.
 
+### Session access
+
+On the active team, a club manager can open **Team members → Team roster
+→ Session access**. Choose a member, set the access level, check the
+sessions, then **Save access**. Coaches and club managers keep their
+existing rights and cannot be assigned here.
+
+| Access level | Available actions |
+| --- | --- |
+| Upload only | Add local files to assigned sessions, one file per clip. Retrying a saved file gives a receipt. The operator cannot review film, import links or export data. |
+| Analyst | Watch, tag and export assigned film, even with member editing off. Discussions and drawings are read-only. Administration, uploads, shared filters and deleting clips remain unavailable. |
+| Member · full library | Restore normal team-wide membership, including the team's member editing setting. Confirmation is required. |
+
+Use **Clear assignments → Save access** to revoke access to every session
+while keeping the account restricted. A moved or trashed session loses
+its assignments. Restoring it does not restore grants. Session copies have
+their own IDs and need new assignments. The server checks new requests,
+including video ranges and CSV exports. An open film room rechecks on
+focus and every ten seconds while visible. Revocation cannot recall
+files already downloaded.
+
 ### Setup and upgrade
 
 1. Back up the database and media before upgrading. Migration `0023` creates

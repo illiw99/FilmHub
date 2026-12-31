@@ -1,3 +1,4 @@
+import { useExportCheck } from "../studio/access";
 import type { Profile } from "../studio/templates";
 import { downloadCsv } from "../studio/csv";
 import {
@@ -329,6 +330,7 @@ export const defaultReport: ReportSettings = {
 };
 
 export default function GameStats({
+  api,
   settings,
   onSettings,
   films,
@@ -336,6 +338,7 @@ export default function GameStats({
   games,
   onSelect,
 }: {
+  api: string;
   settings: ReportSettings;
   onSettings: (next: ReportSettings) => void;
   films: Film[];
@@ -343,6 +346,7 @@ export default function GameStats({
   games: Game[];
   onSelect: (gameId: string, selection: StatSelection) => void;
 }) {
+  const authorize = useExportCheck(api);
   const { compareId, percent } = settings;
   const { fields, profile, profileFor, loading, failed } = useFields();
   const { football } = profile;
@@ -570,11 +574,22 @@ export default function GameStats({
             aria-label={t("Export CSV")}
             title={t("Export CSV")}
             type="button"
-            onClick={exportReport}
+            disabled={authorize.busy}
+            onClick={() =>
+              void authorize.run(
+                films.filter(
+                  (film) =>
+                    columns.some((item) => item.id === film.game_id) && inReport(film, field, unit),
+                ),
+                exportReport,
+                columns.map((item) => item.id),
+              )
+            }
           >
             <ActionIcon name="download" />
             <span>{t("Export CSV")}</span>
           </Button>
+          {authorize.error && <p role="alert">{authorize.error}</p>}
           <ReportHelp label={t("Reading the report")}>
             {football && (
               <>

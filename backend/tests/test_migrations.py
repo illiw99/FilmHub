@@ -7,6 +7,8 @@ from sqlalchemy import BigInteger, create_engine, inspect, text
 
 
 def test_membership_tags_upgrade_preserves_legacy_membership(tmp_path):
+    import pytest
+
     url = f"sqlite:///{tmp_path / 'memberships.db'}"
     env = {**os.environ, "DATABASE_URL": url}
     backend = Path(__file__).resolve().parents[1]
@@ -28,9 +30,25 @@ def test_membership_tags_upgrade_preserves_legacy_membership(tmp_path):
             )
         )
     migrate("upgrade", "head")
-    with engine.connect() as db:
-        row = db.execute(text("SELECT role,tags,tags_version FROM memberships WHERE id='m'")).one()
+    with engine.begin() as db:
+        row = db.execute(
+            text(
+                "SELECT role,tags,tags_version,staff_mode,staff_revision FROM memberships WHERE id='m'"
+            )
+        ).one()
         assert row.role == "coach" and json.loads(row.tags) == [] and row.tags_version == 0
+        assert row.staff_mode == "member" and row.staff_revision == 0
+        assert {fk["referred_table"] for fk in inspect(db).get_foreign_keys("staff_games")} == {
+            "memberships",
+            "games",
+        }
+        db.execute(text("UPDATE memberships SET role='player',staff_mode='upload' WHERE id='m'"))
+    with pytest.raises(subprocess.CalledProcessError):
+        migrate("downgrade", "0033")
+    with engine.begin() as db:
+        assert db.scalar(text("SELECT staff_mode FROM memberships WHERE id='m'")) == "upload"
+        db.execute(text("UPDATE memberships SET role='coach',staff_mode='member' WHERE id='m'"))
+    engine.dispose()
     migrate("downgrade", "0017")
     with engine.connect() as db:
         assert db.execute(text("SELECT role FROM memberships WHERE id='m'")).scalar() == "coach"

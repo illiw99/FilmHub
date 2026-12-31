@@ -20,6 +20,7 @@ from .db import get_db
 from .organization_memberships import ensure_affiliation, registration_scope
 from .models import TEAM_CONTENT, outside_session_trash, Film, PlayField, PlaybookOption
 from .template_names import check_template_merge
+from .staff_access import StaffAccess, invalidate_member, staff_access
 from .account_models import (
     INITIAL_TEAM,
     ORGANIZATION_AUDIT_PREFIXES,
@@ -171,6 +172,7 @@ class Identity(PersonalDetails):
     username: str
     role: EffectiveRole | None
     can_edit_stats: bool = False
+    staff_access: StaffAccess | None = None
     mode: str
     email: str = ""
     is_maintainer: bool = False
@@ -189,6 +191,10 @@ class Identity(PersonalDetails):
     @property
     def can_coach(self):
         return self.role in ("coach", "manager")
+
+    @property
+    def upload_only(self):
+        return self.staff_access is not None and self.staff_access.mode == "upload"
 
     def avatar_owner(self) -> dict[str, str]:
         if self.mode == "accounts":
@@ -268,6 +274,7 @@ def profile_identity(user: Identity, db: Session):
         )
     )
     selected = by_team.get(user.team_id) or by_team.get(default)
+    active = next((row for row in access if selected and row.team_id == selected.team_id), None)
     return user.model_copy(
         update={
             "memberships": memberships,
@@ -276,7 +283,8 @@ def profile_identity(user: Identity, db: Session):
             "team_id": selected.team_id if selected else None,
             "team_name": selected.team_name if selected else None,
             "role": selected.role if selected else None,
-            "can_edit_stats": can_edit_stats(selected) if selected else False,
+            "can_edit_stats": can_edit_stats(active) if active else False,
+            "staff_access": staff_access(db, active),
             "avatar_version": version,
         }
     )
@@ -323,6 +331,9 @@ def effective_teams(user_id, *, include_hidden=False):
             Team.id.label("team_id"),
             case((manager, "manager"), else_=Membership.role).label("role"),
             Team.members_can_edit_stats,
+            Membership.id.label("membership_id"),
+            Membership.staff_mode,
+            Membership.staff_revision,
             assigned.label("assigned"),
         )
         .select_from(Team)
@@ -338,7 +349,11 @@ def effective_teams(user_id, *, include_hidden=False):
 
 
 def can_edit_stats(access):
-    return access.role in ("coach", "manager") or access.members_can_edit_stats
+    if access.role in ("coach", "manager"):
+        return True
+    if access.staff_mode != "member":
+        return access.staff_mode == "analyst"
+    return access.members_can_edit_stats
 
 
 def preferred_membership(db, user, active_team_id=None):
@@ -363,6 +378,7 @@ def signed_in_identity(db, user, active_team_id=None):
         **personal_details(user),
         role=membership.role if membership else None,
         can_edit_stats=can_edit_stats(membership) if membership else False,
+        staff_access=staff_access(db, membership),
         mode="accounts",
         email=user.email,
         is_maintainer=user.is_maintainer,
@@ -956,6 +972,7 @@ def delete_team(
         # A merge never elevates an existing destination membership or replaces its tags.
         db.execute(delete(TeamJoinCode).where(TeamJoinCode.team_id == team_id))
         for member in source_members:
+            invalidate_member(db, member)
             if member.user_id in destination_members:
                 db.delete(member)
             else:
@@ -1519,6 +1536,8 @@ def change_user(
                 },
             )
         if membership:
+            if old_team != team_id or membership.role != role:
+                invalidate_member(db, membership)
             membership.role = role
             if old_team != team_id:
                 membership.tags = []

@@ -56,6 +56,7 @@ def seed():
         User,
         Membership,
         OrganizationMembership,
+        OrganizationAdmin,
         Team,
     )
     from app.accounts import password_hash
@@ -67,6 +68,9 @@ def seed():
             ("coach", "rallies", "coach"),
             ("member", "rallies", "player"),
             ("flag", INITIAL_TEAM, "coach"),
+            ("manager", INITIAL_TEAM, "player"),
+            ("operator", INITIAL_TEAM, "player"),
+            ("analyst", INITIAL_TEAM, "player"),
         ):
             db.add(
                 User(
@@ -80,6 +84,8 @@ def seed():
             db.flush()
             db.add(OrganizationMembership(organization_id=INITIAL_ORGANIZATION, user_id=user))
             db.add(Membership(id=user, user_id=user, team_id=team, role=role))
+        db.flush()
+        db.add(OrganizationAdmin(organization_id=INITIAL_ORGANIZATION, user_id="manager"))
         db.add(Membership(id="visitor", user_id="coach", team_id=INITIAL_TEAM, role="player"))
 
 
@@ -88,7 +94,7 @@ def fixtures(directory):
     from app.db import SessionLocal
     from app.models import Film
 
-    for number, color in enumerate(("red", "green", "blue"), 1):
+    for number, color in enumerate(("red", "green", "blue", "yellow"), 1):
         subprocess.run(
             [
                 FFMPEG_PATH,
@@ -174,6 +180,7 @@ def main():
             SMTP_HOST="",
             HEALTH_ALERT_EMAIL="",
             STUDIO_PASSWORD=secrets.token_urlsafe(24),
+            STUDIO_UPLOAD=str(directory / "4.webm"),
         )
         subprocess.run(
             [sys.executable, "-m", "alembic", "upgrade", "head"], cwd=BACKEND, check=True

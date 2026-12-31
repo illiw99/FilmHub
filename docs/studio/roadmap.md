@@ -75,8 +75,26 @@ returned the same two matches in the browser.
 
 ### 1.3 Access before workspace defaults
 
-- [ ] **J05 Scoped staff access · Must** — Allow an authorized manager to grant and revoke upload or tagging access to specific sessions. Demonstrate an upload-only operator and an assigned analyst. Enforce each action on the server, including media, imports, exports and direct API calls. Keep existing memberships, manager rights and the member editing toggle compatible.
+- [x] **J05 Scoped staff access · Must** — Allow an authorized manager to grant and revoke upload or tagging access to specific sessions. Demonstrate an upload-only operator and an assigned analyst. Enforce each action on the server, including media, imports, exports and direct API calls. Keep existing memberships, manager rights and the member editing toggle compatible.
 - [ ] **A10 Role-specific workspaces · Must** — Configure starting views and available tools for coaches, analysts and players. Recompute the workspace when team or access changes. Hiding or showing UI cannot grant access.
+
+**J05 — verified.** `scripts/check-studio.cjs` assigned two members and
+checked the manager screen at 375 px. A phone-sized operator could select only the
+assigned session. A direct upload returned a receipt with no film ID.
+An interrupted retry returned “Already saved” and left one clip.
+The analyst changed coverage on P1 and exported the assigned clips.
+Revoking access while an export was in flight returned 404 with no
+download. Opening the team menu immediately after revocation removed
+the playing video and the old upload target.
+
+`backend/tests/test_staff.py` and `test_account_concurrency.py` verified
+denials for foreign assignments, stale saves, uploads outside the session,
+pCloud imports, child records, media ranges, exports and configuration
+changes. A role change, move, team transfer, trash and restore could not
+reinstate old assignments. The member editing toggle remained independent.
+The 0034 upgrade retained existing roles. Independent correctness and
+quality review passed after correcting stale team menu refreshes and
+operator retry guidance.
 
 ### 1.4 Personal layouts
 

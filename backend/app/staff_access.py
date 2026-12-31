@@ -1,0 +1,68 @@
+"""Session assignments restrict a player membership until a manager restores it."""
+
+from typing import Literal
+
+from pydantic import BaseModel
+from sqlalchemy import delete, select, update
+from sqlalchemy.orm import Session
+
+from .account_models import Membership, StaffGame
+from .models import Game
+
+
+class StaffAccess(BaseModel):
+    mode: Literal["upload", "analyst"]
+    game_ids: list[str]
+    revision: int
+
+
+def active_assignments(team_id):
+    # Recheck both parent records even if a session has changed teams or gone to Trash.
+    return (
+        select(StaffGame.membership_id, StaffGame.game_id)
+        .join(Game, Game.id == StaffGame.game_id)
+        .join(Membership, Membership.id == StaffGame.membership_id)
+        .where(
+            Membership.team_id == team_id,
+            Game.team_id == team_id,
+            Game.deleted_at.is_(None),
+        )
+        .order_by(StaffGame.game_id)
+    )
+
+
+def staff_access(db: Session, access) -> StaffAccess | None:
+    if not access or access.role != "player" or access.staff_mode == "member":
+        return None
+    assignments = active_assignments(access.team_id).where(
+        StaffGame.membership_id == access.membership_id
+    )
+    return StaffAccess(
+        mode=access.staff_mode,
+        game_ids=[row.game_id for row in db.execute(assignments)],
+        revision=access.staff_revision,
+    )
+
+
+def invalidate_member(db: Session, member: Membership):
+    # Keep restricted mode with zero assignments on demotion or team transfer.
+    # Clearing the mode would silently restore full access.
+    if member.staff_mode != "member":
+        db.execute(delete(StaffGame).where(StaffGame.membership_id == member.id))
+    member.staff_revision += 1
+
+
+def revoke_assignments(db: Session, team_id: str, game_id: str | None = None):
+    # The caller already owns an exclusive team lock. Do not copy or reinstate
+    # authority on a moved, trashed or subsequently restored session.
+    members = select(Membership.id).where(Membership.team_id == team_id)
+    revoke = delete(StaffGame).where(StaffGame.membership_id.in_(members))
+    if game_id is not None:
+        revoke = revoke.where(StaffGame.game_id == game_id)
+    affected = set(db.scalars(revoke.returning(StaffGame.membership_id)))
+    if affected:
+        db.execute(
+            update(Membership)
+            .where(Membership.id.in_(affected))
+            .values(staff_revision=Membership.staff_revision + 1)
+        )

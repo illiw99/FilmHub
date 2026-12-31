@@ -2,6 +2,38 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
 const german = {
+  "Loading…": "Wird geladen…",
+  "Session access": "Zugriff auf Einheiten",
+  "Switch session": "Einheit wechseln",
+  "Files in this queue will need to be selected again. Continue?":
+    "Die Dateien dieser Warteschlange müssen erneut ausgewählt werden. Fortfahren?",
+  "Could not load session access.": "Zugriff auf Einheiten konnte nicht geladen werden.",
+  "Only members without coach or manager rights can be assigned.":
+    "Nur Mitglieder ohne Coach- oder Verwaltungsrechte können zugewiesen werden.",
+  "Restore member access": "Mitgliederrechte wiederherstellen",
+  "Restore access to the whole team library and normal member permissions?":
+    "Zugriff auf die gesamte Teambibliothek und normale Mitgliederrechte wiederherstellen?",
+  "Access level": "Zugriffsstufe",
+  "Member · full library": "Mitglied · gesamte Bibliothek",
+  "Upload only": "Nur hochladen",
+  Analyst: "Analyst",
+  "Upload local files to selected sessions without viewing film.":
+    "Lokale Dateien zu ausgewählten Einheiten hochladen, ohne Videos ansehen zu können.",
+  "Review and tag only the selected sessions.": "Nur ausgewählte Einheiten ansehen und auswerten.",
+  "Assigned sessions": "Zugewiesene Einheiten",
+  "Clear assignments": "Zuweisungen aufheben",
+  "No sessions selected. Saving removes all film and upload access.":
+    "Keine Einheiten ausgewählt. Speichern entzieht den Zugriff auf Videos und Uploads.",
+  "Save access": "Zugriff speichern",
+  "Access saved.": "Zugriff gespeichert.",
+  "Access changed. Reload before editing.":
+    "Der Zugriff wurde geändert. Lade die Daten vor der Bearbeitung neu.",
+  "Choose one file per clip. Your coach will review the uploaded film.":
+    "Wähle eine Datei pro Clip. Dein Coach sichtet die hochgeladenen Videos.",
+  "No sessions assigned.": "Keine Einheiten zugewiesen.",
+  "Could not verify film access. Refresh before exporting.":
+    "Videozugriff konnte nicht bestätigt werden. Aktualisiere die Seite vor dem Export.",
+
   "Previous version": "Vorherige Version",
   "Next version": "Nächste Version",
   "Current version": "Aktuelle Version",
@@ -928,6 +960,8 @@ const german = {
   "Could not open this pCloud link.": "pCloud-Link konnte nicht geöffnet werden.",
   "Connection lost. Check the library before retrying this file.":
     "Verbindung verloren. Prüfe die Bibliothek vor einem erneuten Versuch.",
+  "Connection lost. Retry the same file. Already saved files will be skipped.":
+    "Verbindung verloren. Versuche es mit derselben Datei erneut. Bereits gespeicherte Dateien werden übersprungen.",
   "Upload rejected. Check file type and size.": "Upload abgelehnt. Prüfe Dateityp und Größe.",
   "Upload rejected by the server or proxy. Check its upload limit.":
     "Upload vom Server oder Proxy abgelehnt. Prüfe das Upload-Limit.",

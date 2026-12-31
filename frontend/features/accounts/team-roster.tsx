@@ -1,4 +1,5 @@
 "use client";
+import { StaffAssignments } from "../studio/staff";
 import { useEffect, useState, type FormEvent } from "react";
 import ActionIcon from "../../components/action-icon";
 import { useConfirm } from "../../components/confirmation";
@@ -175,6 +176,7 @@ export default function TeamRoster({
           {t(error)}
         </p>
       )}
+      {!readOnly && !pending && !error && <StaffAssignments api={api} members={members} />}
       {members.map((member) => (
         <div className="adminMembershipRow" key={member.membership_id}>
           <strong>{member.name}</strong>

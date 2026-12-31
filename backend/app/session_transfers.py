@@ -19,6 +19,7 @@ from .db import get_db
 from .models import Clip, Comment, DrawingScene, Film, Game
 from .organizations import organization
 from .team_memberships import lock_selection
+from .staff_access import revoke_assignments
 
 router = APIRouter(prefix="/api/games/{game_id}", dependencies=[Depends(account_mode)])
 
@@ -183,6 +184,7 @@ def transfer_session(
                 result, count = copy_session(db, game, scope, destination, undo)
             else:
                 result = game_id
+                revoke_assignments(db, actor.team_id, game_id)
                 db.execute(
                     update(Game)
                     .where(Game.id == game_id, Game.team_id == actor.team_id)

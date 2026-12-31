@@ -85,7 +85,9 @@ def lock_preset(db, preset_id, revision):
 
 
 @router.get("", response_model=list[PresetOut])
-def list_presets(db: Session = Depends(get_db)):
+def list_presets(db: Session = Depends(get_db), user: Identity = Depends(identity)):
+    if user.staff_access is not None:
+        raise HTTPException(403, "Shared filter presets are unavailable for assigned staff.")
     return db.scalars(select(FilterPreset).order_by(FilterPreset.name, FilterPreset.id)).all()
 
 

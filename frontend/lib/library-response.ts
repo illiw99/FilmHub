@@ -6,6 +6,13 @@ import { teamRoles, type Film, type Game, type Identity } from "./types";
 export function validIdentity(me: Identity) {
   return (
     !!me &&
+    (me.staff_access == null ||
+      (me.role === "player" &&
+        me.mode === "accounts" &&
+        (me.staff_access.mode === "upload" || me.staff_access.mode === "analyst") &&
+        Number.isInteger(me.staff_access.revision) &&
+        Array.isArray(me.staff_access.game_ids) &&
+        me.staff_access.game_ids.every((id) => typeof id === "string" && id.length > 0))) &&
     typeof me.username === "string" &&
     ["accounts", "proxy", "development"].includes(me.mode) &&
     (me.role === null

@@ -983,3 +983,56 @@ def test_concurrent_template_updates_and_call_alias_reservation(app_clients):
     assert bool(catalog["base"]["calls"]) != any(
         item["value"] == "M" for item in catalog["call_options"]
     )
+
+
+def test_staff_revocation_wins_against_queued_upload_and_stale_manager(app_clients):
+    from app.models import Film, Game
+
+    engine, sessions, admin, member, second_manager, _ = app_clients
+    with sessions.begin() as db:
+        db.get(Membership, "coach1").role = "player"
+        db.add(Game(id="match", title="Match", team_id=INITIAL_TEAM))
+    appoint(admin, "owner", "coach2")
+    assert (
+        second_manager.put(
+            "/api/me/active-team", json={"team_id": INITIAL_TEAM}, headers=ORIGIN
+        ).status_code
+        == 200
+    )
+    path = "/api/staff/coach1"
+    initial = {"mode": "upload", "game_ids": ["match"], "revision": 0}
+    assert admin.put(path, json=initial, headers=ORIGIN).status_code == 200
+    stale_writer = threading.Event()
+    revoked = threading.Event()
+
+    @event.listens_for(engine, "before_cursor_execute")
+    def pause_upload(conn, cursor, statement, params, context, many):
+        sql = " ".join(statement.lower().split())
+        if sql.startswith("select teams.") and "for key share" in sql:
+            stale_writer.set()
+            assert revoked.wait(5)
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        upload = pool.submit(
+            member.post,
+            "/api/films",
+            headers=ORIGIN,
+            data={"title": "New", "game_id": "match"},
+            files={"video": ("upload.webm", b"data", "video/webm")},
+        )
+        assert stale_writer.wait(5)
+        changes = [
+            pool.submit(
+                client.put, path, headers=ORIGIN, json={"mode": mode, "game_ids": [], "revision": 1}
+            )
+            for client, mode in [(admin, "analyst"), (second_manager, "upload")]
+        ]
+        try:
+            assert sorted(job.result(timeout=10).status_code for job in changes) == [200, 409]
+        finally:
+            revoked.set()
+        assert upload.result(timeout=10).status_code == 409
+    assert member.get("/api/me").json()["staff_access"]["game_ids"] == []
+    with sessions() as db:
+        assert not db.scalar(select(Film))
+        assert not list(config.MEDIA_ROOT.iterdir())

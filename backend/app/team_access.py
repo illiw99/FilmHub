@@ -12,8 +12,13 @@ from .accounts import (
     lock_team_for_reference,
 )
 from .db import get_db as raw_db
+from .staff_access import staff_access
+from .team_memberships import lock_selection
 from .models import (
     TEAM_CONTENT,
+    Clip,
+    Comment,
+    DrawingScene,
     Film,
     Game,
     PlayField,
@@ -39,6 +44,19 @@ def scope_reads(state):
                 with_loader_criteria(Game, Game.deleted_at.is_(None), include_aliases=True),
                 with_loader_criteria(Film, outside_session_trash(), include_aliases=True),
             )
+        scope = state.session.info.get("staff_access")
+        if scope is not None:
+            state.statement = state.statement.options(
+                with_loader_criteria(Game, Game.id.in_(scope.game_ids), include_aliases=True),
+                with_loader_criteria(Film, Film.game_id.in_(scope.game_ids), include_aliases=True),
+            )
+            # A coach can reassign a play after the parent check but before its
+            # child query. Require the same visible parent in both statements.
+            visible = select(Film.id)
+            for child in (Clip, Comment, DrawingScene):
+                state.statement = state.statement.options(
+                    with_loader_criteria(child, child.film_id.in_(visible), include_aliases=True)
+                )
 
 
 @event.listens_for(Session, "before_flush")
@@ -51,9 +69,21 @@ def scope_writes(db, context, instances):
         for obj in db.dirty:
             if isinstance(obj, TEAM_CONTENT) and obj.team_id != team:
                 raise HTTPException(404, "Record not found.")
+        scope = db.info.get("staff_access")
+        if scope is not None:
+            for obj in (*db.new, *db.dirty):
+                if isinstance(obj, Film) and obj.game_id not in scope.game_ids:
+                    raise HTTPException(404, "Session not found.")
 
 
 def get_db(request: Request, user: Identity = Depends(identity), db: Session = Depends(raw_db)):
+    if user.upload_only:
+        raise HTTPException(403, "Film review access required.")
+    return scoped_db(request, user, db, session_trash=False)
+
+
+def upload_db(request: Request, user: Identity = Depends(identity), db: Session = Depends(raw_db)):
+    """Only session selection and direct upload may use this dependency."""
     return scoped_db(request, user, db, session_trash=False)
 
 
@@ -74,7 +104,10 @@ def scoped_db(request, user, db, *, session_trash, exclusive=False):
     # every library writer (including proxy uploads). Never upgrade a shared
     # lock: acquire the required mode before inspecting any games or films.
     exclusive = exclusive or session_trash
-    if writing and not exclusive and user.mode == "accounts":
+    # A player may be narrowed from full access to an empty scope between
+    # authentication and this request. Recheck under the same lock as grants.
+    recheck = user.mode == "accounts" and (writing or user.role == "player")
+    if recheck and not exclusive:
         team = lock_team_for_reference(db, user.team_id)
     else:
         query = select(Team).where(Team.id == user.team_id)
@@ -83,19 +116,23 @@ def scoped_db(request, user, db, *, session_trash, exclusive=False):
         team = db.scalar(query)
         if team and team.deleted_at is not None:
             raise HTTPException(403, "Team membership required.")
-    if user.mode == "accounts" and writing:
+    if recheck:
         if not team:
             raise HTTPException(409, "Active team changed. Reload Film Hub.")
         if user.role == "manager":
             lock_club_grant(db, user, team)
+        if writing and user.staff_access is not None:
+            lock_selection(db, request, user)
         current = db.execute(effective_teams(user.user_id).where(Team.id == user.team_id)).first()
         if (
             not current
             or current.role != user.role
             or can_edit_stats(current) != user.can_edit_stats
+            or staff_access(db, current) != user.staff_access
         ):
             raise HTTPException(409, "Active team changed. Reload Film Hub.")
     db.info["session_trash"] = session_trash
+    db.info["staff_access"] = user.staff_access
     db.info["team_id"] = user.team_id
     db.info["audit_identity"] = user
     return db
@@ -106,7 +143,6 @@ def scoped_db(request, user, db, *, session_trash, exclusive=False):
 from datetime import date, datetime
 from sqlalchemy import inspect
 from .accounts import audit
-from .models import Clip, Comment
 from .account_models import Team, User, Membership, Audit, ORGANIZATION_AUDIT_PREFIXES
 
 _FIELDS = {

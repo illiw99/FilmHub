@@ -1,5 +1,6 @@
 "use client";
 import { FieldManager, useFields, matchesCustom } from "../studio/fields";
+import { useExportCheck } from "../studio/access";
 import { exportPlays } from "../studio/csv";
 import { EmptyState, LoadingState } from "../../components/content-state";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
@@ -14,6 +15,7 @@ import { useLocale } from "../../lib/locale";
 import LibraryFilters, { type LibraryPlayFilters } from "./library-filters";
 
 export default function AllPlays({
+  scoped,
   breakdown,
   setBreakdown,
   workbookGroup,
@@ -38,6 +40,7 @@ export default function AllPlays({
   teamKey,
   canEdit,
 }: {
+  scoped: boolean;
   breakdown: boolean;
   setBreakdown: (active: boolean) => void;
   workbookGroup: WorkbookGroup;
@@ -63,6 +66,7 @@ export default function AllPlays({
   canEdit: boolean;
 }) {
   const { t } = useLocale();
+  const authorize = useExportCheck(api);
   const { fields, ready, profileFor, terms } = useFields();
   const [mediaErrorId, setMediaErrorId] = useState<string | null>(null);
   const [playIntent, setPlayIntent] = useState(false);
@@ -149,6 +153,7 @@ export default function AllPlays({
   return (
     <section className="allPlays">
       <LibraryFilters
+        scoped={scoped}
         films={films}
         games={games}
         filters={f}
@@ -170,11 +175,14 @@ export default function AllPlays({
         <button
           type="button"
           className="secondary"
-          disabled={!visible.length || !ready || loading}
-          onClick={() => exportPlays(visible, fields, profileFor)}
+          disabled={!visible.length || !ready || loading || authorize.busy}
+          onClick={() =>
+            void authorize.run(visible, () => exportPlays(visible, fields, profileFor))
+          }
         >
           {t("Export clips as CSV")}
         </button>
+        {authorize.error && <p role="alert">{authorize.error}</p>}
       </div>
       {error && (
         <div role="alert" className="notice error">

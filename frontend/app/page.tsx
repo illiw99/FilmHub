@@ -1,5 +1,7 @@
 "use client";
 
+import { accessKey, useAccessChanges } from "../features/studio/access";
+import { UploadDesk, type UploadTarget } from "../features/studio/staff";
 import { EmptyState, LibraryLoading, LoadingState } from "../components/content-state";
 import { useConfirm, useConfirmationScope } from "../components/confirmation";
 import ActionIcon from "../components/action-icon";
@@ -173,6 +175,7 @@ function columnText(film: Film, label: string): string {
 export default function Home() {
   const { t } = useLocale();
   const [phase, setPhase] = useState<"idle" | "switching" | "leaving">("idle");
+  const leaveTeam = useCallback(() => setPhase("leaving"), []);
   useEffect(() => {
     // Unmount editors and their unload guards before opening a fresh room.
     // No filters, drafts, selections or pending responses cross team boundaries.
@@ -187,7 +190,7 @@ export default function Home() {
         <FilmRoom
           switching={phase === "switching"}
           onSwitchingChange={(active) => setPhase(active ? "switching" : "idle")}
-          leaveTeam={() => setPhase("leaving")}
+          leaveTeam={leaveTeam}
         />
       )}
     </>
@@ -247,23 +250,39 @@ function FilmRoom({
   const profileButton = useRef<HTMLButtonElement>(null);
   const focusSortPreference = useRef(false);
   const [identity, setIdentity] = useState<Identity | null>(null);
+  const [targets, setTargets] = useState<UploadTarget[]>([]);
+  const [uploadTarget, setUploadTarget] = useState("");
+  useAccessChanges(api, identity, leaveTeam);
   const [teamChanged, setTeamChanged] = useState(false);
   const [teamPending, setTeamPending] = useState(false);
-  const updateTeams = useCallback((updated: Identity) => {
-    setIdentity((current) =>
-      current && current.user_id === updated.user_id && current.team_id === updated.team_id
-        ? {
-            ...current,
-            memberships: updated.memberships,
-            organizations: updated.organizations,
-            default_team_id: updated.default_team_id,
-            team_name: updated.team_name,
-            role: updated.role,
-            can_edit_stats: updated.can_edit_stats,
-          }
-        : current,
-    );
-  }, []);
+  // Keep the access snapshot tied to the loaded films and upload targets.
+  // Updating team names or preferences must not restart the open menu's fetch.
+  const roomAccess = identity?.mode === "accounts" && identity.team_id ? accessKey(identity) : null;
+  const leaveIfAccessChanged = useCallback(
+    (updated: Identity) => {
+      if (!roomAccess || roomAccess === accessKey(updated)) return false;
+      leaveTeam();
+      return true;
+    },
+    [leaveTeam, roomAccess],
+  );
+  const updateTeams = useCallback(
+    (updated: Identity) => {
+      if (leaveIfAccessChanged(updated)) return;
+      setIdentity((current) =>
+        current && current.user_id === updated.user_id && current.team_id === updated.team_id
+          ? {
+              ...current,
+              memberships: updated.memberships,
+              organizations: updated.organizations,
+              default_team_id: updated.default_team_id,
+              team_name: updated.team_name,
+            }
+          : current,
+      );
+    },
+    [leaveIfAccessChanged],
+  );
   useEffect(() => {
     if (identity?.mode !== "accounts") return;
     function changed() {
@@ -271,7 +290,7 @@ function FilmRoom({
       document.querySelectorAll("video").forEach((video) => video.pause());
     }
     function onStorage(event: StorageEvent) {
-      if (event.key === "filmhub-team-changed") changed();
+      if (event.key === "filmhub-team-changed") leaveTeam();
     }
     window.addEventListener("filmhub-team-changed", changed);
     window.addEventListener("storage", onStorage);
@@ -285,8 +304,10 @@ function FilmRoom({
         identity.mode,
         identity.user_id || identity.email || identity.username,
         identity.team_id,
+        ...(identity.staff_access ? [identity.staff_access] : []),
       ])
     : null;
+  const uploadOnly = identity?.staff_access?.mode === "upload";
   const coach = identity?.role === "coach" || identity?.role === "manager";
   const canEditStats = coach || identity?.can_edit_stats === true;
   const organizationAdmin = identity?.organizations?.some((org) => org.is_admin);
@@ -294,7 +315,7 @@ function FilmRoom({
     identity?.mode === "accounts" &&
     !!identity.organizations &&
     (identity.is_maintainer || organizationAdmin || identity.role === "manager");
-  const draftOwner = coach ? (ownerKey ?? "") : "";
+  const draftOwner = coach || uploadOnly ? (ownerKey ?? "") : "";
   // Keep drafts across in-app history changes, never across accounts or active teams.
   const settingsDrafts = useMemo<SettingsStore>(() => ({ saved: new Map() }), [ownerKey]);
   const latestSettings = useRef(settingsDrafts);
@@ -324,7 +345,13 @@ function FilmRoom({
     );
   }, [commentDrafts, deletingFilms, films]);
   const [gameId, setGameId] = useState("");
-  const fieldCatalog = useFieldCatalog(api, identity?.role ? ownerKey : null, films, games, gameId);
+  const fieldCatalog = useFieldCatalog(
+    api,
+    identity?.role && !uploadOnly ? ownerKey : null,
+    films,
+    games,
+    gameId,
+  );
   const { profile, terms } = fieldCatalog;
   const [selectedId, setSelectedId] = useState<string | null>(null);
   latestGameId.current = gameId;
@@ -616,7 +643,7 @@ function FilmRoom({
     Object.keys(customFilters).length > 0 ||
     [...Object.values(clipFields), ...clipTerms, clipTag, statFilter].some(Boolean);
   const actionFilm = plays.find((film) => film.id === actionFilmId && film.status !== "deleting");
-  const uploadKey = uploadStorageKey(draftOwner, gameId);
+  const uploadKey = uploadStorageKey(draftOwner, uploadOnly ? uploadTarget : gameId);
   function discardUploads() {
     if (pendingUploads) savePending(uploadKey, []);
   }
@@ -1143,6 +1170,7 @@ function FilmRoom({
     if (!meResponse.ok) throw new Error(t("Could not check your account. Please try again."));
     const me: Identity = await meResponse.json();
     if (!validIdentity(me)) throw new Error(t("Could not check your account. Please try again."));
+    if (leaveIfAccessChanged(me)) return;
     bindTeam(me.mode === "accounts" && me.memberships ? (me.team_id ?? "") : undefined);
     if (me.mode === "accounts" && !me.team_id) {
       // Only a fresh landing, never an explicit profile or Teams link.
@@ -1162,6 +1190,30 @@ function FilmRoom({
       setGames([]);
       return;
     }
+    if (me.staff_access?.mode === "upload") {
+      const next = await apiJson<UploadTarget[]>(base + "/api/games");
+      if (
+        !Array.isArray(next) ||
+        !next.every(
+          (item) =>
+            item &&
+            typeof item.id === "string" &&
+            typeof item.title === "string" &&
+            me.staff_access?.game_ids.includes(item.id),
+        )
+      )
+        throw new Error(t("Could not load session access."));
+      if (snapshot === revision.current) {
+        setIdentity(me);
+        setNeedsLogin(false);
+        setPollFailed(false);
+        setTargets(next);
+        setGames([]);
+        setFilms([]);
+      }
+      return;
+    }
+    setTargets([]);
     const responses = await Promise.all(
       ["films", "games"].map((path) => apiFetch(`${base}/api/${path}`)),
     );
@@ -1176,7 +1228,13 @@ function FilmRoom({
       responses[0].json(),
       responses[1].json(),
     ]);
-    if (!validLibrary(nextFilms, nextGames))
+    const allowed = me.staff_access ? new Set(me.staff_access.game_ids) : null;
+    if (
+      !validLibrary(nextFilms, nextGames) ||
+      (allowed &&
+        (!nextGames.every((item) => allowed.has(item.id)) ||
+          !nextFilms.every((item) => item.game_id && allowed.has(item.game_id))))
+    )
       throw new Error(t("Could not load the library. Check the API and database migrations."));
     if (snapshot === revision.current) {
       // Only reveal the signed-in workspace once both collections are usable.
@@ -1696,6 +1754,7 @@ function FilmRoom({
       />
     ) : reviewView === "stats" && game ? (
       <GameStats
+        api={api}
         settings={reportSettings}
         onSettings={setReportSettings}
         key={game.id}
@@ -1947,6 +2006,7 @@ function FilmRoom({
             teamActions={teamActions}
             onTeams={openTeams}
             onProfileChange={(updated) => {
+              if (leaveIfAccessChanged(updated)) return;
               setIdentity((current) => {
                 if (current?.mode !== "accounts" || current.user_id !== updated.user_id)
                   return current;
@@ -2081,6 +2141,18 @@ function FilmRoom({
               </button>
             )}
           </section>
+        ) : uploadOnly ? (
+          <UploadDesk
+            games={targets}
+            api={api}
+            ownerKey={draftOwner}
+            gameId={gameId}
+            busy={busy}
+            pending={pendingUploads}
+            onBusyChange={setBusy}
+            onPendingChange={setPendingUploads}
+            onTarget={setUploadTarget}
+          />
         ) : screen === "library" ? (
           <>
             <nav
@@ -2155,6 +2227,7 @@ function FilmRoom({
             >
               {libraryTab === "plays" && (
                 <AllPlays
+                  scoped={!!identity.staff_access}
                   breakdown={libraryBreakdown}
                   setBreakdown={(active) => openLibraryView(active ? "breakdown" : "clips")}
                   workbookGroup={workbookGroup}
@@ -2807,6 +2880,7 @@ function FilmRoom({
                     >
                       {currentFilm.status !== "deleting" && (
                         <PlayMetadata
+                          readOnlyDiscussion={!!identity.staff_access}
                           key={JSON.stringify([ownerKey, currentFilm.id])}
                           commentDrafts={commentDrafts}
                           commentLabel={[sessionNames.get(gameId), clipName(currentFilm)]

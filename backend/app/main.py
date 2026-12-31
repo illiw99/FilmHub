@@ -58,7 +58,8 @@ from .accounts import (
     PrivateValidationRoute,
 )
 from .avatars import router as avatar_router
-from .team_access import configuration_db, get_db
+from .team_access import configuration_db, get_db, upload_db
+from .staff import router as staff_router
 from .template_names import check_call_name, check_call_removal
 from .templates import router as templates_router
 from .play_fields import FieldPatch, FieldValue, router as play_fields_router, validate_values
@@ -245,8 +246,24 @@ class GameOut(GameInput):
     created_at: datetime
 
 
-@api.get("/api/games", response_model=list[GameOut])
-def list_games(db: Session = Depends(get_db)):
+class UploadGame(BaseModel):
+    id: str
+    title: str
+    played_on: date | None
+
+
+@api.get("/api/games", response_model=list[GameOut | UploadGame])
+def list_games(db: Session = Depends(upload_db), user: Identity = Depends(identity)):
+    if user.upload_only:
+        return (
+            db.execute(
+                select(Game.id, Game.title, Game.played_on).order_by(
+                    Game.created_at.desc(), Game.id
+                )
+            )
+            .mappings()
+            .all()
+        )
     return db.scalars(select(Game).order_by(Game.created_at.desc(), Game.id)).all()
 
 
@@ -669,9 +686,9 @@ def update_film_metadata(
             actor_name=user.username,
             details={"title": film.title, "game_id": film.game_id, "changes": changes},
         )
+    result = FilmOut.model_validate(film)
     db.commit()
-    db.refresh(film)
-    return film
+    return result
 
 
 @api.get("/api/films", response_model=list[FilmOut])
@@ -681,12 +698,27 @@ def list_films(db: Session = Depends(get_db)):
     ).all()
 
 
+class UploadReceipt(BaseModel):
+    game_id: str
+    duplicate: bool
+
+
+async def uploader(request: Request, user: Identity = Depends(identity)):
+    if user.can_coach:
+        return user
+    if not user.upload_only:
+        raise HTTPException(403, "Upload access required.")
+    form = await request.form()
+    if form.keys() - {"game_id", "title", "video", "skip_duplicates"}:
+        raise HTTPException(403, "Only video uploads are permitted.")
+    return user
+
+
 @api.post(
     "/api/films",
-    response_model=FilmOut,
+    response_model=FilmOut | UploadReceipt,
     status_code=201,
-    responses={200: {"model": DuplicateFilm}},
-    dependencies=[Depends(coach)],
+    responses={200: {"model": DuplicateFilm | UploadReceipt}},
 )
 def upload_film(
     title: str = Form(..., min_length=1, max_length=120),
@@ -695,13 +727,15 @@ def upload_film(
     game_id: str | None = Form(None),
     video: UploadFile = File(...),
     skip_duplicates: bool = Form(False),
-    db: Session = Depends(get_db),
-    user: Identity = Depends(coach),
+    db: Session = Depends(upload_db),
+    user: Identity = Depends(uploader),
 ):
     title = title.strip()
     if not title:
         raise HTTPException(422, "Please enter a title.")
     game_id = game_id or None
+    if user.upload_only and not game_id:
+        raise HTTPException(403, "An assigned session is required.")
     if game_id is not None and db.get(Game, game_id) is None:
         raise HTTPException(404, "Game not found.")
     extensions = {"video/mp4": ".mp4", "video/webm": ".webm"}
@@ -827,7 +861,11 @@ def save_video(
             for existing in matches:
                 if not intact_original(existing, size):
                     continue
-                result = DuplicateFilm.model_validate(existing)
+                result = (
+                    UploadReceipt(game_id=game_id, duplicate=True)
+                    if user.upload_only
+                    else DuplicateFilm.model_validate(existing)
+                )
                 path.unlink()
                 return JSONResponse(status_code=200, content=result.model_dump(mode="json"))
         film = Film(
@@ -859,7 +897,11 @@ def save_video(
             },
         )
         db.flush()
-        result = FilmOut.model_validate(film)
+        result = (
+            UploadReceipt(game_id=game_id, duplicate=False)
+            if user.upload_only
+            else FilmOut.model_validate(film)
+        )
         db.commit()
         return result
     except Exception:
@@ -885,11 +927,14 @@ def stream_film(film_id: str, db: Session = Depends(get_db)):
     )
     if path.resolve().parent != config.MEDIA_ROOT.resolve() or not path.is_file():
         raise HTTPException(404, "Video file is missing.")
-    return FileResponse(
+    response = FileResponse(
         path,
         media_type="video/mp4" if film.status == "ready" else film.content_type,
         headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"},
     )
+    # Streaming can take minutes. Release read locks before sending the authorized range.
+    db.rollback()
+    return response
 
 
 class ClipInput(BaseModel):
@@ -1054,6 +1099,7 @@ class CommentOut(CommentInput):
 def can_delete_comment(comment: Comment, user: Identity) -> bool:
     return user.can_coach or (
         user.mode == "accounts"
+        and user.staff_access is None
         and user.user_id is not None
         and comment.author_user_id == user.user_id
     )
@@ -1089,6 +1135,8 @@ def create_comment(
     user: Identity = Depends(identity),
     db: Session = Depends(get_db),
 ):
+    if user.staff_access is not None:
+        raise HTTPException(403, "Discussion editing is unavailable for assigned staff.")
     editable_film(db, film_id)
     comment = Comment(
         id=str(uuid4()),
@@ -1112,6 +1160,8 @@ def delete_comment(
     user: Identity = Depends(identity),
     db: Session = Depends(get_db),
 ):
+    if user.staff_access is not None:
+        raise HTTPException(403, "Discussion editing is unavailable for assigned staff.")
     editable_film(db, film_id)
     comment = db.scalar(select(Comment).where(Comment.id == comment_id, Comment.film_id == film_id))
     if comment is None:
@@ -1159,6 +1209,7 @@ from .filter_presets import router as filter_preset_router
 
 app.include_router(play_fields_router)
 app.include_router(templates_router)
+app.include_router(staff_router)
 app.include_router(filter_preset_router)
 from .session_trash import router as session_trash_router
 

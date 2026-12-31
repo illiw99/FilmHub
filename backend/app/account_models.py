@@ -109,6 +109,23 @@ class Membership(Base):
     role: Mapped[str] = mapped_column(String(10))
     tags: Mapped[list[str]] = mapped_column(JSON, default=list, server_default="[]")
     tags_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    staff_mode: Mapped[str] = mapped_column(
+        String(10),
+        CheckConstraint("staff_mode IN ('member','upload','analyst')", name="ck_staff_mode"),
+        default="member",
+        server_default="member",
+    )
+    staff_revision: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+
+
+class StaffGame(Base):
+    __tablename__ = "staff_games"
+    membership_id: Mapped[str] = mapped_column(
+        ForeignKey("memberships.id", ondelete="CASCADE"), primary_key=True
+    )
+    game_id: Mapped[str] = mapped_column(
+        ForeignKey("games.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
 
 
 class LoginSession(Base):

@@ -47,19 +47,24 @@ type Props = {
   storageKey: string;
   api: string;
   gameId: string;
-  onUploaded: (film: Film) => void;
+
   onBusyChange: (busy: boolean) => void;
   disabled?: boolean;
   onFilesSelected?: () => void;
   onPendingChange: (count: number) => void;
   onClose?: () => void;
-};
+} & (
+  | { uploadOnly: true; onUploaded?: never }
+  | { uploadOnly?: false; onUploaded: (film: Film) => void }
+);
+type Receipt = { game_id: string; duplicate: boolean };
 
 export default function UploadPlays({
   storageKey,
   api,
   gameId,
   onUploaded,
+  uploadOnly,
   onBusyChange,
   disabled,
   onFilesSelected,
@@ -71,7 +76,9 @@ export default function UploadPlays({
   const [wrap, setWrap] = useState(false);
   // This component remounts on every account, team or session change.
   const [items, setItems] = useState<Item[]>(() =>
-    readPending(storageKey).map((file) => queueItem(file)),
+    readPending(storageKey)
+      .filter((file) => !uploadOnly || !file.remote)
+      .map((file) => queueItem(file)),
   );
   const [storageFailed, setStorageFailed] = useState(false);
   const showRecovery = useRef(items.length > 0);
@@ -158,12 +165,17 @@ export default function UploadPlays({
     onFilesSelected?.();
   }
   function uploadLocal(item: Item, file: File) {
+    const lostReceipt = t(
+      uploadOnly
+        ? "Connection lost. Retry the same file. Already saved files will be skipped."
+        : "Connection lost. Check the library before retrying this file.",
+    );
     const data = new FormData();
     data.set("game_id", gameId);
     data.set("skip_duplicates", "true");
     data.set("title", (item.name.replace(/\.[^.]+$/, "").trim() || "Untitled play").slice(0, 120));
     data.set("video", file);
-    return new Promise<UploadResult>((resolve, reject) => {
+    return new Promise<UploadResult | Receipt>((resolve, reject) => {
       const request = new XMLHttpRequest();
       request.open("POST", `${api}/api/films`);
       for (const [name, value] of Object.entries(teamHeaders()))
@@ -173,8 +185,7 @@ export default function UploadPlays({
         if (event.lengthComputable)
           change(item.id, { progress: Math.round((event.loaded / event.total) * 100) });
       };
-      request.onerror = () =>
-        reject(new Error(t("Connection lost. Check the library before retrying this file.")));
+      request.onerror = () => reject(new Error(lostReceipt));
       request.onload = () => {
         try {
           const payload = JSON.parse(request.responseText);
@@ -185,8 +196,16 @@ export default function UploadPlays({
                 ? payload.detail
                 : t("Upload rejected. Check file type and size."),
             );
-          if (!payload?.id || payload.game_id !== (gameId || null))
-            throw new Error(t("Connection lost. Check the library before retrying this file."));
+          if (
+            uploadOnly &&
+            payload?.game_id === gameId &&
+            payload.duplicate === (request.status === 200)
+          ) {
+            resolve({ game_id: gameId, duplicate: payload.duplicate });
+            return;
+          }
+          if (uploadOnly || !payload?.id || payload.game_id !== (gameId || null))
+            throw new Error(lostReceipt);
           resolve(payload as UploadResult);
         } catch (error) {
           reject(
@@ -225,7 +244,7 @@ export default function UploadPlays({
             source: undefined,
             duplicate,
           });
-          onUploaded(film);
+          if ("id" in film) onUploaded?.(film);
           if (duplicate) duplicates++;
           else uploaded++;
         } catch (error) {
@@ -258,50 +277,52 @@ export default function UploadPlays({
   }
   return (
     <section aria-label={t("Upload plays")} className="uploadQueue">
-      <div className="uploadSources" role="group" aria-label={t("Video source")}>
-        <button
-          type="button"
-          className="uploadSource"
-          title={t("Choose videos from this device")}
-          aria-pressed={source === "local"}
-          onClick={() => setSource("local")}
-        >
-          <ActionIcon name="upload" />
-          {t("Local files")}
-        </button>
-        <button
-          type="button"
-          className="uploadSource"
-          title={t("Choose a shared file or folder")}
-          aria-pressed={source === "pcloud"}
-          onClick={() => setSource("pcloud")}
-        >
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.7"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M7 18h10.5a3.5 3.5 0 0 0 .4-7A6.2 6.2 0 0 0 6 9.5 4.3 4.3 0 0 0 7 18Z" />
-            <path d="M12 17v-6m-2.5 2.5L12 11l2.5 2.5" />
-          </svg>
-          pCloud
-        </button>
-        {onClose && (
+      {!uploadOnly && (
+        <div className="uploadSources" role="group" aria-label={t("Video source")}>
           <button
             type="button"
-            className="secondary uploadClose"
-            aria-label={t("Close upload panel")}
-            title={t("Close upload panel")}
-            onClick={onClose}
+            className="uploadSource"
+            title={t("Choose videos from this device")}
+            aria-pressed={source === "local"}
+            onClick={() => setSource("local")}
           >
-            <ActionIcon name="close" />
+            <ActionIcon name="upload" />
+            {t("Local files")}
           </button>
-        )}
-      </div>
+          <button
+            type="button"
+            className="uploadSource"
+            title={t("Choose a shared file or folder")}
+            aria-pressed={source === "pcloud"}
+            onClick={() => setSource("pcloud")}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.7"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M7 18h10.5a3.5 3.5 0 0 0 .4-7A6.2 6.2 0 0 0 6 9.5 4.3 4.3 0 0 0 7 18Z" />
+              <path d="M12 17v-6m-2.5 2.5L12 11l2.5 2.5" />
+            </svg>
+            pCloud
+          </button>
+          {onClose && (
+            <button
+              type="button"
+              className="secondary uploadClose"
+              aria-label={t("Close upload panel")}
+              title={t("Close upload panel")}
+              onClick={onClose}
+            >
+              <ActionIcon name="close" />
+            </button>
+          )}
+        </div>
+      )}
       {missing.length > 0 && (
         <div className="uploadRecovery">
           <span role="status" aria-describedby={fileInputId + "-reconnect"}>

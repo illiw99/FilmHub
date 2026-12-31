@@ -56,12 +56,14 @@ export function CommentDraftNotice({
 }
 
 export default function PlayComments({
+  readOnly = false,
   api,
   filmId,
   drafts,
   label,
   deletingFilms,
 }: {
+  readOnly?: boolean;
   api: string;
   filmId: string;
   drafts: Map<string, CommentDraft>;
@@ -232,28 +234,30 @@ export default function PlayComments({
             : t(error as TranslationKey)}
         </p>
       )}
-      <form onSubmit={submit}>
-        <label>
-          {t("Your comment")}
-          <textarea
-            name="body"
-            value={text}
-            onChange={(event) => edit(event.currentTarget.value)}
-            rows={2}
-            maxLength={4000}
-            required
-            disabled={saving || ((loading || failed || unavailable) && !text)}
-            placeholder={t("Discuss this play with your team…")}
-          />
-        </label>
-        <Button
-          variant="secondary"
-          disabled={loading || failed || saving || unavailable}
-          type="submit"
-        >
-          {t(saving ? "Posting…" : "Post comment")}
-        </Button>
-      </form>
+      {!readOnly && (
+        <form onSubmit={submit}>
+          <label>
+            {t("Your comment")}
+            <textarea
+              name="body"
+              value={text}
+              onChange={(event) => edit(event.currentTarget.value)}
+              rows={2}
+              maxLength={4000}
+              required
+              disabled={saving || ((loading || failed || unavailable) && !text)}
+              placeholder={t("Discuss this play with your team…")}
+            />
+          </label>
+          <Button
+            variant="secondary"
+            disabled={loading || failed || saving || unavailable}
+            type="submit"
+          >
+            {t(saving ? "Posting…" : "Post comment")}
+          </Button>
+        </form>
+      )}
       {loading ? (
         <LoadingState label={t("Loading comments…")} kind="comments" />
       ) : failed ? (
@@ -278,7 +282,7 @@ export default function PlayComments({
               <article key={comment.id}>
                 <div className="commentHeader">
                   <strong>{comment.author}</strong>
-                  {comment.can_delete && (
+                  {!readOnly && comment.can_delete && (
                     <IconButton
                       className="commentDelete"
                       label={t("Delete comment")}

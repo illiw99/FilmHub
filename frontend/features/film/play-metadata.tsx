@@ -63,6 +63,7 @@ export default function PlayMetadata({
   api,
   film,
   canEdit = false,
+  readOnlyDiscussion = false,
   canManageOptions,
   disabled,
   draft,
@@ -87,6 +88,7 @@ export default function PlayMetadata({
   film: Film;
   films: Film[];
   canEdit?: boolean;
+  readOnlyDiscussion?: boolean;
   canManageOptions: boolean;
   disabled: boolean;
   draft?: PlayDraft;
@@ -698,6 +700,7 @@ export default function PlayMetadata({
       {!focusedEntry && (
         <div className="playCommentsPanel" hidden={tab !== "Discussion"}>
           <PlayComments
+            readOnly={readOnlyDiscussion}
             key={film.id}
             api={api}
             filmId={film.id}

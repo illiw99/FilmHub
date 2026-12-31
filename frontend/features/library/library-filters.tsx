@@ -45,6 +45,7 @@ export const emptyLibraryPlayFilters = (): LibraryPlayFilters => ({
 });
 
 type Props = {
+  scoped: boolean;
   films: Film[];
   games: Game[];
   filters: LibraryPlayFilters;
@@ -59,6 +60,7 @@ type Props = {
 };
 
 export default function LibraryFilters({
+  scoped,
   films,
   games,
   filters: f,
@@ -201,19 +203,21 @@ export default function LibraryFilters({
           <span>{t("Filters")}</span>
           <FilterCount count={active.length} />
         </button>
-        <button
-          type="button"
-          ref={savedButton}
-          className="secondary librarySavedToggle"
-          aria-label={t("Filter presets")}
-          title={t("Filter presets")}
-          aria-expanded={panel === "saved"}
-          aria-controls={id + "-saved"}
-          onClick={() => setPanel(panel === "saved" ? null : "saved")}
-        >
-          <ActionIcon name="bookmark" />
-          <span>{t("Filter presets")}</span>
-        </button>
+        {!scoped && (
+          <button
+            type="button"
+            ref={savedButton}
+            className="secondary librarySavedToggle"
+            aria-label={t("Filter presets")}
+            title={t("Filter presets")}
+            aria-expanded={panel === "saved"}
+            aria-controls={id + "-saved"}
+            onClick={() => setPanel(panel === "saved" ? null : "saved")}
+          >
+            <ActionIcon name="bookmark" />
+            <span>{t("Filter presets")}</span>
+          </button>
+        )}
         <button
           type="button"
           className="secondary libraryBreakdownToggle"

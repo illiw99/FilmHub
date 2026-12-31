@@ -42,6 +42,7 @@ from .accounts import (
 )
 from .db import get_db
 from .organization_memberships import ensure_affiliation
+from .staff_access import invalidate_member
 
 router = APIRouter(dependencies=[Depends(account_mode)], route_class=PrivateValidationRoute)
 
@@ -354,6 +355,8 @@ def edit_membership(db, team_id, membership_id, role):
     )
     if not member:
         raise HTTPException(404, "Membership not found.")
+    if role != member.role:
+        invalidate_member(db, member)
     if role:
         member.role = role
     else:

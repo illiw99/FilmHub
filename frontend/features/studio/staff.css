@@ -1,0 +1,64 @@
+.staffAssignments {
+  margin: 12px 0;
+  padding: 10px 12px;
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-border);
+  border-radius: var(--ui-radius-control);
+  overflow-wrap: anywhere;
+}
+.staffAssignments summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--theme-accent);
+  padding: 6px 0;
+}
+.staffAssignments :is(fieldset, form),
+.uploadDesk {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin: 0;
+  min-width: 0;
+}
+.staffAssignments fieldset {
+  padding: 0;
+  border: 0;
+}
+.staffAssignments label,
+.uploadDesk label {
+  display: grid;
+  gap: 6px;
+  margin: 6px 0;
+}
+.staffAssignments select,
+.uploadDesk select {
+  width: 100%;
+  min-width: 0;
+}
+.staffAssignments .staffList {
+  display: grid;
+  gap: 4px;
+  max-height: 300px;
+  overflow: auto;
+}
+.staffAssignments .staffChoice {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  min-height: 40px;
+  margin: 0;
+}
+.staffChoice input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  min-height: 18px;
+  flex-shrink: 0;
+}
+.staffAssignments p,
+.uploadDesk p {
+  margin: 0;
+}
+.uploadDesk.accessCard {
+  width: min(100%, 760px);
+  margin: 30px auto;
+}

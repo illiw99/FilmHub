@@ -606,6 +606,210 @@ async function templateScenarios(browser, page, flag, [q1, q2, q3]) {
   );
 }
 
+async function staffScenarios(browser) {
+  const headers = { Origin: base };
+  const manager = await login(browser, "manager");
+  const [p1] = await get(manager, "/api/films");
+  const target = p1.game_id;
+  const other = await (
+    await manager.request.post(api + "/api/games", {
+      headers,
+      failOnStatusCode: true,
+      data: {
+        title: "Restricted session",
+        session_type: "training",
+        season: "2026",
+      },
+    })
+  ).json();
+  await manager.goto(base + "/profile/team");
+  const panel = manager.locator(".staffAssignments");
+  await panel.locator("summary").click();
+  async function assign(id, mode, session) {
+    await combo(panel, "Member").selectOption(id);
+    await combo(panel, "Access level").selectOption(mode);
+    if (session) await panel.getByRole("checkbox", { name: "flag" }).check();
+    else await button(panel, "Clear assignments").click();
+    const response = manager.waitForResponse(
+      (r) =>
+        r.request().method() === "PUT" && r.url() === api + "/api/staff/" + id,
+    );
+    await button(panel, "Save access").click();
+    const result = await response;
+    assert.equal(result.status(), 200, await result.text());
+    assert.deepEqual((await result.json()).game_ids, session ? [target] : []);
+    await panel.getByText("Access saved.").waitFor();
+  }
+  await assign("operator", "upload", true);
+  await assign("analyst", "analyst", true);
+  await manager.setViewportSize({ width: 375, height: 812 });
+  assert.ok(await fits(manager));
+  assert.ok(
+    await combo(panel, "Access level").evaluate((el) => el.offsetWidth > 200),
+  );
+  if (process.env.STUDIO_SCREENSHOTS)
+    await panel.screenshot({
+      path: process.env.STUDIO_SCREENSHOTS + "/grants.png",
+    });
+  await manager.setViewportSize({ width: 1440, height: 950 });
+  const operator = await login(browser, "operator", true);
+  const observed = [];
+  operator.on("request", (r) => {
+    if (r.url().includes("/api/")) observed.push(new URL(r.url()).pathname);
+  });
+  await operator.goto(base + "/sessions/" + other.id);
+  const desk = operator.locator(".uploadDesk");
+  await desk.waitFor();
+  assert.ok(await fits(operator));
+  assert.equal(
+    await combo(desk, "Assigned sessions").locator("option").count(),
+    1,
+  );
+  assert.equal(await operator.locator("video").count(), 0);
+  assert.equal(await operator.getByText("pCloud").count(), 0);
+  assert.ok(!observed.some((path) => path.includes("/api/films")));
+  const video = fs.readFileSync(process.env.STUDIO_UPLOAD);
+  const file = { name: "operator.webm", mimeType: "video/webm", buffer: video };
+  await desk.locator('input[type="file"]').setInputFiles(file);
+  const receipt = operator.waitForResponse(
+    (r) => r.url() === api + "/api/films" && r.request().method() === "POST",
+  );
+  await button(desk, "Upload 1 clip").tap();
+  const response = await receipt;
+  assert.equal(response.status(), 201, await response.text());
+  assert.deepEqual(await response.json(), {
+    game_id: target,
+    duplicate: false,
+  });
+  await desk.getByText("1 uploaded.", { exact: true }).waitFor();
+  await desk.locator('input[type="file"]').setInputFiles(file);
+  await operator.route(
+    api + "/api/films",
+    (route) => route.abort("connectionreset"),
+    { times: 1 },
+  );
+  await button(desk, "Upload 1 clip").tap();
+  await desk
+    .getByText(
+      "Connection lost. Retry the same file. Already saved files will be skipped.",
+    )
+    .waitFor();
+  const retry = operator.waitForResponse(
+    (r) => r.url() === api + "/api/films" && r.request().method() === "POST",
+  );
+  await button(desk, "Upload 1 clip").tap();
+  const repeated = await retry;
+  assert.equal(repeated.status(), 200);
+  assert.deepEqual(await repeated.json(), { game_id: target, duplicate: true });
+  await desk
+    .getByText("0 uploaded, 1 already saved.", { exact: true })
+    .waitFor();
+  assert.equal(
+    (await get(manager, "/api/films")).filter(
+      (film) => film.title === "operator",
+    ).length,
+    1,
+  );
+  assert.equal(
+    (
+      await operator.request.get(api + "/api/films/" + p1.id + "/video")
+    ).status() >= 400,
+    true,
+  );
+  assert.ok(
+    (
+      await operator.request.post(api + "/api/films", {
+        headers,
+        multipart: { game_id: other.id, video: file, title: "Outside" },
+      })
+    ).status() >= 400,
+  );
+  if (process.env.STUDIO_SCREENSHOTS)
+    await operator.screenshot({
+      path: process.env.STUDIO_SCREENSHOTS + "/operator.png",
+    });
+  const analyst = await login(browser, "analyst");
+  await analyst.goto(base + "/sessions/" + target + "?play=" + p1.id);
+  await watch(analyst, p1.id);
+  const form = analyst.locator(".playMetadata");
+  await form.getByRole("tab", { name: "Defense" }).click();
+  const tagged = await save(analyst, p1.id, () =>
+    combo(form, "Coverage").fill("Assigned coverage"),
+  );
+  assert.equal(tagged.scout.coverage, "Assigned coverage");
+  assert.equal(await button(analyst, "Add clips").count(), 0);
+  assert.deepEqual(
+    (await get(analyst, "/api/games")).map((item) => item.id),
+    [target],
+  );
+  assert.equal((await analyst.request.get(api + "/api/staff")).status(), 403);
+  await analyst.goto(base + "/?view=clips");
+  const download = analyst.waitForEvent("download");
+  await button(analyst, "Export clips as CSV").click();
+  const csv = fs.readFileSync(await (await download).path(), "utf8");
+  assert.ok(csv.includes(p1.id) && !csv.includes(other.id));
+  await assign("operator", "upload", false);
+  await operator.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await operator.getByText("No sessions assigned.").waitFor();
+  // Hold a real export in flight while a second account removes the grant.
+  let downloaded = false;
+  analyst.once("download", () => {
+    downloaded = true;
+  });
+  const check = api + "/api/exports/check";
+  await analyst.route(
+    check,
+    async (route) => {
+      await assign("analyst", "analyst", false);
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  const rejected = analyst.waitForResponse(
+    (r) => r.url() === check && r.request().method() === "POST",
+  );
+  await button(analyst, "Export clips as CSV").click();
+  assert.equal((await rejected).status(), 404);
+  const denied = await analyst.request.get(
+    api + "/api/films/" + p1.id + "/video",
+    { headers: { Range: "bytes=0-63" } },
+  );
+  assert.ok([403, 404].includes(denied.status()));
+  assert.deepEqual(await get(analyst, "/api/films"), []);
+  await analyst.waitForURL(base + "/");
+  await analyst.getByRole("tab", { name: "Sessions", exact: true }).waitFor();
+  assert.equal(await analyst.locator("video").count(), 0);
+  assert.equal(downloaded, false);
+
+  // The team menu can receive new permissions before the next access poll.
+  // Opening it must clear the old room even when the active team stays the same.
+  async function revokeThroughMenu(page, id, mode) {
+    await assign(id, mode, false);
+    const refreshed = page.waitForResponse(
+      (r) => r.url() === api + "/api/me" && r.request().method() === "GET",
+    );
+    await page.locator(".teamTrigger").click();
+    assert.equal((await refreshed).status(), 200);
+  }
+  await assign("analyst", "analyst", true);
+  await analyst.goto(base + "/sessions/" + target + "?play=" + p1.id);
+  await watch(analyst, p1.id);
+  await revokeThroughMenu(analyst, "analyst", "analyst");
+  await analyst.waitForURL(base + "/");
+  await analyst.getByRole("tab", { name: "Sessions", exact: true }).waitFor();
+  assert.equal(await analyst.locator("video, .playMetadata").count(), 0);
+  await assign("operator", "upload", true);
+  await operator.goto(base + "/");
+  await combo(desk, "Assigned sessions").waitFor();
+  await revokeThroughMenu(operator, "operator", "upload");
+  await desk.getByText("No sessions assigned.").waitFor();
+  assert.equal(await combo(desk, "Assigned sessions").count(), 0);
+  await Promise.all([operator.close(), analyst.close(), manager.close()]);
+  console.log(
+    "PASS manager grants, upload-only receipt and retry, scoped analyst tagging, CSV, direct media and team menu revocation",
+  );
+}
+
 async function run(browser) {
   const page = await login(browser, "coach");
   const [q1, q2, q3] = await get(page, "/api/films");
@@ -720,6 +924,7 @@ async function run(browser) {
   await footballFields(flag, p1);
   await typedFields(browser, page, session, [q1, q2, q3]);
   await templateScenarios(browser, page, flag, [q1, q2, q3]);
+  await staffScenarios(browser);
   assert.deepEqual(errors, []);
   console.log(
     "PASS typed values, defensive fields, QB grouping, Drill edits, reload, preset, Q1/Q3 replay and CSV, concurrent fields, retry, unique headers, mobile read-only and flag team separation",

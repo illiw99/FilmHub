@@ -2,6 +2,40 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
 const german = {
+  Minutes: "Minuten",
+  "Prepare lesson": "Lektion vorbereiten",
+  Presenting: "Präsentation",
+  "Start presentation": "Präsentation starten",
+  "Could not start. Check the playlist and refresh.":
+    "Start nicht möglich. Prüfe die Wiedergabeliste und aktualisiere sie.",
+  "Private prompt": "Private Notiz",
+  "Save teaching notes": "Lehrnotizen speichern",
+  "Back to playlist": "Zurück zur Wiedergabeliste",
+  "Each stroke is a separate step for this item. Your prompt stays private.":
+    "Jeder Strich ist ein eigener Schritt in diesem Eintrag. Deine Notiz bleibt privat.",
+  "Discard unsaved notes?": "Ungespeicherte Notizen verwerfen?",
+  "Could not access teaching notes.": "Zugriff auf Lehrnotizen fehlgeschlagen.",
+  "A newer version is available. Refresh to discard this draft.":
+    "Es gibt eine neuere Version. Beim Aktualisieren wird dieser Entwurf verworfen.",
+  "Draw a layer": "Ebene zeichnen",
+  "Finish drawing": "Zeichnen beenden",
+  "Undo layer": "Letzte Ebene entfernen",
+  Layers: "Ebenen",
+  "Projection unavailable.": "Projektion nicht verfügbar.",
+  "Reconnecting…": "Verbindung wird wiederhergestellt…",
+  "Presentation ended.": "Präsentation beendet.",
+  "Open projection": "Projektion öffnen",
+  "End presentation": "Präsentation beenden",
+  "Reveal next layer": "Nächste Ebene einblenden",
+  "Reset layers": "Ebenen zurücksetzen",
+  "Replay layers": "Ebenen abspielen",
+  "Time remaining": "Restzeit",
+  "Up next": "Als Nächstes",
+  Seek: "Spulen",
+  "Tap to start playback": "Zum Abspielen tippen",
+  "Could not confirm the command.": "Befehl konnte nicht bestätigt werden.",
+  "Control changed. Check the current item before trying again.":
+    "Steuerung geändert. Prüfe den aktuellen Eintrag, bevor du es erneut versuchst.",
   "Created a teaching list": "Unterrichtsliste erstellt",
   "Updated a teaching list": "Unterrichtsliste aktualisiert",
   "Removed a teaching list": "Unterrichtsliste entfernt",

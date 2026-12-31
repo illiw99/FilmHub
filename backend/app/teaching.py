@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from .accounts import Identity, audit, identity
 from .db import get_db
 from .models import Film, Game, TeachingBoard, TeachingItem
+from .presentation_models import retire_items
 from .team_access import scoped_db
 from .template_names import Label, label_key
 
@@ -127,6 +128,9 @@ def set_items(db: Session, board: Board):
         )
     }
     positions = {item.id: index for index, item in enumerate(board.items)}
+    removed = rows.keys() - positions.keys()
+    if removed:
+        retire_items(db, removed, permanent=True)
     for row in rows.values():
         if row.id not in positions:
             row.film_id = row.game_id = None
@@ -219,6 +223,9 @@ def remove_board(
         raise HTTPException(409, STALE)
     row.name = None
     row.revision += 1
+    retire_items(
+        db, select(TeachingItem.id).where(TeachingItem.board_id == board_id), permanent=True
+    )
     db.execute(
         update(TeachingItem)
         .where(TeachingItem.board_id == board_id, TeachingItem.position.is_not(None))

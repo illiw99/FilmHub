@@ -172,8 +172,28 @@ comparison clip URL, visible player and noninteractive zero cell.
 
 ### 2.2 Present on two screens
 
-- [ ] **B05 Presenter view** — Show the coach private prompts, next item, remaining time and controls. Show the audience clean film and only the material deliberately revealed. Keep private notes out of the audience data and UI.
-- [ ] **B10 Animated drawing reveals** — Step through lesson-specific drawing layers, replay and reset them per occurrence. Preserve the original play drawings. Offer instant steps for reduced motion.
+- [x] **B05 Presenter view** — Show the coach private prompts, next item, remaining time and controls. Show the audience clean film and only the material deliberately revealed. Keep private notes out of the audience data and UI.
+- [x] **B10 Animated drawing reveals** — Step through lesson-specific drawing layers, replay and reset them per occurrence. Preserve the original play drawings. Offer instant steps for reduced motion.
+
+**B05, B10 — verified.** `scripts/check-presentation.cjs` opened a
+six-item playlist and a separate projection in signed-in Chromium
+contexts. The presenter saw the prompt, next item and remaining time.
+The audience received only the active film, playback state and revealed
+lines. Unrevealed strokes, private text and the next item stayed out
+of its API responses. Two steps, reset and replay worked, including
+instant steps with reduced motion. The repeated clip had its own notes
+and layers, and the original drawing data stayed unchanged.
+
+Keyboard seek, blocked autoplay, lost-response retry and a German
+rally presentation at 375 px passed. `backend/tests/test_presentations.py`
+and PostgreSQL concurrency tests covered authorization, stale commands,
+trash, moves, missing files, revocation and expiry. Independent review
+caught a lost draft and a stopped projection after a failed playlist
+refresh. After correction a failed catalog refresh preserved both.
+A separate failed cue check concealed the draft until a successful
+retry, and Back prompted before discarding edits. A follow-up check
+confirmed the drawing stayed on the paused frame at 3.25 seconds after
+reauthorization. Correctness and quality review passed.
 
 ### 2.3 Phone remote
 

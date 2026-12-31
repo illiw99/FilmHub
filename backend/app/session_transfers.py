@@ -8,7 +8,7 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -18,6 +18,7 @@ from .accounts import Identity, account_mode, audit, identity
 from .db import get_db
 from .models import Clip, Comment, DrawingScene, Film, Game, TeachingBoard, TeachingItem
 from .organizations import organization
+from .presentation_models import TeachingCue
 from .team_memberships import lock_selection
 from .staff_access import revoke_assignments
 
@@ -143,6 +144,7 @@ def detach_teaching(db: Session, team_id: str, game_id: str):
     # transfer returns the same source IDs. Nothing from a lesson follows film.
     boards = select(TeachingBoard.id).where(TeachingBoard.team_id == team_id)
     films = select(Film.id).where(Film.team_id == team_id, Film.game_id == game_id)
+    db.execute(delete(TeachingCue).where(TeachingCue.film_id.in_(films)))
     affected = set(
         db.scalars(
             update(TeachingItem)

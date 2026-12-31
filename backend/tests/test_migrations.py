@@ -6,6 +6,92 @@ from pathlib import Path
 from sqlalchemy import BigInteger, create_engine, inspect, text
 
 
+def test_presentation_upgrade_keeps_occurrences_and_expires_control_without_losing_cues(tmp_path):
+    import pytest
+
+    url = f"sqlite:///{tmp_path / 'presentation.db'}"
+    env = {**os.environ, "DATABASE_URL": url}
+    backend = Path(__file__).resolve().parents[1]
+
+    def migrate(*args):
+        subprocess.run([sys.executable, "-m", "alembic", *args], cwd=backend, env=env, check=True)
+
+    migrate("upgrade", "0037")
+    engine = create_engine(url)
+    with engine.begin() as db:
+        db.execute(
+            text(
+                "INSERT INTO users (id,email,name,password_hash,disabled,is_maintainer) "
+                "VALUES ('u','u@example.com','U','hash',0,0)"
+            )
+        )
+        db.execute(
+            text(
+                "INSERT INTO login_sessions (digest,user_id,expires_at,idle_expires_at) "
+                "VALUES ('login','u','2026-03-01','2026-03-01')"
+            )
+        )
+        db.execute(
+            text(
+                "INSERT INTO films (id,title,opponent,notes,filename,content_type,size_bytes,created_at) "
+                "VALUES ('f','Practice','','','play.webm','video/webm',10,'2026-01-01')"
+            )
+        )
+        db.execute(
+            text(
+                "INSERT INTO teaching_boards (id,team_id,kind,name,revision) "
+                "SELECT 'board',id,'playlist','Practice',1 FROM teams"
+            )
+        )
+        db.execute(
+            text(
+                "INSERT INTO teaching_items (id,board_id,position,film_id) "
+                "VALUES ('a','board',0,'f'),('b','board',1,'f')"
+            )
+        )
+    migrate("upgrade", "0038")
+    with engine.begin() as db:
+        db.execute(text("PRAGMA foreign_keys=ON"))
+        assert db.execute(
+            text("SELECT id,film_id FROM teaching_items ORDER BY position")
+        ).all() == [("a", "f"), ("b", "f")]
+        db.execute(
+            text(
+                "INSERT INTO teaching_cues (item_id, owner, film_id, revision, prompt, layers) "
+                "VALUES ('b','u','f',1,'Private','[]')"
+            )
+        )
+        db.execute(
+            text(
+                "INSERT INTO presentations "
+                "(id,login_digest,role,item_id,board_revision,cue_revision,revision,playing,time,revealed,clock_at,deadline,expires_at) "
+                "VALUES ('p','login','coach','b',1,1,1,0,0,0,'2026-01-01','2026-01-01','2026-01-01')"
+            )
+        )
+        db.execute(
+            text(
+                "INSERT INTO presentation_commands (presentation_id,command_id,expected,action) "
+                "VALUES ('p','one',1,'play')"
+            )
+        )
+        db.execute(text("DELETE FROM login_sessions"))
+        assert not db.scalar(text("SELECT count(*) FROM presentations"))
+        assert not db.scalar(text("SELECT count(*) FROM presentation_commands"))
+        assert db.execute(text("SELECT item_id,prompt FROM teaching_cues")).one() == (
+            "b",
+            "Private",
+        )
+    with pytest.raises(subprocess.CalledProcessError):
+        migrate("downgrade", "0037")
+    with engine.begin() as db:
+        db.execute(text("PRAGMA foreign_keys=ON"))
+        db.execute(text("DELETE FROM users WHERE id='u'"))
+        assert not db.scalar(text("SELECT count(*) FROM teaching_cues"))
+    migrate("downgrade", "0037")
+    assert "presentations" not in inspect(engine).get_table_names()
+    engine.dispose()
+
+
 def test_teaching_upgrade_repeats_existing_play_without_copying_and_retains_placeholders(tmp_path):
     import pytest
 

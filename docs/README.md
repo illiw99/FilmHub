@@ -109,6 +109,28 @@ deleting a list leaves footage, session order and Stats intact. A hidden
 source shows as **Source unavailable**. Restoring a trashed session on
 the same team brings back its references.
 
+### Present a lesson on two screens
+
+Sign in as a coach or club manager. Select a playlist item and choose
+**Prepare lesson**. Type a private prompt. Pause on the frame you want
+to discuss, choose **Draw a layer** and draw directly on the video. Each
+stroke adds one step. Use **Undo layer** to remove the last stroke and
+**Save teaching notes** before leaving. Repeating a clip gives you a fresh
+set of steps. Your original film drawings stay separate.
+
+Set the time in minutes and choose **Start presentation**. Keep the
+presenter window on your own screen. It shows your prompt, the next item
+and your remaining time. Choose **Open projection** and move that window
+to the audience display. Share only the projection window. Keep both
+windows signed in to your account on the same team.
+
+Control playback from the presenter window. If the audience browser
+blocks playback, tap its play prompt once. **Reveal next layer** shows
+one more stroke. **Reset layers** hides the strokes and **Replay layers**
+shows them in order. With reduced motion enabled, each stroke appears
+in full. Moving to another item pauses playback and clears the reveals.
+Choose **End presentation** when you're done.
+
 ## 1. Make the game library easy to scan
 
 Show the active team, a compact list of recent sessions and one primary action, **＋** (New session). Each row shows the session title, date, optional week and an aligned session type. Leave clip totals out of this list; show processing and failure notices when needed. Put search at the top, filters behind a filter button, and team and user administration under **My profile** (the photo or initials in the upper right).

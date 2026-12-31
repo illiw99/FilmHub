@@ -1,0 +1,196 @@
+.projection {
+  margin: 0;
+  display: grid;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  padding: 0;
+  place-items: center;
+  overflow: hidden;
+  background: #000;
+  color: #f0f3f5;
+}
+.presentationFrame {
+  aspect-ratio: var(--ratio);
+  width: min(100%, calc(var(--ratio) * 52dvh));
+  position: relative;
+  overflow: hidden;
+  background: #060708;
+  border-radius: 10px;
+  margin-inline: auto;
+  align-self: center;
+}
+.projection .presentationFrame {
+  width: min(100vw, calc(var(--ratio) * 100dvh));
+  border-radius: 0;
+}
+.presentationFrame :is(video, svg) {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  border-radius: 0;
+  object-fit: contain;
+}
+.presentationFrame .lessonOverlay {
+  pointer-events: none;
+}
+.presentationFrame .lessonOverlay[data-drawing="true"] {
+  pointer-events: auto;
+  touch-action: none;
+  cursor: crosshair;
+}
+.presentationFrame .unlockFilm {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  color: #162033;
+  background: white;
+  border: 1px solid #636a7b;
+  padding: 12px;
+}
+.presentationFrame .lessonOverlay polyline {
+  filter: drop-shadow(0px 2px 2px #151c2d);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .presentationFrame .revealLayer {
+    stroke-dasharray: 1;
+    animation: revealStroke 520ms ease-out both;
+  }
+}
+@keyframes revealStroke {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.teaching .cueBody {
+  display: grid;
+  grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+  margin-top: 12px;
+}
+.teaching .cueBody aside {
+  background: var(--theme-raised);
+  padding: 16px;
+  border-radius: 12px;
+  white-space: pre-wrap;
+}
+.teaching .cueBody aside p {
+  margin: 0 0 16px;
+  max-height: 28dvh;
+  overflow: auto;
+}
+.teaching .cueBody aside h3 {
+  margin: 0 0 6px;
+  font-size: 13px;
+  color: var(--theme-muted);
+}
+.teaching .cueBody aside strong {
+  font-variant-numeric: tabular-nums;
+  font-size: 28px;
+}
+.teaching .cueBody textarea {
+  width: 100%;
+  resize: vertical;
+  padding: 10px;
+  margin: 0;
+  font-weight: 400;
+  border: 1px solid var(--theme-border);
+  background: var(--theme-input);
+  color: var(--theme-text);
+  border-radius: 8px;
+}
+.teaching .cueBody .lessonSteps {
+  margin-top: 0;
+}
+.teaching .cueBody input[type="range"] {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--theme-accent);
+}
+.teaching .cueBody input[type="color"] {
+  height: 40px;
+  width: 40px;
+  padding: 4px;
+}
+.teaching .cueBody button[aria-pressed="true"] {
+  background: var(--theme-selected);
+  border-color: var(--theme-accent);
+}
+.teaching .cueBody small {
+  color: var(--theme-muted);
+  line-height: 1.55;
+}
+.teaching .presenter a {
+  font-weight: 600;
+  color: var(--theme-accent);
+}
+.teaching .presenter > .lessonSteps h3 {
+  margin: 0;
+  flex: 1;
+}
+.teaching .presentationSetup {
+  display: flex;
+  align-items: end;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+.teaching .presentationSetup label {
+  flex: 1 1 124px;
+}
+@media (max-width: 760px) {
+  .teaching .cueBody {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .teaching .presenter > .lessonSteps {
+    justify-content: space-between;
+    font-size: 13px;
+  }
+  .teaching .presenter > .lessonSteps h3 {
+    flex-basis: 100%;
+  }
+  .teaching .presenter .cueBody .lessonSteps {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .teaching .presenter .cueBody .lessonSteps:first-of-type .primary {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+  .teaching .presenter .cueBody .lessonSteps span {
+    text-align: center;
+  }
+  .teaching .cueBody .lessonSteps button {
+    font-size: 13px;
+    padding-inline: 5px;
+    min-height: 44px;
+  }
+  .teaching .presenter .cueBody aside {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 12px;
+    padding: 12px;
+  }
+  .teaching .presenter .cueBody aside > :is(h3, p) {
+    grid-column: 1;
+    margin: 0;
+  }
+  .teaching .presenter .cueBody aside > h3:nth-of-type(3),
+  .teaching .presenter .cueBody aside > strong {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .teaching .presenter .cueBody aside > strong {
+    grid-row: 2;
+    font-size: 22px;
+  }
+}

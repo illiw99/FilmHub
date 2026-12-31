@@ -1335,6 +1335,16 @@ async function run(browser) {
   await Promise.all([page.close(), flag.close(), mobile.close()]);
   await personalScenarios(browser);
   await teachingScenarios(browser);
+  await require("./check-presentation.cjs")(browser, {
+    api,
+    base,
+    login,
+    get,
+    button,
+    combo,
+    watch,
+    fits,
+  });
   await staffScenarios(browser);
   await workspaceScenarios(browser);
   assert.deepEqual(errors, []);

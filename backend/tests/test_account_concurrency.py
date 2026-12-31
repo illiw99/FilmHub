@@ -1179,3 +1179,63 @@ def test_competing_playlist_names_have_one_winner(app_clients):
     assert sorted(result.status_code for result in results) == [200, 409]
     winner = next(result.json() for result in results if result.status_code == 200)
     assert first.get(PATH).json() == second.get(PATH).json() == [winner]
+
+
+def test_presentation_competing_cue_edits_and_atomic_idempotent_commands(app_clients):
+    from app.models import Film
+    from app.presentation_models import PresentationCommand
+    from test_presentations import PREP, command, cue_path, private, public, start
+    from test_teaching import HEADERS, board, save
+
+    _, sessions, first, second, _, _ = app_clients
+    with sessions.begin() as db:
+        db.add(
+            Film(
+                id="play",
+                title="Clip",
+                filename="clip.webm",
+                content_type="video/webm",
+                size_bytes=1,
+                status="original",
+                position=9,
+            )
+        )
+    (config.MEDIA_ROOT / "clip.webm").write_bytes(b"synthetic")
+    lesson = save(first, board("play", "play", "play"))
+    second.cookies.clear()
+    second.cookies.update(first.cookies)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+
+        def requests(method, path, one, two):
+            jobs = [
+                pool.submit(client.request, method, path, headers=HEADERS, json=payload)
+                for client, payload in zip((first, second), (one, two))
+            ]
+            return [job.result(timeout=10) for job in jobs]
+
+        responses = requests(
+            "PUT",
+            cue_path(lesson),
+            {**PREP, "owner": "owner"},
+            {**PREP, "owner": "owner", "prompt": "Competing prompt"},
+        )
+        assert sorted(r.status_code for r in responses) == [200, 409]
+        meeting = start(first, lesson)
+        url = private(meeting) + "/commands"
+        move = command(meeting, "next")
+        responses = requests("POST", url, move, move)
+        assert [r.status_code for r in responses] == [200, 200]
+        state = responses[0].json()
+        assert {**state, "remaining": 0} == {**responses[1].json(), "remaining": 0}
+        assert all(
+            r.json()["item_id"] == lesson["items"][1]["id"] and r.json()["revision"] == 2
+            for r in responses
+        )
+        responses = requests("POST", url, command(state, "next"), command(state, "previous"))
+        assert sorted(r.status_code for r in responses) == [200, 409]
+        assert first.get(public(meeting)).json()["revision"] == 3
+        with sessions() as db:
+            assert len(db.scalars(select(PresentationCommand)).all()) == 2
+        assert first.post("/auth/logout", headers=ORIGIN).status_code == 200
+        with sessions() as db:
+            assert not db.scalars(select(PresentationCommand)).all()

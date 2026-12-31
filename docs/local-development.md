@@ -346,7 +346,9 @@ NODE_PATH=/tmp/filmhub-browser-check/node_modules python scripts/check-studio.py
 The check starts disposable Next.js and FastAPI servers on loopback,
 migrates a temporary SQLite database, and uploads synthetic WebM originals
 to separate teams. It exercises authenticated browser playback, editing,
-saved presets and CSV. Set `STUDIO_SCREENSHOTS` to an output directory
+saved presets, CSV, staff access, playlist context and presentation controls.
+Separate presenter and audience contexts check the projection responses
+for private information. Set `STUDIO_SCREENSHOTS` to an output directory
 to inspect the rendered desktop and emulated phone views.
 
 ### Database migrations

@@ -6,9 +6,10 @@ from pydantic import BaseModel
 from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
-from .account_models import Membership, PersonalDesk, StaffGame
+from .account_models import LoginSession, Membership, PersonalDesk, StaffGame
 from .desk_history import forget_last
-from .models import Film, Game
+from .models import Film, Game, TeachingItem
+from .presentation_models import retire_items, retire_logins
 
 
 class StaffAccess(BaseModel):
@@ -49,6 +50,9 @@ def invalidate_member(db: Session, member: Membership):
     # Keep restricted mode with zero assignments on demotion or team transfer.
     # Clearing the mode would silently restore full access.
     forget_last(db, PersonalDesk.team_id == member.team_id, PersonalDesk.owner == member.user_id)
+    retire_logins(
+        db, LoginSession.user_id == member.user_id, LoginSession.active_team_id == member.team_id
+    )
     if member.staff_mode != "member":
         db.execute(delete(StaffGame).where(StaffGame.membership_id == member.id))
     member.staff_revision += 1
@@ -63,8 +67,10 @@ def revoke_assignments(db: Session, team_id: str, game_id: str | None = None):
         revoke = revoke.where(StaffGame.game_id == game_id)
         films = select(Film.id).where(Film.team_id == team_id, Film.game_id == game_id)
         forget_last(db, PersonalDesk.team_id == team_id, PersonalDesk.last.in_(films))
+        retire_items(db, select(TeachingItem.id).where(TeachingItem.film_id.in_(films)))
     else:
         forget_last(db, PersonalDesk.team_id == team_id)
+        retire_logins(db, LoginSession.active_team_id == team_id)
     affected = set(db.scalars(revoke.returning(StaffGame.membership_id)))
     if affected:
         db.execute(

@@ -24,6 +24,7 @@ import {
   type CollectionKind,
 } from "./teaching-api";
 import LessonReview from "./lesson-review";
+import Meeting from "./meeting";
 import "./teaching.css";
 
 type Catalog = {
@@ -31,6 +32,7 @@ type Catalog = {
   films: Film[];
   games: Game[];
   edit: boolean;
+  accounts: boolean;
   openSession: (id: string) => void;
   refreshSources: () => Promise<void>;
 };
@@ -123,6 +125,7 @@ function TeachingDialog({
   edit,
   task,
   close,
+  accounts,
   openSession,
   refreshSources,
 }: Catalog & { task: Task; close: () => void }) {
@@ -201,9 +204,14 @@ function TeachingDialog({
     );
     for (const video of playing) video.pause();
     node.showModal();
-    window.addEventListener("popstate", close);
+    function onHistory() {
+      // Same-document Back can change the library behind the dialog. Let
+      // the nested editor ask before discarding its private draft.
+      if (!node.querySelector(".cueEditor[data-dirty=true]")) close();
+    }
+    window.addEventListener("popstate", onHistory);
     return () => {
-      window.removeEventListener("popstate", close);
+      window.removeEventListener("popstate", onHistory);
       node.close();
       if (task.trigger.isConnected) {
         task.trigger.focus({ preventScroll: true });
@@ -580,72 +588,92 @@ function TeachingDialog({
         </fieldset>
       )}
       {!quick && !busy && !current && !edit && !failure && <p>{t("No lists yet.")}</p>}
+      {/* A live presentation and an in-progress cue have separate access checks.
+          A failed catalog refresh must not unmount either nested dialog. */}
+      {!quick && current && accounts && edit && playlist && active && (
+        <Meeting
+          api={api}
+          board={current}
+          at={at}
+          select={select}
+          name={itemName}
+          blocked={!!failure || busy || checking}
+          onReturn={() => {
+            if (failure === "read") {
+              setFailure(undefined);
+              setChecking(true);
+            }
+          }}
+        />
+      )}
       {!quick && current && !failure && (
-        <section className={playlist ? "lessonStage" : "collectionStage"}>
-          {playlist && active && (
-            <LessonReview
-              api={api}
-              films={visible}
-              current={current}
-              at={at}
-              select={select}
-              name={itemName}
-              checking={checking}
-              onMediaError={() => setChecking(true)}
-            />
-          )}
-          {!items.length && <p>{t("No items yet.")}</p>}
-          <ol className="teachingItems" ref={rows}>
-            {items.map((item, index) => (
-              <li key={item.id}>
-                <button
-                  type="button"
-                  className="secondary itemLabel"
-                  aria-current={playlist && active?.id === item.id ? "true" : undefined}
-                  data-item={item.id}
-                  disabled={!playlist && (!item.source || !names.has(item.source))}
-                  onClick={() => {
-                    if (playlist) select(item.id);
-                    else if (item.source) {
-                      close();
-                      openSession(item.source);
-                    }
-                  }}
-                >
-                  <strong>{index + 1}</strong> {itemName(item.source)}
-                </button>
-                {edit && (
-                  <div className="teachingOrder">
-                    {([-1, 1, 0] as const).map((direction) => (
-                      <button
-                        type="button"
-                        className="secondary"
-                        key={direction}
-                        disabled={
-                          busy || index + direction < 0 || index + direction >= items.length
-                        }
-                        aria-label={
-                          t(
-                            !direction
-                              ? "Remove item"
-                              : direction < 0
-                                ? "Move earlier"
-                                : "Move later",
-                          ) +
-                          " · " +
-                          (index + 1)
-                        }
-                        onClick={() => move(index, direction)}
-                      >
-                        {direction === 0 ? "×" : direction < 0 ? "↑" : "↓"}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </li>
-            ))}
-          </ol>
-        </section>
+        <>
+          <section className={playlist ? "lessonStage" : "collectionStage"}>
+            {playlist && active && (
+              <LessonReview
+                api={api}
+                films={visible}
+                current={current}
+                at={at}
+                select={select}
+                name={itemName}
+                checking={checking}
+                onMediaError={() => setChecking(true)}
+              />
+            )}
+            {!items.length && <p>{t("No items yet.")}</p>}
+            <ol className="teachingItems" ref={rows}>
+              {items.map((item, index) => (
+                <li key={item.id}>
+                  <button
+                    type="button"
+                    className="secondary itemLabel"
+                    aria-current={playlist && active?.id === item.id ? "true" : undefined}
+                    data-item={item.id}
+                    disabled={!playlist && (!item.source || !names.has(item.source))}
+                    onClick={() => {
+                      if (playlist) select(item.id);
+                      else if (item.source) {
+                        close();
+                        openSession(item.source);
+                      }
+                    }}
+                  >
+                    <strong>{index + 1}</strong> {itemName(item.source)}
+                  </button>
+                  {edit && (
+                    <div className="teachingOrder">
+                      {([-1, 1, 0] as const).map((direction) => (
+                        <button
+                          type="button"
+                          className="secondary"
+                          key={direction}
+                          disabled={
+                            busy || index + direction < 0 || index + direction >= items.length
+                          }
+                          aria-label={
+                            t(
+                              !direction
+                                ? "Remove item"
+                                : direction < 0
+                                  ? "Move earlier"
+                                  : "Move later",
+                            ) +
+                            " · " +
+                            (index + 1)
+                          }
+                          onClick={() => move(index, direction)}
+                        >
+                          {direction === 0 ? "×" : direction < 0 ? "↑" : "↓"}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ol>
+          </section>
+        </>
       )}
     </dialog>
   );

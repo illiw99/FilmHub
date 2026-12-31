@@ -3417,6 +3417,7 @@ function FilmRoom({
             !switching
           }
           edit={coach}
+          accounts={identity?.mode === "accounts"}
           openSession={selectGame}
           refreshSources={load}
         >

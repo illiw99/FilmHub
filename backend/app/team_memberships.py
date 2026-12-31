@@ -42,6 +42,7 @@ from .accounts import (
 )
 from .db import get_db
 from .organization_memberships import ensure_affiliation
+from .presentation_models import retire_logins
 from .staff_access import invalidate_member
 
 router = APIRouter(dependencies=[Depends(account_mode)], route_class=PrivateValidationRoute)
@@ -143,6 +144,8 @@ def select_team(db, request, actor, team_id, *, default):
         session.active_team_id = actor.team_id
         user.default_team_id = team_id
     else:
+        if team_id != actor.team_id:
+            retire_logins(db, LoginSession.digest == session.digest)
         session.active_team_id = team_id
     return commit_selection(
         db, user, session, "team.default" if default else "team.switch", team_id
@@ -255,6 +258,7 @@ def join_team(
         raise invalid
     # Roll back consumption if the recipient already belongs to the team.
     add_membership(db, user, team_id, role)
+    retire_logins(db, LoginSession.digest == session.digest)
     session.active_team_id = team_id
     return commit_selection(db, user, session, "team.join", team_id)
 

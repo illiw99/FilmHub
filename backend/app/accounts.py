@@ -21,6 +21,7 @@ from .organization_memberships import ensure_affiliation, registration_scope
 from .models import TEAM_CONTENT, outside_session_trash, Film, PlayField, PlaybookOption
 from .template_names import check_template_merge
 from .staff_access import StaffAccess, invalidate_member, staff_access
+from .presentation_models import retire_logins
 from .workspace_settings import ActiveWorkspace, active_workspace
 from .account_models import (
     INITIAL_TEAM,
@@ -824,6 +825,9 @@ def verify_current_password(account, password):
 
 
 def revoke_other_access(db, account, current_digest, tokens):
+    # Even the retained login must start a fresh presentation after a
+    # password or login email change.
+    retire_logins(db, LoginSession.user_id == account.id)
     for token in tokens:
         token.used = True
     db.execute(

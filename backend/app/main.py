@@ -63,6 +63,8 @@ from .staff import router as staff_router
 from .workspaces import router as workspaces_router
 from .desk import router as desk_router
 from .teaching import router as teaching_router
+from .presentations import router as presentation_router
+from .playback import playback_path
 from .account_models import PersonalDesk
 from .desk_history import forget_last
 from .template_names import check_call_name, check_call_removal
@@ -932,10 +934,8 @@ def stream_film(film_id: str, db: Session = Depends(get_db)):
         raise HTTPException(409, "This play is being permanently deleted.")
     if film.status == "failed":
         raise HTTPException(409, "Video processing failed. Retry processing first.")
-    path = config.MEDIA_ROOT / (
-        f"{film.id}.playback.mp4" if film.status == "ready" else film.filename
-    )
-    if path.resolve().parent != config.MEDIA_ROOT.resolve() or not path.is_file():
+    path = playback_path(film.id, film.status, film.filename)
+    if path is None:
         raise HTTPException(404, "Video file is missing.")
     response = FileResponse(
         path,
@@ -1224,6 +1224,7 @@ app.include_router(staff_router)
 app.include_router(workspaces_router)
 app.include_router(desk_router)
 app.include_router(teaching_router)
+app.include_router(presentation_router)
 app.include_router(filter_preset_router)
 from .session_trash import router as session_trash_router
 

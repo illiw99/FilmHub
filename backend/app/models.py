@@ -158,6 +158,24 @@ class FilterPreset(Base):
     revision: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
 
 
+class TeamMetric(Base):
+    __tablename__ = "metrics"
+    __table_args__ = (
+        UniqueConstraint("team_id", "name_key", name="uq_team_metric_name"),
+        CheckConstraint("revision >= 1", name="ck_metric_revision"),
+        CheckConstraint("(name IS NULL) = (name_key IS NULL)", name="ck_metric_name"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    team_id: Mapped[str] = mapped_column(ForeignKey("teams.id", ondelete="CASCADE"))
+    revision: Mapped[int] = mapped_column()
+    # A deleted definition reserves its ID, never its name or conditions.
+    name: Mapped[str | None] = mapped_column(String(120))
+    name_key: Mapped[str | None] = mapped_column(String(360))
+    qualify: Mapped[list[dict]] = mapped_column(JSON)
+    count: Mapped[list[dict]] = mapped_column(JSON)
+    __mapper_args__ = {"version_id_col": revision, "version_id_generator": False}
+
+
 class PlayPreset(Base):
     __tablename__ = "play_presets"
     team_id: Mapped[str] = mapped_column(ForeignKey("teams.id"), index=True)
@@ -219,6 +237,7 @@ TEAM_CONTENT = (
     PlayPreset,
     PlaybookOption,
     FilterPreset,
+    TeamMetric,
     PlayField,
     TeamTemplate,
     RosterPlayer,

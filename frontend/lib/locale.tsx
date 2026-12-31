@@ -2,6 +2,51 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
 const german = {
+  "Choose a different statistic name.": "Wähle einen anderen Namen für die Statistik.",
+  "Narrow the selection to 5,000 clips or fewer to calculate.":
+    "Begrenze die Auswahl für die Berechnung auf höchstens 5.000 Clips.",
+  "Current selection": "Aktuelle Auswahl",
+  "Review sample": "Stichprobe ansehen",
+  "Sample CSV": "Stichprobe als CSV",
+  "Report scope": "Berichtsumfang",
+  "No clips in the current selection.": "Keine Clips in der aktuellen Auswahl.",
+  Equals: "Ist gleich",
+  "Does not equal": "Ist ungleich",
+  "Greater than": "Größer als",
+  "Less than": "Kleiner als",
+  "Is logged": "Erfasst",
+  "Is missing": "Fehlt",
+  "Condition value": "Bedingungswert",
+  Operation: "Vergleich",
+  "All plays in scope qualify.": "Alle Clips im gewählten Umfang zählen zur Grundmenge.",
+  "Add condition": "Bedingung hinzufügen",
+  "Remove condition": "Bedingung entfernen",
+  "Qualifying plays": "Grundmenge",
+  "Counted plays": "Gezählte Clips",
+  "Every condition in a group must match. Text is exact. Missing comparisons are excluded and listed separately.":
+    "Alle Bedingungen einer Gruppe müssen zutreffen. Text muss genau übereinstimmen. Fehlende Vergleichswerte werden ausgeschlossen und separat aufgeführt.",
+  "Custom statistics": "Eigene Statistiken",
+  "New statistic": "Neue Statistik",
+  "Saved statistic": "Gespeicherte Statistik",
+  "Statistic name": "Name der Statistik",
+  Calculate: "Berechnen",
+  "Save statistic": "Statistik speichern",
+  "Delete statistic": "Statistik löschen",
+  "Confirm deletion": "Löschen bestätigen",
+  "Could not load statistics.": "Statistiken konnten nicht geladen werden.",
+  "Statistic removed.": "Statistik entfernt.",
+  "The sample changed. Calculate again.": "Stichprobe geändert. Berechne die Statistik erneut.",
+  "The sample changed. Refresh clips and calculate again.":
+    "Stichprobe geändert. Aktualisiere die Clips und berechne die Statistik erneut.",
+  "Refresh clips": "Clips aktualisieren",
+  "Narrow the sample or use fewer fields.":
+    "Verkleinere die Stichprobe oder verwende weniger Felder.",
+  "Statistic changed. Refresh to reload the latest version.":
+    "Statistik geändert. Aktualisiere die Ansicht, um die aktuelle Version zu laden.",
+  "Could not confirm the statistic. Check the fields and try again.":
+    "Statistik konnte nicht bestätigt werden. Prüfe die Felder und versuche es erneut.",
+  "Supporting clips": "Zugehörige Clips",
+  "Statistic CSV": "Statistik als CSV",
   "Use number keys outside form controls or tap a shortcut. Saved for this account and team.":
     "Drücke Zifferntasten außerhalb von Eingabefeldern oder tippe eine Schnelltaste an. Gespeichert für dieses Konto und Team.",
   "Breakdown tools": "Analysewerkzeuge",

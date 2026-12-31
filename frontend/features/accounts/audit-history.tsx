@@ -7,7 +7,7 @@ import ActionIcon from "../../components/action-icon";
 import { EmptyState } from "../../components/content-state";
 import { apiJson } from "../../lib/api-client";
 import { memberLabel } from "./profile-avatar";
-import { scoutLabels } from "../library/game-stats";
+import { scoutLabels } from "../library/scout-labels";
 import { toolNames } from "../studio/workspaces";
 type AuditValue = string | number | boolean | string[] | null;
 export type Audit = {

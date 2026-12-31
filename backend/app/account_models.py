@@ -196,6 +196,7 @@ ORGANIZATION_AUDIT_PREFIXES = (
     "clips.",
     "drawing.",
     "filter_presets.",
+    "metrics.",
     "play_fields.",
     "team_templates.",
     "teaching.",

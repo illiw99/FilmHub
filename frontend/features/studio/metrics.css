@@ -1,0 +1,136 @@
+.reportScope {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+}
+.reportScopeLine,
+.metricLine {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: end;
+  min-width: 0;
+}
+.gameStats .reportScope button {
+  margin: 0;
+  padding: 7px 10px;
+  min-width: 0;
+  width: auto;
+  min-height: 36px;
+  font-size: 13px;
+  border: 1px solid var(--theme-border);
+  color: var(--theme-text);
+  background: var(--theme-raised);
+  border-radius: 7px;
+  overflow-wrap: anywhere;
+}
+.gameStats .reportScope button[aria-pressed="true"],
+.gameStats .reportScope button.primary {
+  background: var(--theme-primary);
+  color: var(--theme-primary-text);
+}
+.customMetrics {
+  min-width: 0;
+}
+.customMetrics[open] {
+  flex-basis: 100%;
+  padding: 12px;
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-border);
+  border-radius: 12px;
+}
+.customMetrics summary {
+  cursor: pointer;
+  font-weight: 650;
+  color: var(--theme-text);
+  font-size: 14px;
+  padding: 8px 4px;
+}
+.customMetrics fieldset {
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+.customMetrics fieldset.metricRules {
+  border: 1px solid var(--theme-border);
+  border-radius: 8px;
+  margin-block: 14px;
+  padding: 8px 12px;
+}
+.customMetrics .metricRules legend {
+  font-size: 14px;
+  font-weight: 650;
+  padding: 0 6px;
+}
+.metricLine {
+  margin-bottom: 10px;
+}
+.customMetrics .metricLine label {
+  display: grid;
+  min-width: 0;
+  flex: 1 1 152px;
+  gap: 4px;
+  color: var(--theme-muted);
+  font-size: 13px;
+}
+.customMetrics .metricLine :is(select, input, textarea) {
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  font-size: 14px;
+  max-width: 100%;
+  padding: 8px;
+  margin: 0;
+  border: 1px solid var(--theme-border);
+  border-radius: 6px;
+  background: var(--theme-input);
+  color: var(--theme-text);
+}
+.customMetrics .metricLine select {
+  padding-inline-end: 30px;
+}
+.customMetrics p,
+.reportScope p {
+  font-size: 14px;
+  margin: 6px 0;
+  overflow-wrap: anywhere;
+}
+.metricResult {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr));
+  gap: 10px;
+}
+.metricResult > p {
+  grid-column: 1/-1;
+}
+.metricResult p[role="status"] {
+  font-size: 20px;
+  margin-top: 18px;
+}
+.metricBreakdown {
+  padding: 8px;
+  background: var(--theme-raised);
+  border-radius: 8px;
+  min-width: 0;
+}
+.metricBreakdown ol {
+  max-height: 30dvh;
+  overflow-y: auto;
+  padding-left: 22px;
+}
+@media (max-width: 570px) {
+  .gameStats .reportScope button,
+  .customMetrics summary {
+    min-height: 44px;
+  }
+  .reportScopeLine {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+    width: 100%;
+  }
+}

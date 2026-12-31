@@ -62,6 +62,28 @@ compare the logged names.
 A single session with team-specific values cannot be copied or moved to
 another team. Export the data before deciding whether to clear those values.
 
+### Report scope and custom statistics
+
+Choose **Stats → Current selection** to use the clips that match the
+session filters. **Review sample** replays them in session order.
+**Sample CSV** includes their IDs. An empty selection stays empty.
+Choose **Whole session** to bring back every play and compare games.
+After opening a count, use Back to return to the report.
+
+In **Custom statistics**, set *Qualifying plays* to **Drill equals Serve**
+and *Counted plays* to **Outcome equals Won**. Choose **Calculate**.
+For one win and one loss, the result is 1 / 2, or 50%. Open a count to
+replay those clips. **Statistic CSV** marks the counted, qualifying and
+missing cases for each play in the sample.
+
+All conditions in each group must hold. Leave the first group empty to
+qualify every clip. Use **Is missing** or **Is logged** to check whether
+a value exists. Zero and No are recorded values. Exact text comparisons
+use the logged text. A comparison that cannot be decided because of
+missing data is listed separately and left out of the denominator.
+There is no rate when the denominator is zero. Coaches can name and
+save the rules for their team.
+
 ### Names and seasons
 
 Open **Clips → Team fields → Names and seasons**. Enter the singular and

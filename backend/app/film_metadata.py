@@ -9,6 +9,10 @@ from . import roster
 from .accounts import audit
 from .play_fields import FieldPatch, FieldValue, validate_values
 
+# Shared by logger shortcuts and calculated statistics. All other built-in
+# targets must be actual, validated scout fields, never arbitrary Film attributes.
+LOG_COLUMNS = {"down", "distance", "formation", "offense_call", "defense_call", "result", "comment"}
+
 
 def normalize_tags(values):
     result, seen = [], set()
@@ -138,6 +142,13 @@ class FilmMetadataInput(BaseModel):
     @classmethod
     def normalize_tags(cls, values):
         return normalize_tags(values)
+
+
+def validate_log_value(field, value):
+    if field in LOG_COLUMNS:
+        FilmMetadataInput.model_validate({field: value})
+    else:
+        FilmMetadataInput.model_validate({"scout": {field: value}})
 
 
 def metadata_values(db, film, payload, *, definitions=None, settings=None):

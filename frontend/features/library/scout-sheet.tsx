@@ -22,7 +22,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { apiJson, ApiResponseError, ApiResponseFallbackError } from "../../lib/api-client";
 import { resultChoices, resultPatch } from "./play-result";
 import type { WorkbookGroup } from "./film-navigation";
-import { scoutLabels } from "./game-stats";
+import { scoutLabels } from "./scout-labels";
 import { useClipNames, useSessionLabels } from "./session-labels";
 import { useLocale, type TranslationKey } from "../../lib/locale";
 import type { Film, Game, ScoutData } from "../../lib/types";

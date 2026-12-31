@@ -7,7 +7,7 @@ from fastapi import HTTPException
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 
-from .film_metadata import FilmMetadataInput
+from .film_metadata import validate_log_value
 from .models import PlayField
 from .play_fields import validate_values
 
@@ -62,12 +62,8 @@ def validate_shortcut(db, shortcut, definitions):
     if field in {"down", "distance"}:
         if not re.fullmatch(r"0|[1-9][0-9]*", value):
             raise ValueError
-        fields = {field: int(value)}
-    elif field in {"formation", "offense_call", "defense_call", "result", "comment"}:
-        fields = {field: value}
-    else:
-        fields = {"scout": {field: value}}
-    FilmMetadataInput.model_validate(fields)
+        value = int(value)
+    validate_log_value(field, value)
 
 
 def checked_shortcuts(db, actions, *, supplied):

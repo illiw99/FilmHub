@@ -1,3 +1,4 @@
+import ReportScope from "../studio/report-scope";
 import { AddToPlaylist } from "../studio/teaching";
 import { gameOrder } from "./session-labels";
 import { useWorkspace } from "../studio/workspaces";
@@ -19,30 +20,12 @@ import "./game-stats.css";
 import { Button } from "../../components/ui";
 import SegmentedChoice, { playChoices } from "../../components/segmented-choice";
 
-import { type CSSProperties, useRef } from "react";
+import { type CSSProperties, type Dispatch, type SetStateAction, useRef } from "react";
 import { useSessionLabels } from "./session-labels";
 import { useLocale, type TranslationKey } from "../../lib/locale";
-import type { Film, Game, PassOutcome, ScoutData } from "../../lib/types";
+import type { Film, Game, PassOutcome } from "../../lib/types";
 
 import { offensivePass, highlights, passLabels } from "./play-result";
-
-export const scoutLabels = {
-  unit: "Unit",
-  situation: "Situation",
-  distance_band: "Distance category",
-  line_to_gain: "Line to gain",
-  side: "Side",
-  modifier: "Play modifier",
-  quarterback: "Quarterback",
-  receiver: "Receiver",
-  position: "Receiver position",
-  alignment: "Defensive alignment",
-  coverage: "Coverage",
-  blitz: "Blitz",
-  defense_note: "Defensive comment",
-  motion: "Motion",
-  assignment: "Assignment",
-} as const satisfies Record<keyof ScoutData, string>;
 
 const reportFields = {
   unit: "Units",
@@ -70,9 +53,11 @@ const reportFields = {
 };
 type Field = keyof typeof reportFields | CustomKey;
 type Unit = "" | "O" | "D";
-export type StatSelection =
+export type StatSelection = (
+  | { field: "subset"; value: string; unit: ""; ids: ReadonlySet<string> }
   | { field: Field; value: string; unit: Unit }
-  | { field: "highlight"; value: keyof typeof highlights; unit: "O" | "D" };
+  | { field: "highlight"; value: keyof typeof highlights; unit: "O" | "D" }
+) & { ids?: ReadonlySet<string> };
 
 function offenseOnly(field: Field) {
   return field === "pass_outcome" || field === "catches";
@@ -119,6 +104,8 @@ function inReport(film: Film, field: Field, unit: Unit) {
   );
 }
 export function matchesStat(film: Film, selection: StatSelection, profile: Profile) {
+  if (selection.ids && !selection.ids.has(film.id)) return false;
+  if (selection.field === "subset") return film.status !== "deleting";
   if (selection.field === "highlight") {
     return (
       film.status !== "deleting" &&
@@ -320,6 +307,8 @@ function UnitSummary({ unit, plays, replay, breakdown }: SummaryProps) {
 }
 
 export type ReportSettings = {
+  scope?: "selection" | "all";
+  calculation?: import("../studio/metrics").Metric;
   field: Field;
   unit: Unit;
   compareId: string;
@@ -335,6 +324,7 @@ export const defaultReport: ReportSettings = {
 export default function GameStats({
   api,
   settings,
+  selected,
   onSettings,
   films,
   game,
@@ -342,8 +332,9 @@ export default function GameStats({
   onSelect,
 }: {
   api: string;
+  selected: string[];
   settings: ReportSettings;
-  onSettings: (next: ReportSettings) => void;
+  onSettings: Dispatch<SetStateAction<ReportSettings>>;
   films: Film[];
   game: Game;
   games: Game[];
@@ -351,7 +342,9 @@ export default function GameStats({
 }) {
   const authorize = useExportCheck(api);
   const { tools } = useWorkspace();
-  const { compareId, percent } = settings;
+  const scoped = settings.scope === "selection";
+  const compareId = scoped ? "" : settings.compareId;
+  const { percent } = settings;
   const { fields, profile, profileFor, loading, failed } = useFields();
   const { football } = profile;
   const unit = football ? settings.unit : "";
@@ -391,12 +384,57 @@ export default function GameStats({
   // including a built-in football report, is valid until the setup is known.
   if (failed) return null;
   if (loading) return <EmptyState title={t("Loading fields…")} />;
+  const selectedIds = new Set(selected);
+  const available = Array.from(
+    new Map(films.filter((f) => f.status !== "deleting").map((f) => [f.id, f])).values(),
+  );
+  const whole = available.filter((f) => f.game_id === game.id);
+  const subset = whole.filter((f) => selectedIds.has(f.id));
+  const current = scoped ? subset : whole;
+  const columnIds = new Set(columns.map((item) => item.id));
+  const sample = scoped ? subset : available.filter((f) => f.game_id && columnIds.has(f.game_id));
+  function replay(session: string, selection: StatSelection) {
+    const ids = new Set(
+      sample
+        .filter((f) => f.game_id === session && matchesStat(f, selection, profileFor(session)))
+        .map((f) => f.id),
+    );
+    if (ids.size) onSelect(session, { ...selection, ids });
+  }
+  const scopeControls = (
+    <ReportScope
+      api={api}
+      films={current}
+      game={game.id}
+      scoped={scoped}
+      whole={whole}
+      selected={subset.length}
+      calculation={settings.calculation}
+      remember={(calculation) =>
+        onSettings((previous) =>
+          previous.scope === settings.scope ? { ...previous, calculation } : previous,
+        )
+      }
+      onScope={(scope) => {
+        if (scoped !== (scope === "selection"))
+          onSettings({ ...settings, scope, calculation: undefined });
+      }}
+      replay={(ids, label) => {
+        if (ids.length)
+          onSelect(game.id, { field: "subset", unit: "", value: label, ids: new Set(ids) });
+      }}
+    />
+  );
   if (customKey(field) && !definition)
-    return <EmptyState title={t("Add a team field in Clips to start a report.")} />;
-  const current = films.filter((film) => film.game_id === game.id && film.status !== "deleting");
+    return (
+      <section className="gameStats" aria-label={t("Game statistics")}>
+        {scopeControls}
+        <EmptyState title={t("Add a team field in Clips to start a report.")} />
+      </section>
+    );
   const reports = columns.map((item) =>
     counts(
-      item.id === game.id ? current : films.filter((film) => film.game_id === item.id),
+      item.id === game.id ? current : sample.filter((film) => film.game_id === item.id),
       field,
       unit,
       profileFor(item.id),
@@ -489,6 +527,7 @@ export default function GameStats({
   );
   return (
     <section className="gameStats" aria-label={t("Game statistics")}>
+      {scopeControls}
       {football && (
         <div className="statHighlights">
           {(["O", "D"] as const).map((side) => (
@@ -496,7 +535,7 @@ export default function GameStats({
               key={side}
               unit={side}
               plays={current.filter((film) => film.scout?.unit === side)}
-              replay={(selection) => onSelect(game.id, selection)}
+              replay={(selection) => replay(game.id, selection)}
               breakdown={(next) => {
                 selectReport(next, side);
                 reportField.current?.focus({ preventScroll: true });
@@ -506,7 +545,7 @@ export default function GameStats({
           ))}
         </div>
       )}
-      <div className="reportControls" data-compare={games.length > 1}>
+      <div className="reportControls" data-compare={!scoped && games.length > 1}>
         <label className="reportField">
           {t("Breakdown")}
           <select
@@ -537,7 +576,7 @@ export default function GameStats({
             }
           />
         )}
-        {games.length > 1 && (
+        {!scoped && games.length > 1 && (
           <label className="reportCompare">
             {t("Compare game")}
             <select
@@ -582,11 +621,7 @@ export default function GameStats({
               disabled={authorize.busy}
               onClick={() =>
                 void authorize.run(
-                  films.filter(
-                    (film) =>
-                      columns.some((item) => item.id === film.game_id) &&
-                      inReport(film, field, unit),
-                  ),
+                  sample.filter((film) => inReport(film, field, unit)),
                   exportReport,
                   columns.map((item) => item.id),
                 )
@@ -629,22 +664,18 @@ export default function GameStats({
       </div>
       {!rows.length ? (
         <EmptyState title={t("No clips in this breakdown.")}>
-          {(unit || offenseOnly(field)) &&
-            films.some(
-              (film) =>
-                film.status !== "deleting" && columns.some((column) => film.game_id === column.id),
-            ) && (
-              <Button
-                variant="secondary"
-                type="button"
-                onClick={() => {
-                  selectReport(offenseOnly(field) ? "formation" : field, "");
-                }}
-              >
-                <ActionIcon name="reset" />
-                {t("Clear filters")}
-              </Button>
-            )}
+          {(unit || offenseOnly(field)) && sample.length > 0 && (
+            <Button
+              variant="secondary"
+              type="button"
+              onClick={() => {
+                selectReport(offenseOnly(field) ? "formation" : field, "");
+              }}
+            >
+              <ActionIcon name="reset" />
+              {t("Clear filters")}
+            </Button>
+          )}
         </EmptyState>
       ) : (
         <div
@@ -771,7 +802,7 @@ export default function GameStats({
                                 sessionNames.get(columns[index].id) ?? columns[index].title,
                               )}
                               onClick={() =>
-                                onSelect(columns[index].id, { field, value: label, unit })
+                                replay(columns[index].id, { field, value: label, unit })
                               }
                             >
                               {metric(count, totals[index])}
@@ -786,7 +817,7 @@ export default function GameStats({
                                   : rowLabel
                               }
                               films={() =>
-                                films
+                                sample
                                   .filter(
                                     (f) =>
                                       f.game_id === columns[index].id &&

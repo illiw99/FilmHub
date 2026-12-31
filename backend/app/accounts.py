@@ -18,7 +18,7 @@ from sqlalchemy.exc import IntegrityError
 from . import config, health, health_alerts
 from .db import get_db
 from .organization_memberships import ensure_affiliation, registration_scope
-from .models import TEAM_CONTENT, outside_session_trash, Film, PlayField, PlaybookOption
+from .models import TEAM_CONTENT, outside_session_trash, Film, PlayField, PlaybookOption, TeamMetric
 from .template_names import check_template_merge
 from .staff_access import StaffAccess, invalidate_member, staff_access
 from .presentation_models import retire_logins
@@ -946,6 +946,13 @@ def delete_team(
         .limit(1)
     ):
         raise HTTPException(409, "Resolve duplicate team field names before merging.")
+    destination_metrics = select(TeamMetric.name_key).filter_by(team_id=payload.destination_team_id)
+    if db.scalar(
+        select(TeamMetric.id)
+        .where(TeamMetric.team_id == team_id, TeamMetric.name_key.in_(destination_metrics))
+        .limit(1)
+    ):
+        raise HTTPException(409, "Resolve duplicate metric names before merging.")
     source_options = db.scalars(
         select(PlaybookOption).where(PlaybookOption.team_id == team_id)
     ).all()

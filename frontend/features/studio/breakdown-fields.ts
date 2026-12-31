@@ -8,7 +8,7 @@ import {
   type CustomKey,
 } from "../../lib/play-fields";
 import { normalizeName, type Profile } from "./templates";
-import { scoutLabels } from "../library/game-stats";
+import { scoutLabels } from "../library/scout-labels";
 import type { TranslationKey } from "../../lib/locale";
 
 const base = {

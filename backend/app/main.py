@@ -66,6 +66,7 @@ from .teaching import router as teaching_router
 from .presentations import router as presentation_router
 from .remote import router as remote_router
 from .breakdown import router as breakdown_router
+from .metrics import router as metrics_router
 from . import roster
 from .playback import playback_path
 from .account_models import PersonalDesk
@@ -1109,6 +1110,7 @@ app.include_router(teaching_router)
 app.include_router(presentation_router)
 app.include_router(remote_router)
 app.include_router(breakdown_router)
+app.include_router(metrics_router)
 app.include_router(roster.router)
 app.include_router(filter_preset_router)
 from .session_trash import router as session_trash_router

@@ -1469,3 +1469,79 @@ def test_breakdown_competing_confirmations_retry_and_copy_order(app_clients):
                 assert result["errors"][0]["detail"] == "These plays are no longer adjacent."
                 assert not target.formation
         assert submit(first, clone, commit=True, copy_from="first").json()["films"] == []
+
+
+def test_metric_retries_edits_deletes_and_named_creates_are_serialized(app_clients):
+    from app.models import TeamMetric
+    from test_metrics import metric, put, remove, rule
+
+    _, sessions, first, second, _, _ = app_clients
+    with ThreadPoolExecutor(max_workers=2) as pool:
+
+        def together(a, b):
+            jobs = [
+                pool.submit(action, client, data)
+                for client, (action, data) in zip((first, second), (a, b))
+            ]
+            return [job.result(timeout=10) for job in jobs]
+
+        data = metric()
+        saved = {**data, "revision": 1}
+        results = together((put, data), (put, data))
+        assert all(result.status_code == 200 and result.json() == saved for result in results)
+        edits = [(put, {**saved, "count": [rule("down", "eq", value)]}) for value in (1, 2)]
+        results = together(*edits)
+        assert sorted(result.status_code for result in results) == [200, 409]
+        current = next(result.json() for result in results if result.is_success)
+        results = together((put, {**current, "qualify": []}), (remove, current))
+        assert [result.status_code for result in results] in ([200, 409], [409, 204])
+        assert put(first, data).status_code == 409
+        results = together((put, metric(name="Straße")), (put, metric(name="STRASSE")))
+        assert sorted(result.status_code for result in results) == [200, 409]
+    with sessions() as db:
+        assert db.get(TeamMetric, data["id"]).revision == 3
+        assert db.scalars(select(TeamMetric).where(TeamMetric.name_key == "strasse")).one()
+
+
+def test_metric_sample_is_consistent_across_query_batches_and_concurrent_reorder(app_clients):
+    from app.models import Film, Game
+    from test_metrics import evaluate, metric
+    from test_teaching import HEADERS
+
+    _, sessions, first, second, _, _ = app_clients
+    ids = [f"play-{index}" for index in range(220)]
+    with sessions.begin() as db:
+        db.add(Game(id="match", title="Practice"))
+        db.flush()
+        for i, key in enumerate(ids):
+            db.add(
+                Film(
+                    id=key,
+                    game_id="match",
+                    title="Same",
+                    filename=key + ".webm",
+                    size_bytes=5,
+                    status="original",
+                    content_type="video/webm",
+                    scout={"unit": "O"},
+                    distance=0 if i % 2 == 0 else 10,
+                    position=i + 1,
+                )
+            )
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        sample = pool.submit(evaluate, first, metric(), *sorted(ids))
+        reorder = pool.submit(
+            second.post,
+            "/api/plays/order",
+            headers=HEADERS,
+            json={"game_id": "match", "film_ids": ids[::-1]},
+        )
+        assert reorder.result(timeout=10).status_code == 200
+        response = sample.result(timeout=10)
+        assert response.status_code == 200, response.text
+        expected = {"denominator": ids[::-1], "numerator": ids[::2][::-1], "missing": []}
+        assert response.json() in (
+            expected,
+            {"denominator": ids, "numerator": ids[::2], "missing": []},
+        )
+        assert evaluate(first, metric(), *ids).json() == expected

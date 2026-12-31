@@ -32,7 +32,7 @@ import SegmentedChoice, {
 import { useEffect, useRef, useState } from "react";
 import { apiJson, ApiResponseError } from "../../lib/api-client";
 import SearchableChoice from "../../components/searchable-choice";
-import { scoutLabels } from "../library/game-stats";
+import { scoutLabels } from "../library/scout-labels";
 import { offensivePass, passLabels, resultChoices, resultPatch } from "../library/play-result";
 import {
   formatChoiceError,

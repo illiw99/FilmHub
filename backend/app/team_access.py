@@ -23,6 +23,7 @@ from .models import (
     FilmPlayerLink,
     Game,
     PlayField,
+    TeamMetric,
     TeamTemplate,
     TeachingBoard,
     TeachingItem,
@@ -211,6 +212,7 @@ _FIELDS = {
     },
     # Never copy free-form searches or filter values into audit history.
     FilterPreset: {"name", "revision"},
+    TeamMetric: {"name", "revision"},
     PlayField: {"label", "kind", "version", "options"},
     TeamTemplate: {"revision", "season"},
     RosterPlayer: set(),
@@ -273,6 +275,7 @@ def audit_team_writes(db, context, instances):
                 changes[key] = {"before": _audit_value(before), "after": _audit_value(after)}
             if not changes:
                 continue
+            action = "delete" if isinstance(obj, TeamMetric) and obj.name is None else operation
             audit(
                 db,
                 actor.user_id
@@ -283,7 +286,7 @@ def audit_team_writes(db, context, instances):
                     if actor.mode == "proxy"
                     else f"{actor.mode}:{actor.username}"
                 ),
-                f"{obj.__tablename__}.{operation}",
+                f"{obj.__tablename__}.{action}",
                 obj.id,
                 None
                 if isinstance(obj, User)

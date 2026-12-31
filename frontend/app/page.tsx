@@ -783,6 +783,7 @@ function FilmRoom({
   }
 
   function statDisplay(selection: StatSelection) {
+    if (selection.field === "subset") return selection.value;
     const key = selection.field;
     if (customKey(key)) {
       const field = fieldCatalog.fields.find((item) => item.id === fieldId(key));
@@ -1874,6 +1875,7 @@ function FilmRoom({
     ) : reviewView === "stats" && game ? (
       <GameStats
         api={api}
+        selected={visiblePlays.map(({ film }) => film.id)}
         settings={reportSettings}
         onSettings={setReportSettings}
         key={game.id}

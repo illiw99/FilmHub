@@ -279,8 +279,30 @@ quality review passed.
 
 ### 4.1 Report scope and metrics
 
-- [ ] **C01 Stats for selected snaps** — Make “whole session” and “current selection” explicit. Keep the same authorized, unique play IDs across totals, detail, replay, return navigation and CSV. An empty selection stays empty. Support existing cross-session reporting.
-- [ ] **A09 Custom statistics** — Choose qualifying plays and the subset counted using a bounded list of typed conditions and operations. Show numerator, denominator, missing cases and supporting plays. Reject invalid or inaccessible references and executable expressions. Display unavailable for a zero denominator.
+- [x] **C01 Stats for selected snaps** — Make “whole session” and “current selection” explicit. Keep the same authorized, unique play IDs across totals, detail, replay, return navigation and CSV. An empty selection stays empty. Support existing cross-session reporting.
+- [x] **A09 Custom statistics** — Choose qualifying plays and the subset counted using a bounded list of typed conditions and operations. Show numerator, denominator, missing cases and supporting plays. Reject invalid or inaccessible references and executable expressions. Display unavailable for a zero denominator.
+
+**C01 and A09 — verified.** `scripts/check-metrics.cjs` used the
+production browser with a disposable API and synthetic clips. The
+session had three plays. Trips gave P1 and P2 in the report, sample CSV
+and replay. Back restored the selection. Zero matches stayed empty,
+even across a delayed response, and the whole session still supported
+multi-session comparison. On a 320 px screen the English and German
+rally report counted one win in two serves. Its CSV, source playback,
+return navigation, reload, unavailable rate and deletion agreed.
+
+Independent review found a repeated title numbered by filtered rank and
+a calculation using newer observations than the open report. Tests now
+keep the original P1 and P3 numbers and reject stale calculations until
+a refresh. `backend/tests/test_metrics.py`, populated migration and
+PostgreSQL concurrency tests covered ordered samples, inaccessible
+references, zero, false, missing comparisons, invalid expressions,
+retired choices, stale saves, transfers, retries and simultaneous reorder.
+The outage
+simulation kept its 503 response active until Retry. Across 36 independent
+cases playback returned 206 and the retried settings request returned
+200. All 428 backend tests passed with PostgreSQL enabled. Independent
+correctness and quality review passed.
 
 ### 4.2 Opponents and tendencies
 

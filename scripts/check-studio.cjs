@@ -319,12 +319,10 @@ async function unavailableTemplates(browser, play) {
   const page = await login(browser, "coach", true);
   const session = base + "/sessions/" + play.game_id + "?play=" + play.id;
   const failed = page.getByText("Could not load team fields.");
+  const fake = (route) =>
+    route.fulfill({ status: 503, json: { detail: "Offline" } });
   for (const view of ["stats", "data"]) {
-    await page.route(
-      api + "/api/templates",
-      (route) => route.fulfill({ status: 503, json: { detail: "Offline" } }),
-      { times: 1 },
-    );
+    await page.route(api + "/api/templates", fake);
     await page.goto(session + "&view=" + view);
     await failed.waitFor();
     await watch(page, play.id);
@@ -350,6 +348,7 @@ async function unavailableTemplates(browser, play) {
       );
       await button(page, "Play data").click();
     }
+    await page.unroute(api + "/api/templates", fake);
     await button(page, "Retry").click();
     await failed.waitFor({ state: "detached" });
     if (view === "stats") {
@@ -1390,6 +1389,16 @@ async function run(browser) {
     button,
     combo,
     save,
+    fits,
+  });
+  await require("./check-metrics.cjs")(browser, {
+    api,
+    base,
+    login,
+    get,
+    button,
+    combo,
+    watch,
     fits,
   });
   await staffScenarios(browser);

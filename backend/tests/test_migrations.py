@@ -6,6 +6,49 @@ from pathlib import Path
 from sqlalchemy import BigInteger, create_engine, inspect, text
 
 
+def test_metric_upgrade_preserves_existing_plays_and_guards_downgrade(tmp_path):
+    import pytest
+
+    url = f"sqlite:///{tmp_path / 'metrics.db'}"
+    env = {**os.environ, "DATABASE_URL": url}
+    backend = Path(__file__).resolve().parents[1]
+
+    def migrate(*args):
+        subprocess.run([sys.executable, "-m", "alembic", *args], cwd=backend, env=env, check=True)
+
+    migrate("upgrade", "0040")
+    engine = create_engine(url)
+    original = json.dumps({"tempo": 0, "success": False})
+    with engine.begin() as db:
+        db.execute(
+            text(
+                "INSERT INTO films (id,title,opponent,notes,filename,content_type,size_bytes,"
+                "created_at,custom_fields) "
+                "VALUES ('one','Play','','','one.webm','video/webm',10,'2026-01-01',:original)"
+            ),
+            {"original": original},
+        )
+    migrate("upgrade", "0041")
+    with engine.begin() as db:
+        assert db.scalar(text("SELECT custom_fields FROM films")) == original
+        assert not db.scalar(text("SELECT count(*) FROM metrics"))
+        assert inspect(db).get_foreign_keys("metrics")[0]["referred_table"] == "teams"
+        db.execute(
+            text(
+                "INSERT INTO metrics (id,team_id,name,name_key,revision,qualify,count) "
+                "SELECT 'one',id,'Rate','rate',1,'[]','[]' FROM teams"
+            )
+        )
+    with pytest.raises(subprocess.CalledProcessError):
+        migrate("downgrade", "0040")
+    with engine.begin() as db:
+        assert db.scalar(text("SELECT name FROM metrics")) == "Rate"
+        db.execute(text("DELETE FROM metrics"))
+    migrate("downgrade", "0040")
+    assert "metrics" not in inspect(engine).get_table_names()
+    engine.dispose()
+
+
 def test_roster_upgrade_leaves_raw_labels_unlinked_and_players_separate_from_accounts(tmp_path):
     import pytest
     from sqlalchemy.exc import IntegrityError

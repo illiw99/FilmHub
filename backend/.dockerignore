@@ -1,4 +1,5 @@
 .venv
+.studio-local
 __pycache__
 .pytest_cache
 *.db

@@ -3,6 +3,51 @@
 Run Docker commands on the host; run source checks in the editor container.
 Paths in shell examples are relative to the repository root unless stated otherwise.
 
+## Keeping Studio separate from main
+
+The Studio branch can use its own database and media directory inside the
+existing development volumes. Use this setup **before starting the Studio
+backend** if you also run `main` on this checkout. Startup runs Alembic.
+A checkout ending at revision `0031` cannot start on a database upgraded
+to `0032`. Switching Git branches does not switch a running worker.
+
+1. With the local PostgreSQL service running, create a **new empty** database
+   once from the host project directory. Keep the original database and video
+   directory intact. If the name is already in use, check that it is your
+   dedicated Studio database before proceeding.
+
+   ```bash
+   docker compose exec db sh -c 'createdb -U "$POSTGRES_USER" --template=template0 filmhub_studio'
+   ```
+
+2. On `feat/film-hub-studio`, create the empty, ignored marker
+   `touch backend/.studio-local`. The development bind mount makes the marker
+   visible to Alembic, the API and worker. They select `filmhub_studio` and
+   `/data/studio-films`. An explicit `DATABASE_URL` takes precedence for
+   isolated tests. Images exclude the marker.
+3. Restart the backend and worker from the host when changing branches.
+   Stop the worker first, wait for the API to become ready, then restart
+   the worker. Use the same Compose files you used to start the services.
+
+   ```bash
+   docker compose stop worker backend
+   docker compose start backend
+   # Wait for the backend to report healthy in docker compose ps.
+   docker compose start worker
+   ```
+
+   If using the Dev Container with accounts, use
+   `docker compose -f compose.yaml -f compose.accounts.yaml` in these commands.
+   The first Studio sign-in requires a separate account. In the editor's
+   `backend` directory, check `python -m alembic current` and use
+   `python -m app.accounts bootstrap --email YOUR_EMAIL --name "YOUR NAME"`
+   to choose a password privately. Assign team access in the Admin console.
+4. Before returning to `main`, stop both services, switch checkouts and
+   start the backend and worker again. The original code ignores the marker
+   and uses the original database and `/data/films`. Keep the marker in place
+   for future Studio sessions. Never downgrade a populated Studio database
+   to switch branches.
+
 ## Repeated browser reloads
 
 The frontend development command uses Webpack. The Turbopack development server

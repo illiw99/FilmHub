@@ -2,16 +2,38 @@ import os
 from pathlib import Path
 from sqlalchemy import URL
 
-MEDIA_ROOT = Path(os.getenv("MEDIA_ROOT", "/data/films"))
+
+def _storage():
+    media = Path(os.getenv("MEDIA_ROOT", "/data/films"))
+    # Explicit URLs (including disposable migration tests) own their storage pair.
+    if url := os.getenv("DATABASE_URL"):
+        return media, url
+
+    database = os.getenv("POSTGRES_DB", "filmhub")
+    # Only the development bind mount includes this ignored opt-in marker.
+    # Alembic, the API and the worker must make the same choice at startup.
+    marker = Path(__file__).resolve().parents[1] / ".studio-local"
+    if marker.is_file():
+        if database == "filmhub_studio":
+            raise RuntimeError("Studio requires a separate development database.")
+        database = "filmhub_studio"
+        studio = media.with_name("studio-films")
+        original, target = media.resolve(), studio.resolve()
+        if original.is_relative_to(target) or target.is_relative_to(original):
+            raise RuntimeError("Studio requires a separate media directory.")
+        media = studio
+    return media, URL.create(
+        "postgresql+psycopg",
+        username=os.getenv("POSTGRES_USER", "filmhub"),
+        password=os.getenv("POSTGRES_PASSWORD", "filmhub_local_only"),
+        host=os.getenv("POSTGRES_HOST", "db"),
+        port=int(os.getenv("POSTGRES_PORT", "5432")),
+        database=database,
+    )
+
+
+MEDIA_ROOT, DATABASE_URL = _storage()
 MAX_UPLOAD_BYTES = int(os.getenv("MAX_UPLOAD_MB", "512")) * 1024 * 1024
-DATABASE_URL = os.getenv("DATABASE_URL") or URL.create(
-    "postgresql+psycopg",
-    username=os.getenv("POSTGRES_USER", "filmhub"),
-    password=os.getenv("POSTGRES_PASSWORD", "filmhub_local_only"),
-    host=os.getenv("POSTGRES_HOST", "db"),
-    port=int(os.getenv("POSTGRES_PORT", "5432")),
-    database=os.getenv("POSTGRES_DB", "filmhub"),
-)
 
 CORS_ORIGINS = os.getenv("CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000").split(",")
 

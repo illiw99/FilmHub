@@ -67,6 +67,7 @@ from .presentations import router as presentation_router
 from .remote import router as remote_router
 from .breakdown import router as breakdown_router
 from .metrics import router as metrics_router
+from . import scouting
 from . import roster
 from .playback import playback_path
 from .account_models import PersonalDesk
@@ -455,6 +456,7 @@ def update_game(game_id: str, payload: GameInput, db: Session = Depends(configur
     data = payload.game_fields(game)
     if data["season"] and data["season"] != game.season:
         data["season"] = ensure_choice(db, "season", data["season"]).value
+    scouting.reconcile_session(db, game, data)
     if data["season"] != game.season:
         db.execute(
             delete(FilmPlayerLink).where(
@@ -1111,6 +1113,7 @@ app.include_router(presentation_router)
 app.include_router(remote_router)
 app.include_router(breakdown_router)
 app.include_router(metrics_router)
+app.include_router(scouting.router)
 app.include_router(roster.router)
 app.include_router(filter_preset_router)
 from .session_trash import router as session_trash_router

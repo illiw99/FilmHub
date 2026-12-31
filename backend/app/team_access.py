@@ -22,6 +22,8 @@ from .models import (
     Film,
     FilmPlayerLink,
     Game,
+    GameMatchup,
+    Opponent,
     PlayField,
     TeamMetric,
     TeamTemplate,
@@ -49,6 +51,11 @@ def scope_reads(state):
         boards = select(TeachingBoard.id).where(TeachingBoard.team_id == team).correlate(None)
         players = select(RosterPlayer.id).where(RosterPlayer.team_id == team).correlate(None)
         state.statement = state.statement.options(
+            with_loader_criteria(
+                GameMatchup,
+                GameMatchup.id.in_(select(Game.id).correlate(None)),
+                include_aliases=True,
+            ),
             with_loader_criteria(RosterEntry, RosterEntry.id.in_(players), include_aliases=True),
             with_loader_criteria(
                 FilmPlayerLink, FilmPlayerLink.player_id.in_(players), include_aliases=True
@@ -213,6 +220,8 @@ _FIELDS = {
     # Never copy free-form searches or filter values into audit history.
     FilterPreset: {"name", "revision"},
     TeamMetric: {"name", "revision"},
+    Opponent: {"name", "revision"},
+    GameMatchup: {"home_id", "away_id", "offense_id", "revision"},
     PlayField: {"label", "kind", "version", "options"},
     TeamTemplate: {"revision", "season"},
     RosterPlayer: set(),

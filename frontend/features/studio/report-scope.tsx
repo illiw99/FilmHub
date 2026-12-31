@@ -9,6 +9,7 @@ import { useFields } from "./fields";
 import MetricsPanel, { type MetricMemory } from "./metrics-panel";
 import "./metrics.css";
 type Props = MetricMemory & {
+  children?: React.ReactNode;
   api: string;
   films: Film[];
   game: string;
@@ -29,6 +30,7 @@ export default function ReportScope({
   replay,
   calculation,
   remember,
+  children,
 }: Props) {
   const { t } = useLocale();
   const { fields, profileFor } = useFields();
@@ -92,6 +94,7 @@ export default function ReportScope({
         whole={whole}
         replay={replay}
       />
+      {children}
     </div>
   );
 }

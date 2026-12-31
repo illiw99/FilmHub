@@ -23,6 +23,7 @@ from .models import (
     Film,
     FilmPlayerLink,
     Game,
+    GameMatchup,
     TeachingBoard,
     TeachingItem,
 )
@@ -221,6 +222,9 @@ def transfer_session(
                 result = game_id
                 revoke_assignments(db, actor.team_id, game_id)
                 detach_teaching(db, actor.team_id, game_id)
+                # The raw matchup text travels with the session. A destination
+                # coach must confirm participants and unit meaning independently.
+                db.execute(delete(GameMatchup).where(GameMatchup.id == game_id))
                 # The roster stays behind. The original text still travels with the play.
                 db.execute(
                     delete(FilmPlayerLink).where(

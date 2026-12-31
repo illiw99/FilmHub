@@ -52,6 +52,40 @@ class Game(Base):
     )
 
 
+class Opponent(Base):
+    __tablename__ = "opponents"
+    __table_args__ = (CheckConstraint("revision >= 1", name="ck_opponent_revision"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    team_id: Mapped[str] = mapped_column(ForeignKey("teams.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    aliases: Mapped[list[str]] = mapped_column(JSON)
+    former_names: Mapped[list[str]] = mapped_column(JSON)
+    notes: Mapped[str] = mapped_column(Text)
+    revision: Mapped[int] = mapped_column()
+    __mapper_args__ = {"version_id_col": revision, "version_id_generator": False}
+
+
+class GameMatchup(Base):
+    __tablename__ = "game_matchups"
+    __table_args__ = (
+        CheckConstraint("revision >= 1", name="ck_matchup_revision"),
+        CheckConstraint(
+            "(home_id IS NULL AND away_id IS NULL AND offense_id IS NULL) OR "
+            "(home_id IS NOT NULL AND away_id IS NOT NULL AND home_id <> away_id AND "
+            "(offense_id IS NULL OR offense_id IN (home_id, away_id)))",
+            name="ck_matchup_participants",
+        ),
+    )
+    id: Mapped[str] = mapped_column(
+        "game_id", ForeignKey("games.id", ondelete="CASCADE"), primary_key=True
+    )
+    home_id: Mapped[str | None] = mapped_column(ForeignKey("opponents.id"), index=True)
+    away_id: Mapped[str | None] = mapped_column(ForeignKey("opponents.id"), index=True)
+    offense_id: Mapped[str | None] = mapped_column(ForeignKey("opponents.id"))
+    revision: Mapped[int] = mapped_column()
+    __mapper_args__ = {"version_id_col": revision, "version_id_generator": False}
+
+
 class RosterPlayer(Base):
     # A guest can have a history across seasons without ever holding an account.
     __tablename__ = "roster_players"
@@ -238,6 +272,7 @@ TEAM_CONTENT = (
     PlaybookOption,
     FilterPreset,
     TeamMetric,
+    Opponent,
     PlayField,
     TeamTemplate,
     RosterPlayer,

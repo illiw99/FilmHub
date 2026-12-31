@@ -1545,3 +1545,47 @@ def test_metric_sample_is_consistent_across_query_batches_and_concurrent_reorder
             {"denominator": ids, "numerator": ids[::2], "missing": []},
         )
         assert evaluate(first, metric(), *ids).json() == expected
+
+
+def test_scouting_names_legacy_edits_and_unit_removal_serialize_with_confirmations(app_clients):
+    from app.models import Game
+    from test_scouting import ROOT, link, matchup, opponent, pair, put
+    from test_teaching import HEADERS
+    from test_templates import save as setup
+
+    _, sessions, first, second, _, _ = app_clients
+    with sessions.begin() as db:
+        db.add(Game(id="match", title="Match", home_team="SAI", away_team="PAN"))
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        competing = [(first, opponent("North", "Straße")), (second, opponent("South", "STRASSE"))]
+        jobs = [pool.submit(put, c, data) for c, data in competing]
+        assert sorted(job.result(timeout=10).status_code for job in jobs) == [200, 409]
+        saints, panthers = pair(first)
+        data = matchup(saints, panthers)
+        jobs = [pool.submit(link, c, data) for c in (first, second)]
+        for job in jobs:
+            assert job.result(timeout=10).json() == {**data, "revision": 1}
+        updates = [
+            pool.submit(link, c, {**data, "offense_id": identity, "revision": 1})
+            for c, identity in ((first, None), (second, panthers["id"]))
+        ]
+        assert sorted(job.result(timeout=10).status_code for job in updates) == [200, 409]
+        confirm = pool.submit(link, first, {**data, "revision": 2})
+        neutral = pool.submit(setup, second, 0, football=False)
+        assert not neutral.result(timeout=10)["base"]["football"]
+        assert confirm.result(timeout=10).status_code in (200, 409, 422)
+        current = first.get(ROOT).json()["matchups"][0]
+        assert current["offense_id"] is None
+        setup(first, 1, football=True)
+        confirm = pool.submit(link, first, {**data, "revision": current["revision"]})
+        rename = pool.submit(
+            second.put,
+            "/api/games/match",
+            headers=HEADERS,
+            json={"home_team": "Other", "away_team": "PAN"},
+        )
+        assert rename.result(timeout=10).status_code == 200
+        assert confirm.result(timeout=10).status_code in (200, 409)
+        updated = first.get(ROOT).json()["matchups"][0]
+        assert updated["home_team"] == "Other"
+        assert updated["offense_id"] is updated["home_id"] is updated["away_id"] is None

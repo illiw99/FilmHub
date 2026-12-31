@@ -20,6 +20,7 @@ from .db import get_db
 from .organization_memberships import ensure_affiliation, registration_scope
 from .models import TEAM_CONTENT, outside_session_trash, Film, PlayField, PlaybookOption, TeamMetric
 from .template_names import check_template_merge
+from .opponent_links import check_opponent_merge, clear_unmapped_units
 from .staff_access import StaffAccess, invalidate_member, staff_access
 from .presentation_models import retire_logins
 from .workspace_settings import ActiveWorkspace, active_workspace
@@ -968,6 +969,7 @@ def delete_team(
         if (option.field, option.value.casefold()) in destination_options
     }
     check_template_merge(db, team_id, payload.destination_team_id, duplicates)
+    check_opponent_merge(db, team_id, payload.destination_team_id)
     try:
         # Retain destination duplicates only if no template needs the source ID.
         for option in source_options:
@@ -1006,6 +1008,8 @@ def delete_team(
         for model in TEAM_CONTENT:
             for record in db.scalars(select(model).where(model.team_id == team_id)):
                 record.team_id = payload.destination_team_id
+        db.flush()
+        clear_unmapped_units(db, payload.destination_team_id)
         source = next(team for team in teams if team.id == team_id)
         audit(
             db,

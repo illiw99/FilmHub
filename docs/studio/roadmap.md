@@ -306,9 +306,30 @@ correctness and quality review passed.
 
 ### 4.2 Opponents and tendencies
 
-- [ ] **J02 Opponent directory** — Resolve abbreviations, aliases and renames to a team-scoped opponent record. Review linked scout sessions and notes. Avoid automatic merges on similar names.
-- [ ] **C04 Scout either side** — Select either participant in a matchup, including games between other teams. Preserve that perspective across reversed home and away listings. Surface missing or ambiguous side mappings.
-- [ ] **C05 How predictable are we?** — Compare a formation's pass rate to the team's baseline at the same down and distance. Show both sample sizes, percentage-point difference, exclusions and small-sample warnings. Use logged data and hide the metric when the concepts are unmapped.
+- [x] **J02 Opponent directory** — Resolve abbreviations, aliases and renames to a team-scoped opponent record. Review linked scout sessions and notes. Avoid automatic merges on similar names.
+- [x] **C04 Scout either side** — Select either participant in a matchup, including games between other teams. Preserve that perspective across reversed home and away listings. Surface missing or ambiguous side mappings.
+- [x] **C05 How predictable are we?** — Compare a formation's pass rate to the team's baseline at the same down and distance. Show both sample sizes, percentage-point difference, exclusions and small-sample warnings. Use logged data and hide the metric when the concepts are unmapped.
+
+**J02, C04 and C05 — verified.** `scripts/check-scouting.cjs` used
+two third-party games. Northern Lights and NL resolved to the same team
+after a rename. South and Southern stayed separate. A confirmed O in
+one fixture and D in the other both counted as the same team's offense.
+Swapping home and away preserved the perspective. Replacing a participant
+required a new confirmation. The directory recovered from 503, rejected
+duplicate aliases and preserved a draft through a conflicting notes edit.
+A separate review changed and restored a participant and the season.
+Neither revived a cleared mapping. Closing the directory during a save
+preserved the selected team and notes. The 320 px German browser,
+team separation, CSV, replay and Back passed.
+
+At first down and ten, Trips produced two passes in two plays against
+a two-in-three baseline, +33.3 percentage points with a small-sample
+warning. An unknown result had its own replay. A formation without
+classified plays showed no rate. The generic team had no pass report.
+`backend/tests/test_scouting.py`, populated migration and PostgreSQL
+tests checked simultaneous changes, names, scoped access, retired links,
+setup changes, team transfers and Trash. Independent correctness and
+quality review passed.
 
 ### 4.3 Drives, sequences and players
 

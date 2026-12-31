@@ -2,6 +2,65 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
 const german = {
+  "Confirm the new side to update the report.":
+    "Bestätige die neue Seite, um den Bericht zu aktualisieren.",
+  "Team to study": "Untersuchtes Team",
+  "Opponent directory": "Gegnerverzeichnis",
+  "New opponent": "Neuer Gegner",
+  "Edit opponent": "Gegner bearbeiten",
+  "Save opponent": "Gegner speichern",
+  "Could not load opponents.": "Gegner konnten nicht geladen werden.",
+  "An opponent already uses this name or alias.":
+    "Ein Gegner verwendet bereits diesen Namen oder dieses Kürzel.",
+  "A session still uses this alias.": "Eine Einheit verwendet diesen alternativen Namen noch.",
+  "At most 40 aliases including former names.":
+    "Höchstens 40 alternative Namen einschließlich früherer Namen.",
+  "Use up to 40 distinct aliases, each up to 120 characters.":
+    "Nutze bis zu 40 unterschiedliche alternative Namen mit je höchstens 120 Zeichen.",
+  "Opponent changed. Refresh and try again.":
+    "Der Gegner wurde bearbeitet. Aktualisiere die Ansicht und versuche es erneut.",
+  "Matchup changed. Reload the session.": "Die Paarung wurde geändert. Lade die Einheit erneut.",
+  "Match the opponents to both session labels.":
+    "Ordne beiden Namen in der Einheit einen Gegner zu.",
+  "A newer opponent record is available.": "Für diesen Gegner gibt es einen neueren Eintrag.",
+  "Load saved version": "Gespeicherte Version laden",
+  "Aliases, one per line": "Alternative Namen, einer pro Zeile",
+  "Use exact names from the schedule. Renaming keeps the previous name as an alias.":
+    "Verwende die Namen aus dem Spielplan. Beim Umbenennen bleibt der bisherige Name als Alternative erhalten.",
+  Unmapped: "Nicht zugeordnet",
+  "Both sides must resolve to different teams.":
+    "Beide Seiten müssen verschiedenen Teams zugeordnet sein.",
+  "Match both names to opponents or add the abbreviation as an alias.":
+    "Ordne beide Namen einem Gegner zu oder ergänze das Kürzel als alternativen Namen.",
+  "Offense logged as O": "Angriff als O erfasst",
+  "Confirm matchup": "Paarung bestätigen",
+  "Matchup not confirmed.": "Paarung nicht bestätigt.",
+  "Choose the team whose attacking plays were logged as O. Plays logged as D are the other team’s attacks.":
+    "Wähle das Team, dessen Angriffe mit O erfasst wurden. D steht für Angriffe des anderen Teams.",
+  "Use a Match or Scout session with both side names to confirm a matchup.":
+    "Wähle ein Spiel oder eine Scouting-Einheit mit beiden Teamnamen aus, um die Paarung zu bestätigen.",
+  "Unknown side. Confirm which team was logged as O in this session.":
+    "Seite unbekannt. Bestätige, welches Team in dieser Einheit als O erfasst wurde.",
+  "Matchup CSV": "Paarungen als CSV",
+  "All linked sessions": "Alle verknüpften Einheiten",
+  "How predictable are we?": "Wie berechenbar sind wir?",
+  "Compare passes among logged passes and runs at the same down and distance. The baseline includes the selected formation. PAT and defensive plays are excluded.":
+    "Vergleiche den Passanteil bei gleichem Down und gleicher Distanz. Die Basis umfasst alle erfassten Pässe und Läufe einschließlich der gewählten Formation. PAT und Defense zählen nicht mit.",
+  "Formation and situation": "Formation und Situation",
+  Difference: "Differenz",
+  "percentage points": "Prozentpunkte",
+  Baseline: "Vergleichswert",
+  "Formation sample": "Stichprobe der Formation",
+  "Baseline sample": "Gesamtstichprobe",
+  Passes: "Pässe",
+  "Baseline passes": "Pässe insgesamt",
+  "Small sample. Fewer than 10 classified plays in the selected formation.":
+    "Kleine Stichprobe. Weniger als 10 zugeordnete Spielzüge in der gewählten Formation.",
+  "Pass rate CSV": "Passquote als CSV",
+  "Unknown result": "Unbekanntes Ergebnis",
+  "Other unit or situation": "Andere Einheit oder Situation",
+  "Log offense, down, distance and formation on the same play to compare.":
+    "Erfasse Offense, Down, Distanz und Formation für denselben Spielzug, um zu vergleichen.",
   "Choose a different statistic name.": "Wähle einen anderen Namen für die Statistik.",
   "Narrow the selection to 5,000 clips or fewer to calculate.":
     "Begrenze die Auswahl für die Berechnung auf höchstens 5.000 Clips.",

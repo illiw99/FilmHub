@@ -134,3 +134,49 @@
     width: 100%;
   }
 }
+
+.studyResults {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.studyResults h3,
+.studyResults strong,
+.predictability strong {
+  overflow-wrap: anywhere;
+}
+.studyResults p {
+  white-space: pre-wrap;
+}
+.studyResults h3 {
+  margin: 12px 0 0;
+}
+.predictability .metricBreakdown .reportScopeLine {
+  margin-top: 8px;
+}
+.predictability .metricResult {
+  display: flex;
+  flex-wrap: wrap;
+}
+.predictability .metricResult > p {
+  flex-basis: 100%;
+}
+.predictability .metricBreakdown {
+  flex: 1 1 270px;
+  padding: 12px;
+}
+.passRateBar {
+  display: block;
+  margin: 12px 0;
+  background: var(--theme-border);
+  overflow: hidden;
+  border-radius: 4px;
+}
+.passRateBar > span {
+  display: block;
+  height: 8px;
+  background: var(--theme-primary);
+}
+.scoutingPanel .reportScopeLine + .metricLine {
+  margin-top: 10px;
+}

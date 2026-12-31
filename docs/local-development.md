@@ -354,6 +354,10 @@ guest creation, phone layouts and explicit attribution in both teams.
 The breakdown checks include a quoted file, a stale or duplicated row,
 empty fields, missing-data review, a dropped import response and private
 shortcuts in separate browser contexts.
+The reporting checks compare filtered source IDs across CSV and replay,
+change a field from a second browser, and calculate wins among serves
+on the non-football team. Scouting checks use two reversed matchups and
+exercise a session edit with the directory open.
 Separate presenter and audience contexts check the projection responses
 for private information. Set `STUDIO_SCREENSHOTS` to an output directory
 to inspect the rendered desktop and emulated phone views.

@@ -197,6 +197,8 @@ ORGANIZATION_AUDIT_PREFIXES = (
     "drawing.",
     "filter_presets.",
     "metrics.",
+    "opponents.",
+    "game_matchups.",
     "play_fields.",
     "team_templates.",
     "teaching.",

@@ -11,6 +11,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .models import PlayField, TeamTemplate
+from .opponent_links import clear_unmapped_units
 from .team_access import configuration_db, get_db
 from .template_names import Label, call_options, history, label_key, validate_names
 
@@ -141,6 +142,8 @@ def save(db: Session, payload: SaveDefault) -> Catalog:
     )
     try:
         db.flush()
+        if not setup["football"]:
+            clear_unmapped_units(db, db.info["team_id"])
         result = catalog(db)
         db.commit()
     except IntegrityError:

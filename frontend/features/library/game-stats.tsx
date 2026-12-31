@@ -1,3 +1,5 @@
+import Tendency from "../studio/tendency";
+import ScoutingPanel from "../studio/scouting-panel";
 import ReportScope from "../studio/report-scope";
 import { AddToPlaylist } from "../studio/teaching";
 import { gameOrder } from "./session-labels";
@@ -307,6 +309,8 @@ function UnitSummary({ unit, plays, replay, breakdown }: SummaryProps) {
 }
 
 export type ReportSettings = {
+  study?: string;
+  situation?: string;
   scope?: "selection" | "all";
   calculation?: import("../studio/metrics").Metric;
   field: Field;
@@ -401,6 +405,13 @@ export default function GameStats({
     );
     if (ids.size) onSelect(session, { ...selection, ids });
   }
+  function replaySubset(target: string, ids: string[], label: string) {
+    if (ids.length)
+      onSelect(target, { field: "subset", unit: "", value: label, ids: new Set(ids) });
+  }
+  function replayCurrent(ids: string[], label: string) {
+    replaySubset(game.id, ids, label);
+  }
   const scopeControls = (
     <ReportScope
       api={api}
@@ -419,11 +430,29 @@ export default function GameStats({
         if (scoped !== (scope === "selection"))
           onSettings({ ...settings, scope, calculation: undefined });
       }}
-      replay={(ids, label) => {
-        if (ids.length)
-          onSelect(game.id, { field: "subset", unit: "", value: label, ids: new Set(ids) });
-      }}
-    />
+      replay={replayCurrent}
+    >
+      {football && (
+        <Tendency
+          api={api}
+          films={current}
+          game={game.id}
+          replay={replayCurrent}
+          selection={settings.situation}
+          choose={(situation) => onSettings((previous) => ({ ...previous, situation }))}
+        />
+      )}
+      <ScoutingPanel
+        api={api}
+        game={game}
+        games={games}
+        films={scoped ? subset : available}
+        scoped={scoped}
+        study={settings.study}
+        select={(study) => onSettings((previous) => ({ ...previous, study }))}
+        replay={replaySubset}
+      />
+    </ReportScope>
   );
   if (customKey(field) && !definition)
     return (

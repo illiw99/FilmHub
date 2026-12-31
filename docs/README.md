@@ -84,6 +84,31 @@ missing data is listed separately and left out of the denominator.
 There is no rate when the denominator is zero. Coaches can name and
 save the rules for their team.
 
+### Opponents and tendencies
+
+Open **Stats → Opponent directory** in a Match or Scout session.
+Create each side with its schedule name and any exact aliases. Similar
+names stay separate. Rename an entry to keep the old name as an alias.
+Choose **Confirm matchup** only when both sides match. For football,
+choose the team whose attacking plays were logged as O. Leave the side
+unmapped if you do not know. No position on the schedule implies who
+was on offense.
+
+Choose **Team to study** to see confirmed sessions and notes. The team
+stays the same when home and away are reversed. Open a count to review
+the clips. **Current selection** narrows the directory report to the
+filtered plays of the current session. Changing a participant to a
+different team requires a new confirmation.
+
+In **How predictable are we?**, choose a formation, down and distance.
+The comparison uses offensive plays in this session with a recognized
+pass or run at that down and distance. It includes the selected formation
+in the baseline. A difference of +33.3 percentage points means a 100%
+pass rate for the formation and 66.7% overall in the three-play example.
+The report flags samples below ten, separates unknown results and
+withholds the difference when there is no rate. Open a count to review
+the plays or download **Pass rate CSV** to check each inclusion.
+
 ### Names and seasons
 
 Open **Clips → Team fields → Names and seasons**. Enter the singular and

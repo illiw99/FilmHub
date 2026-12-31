@@ -6,6 +6,62 @@ from pathlib import Path
 from sqlalchemy import BigInteger, create_engine, inspect, text
 
 
+def test_scouting_upgrade_does_not_infer_matchups_from_legacy_labels(tmp_path):
+    import pytest
+
+    url = f"sqlite:///{tmp_path / 'scouting.db'}"
+    env = {**os.environ, "DATABASE_URL": url}
+    backend = Path(__file__).resolve().parents[1]
+
+    def migrate(*args):
+        subprocess.run([sys.executable, "-m", "alembic", *args], cwd=backend, env=env, check=True)
+
+    migrate("upgrade", "0041")
+    engine = create_engine(url)
+    with engine.begin() as db:
+        db.execute(
+            text(
+                "INSERT INTO games (id,title,opponent,home_team,away_team,created_at) "
+                "VALUES ('one','Scout','Legacy','A','B','2026-01-01')"
+            )
+        )
+    migrate("upgrade", "0042")
+    with engine.begin() as db:
+        db.execute(text("PRAGMA foreign_keys=ON"))
+        assert db.execute(text("SELECT opponent,home_team,away_team FROM games")).one() == (
+            "Legacy",
+            "A",
+            "B",
+        )
+        assert not db.scalar(text("SELECT count(*) FROM opponents"))
+        assert not db.scalar(text("SELECT count(*) FROM game_matchups"))
+        for label in ("A", "B"):
+            db.execute(
+                text(
+                    "INSERT INTO opponents (id,team_id,name,aliases,former_names,revision,notes) "
+                    "SELECT :label,id,:label,'[]','[]',1,'' FROM teams"
+                ),
+                {"label": label},
+            )
+        db.execute(
+            text(
+                "INSERT INTO game_matchups (game_id,home_id,away_id,offense_id,revision) "
+                "VALUES ('one','A','B','B',1)"
+            )
+        )
+    with pytest.raises(subprocess.CalledProcessError):
+        migrate("downgrade", "0041")
+    with engine.begin() as db:
+        db.execute(text("PRAGMA foreign_keys=ON"))
+        assert db.scalar(text("SELECT offense_id FROM game_matchups")) == "B"
+        db.execute(text("DELETE FROM games"))
+        assert not db.scalar(text("SELECT count(*) FROM game_matchups"))
+        db.execute(text("DELETE FROM opponents"))
+    migrate("downgrade", "0041")
+    assert "opponents" not in inspect(engine).get_table_names()
+    engine.dispose()
+
+
 def test_metric_upgrade_preserves_existing_plays_and_guards_downgrade(tmp_path):
     import pytest
 

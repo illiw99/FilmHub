@@ -2,6 +2,25 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
 const german = {
+  "This address works on this computer only. For a separate phone, open Film Hub at your team's HTTPS address.":
+    "Diese Adresse funktioniert nur auf diesem Computer. Öffne Film Hub für ein separates Handy über die HTTPS-Adresse deines Teams.",
+  "Phone remote": "Handy-Fernbedienung",
+  "Could not confirm phone access. Check the connection and try again.":
+    "Handyzugriff unbestätigt. Prüfe die Verbindung und versuche es erneut.",
+  "Your phone and this screen can control playback.":
+    "Dein Handy und dieser Bildschirm steuern die Wiedergabe.",
+  "Scan in a browser signed in to your account on this team.":
+    "Melde dich auf dem Handy mit deinem Konto bei diesem Team an und scanne den Code.",
+  "Scan to pair this presentation": "Zum Koppeln dieser Präsentation scannen",
+  "Expires in": "Gültig für",
+  "Revoke phone": "Handy trennen",
+  "Cancel pairing": "Kopplung abbrechen",
+  "Pair phone": "Handy koppeln",
+  "No active connection. Sign in with the presenter account, select the same team and scan a new code.":
+    "Keine Verbindung. Melde dich mit dem Konto der Präsentation an, wähle dasselbe Team und scanne einen neuen Code.",
+  "Open Film Hub": "Film Hub öffnen",
+  "This phone controls the presentation.": "Dieses Handy steuert die Präsentation.",
+  "Connecting…": "Verbindung wird hergestellt…",
   Minutes: "Minuten",
   "Prepare lesson": "Lektion vorbereiten",
   Presenting: "Präsentation",

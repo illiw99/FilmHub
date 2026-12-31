@@ -74,13 +74,40 @@ def test_presentation_upgrade_keeps_occurrences_and_expires_control_without_losi
                 "VALUES ('p','one',1,'play')"
             )
         )
+    migrate("upgrade", "0039")
+    with engine.begin() as db:
+        db.execute(text("PRAGMA foreign_keys=ON"))
+        db.execute(
+            text(
+                "INSERT INTO login_sessions (digest,user_id,expires_at,idle_expires_at) "
+                "VALUES ('phone','u','2026-03-01','2026-03-01')"
+            )
+        )
+        db.execute(
+            text(
+                "INSERT INTO presentation_controls (presentation_id,login_digest,paired_revision) "
+                "VALUES ('p','phone',1)"
+            )
+        )
+        db.execute(text("DELETE FROM login_sessions WHERE digest='phone'"))
+        assert not db.scalar(text("SELECT count(*) FROM presentation_controls"))
+        assert db.scalar(text("SELECT count(*) FROM presentations")) == 1
+        db.execute(
+            text(
+                "INSERT INTO presentation_controls (presentation_id,challenge_digest,expires_at) "
+                "VALUES ('p','digest','2026-03-01')"
+            )
+        )
         db.execute(text("DELETE FROM login_sessions"))
+        assert not db.scalar(text("SELECT count(*) FROM presentation_controls"))
         assert not db.scalar(text("SELECT count(*) FROM presentations"))
         assert not db.scalar(text("SELECT count(*) FROM presentation_commands"))
         assert db.execute(text("SELECT item_id,prompt FROM teaching_cues")).one() == (
             "b",
             "Private",
         )
+    migrate("downgrade", "0038")
+    assert "presentation_controls" not in inspect(engine).get_table_names()
     with pytest.raises(subprocess.CalledProcessError):
         migrate("downgrade", "0037")
     with engine.begin() as db:

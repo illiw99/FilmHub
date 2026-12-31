@@ -197,7 +197,26 @@ reauthorization. Correctness and quality review passed.
 
 ### 2.3 Phone remote
 
-- [ ] **B12 Phone presentation remote · Must** — Pair an authorized phone browser to one presentation with a short-lived, single-use QR challenge. Support play, pause, previous, next and reveal. Synchronize state on reconnect, handle duplicate inputs, show who controls the session and allow immediate revocation. Test stale, expired and unauthorized commands. Use the existing trusted origin and no native app.
+- [x] **B12 Phone presentation remote · Must** — Pair an authorized phone browser to one presentation with a short-lived, single-use QR challenge. Support play, pause, previous, next and reveal. Synchronize state on reconnect, handle duplicate inputs, show who controls the session and allow immediate revocation. Test stale, expired and unauthorized commands. Use the existing trusted origin and no native app.
+
+**B12 — verified in emulation.** `scripts/check-remote.cjs` decoded
+the on-screen QR from a screenshot and paired a separate signed-in
+phone context. Presenter, projection and phone stayed on one item
+through play, pause, reveal, offline navigation and reload. Losing the
+pairing response recovered the same grant. Losing the first advance
+response and retrying landed on item two exactly once.
+A completed clip restarted from zero and a paused clip resumed in place.
+A second login could only take over after revocation. Sign-out and
+ending the presentation removed control. The phone received item counts and controls, with no
+film ID, private notes or drawing data.
+
+`backend/tests/test_remote.py` and the PostgreSQL concurrency checks
+covered challenge expiry, cancellation, competing claims, other accounts,
+stale commands, team switching and revocation. The browser checks used
+both development origins and a temporary loopback HTTPS proxy with
+the accounts deployment’s `/backend/` route. Keyboard and touch passed
+at 320 and 375 px in German and English. Independent correctness and
+quality review passed. No physical phone or external network was used.
 
 ## Phase 3 — Rosters and faster breakdown
 

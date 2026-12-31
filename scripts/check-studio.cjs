@@ -10,15 +10,16 @@ const {
 for (const url of [api, base]) assert.equal(new URL(url).hostname, "127.0.0.1");
 const errors = [];
 async function login(browser, user, mobile = false) {
-  const page = await browser.newPage(
-    mobile
+  const page = await browser.newPage({
+    ignoreHTTPSErrors: base.startsWith("https://"),
+    ...(mobile
       ? {
           viewport: { width: 375, height: 812 },
           isMobile: true,
           hasTouch: true,
         }
-      : { viewport: { width: 1440, height: 950 } },
-  );
+      : { viewport: { width: 1440, height: 950 } }),
+  });
   page.setDefaultTimeout(7500);
   page.on("pageerror", (error) => errors.push(error.message));
   const result = await page.request.post(api + "/auth/login", {
@@ -1345,6 +1346,16 @@ async function run(browser) {
     watch,
     fits,
   });
+  await require("./check-remote.cjs")(browser, {
+    api,
+    base,
+    login,
+    get,
+    button,
+    combo,
+    watch,
+    fits,
+  });
   await staffScenarios(browser);
   await workspaceScenarios(browser);
   assert.deepEqual(errors, []);
@@ -1360,7 +1371,7 @@ async function run(browser) {
     for (const context of browser.contexts())
       for (const page of context.pages()) {
         console.error(
-          page.url(),
+          page.url().split("#")[0],
           (await page.locator("body").innerText()).slice(0, 1200),
         );
       }

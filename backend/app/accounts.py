@@ -681,12 +681,13 @@ def logout(request: Request, response: Response, db: Session = Depends(get_db)):
     session_digest = digest(request.cookies.get(COOKIE, ""))
     session = db.get(LoginSession, session_digest)
     user = (
-        db.get(User, session.user_id)
+        db.get(User, session.user_id, with_for_update=True)
         if session and unexpired(session.expires_at) and unexpired(session.idle_expires_at)
         else None
     )
     if user and not user.disabled:
         audit(db, user.id, "logout", user.id, actor_name=user.name)
+    retire_logins(db, LoginSession.digest == session_digest)
     db.execute(delete(LoginSession).where(LoginSession.digest == session_digest))
     db.commit()
     response.delete_cookie(

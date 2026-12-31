@@ -280,6 +280,8 @@ def test_bad_cues_and_commands_never_echo_private_input_or_mutate_state(accounts
         command(state, "seek", time=-1),
         command(state, "seek", time=86401),
         command(state, "seek", time=True),
+        command(state, "finished"),
+        command(state, "finished", time=0),
         command(state, "next", time=1),
         command(state, "pause", command_id="bad-id"),
         command(state, "rewind"),

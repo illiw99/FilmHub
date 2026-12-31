@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { useLocale } from "../../lib/locale";
+import PhonePairing from "./phone-pairing";
 import StageFilm from "./stage-film";
 import {
   useClosePresentation,
@@ -70,7 +71,19 @@ export default function Presenter({ api, board, initial, name, leave }: Props) {
     path,
     initial,
   );
-  const [replay, setReplay] = useState(false);
+  const [replayItem, playLayers] = useState<string>();
+  const replay = !!state && state.item_id === replayItem;
+  // A clock refresh may clamp the video to its last frame before the
+  // browser dispatches ended. Report that boundary on the next poll too.
+  useEffect(() => {
+    const node = player.current;
+    if (!node || !state?.playing || busy || retry || failed) return;
+    if (Number.isFinite(node.duration) && state.time >= node.duration)
+      void command("finished", node.duration);
+  }, [state, busy, retry, failed]);
+  useEffect(() => {
+    if (!replay) playLayers(undefined);
+  }, [replay, state?.item_id]);
 
   const last = useRef(initial.item_id);
   const at = board.items.findIndex((i) => i.id === state?.item_id);
@@ -81,7 +94,7 @@ export default function Presenter({ api, board, initial, name, leave }: Props) {
   useEffect(() => {
     if (!replay || busy || !state || retry || conflict || failed) return;
     if (state.layers.length >= state.layer_count) {
-      setReplay(false);
+      playLayers(undefined);
       return;
     }
     const timer = setTimeout(() => void command("reveal"), 650);
@@ -89,7 +102,7 @@ export default function Presenter({ api, board, initial, name, leave }: Props) {
   }, [replay, busy, retry, conflict, failed, state?.revision]);
   const send = (action: Command, time?: number) => {
     if (busy) return;
-    setReplay(false);
+    playLayers(undefined);
     void command(action, time);
   };
   if (ended || !state || at < 0)
@@ -145,7 +158,7 @@ export default function Presenter({ api, board, initial, name, leave }: Props) {
             clock={state}
             player={player}
             onEnd={() => {
-              if (state.playing && !busy) send("pause", player.current?.duration);
+              if (state.playing && !busy && !retry) send("finished", player.current?.duration);
             }}
           />
           <fieldset disabled={!!retry} aria-busy={busy}>
@@ -153,7 +166,11 @@ export default function Presenter({ api, board, initial, name, leave }: Props) {
               key={state.item_id}
               time={state.time}
               limit={player.current?.duration || Math.max(state.time, 1)}
-              seek={(target) => send("seek", target)}
+              seek={(target) => {
+                const limit = player.current?.duration;
+                if (limit && Number.isFinite(limit) && target >= limit) send("finished", limit);
+                else send("seek", target);
+              }}
             />
             <div className="lessonSteps">
               <button
@@ -202,7 +219,7 @@ export default function Presenter({ api, board, initial, name, leave }: Props) {
                 disabled={!state.layer_count || busy}
                 onClick={() => {
                   void command("reset");
-                  setReplay(true);
+                  playLayers(state.item_id);
                 }}
               >
                 {t("Replay layers")}
@@ -225,6 +242,7 @@ export default function Presenter({ api, board, initial, name, leave }: Props) {
           <p>{next ? name(next.source) : "—"}</p>
           <h3>{t("Time remaining")}</h3>
           <strong>{duration(state.remaining)}</strong>
+          <PhonePairing path={path} id={state.id} controller={state.controller} />
         </aside>
       </div>
     </section>

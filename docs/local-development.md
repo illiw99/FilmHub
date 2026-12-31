@@ -336,10 +336,12 @@ provide credentials from an existing installation.
 ### Studio browser checks
 
 After building the frontend, install Playwright and Chromium as above.
+Include the PNG reader and independent QR decoder in that test directory.
 Keep FFmpeg with libvpx on the path or set `FFMPEG_PATH` to its executable.
 Stop other frontend builds and run this from the repository root.
 
 ```bash
+npm install --prefix /tmp/filmhub-browser-check --no-package-lock playwright jsqr@1.4.0 pngjs@7.0.0
 NODE_PATH=/tmp/filmhub-browser-check/node_modules python scripts/check-studio.py
 ```
 
@@ -350,6 +352,14 @@ saved presets, CSV, staff access, playlist context and presentation controls.
 Separate presenter and audience contexts check the projection responses
 for private information. Set `STUDIO_SCREENSHOTS` to an output directory
 to inspect the rendered desktop and emulated phone views.
+
+To exercise the accounts deployment's single HTTPS origin and `/backend/`
+path, run the same check with `STUDIO_HTTPS_PROXY=1`. The harness uses
+OpenSSL to create a temporary certificate and starts a loopback proxy.
+The phone check reads a screenshot of the QR code in memory and opens
+the decoded link in another browser context. This tests browser behavior
+under emulation. Physical camera scanning and network reachability
+require a separate device on a trusted network.
 
 ### Database migrations
 

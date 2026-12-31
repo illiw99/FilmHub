@@ -1239,3 +1239,79 @@ def test_presentation_competing_cue_edits_and_atomic_idempotent_commands(app_cli
         assert first.post("/auth/logout", headers=ORIGIN).status_code == 200
         with sessions() as db:
             assert not db.scalars(select(PresentationCommand)).all()
+
+
+def test_phone_single_winner_duplicate_delivery_and_revoke_with_live_commands(app_clients):
+    from app.models import Film
+    from app.presentation_models import PresentationControl
+    from test_remote import claim, issue, remote, send
+    from test_presentations import PREP, command, cue_path, private, start
+    from test_teaching import HEADERS, board, save
+
+    _, sessions, host, first, second, _ = app_clients
+    with sessions.begin() as db:
+        db.add(
+            Film(
+                id="play",
+                title="Clip",
+                filename="clip.webm",
+                content_type="video/webm",
+                size_bytes=1,
+                status="original",
+                position=9,
+            )
+        )
+    (config.MEDIA_ROOT / "clip.webm").write_bytes(b"synthetic")
+    lesson = save(host, board("play", "play", "play"))
+    assert (
+        host.put(cue_path(lesson), json={**PREP, "owner": "owner"}, headers=HEADERS).status_code
+        == 200
+    )
+    meeting = start(host, lesson)
+    phones = [first, second]
+    for client in phones:
+        assert (
+            client.post(
+                "/auth/login",
+                json={"email": "owner@example.test", "password": TEST_PASSWORD},
+                headers=ORIGIN,
+            ).status_code
+            == 200
+        )
+    token = issue(host, meeting)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        jobs = [pool.submit(claim, client, meeting, token) for client in phones]
+        results = [job.result(timeout=10) for job in jobs]
+        statuses = [result.status_code for result in results]
+        assert sorted(statuses) == [200, 409]
+        accepted = results[statuses.index(200)].json()
+        assert accepted["can_reveal"]
+        phone, loser = phones[statuses.index(200)], phones[statuses.index(409)]
+        assert loser.get(remote(meeting)).status_code == 404
+        loser.cookies.clear()
+        loser.cookies.update(phone.cookies)
+        advance = command(accepted, "next")
+        jobs = [pool.submit(send, client, meeting, advance) for client in phones]
+        confirmed = [job.result(timeout=10).json() for job in jobs]
+        assert confirmed[0] == confirmed[1]
+        at = confirmed[0]
+        assert at["index"] == 1 and at["revision"] == accepted["revision"] + 1
+        host_job = pool.submit(
+            host.post, private(meeting) + "/commands", json=command(at, "previous"), headers=HEADERS
+        )
+        phone_job = pool.submit(send, phone, meeting, command(at, "next"))
+        assert sorted(job.result(timeout=10).status_code for job in (host_job, phone_job)) == [
+            200,
+            409,
+        ]
+        current = phone.get(remote(meeting)).json()
+        assert current["index"] in (0, 2) and current["revision"] == at["revision"] + 1
+        revoke = pool.submit(host.delete, private(meeting) + "/control", headers=HEADERS)
+        pending = command(current, "play")
+        phone_job = pool.submit(send, phone, meeting, pending)
+        assert revoke.result(timeout=10).status_code == 204
+        assert phone_job.result(timeout=10).status_code in (200, 404)
+        assert send(phone, meeting, pending).status_code == 404
+        assert not host.get(private(meeting)).json()["controller"]
+    with sessions() as db:
+        assert db.get(PresentationControl, meeting["id"]) is None

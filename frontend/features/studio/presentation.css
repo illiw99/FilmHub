@@ -194,3 +194,25 @@
     font-size: 22px;
   }
 }
+
+.phonePairing {
+  border-top: 1px solid var(--theme-border);
+  padding-top: 12px;
+  margin-top: 12px;
+  grid-column: 1/-1;
+}
+.phonePairing img {
+  display: block;
+  width: min(234px, 100%);
+  height: auto;
+  margin: 8px auto;
+  border-radius: 4px;
+  image-rendering: pixelated;
+}
+.teaching .cueBody .phonePairing p {
+  margin: 6px 0;
+  font-size: 14px;
+}
+.phonePairing button {
+  width: 100%;
+}

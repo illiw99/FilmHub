@@ -131,6 +131,23 @@ shows them in order. With reduced motion enabled, each stroke appears
 in full. Moving to another item pauses playback and clears the reveals.
 Choose **End presentation** when you're done.
 
+### Control the presentation from a phone
+
+Open the team's existing HTTPS address on both devices. A localhost
+address only works on that computer. Sign in to the same account on
+the phone, select the presenting team and leave that browser signed in.
+
+1. Choose **Pair phone** on the presenter screen. Scan the code with the
+   phone and open the link in the signed-in browser within 90 seconds.
+2. Check that the presenter shows the phone is connected. The phone can
+   play, pause, step between items and reveal one layer. It shows the
+   item number and controls. Keep the presenter screen open.
+3. If the phone loses its connection, wait for the current item to
+   return. **Retry** repeats an unconfirmed command safely.
+4. Choose **Revoke phone** to disconnect, then create a fresh code
+   to pair another phone. Each code works once. Ending the presentation,
+   changing teams or signing out also ends control.
+
 ## 1. Make the game library easy to scan
 
 Show the active team, a compact list of recent sessions and one primary action, **＋** (New session). Each row shows the session title, date, optional week and an aligned session type. Leave clip totals out of this list; show processing and failure notices when needed. Put search at the top, filters behind a filter button, and team and user administration under **My profile** (the photo or initials in the upper right).

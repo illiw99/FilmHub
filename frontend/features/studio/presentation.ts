@@ -13,13 +13,31 @@ export type Frame = {
   playing: boolean;
   layers: Layer[];
 };
+export type RemoteState = {
+  id: string;
+  revision: number;
+  index: number;
+  total: number;
+  playing: boolean;
+  can_reveal: boolean;
+};
 export type PresenterState = Frame & {
   item_id: string;
   prompt: string;
   remaining: number;
+  controller: boolean;
   layer_count: number;
 };
-export type Command = "play" | "pause" | "previous" | "next" | "reset" | "seek" | "reveal" | "end";
+export type Command =
+  | "play"
+  | "pause"
+  | "finished"
+  | "previous"
+  | "next"
+  | "reset"
+  | "seek"
+  | "reveal"
+  | "end";
 type Input = { action: Command; command_id: string; expected: number; time?: number };
 const request = (data: unknown) => ({
   method: "POST",
@@ -54,7 +72,7 @@ export function useClosePresentation(path: string) {
   }, [path]);
 }
 
-export function usePresentation<T extends Frame>(path: string, initial?: T) {
+export function usePresentation<T extends Frame | RemoteState>(path: string, initial?: T) {
   const [state, show] = useState(initial);
   const [failed, fail] = useState(false);
   const [ended, end] = useState(false);
@@ -65,17 +83,20 @@ export function usePresentation<T extends Frame>(path: string, initial?: T) {
   const ref = useRef<AbortController | null>(null);
   const receive = (next: T) => {
     if (
-      !next?.film_id ||
+      !next?.id ||
       !Number.isInteger(next.revision) ||
-      !Array.isArray(next.layers) ||
-      !Number.isFinite(next.time)
+      ("index" in next
+        ? !Number.isInteger(next.index) || next.index < 0 || next.index >= next.total
+        : !next.film_id || !Array.isArray(next.layers) || !Number.isFinite(next.time))
     )
       throw new Error();
     show((old) => (!old || next.revision >= old.revision ? next : old));
     fail(false);
   };
   function issue(cause: unknown) {
-    if (cause instanceof ApiResponseError && [401, 403, 404, 410].includes(cause.status)) {
+    // Command revision conflicts are handled separately. A read conflict
+    // means the login has changed team and this view must be retired.
+    if (cause instanceof ApiResponseError && [401, 403, 404, 409, 410].includes(cause.status)) {
       end(true);
       show(undefined);
     } else fail(true);

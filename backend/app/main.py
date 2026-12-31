@@ -64,6 +64,7 @@ from .workspaces import router as workspaces_router
 from .desk import router as desk_router
 from .teaching import router as teaching_router
 from .presentations import router as presentation_router
+from .remote import router as remote_router
 from .playback import playback_path
 from .account_models import PersonalDesk
 from .desk_history import forget_last
@@ -1225,6 +1226,7 @@ app.include_router(workspaces_router)
 app.include_router(desk_router)
 app.include_router(teaching_router)
 app.include_router(presentation_router)
+app.include_router(remote_router)
 app.include_router(filter_preset_router)
 from .session_trash import router as session_trash_router
 

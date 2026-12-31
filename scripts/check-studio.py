@@ -5,8 +5,9 @@ import secrets
 import socket
 import subprocess
 import sys
+import ssl
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, ExitStack
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -25,14 +26,14 @@ def port():
 
 
 @contextmanager
-def serve(command, path, health):
+def serve(command, path, health, verify=True):
     process = subprocess.Popen(command, cwd=path)
     try:
         for _ in range(100):
             if process.poll() is not None:
                 raise RuntimeError(f"{command[0]} exited during startup")
             try:
-                if httpx.get(health, timeout=1, trust_env=False).is_success:
+                if httpx.get(health, timeout=1, trust_env=False, verify=verify).is_success:
                     break
             except httpx.TransportError:
                 pass
@@ -89,7 +90,7 @@ def seed():
         db.add(Membership(id="visitor", user_id="coach", team_id=INITIAL_TEAM, role="player"))
 
 
-def fixtures(directory):
+def fixtures(directory, verify=True):
     from app.config import FFMPEG_PATH
     from app.db import SessionLocal
     from app.models import Film
@@ -114,6 +115,7 @@ def fixtures(directory):
         )
     with httpx.Client(
         base_url=os.environ["API_PUBLIC_URL"],
+        verify=verify,
         headers={"Origin": os.environ["CORS_ORIGINS"]},
         trust_env=False,
     ) as client:
@@ -183,14 +185,46 @@ def main():
         ui_port = port()
         api = f"http://{HOST}:{api_port}"
         ui = f"http://{HOST}:{ui_port}"
+        # Match the trusted accounts deployment without binding outside loopback.
+        tls = os.getenv("STUDIO_HTTPS_PROXY") == "1"
+        verify = True
+        origin = ui
+        if tls:
+            proxy_port = port()
+            origin = f"https://{HOST}:{proxy_port}"
+            cert = directory / "local.pem"
+            key = directory / "local.key"
+            subprocess.run(
+                [
+                    "openssl",
+                    "req",
+                    "-x509",
+                    "-newkey",
+                    "rsa:2048",
+                    "-nodes",
+                    "-days",
+                    "1",
+                    "-subj",
+                    f"/CN={HOST}",
+                    "-addext",
+                    f"subjectAltName=IP:{HOST}",
+                    "-out",
+                    cert,
+                    "-keyout",
+                    key,
+                ],
+                check=True,
+                capture_output=True,
+            )
+            verify = ssl.create_default_context(cafile=str(cert))
         os.environ.update(
             DATABASE_URL=f"sqlite:///{directory / 'test.db'}",
             MEDIA_ROOT=str(directory / "films"),
             AUTH_MODE="accounts",
-            AUTH_COOKIE_SECURE="false",
-            CORS_ORIGINS=ui,
-            AUTH_PUBLIC_URL=ui,
-            API_PUBLIC_URL=api,
+            AUTH_COOKIE_SECURE=str(tls),
+            CORS_ORIGINS=origin,
+            AUTH_PUBLIC_URL=origin,
+            API_PUBLIC_URL=origin + "/backend" if tls else api,
             SMTP_HOST="",
             HEALTH_ALERT_EMAIL="",
             STUDIO_PASSWORD=secrets.token_urlsafe(24),
@@ -215,21 +249,39 @@ def main():
             BACKEND,
             api + "/health/ready",
         ):
-            fixtures(directory)
-            with serve(
-                [
-                    "node",
-                    "node_modules/next/dist/bin/next",
-                    "start",
-                    "--hostname",
-                    HOST,
-                    "--port",
-                    ui_port,
-                ],
-                FRONTEND,
-                ui + "/health",
-            ):
-                subprocess.run(["node", "scripts/check-studio.cjs"], cwd=ROOT, check=True)
+            with ExitStack() as proxy:
+                if tls:
+                    proxy.enter_context(
+                        serve(
+                            [
+                                "node",
+                                "scripts/check-studio-proxy.cjs",
+                                key,
+                                cert,
+                                proxy_port,
+                                api_port,
+                                ui_port,
+                            ],
+                            ROOT,
+                            origin + "/backend/health/ready",
+                            verify,
+                        )
+                    )
+                fixtures(directory, verify)
+                with serve(
+                    [
+                        "node",
+                        "node_modules/next/dist/bin/next",
+                        "start",
+                        "--hostname",
+                        HOST,
+                        "--port",
+                        ui_port,
+                    ],
+                    FRONTEND,
+                    ui + "/health",
+                ):
+                    subprocess.run(["node", "scripts/check-studio.cjs"], cwd=ROOT, check=True)
 
 
 if __name__ == "__main__":

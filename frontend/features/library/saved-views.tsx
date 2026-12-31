@@ -12,7 +12,7 @@ import type { LibraryPlayFilters } from "./library-filters";
 type Preset = { id: string; name: string; filters: LibraryPlayFilters; revision?: number };
 type Command = "create" | "rename" | "replace" | "delete";
 
-function validPreset(item: Preset) {
+export function validPreset(item: Preset) {
   const f = item?.filters;
   return (
     !!item &&

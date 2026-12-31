@@ -959,6 +959,240 @@ async function workspaceScenarios(browser) {
   );
 }
 
+async function personalScenarios(browser) {
+  const page = await login(browser, "flag");
+  const other = await login(browser, "manager");
+  const [first, second, third] = await get(page, "/api/films");
+  // A prior scenario may have finished on either clip. Start a new watch event.
+  const resumeTarget =
+    (await get(page, "/api/me/desk")).last === second.id ? first : second;
+  const session = base + "/sessions/" + first.game_id;
+  const open = async (p, id) => {
+    await p.goto(session + "?play=" + id);
+    await watch(p, id);
+  };
+  const picker = page.locator(".columnPicker");
+  async function write(p, action) {
+    const pending = p.waitForResponse(
+      (r) => r.url() === api + "/api/me/desk" && r.request().method() === "PUT",
+    );
+    await action();
+    const response = await pending;
+    assert.equal(response.status(), 200, await response.text());
+    return response.json();
+  }
+  await open(page, resumeTarget.id);
+  await picker.locator("summary").click();
+  await picker.getByLabel("Wide video").check();
+  await picker.getByLabel("Result", { exact: true }).uncheck();
+  await button(picker, "Move column left · Formation").click();
+  await picker.getByLabel("New layout name").fill("Meeting");
+  const meeting = await write(page, () =>
+    button(picker, "Save new layout").click(),
+  );
+  assert.deepEqual(meeting.layouts[0].columns, [
+    "Formation",
+    "Down & Distance",
+  ]);
+  assert.ok(meeting.layouts[0].wide);
+  await picker.getByLabel("Wide video").uncheck();
+  await picker.getByLabel("Formation", { exact: true }).uncheck();
+  await picker.getByLabel("Quarterback", { exact: true }).check();
+  await picker.getByLabel("New layout name").fill("Scouting");
+  await write(page, () => button(picker, "Save new layout").click());
+  await write(page, () =>
+    combo(picker, "My layouts").selectOption({ label: "Meeting" }),
+  );
+  await page.locator(".reviewWorkspace.wideVideoView").waitFor();
+  await picker.locator("summary").click();
+  const playBriefly = () =>
+    page.locator("video").evaluate(async (video) => {
+      video.muted = true;
+      await video.play();
+      video.pause();
+    });
+  await write(page, playBriefly);
+  assert.equal((await get(page, "/api/me/desk")).last, resumeTarget.id);
+
+  // Return to the known play before retrying. The connection may have been
+  // lost either before or after the server committed the intervening play.
+  const fromFirst = resumeTarget === first;
+  for (const committed of [false, true]) {
+    await page.route(
+      api + "/api/me/desk",
+      async (route) => {
+        if (committed) assert.equal((await route.fetch()).status(), 200);
+        await route.abort("connectionreset");
+      },
+      { times: 1 },
+    );
+    await button(page, fromFirst ? "Next play" : "Previous play").click();
+    await watch(page, fromFirst ? second.id : first.id);
+    await playBriefly();
+    await picker.locator("summary").click();
+    await picker.getByRole("alert").waitFor();
+    await picker.locator("summary").click();
+    await button(page, fromFirst ? "Previous play" : "Next play").click();
+    await watch(page, resumeTarget.id);
+    await playBriefly();
+    await picker.locator("summary").click();
+    const retried = page.waitForResponse(
+      (r) => r.url() === api + "/api/me/desk" && r.request().method() === "PUT",
+    );
+    await button(picker, "Retry").click();
+    const response = await retried;
+    assert.equal(response.request().postDataJSON().last, resumeTarget.id);
+    assert.equal(response.status(), committed ? 409 : 200);
+    if (committed) await button(picker, "Refresh").click();
+    await picker.locator("fieldset:enabled").waitFor();
+    assert.equal(await picker.getByRole("alert").count(), 0);
+    assert.ok(await picker.getByLabel("New layout name").isEnabled());
+    await picker.locator("summary").click();
+    if (committed) await write(page, playBriefly);
+  }
+  assert.equal((await get(page, "/api/me/desk")).last, resumeTarget.id);
+  await page.goto(base + "/?view=clips");
+  await page.getByRole("searchbox", { name: "Search plays" }).fill("Trips");
+  await page.locator(".privateFilters summary").click();
+  await page.route(
+    api + "/api/me/desk",
+    (route) => route.abort("connectionreset"),
+    { times: 1 },
+  );
+  await button(page, "Save private filter").click();
+  const personal = page.locator(".privateFilters");
+  await personal.getByRole("alert").waitFor();
+  function unsaved() {
+    return page.evaluate(
+      () =>
+        !window.dispatchEvent(new Event("beforeunload", { cancelable: true })),
+    );
+  }
+  assert.equal(await unsaved(), true);
+  assert.equal((await get(page, "/api/me/desk")).filters, null);
+  await write(page, () => button(personal, "Retry").click());
+  await personal.getByText("Changes saved.").waitFor();
+  assert.equal(await unsaved(), false);
+  const phone = await login(browser, "flag", true);
+  await phone.goto(base + "/?view=clips");
+  await phone.locator(".privateFilters summary").tap();
+  await button(phone, "Restore private filter").tap();
+  assert.equal(
+    await phone.getByRole("searchbox", { name: "Search plays" }).inputValue(),
+    "Trips",
+  );
+  assert.equal(await phone.locator(".allPlaysList li").count(), 2);
+  await phone.getByRole("tab", { name: "Sessions", exact: true }).tap();
+  await phone.locator(".resumeFilm").tap();
+  await watch(phone, resumeTarget.id);
+  await phone.locator(".reviewWorkspace.wideVideoView").waitFor();
+  const views = phone.locator(".gameViews");
+  async function checkPanel(key, label, selector) {
+    await views
+      .getByRole("button", { name: label, exact: true, pressed: true })
+      .waitFor();
+    await phone.locator(selector).first().waitFor();
+    assert.equal(new URL(phone.url()).searchParams.get("view"), key);
+    assert.equal(await phone.locator(".wideVideoView").count(), 0);
+  }
+  await button(views, "Stats").tap();
+  await checkPanel("stats", "Stats", ".gameStats");
+  await phone.goBack();
+  await phone.locator(".reviewWorkspace.wideVideoView").waitFor();
+  await phone.goForward();
+  await checkPanel("stats", "Stats", ".gameStats");
+  for (const entry of [
+    ["data", "Play data", ".playMetadata"],
+    ["comments", "Discussion", ".playCommentsPanel"],
+    ["stats", "Stats", ".gameStats"],
+    ["breakdown", "Breakdown", ".scoutSheet"],
+  ]) {
+    // Let the requested panel open before restoring the saved wide layout.
+    await phone.route(
+      api + "/api/me/desk",
+      async (route) => {
+        await phone.locator(entry[2]).first().waitFor();
+        await route.continue();
+      },
+      { times: 1 },
+    );
+    const loaded = phone.waitForResponse(
+      (r) => r.url() === api + "/api/me/desk" && r.request().method() === "GET",
+    );
+    await phone.goto(session + "?play=" + third.id + "&view=" + entry[0]);
+    await watch(phone, third.id);
+    await (await loaded).finished();
+    await checkPanel(...entry);
+    await button(views, "Clips").tap();
+    await phone.locator(".reviewWorkspace.wideVideoView").waitFor();
+    await phone.goBack();
+    await checkPanel(...entry);
+    await watch(phone, third.id);
+  }
+  await button(views, "Clips").tap();
+  await phone.locator(".reviewWorkspace.wideVideoView").waitFor();
+  const columns = phone.locator(".columnPicker");
+  await columns.locator("summary").tap();
+  await columns.getByLabel("New layout name").fill("meETing ");
+  assert.ok(await button(columns, "Save new layout").isDisabled());
+  await columns.getByLabel("New layout name").clear();
+  await combo(columns, "My layouts")
+    .locator("option:checked")
+    .filter({ hasText: "Meeting" })
+    .waitFor({ state: "attached" });
+  assert.ok(await fits(phone));
+  if (process.env.STUDIO_SCREENSHOTS)
+    await phone.screenshot({
+      path: process.env.STUDIO_SCREENSHOTS + "/layouts.png",
+    });
+  await write(phone, () =>
+    combo(columns, "My layouts").selectOption({ label: "Scouting" }),
+  );
+  await phone
+    .getByRole("columnheader", { name: "Quarterback", exact: true })
+    .waitFor();
+  await write(phone, () => button(columns, "Restore defaults").tap());
+  await phone
+    .getByRole("columnheader", { name: "Formation", exact: true })
+    .waitFor();
+  const empty = await get(other, "/api/me/desk");
+  assert.deepEqual(empty.layouts, []);
+  assert.equal(empty.last, null);
+  assert.equal(empty.filters, null);
+  const coach = await login(browser, "coach", true);
+  const shared = await get(coach, "/api/filter-presets");
+  await coach.goto(base + "/?view=clips");
+  if (shared.some((item) => item.name === "Serves")) {
+    await button(coach, "Filter presets").tap();
+    await button(coach, "Coach filters").tap();
+    await combo(coach, "Filter presets").selectOption({ label: "Serves" });
+    await button(coach, "Apply preset").tap();
+  }
+  await coach.locator(".privateFilters summary").tap();
+  const own = await write(coach, () =>
+    button(coach, "Save private filter").tap(),
+  );
+  assert.equal(own.team_id, "rallies");
+  assert.deepEqual(await get(coach, "/api/filter-presets"), shared);
+  await coach.locator(".teamTrigger").tap();
+  await coach.locator("button.teamChoice:not([aria-current])").tap();
+  await coach.locator("#library-tab-games[aria-selected=true]").waitFor();
+  const switched = await get(coach, "/api/me/desk");
+  assert.equal(switched.owner, own.owner);
+  assert.notEqual(switched.team_id, own.team_id);
+  assert.equal(switched.filters, null);
+  assert.deepEqual(switched.layouts, []);
+  await Promise.all([
+    page.close(),
+    phone.close(),
+    other.close(),
+    coach.close(),
+  ]);
+  console.log(
+    "PASS private layout order, meeting and scouting panels, offline filter retry, phone restore and account separation",
+  );
+}
+
 async function run(browser) {
   const page = await login(browser, "coach");
   const [q1, q2, q3] = await get(page, "/api/films");
@@ -1073,6 +1307,8 @@ async function run(browser) {
   await footballFields(flag, p1);
   await typedFields(browser, page, session, [q1, q2, q3]);
   await templateScenarios(browser, page, flag, [q1, q2, q3]);
+  await Promise.all([page.close(), flag.close(), mobile.close()]);
+  await personalScenarios(browser);
   await staffScenarios(browser);
   await workspaceScenarios(browser);
   assert.deepEqual(errors, []);

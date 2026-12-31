@@ -322,6 +322,17 @@ In **Clips → Filters → Sessions**, choose **Season**, **Session type**
 and sessions, then use **Find session** below the list to narrow the choices.
 Searching that list does not clear a selection.
 
+Signed-in reviewers can open **Clips → Private workspace** to save the
+current filter for this team. On another device, choose **Restore private
+filter**. This leaves shared and browser presets alone. **Sessions →
+Resume last clip** opens the most recent clip you played on that team.
+
+Inside a session, open **Columns** to show, hide and move columns.
+Select **Wide video** for a meeting view. Name it and choose **Save new
+layout**. You can save up to 30 layouts per team. Switch with **My
+layouts**, save edits with **Update layout** or choose **Restore defaults**
+to keep your named layouts and return to the original view.
+
 Open **Filter presets** to save or reuse the current filters:
 - **My filters** are local to this browser, account and team. On a shared
   device, only import older browser presets that belong to you. They had

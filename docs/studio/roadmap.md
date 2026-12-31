@@ -113,8 +113,24 @@ passed after the audit log was changed to show the old and new settings.
 
 ### 1.4 Personal layouts
 
-- [ ] **A01 Saved coaching layouts** — Save, name, switch and reset a film-heavy meeting layout and a compact scouting layout. Remember column visibility, order and applicable panels. Handle narrow screens and retired fields gracefully.
-- [ ] **J04 Private cross-device workspace** — Restore personal layouts, filters and last watched play on another signed-in device for the same account and team. Protect shared team presets. Handle deleted plays, offline saves and existing browser preferences safely.
+- [x] **A01 Saved coaching layouts** — Save, name, switch and reset a film-heavy meeting layout and a compact scouting layout. Remember column visibility, order and applicable panels. Handle narrow screens and retired fields gracefully.
+- [x] **J04 Private cross-device workspace** — Restore personal layouts, filters and last watched play on another signed-in device for the same account and team. Protect shared team presets. Handle deleted plays, offline saves and existing browser preferences safely.
+
+**A01, J04 — verified.** `scripts/check-studio.cjs` saved a wide Meeting
+layout and a compact Scouting layout, restored column order, switched
+and reset on a 375 px phone and resumed the right clip without autoplay.
+The saved Trips filter returned two clips after an offline retry. Other
+accounts and teams stayed separate. A personal save left Coach filters
+unchanged. A late layout response preserved Play data, Discussion,
+Stats and Breakdown links through Back and Forward.
+
+`backend/tests/test_desk.py` and `test_account_concurrency.py` checked
+atomic saves, competing devices, deletion, trash, transfer, merge and
+grant changes. `scripts/check-navigation.cjs` skipped unavailable columns
+and preserved browser presets during a stale save. Independent review
+passed after fixing phone navigation and retry when playback returned
+to the original clip during an outage. Lost responses before and after
+a committed change returned 200 and 409 respectively on retry.
 
 ## Phase 2 — Playlists and presentation studio
 

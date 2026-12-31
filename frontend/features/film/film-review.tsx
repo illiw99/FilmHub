@@ -769,6 +769,7 @@ export default function FilmReview({
           </div>
         )}
         <video
+          data-film-id={film.id}
           aria-label={t("Play preview")}
           className={!wideView && !fullscreen ? "inlineFilm" : undefined}
           style={

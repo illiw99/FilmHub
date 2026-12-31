@@ -1,4 +1,6 @@
 "use client";
+import type { PersonalDesk } from "../studio/private-desk";
+import { PrivateFilters } from "../studio/private-controls";
 import { useWorkspace } from "../studio/workspaces";
 import { FieldManager, useFields, matchesCustom } from "../studio/fields";
 import { useExportCheck } from "../studio/access";
@@ -16,6 +18,7 @@ import { useLocale } from "../../lib/locale";
 import LibraryFilters, { type LibraryPlayFilters } from "./library-filters";
 
 export default function AllPlays({
+  desk,
   scoped,
   breakdown,
   setBreakdown,
@@ -41,6 +44,7 @@ export default function AllPlays({
   teamKey,
   canEdit,
 }: {
+  desk?: PersonalDesk;
   scoped: boolean;
   breakdown: boolean;
   setBreakdown: (active: boolean) => void;
@@ -173,6 +177,7 @@ export default function AllPlays({
         }}
       />
       <div className="studioTools">
+        {desk && <PrivateFilters desk={desk} value={f} apply={setFilters} />}
         {canEdit && <FieldManager />}
         {tools.includes("export") && (
           <button

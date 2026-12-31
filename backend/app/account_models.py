@@ -99,6 +99,21 @@ class ProfileAvatar(Base):
     image: Mapped[bytes] = mapped_column(LargeBinary)
 
 
+class PersonalDesk(Base):
+    # Private preferences are neither shared TEAM_CONTENT nor audit material.
+    __tablename__ = "personal_desks"
+    owner: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    team_id: Mapped[str] = mapped_column(
+        ForeignKey("teams.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    revision: Mapped[int] = mapped_column(Integer)
+    __mapper_args__ = {"version_id_col": revision, "version_id_generator": False}
+    preferences: Mapped[dict] = mapped_column(JSON)
+    last: Mapped[str | None] = mapped_column(
+        ForeignKey("films.id", ondelete="SET NULL"), index=True
+    )
+
+
 class Membership(Base):
     __tablename__ = "memberships"
     __table_args__ = (

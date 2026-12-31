@@ -2,6 +2,35 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
 const german = {
+  "My layouts": "Meine Ansichten",
+  "Wide video": "Breites Video",
+  "Default layout": "Standardansicht",
+  "Remove layout": "Ansicht entfernen",
+  "Remove this layout from your account?": "Diese Ansicht aus deinem Konto entfernen?",
+  "Update layout": "Ansicht aktualisieren",
+  "New layout name": "Name der neuen Ansicht",
+  "Save new layout": "Neue Ansicht speichern",
+  "Choose a different layout name.": "Wähle einen anderen Namen für die Ansicht.",
+  "Remove a layout before adding another.":
+    "Entferne eine Ansicht, bevor du eine weitere hinzufügst.",
+  "Move column left": "Spalte nach links",
+  "Move column right": "Spalte nach rechts",
+  "Private workspace": "Privater Arbeitsbereich",
+  "Resume last clip": "Letzten Clip öffnen",
+  "Save one filter for your account on this team. Browser and team presets stay separate.":
+    "Speichere einen persönlichen Filter für dieses Team. Die Vorlagen im Browser und im Team bleiben unverändert.",
+  "Replace private filter": "Privaten Filter ersetzen",
+  "Save private filter": "Privaten Filter speichern",
+  "Restore private filter": "Privaten Filter laden",
+  "Remove private filter": "Privaten Filter entfernen",
+  "The latest changes are only in this tab. Retry before leaving.":
+    "Die letzten Änderungen sind nur in diesem Tab. Versuche es vor dem Verlassen erneut.",
+  "A newer workspace is available. Reload to discard unsaved changes.":
+    "Ein neuerer Arbeitsbereich ist verfügbar. Beim Aktualisieren werden ungespeicherte Änderungen verworfen.",
+  "Could not load your private workspace.":
+    "Dein privater Arbeitsbereich konnte nicht geladen werden.",
+  "This selection is unavailable. Reload your workspace.":
+    "Diese Auswahl ist nicht verfügbar. Lade deinen Arbeitsbereich neu.",
   "Role workspaces": "Arbeitsbereiche nach Rolle",
   "Updated role workspaces": "Arbeitsbereiche nach Rolle aktualisiert",
   "Choose where each role starts and which tools it sees. Access rights stay the same.":

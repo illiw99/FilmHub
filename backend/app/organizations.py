@@ -14,6 +14,7 @@ from .account_models import (
     Organization,
     OrganizationAdmin,
     OrganizationMembership,
+    PersonalDesk,
     LoginSession,
     Team,
     TeamJoinCode,
@@ -41,6 +42,7 @@ from .accounts import (
 )
 from .avatars import read_logo
 from .db import get_db
+from .desk_history import forget_last
 from .organization_memberships import ensure_affiliation
 from .staff_access import revoke_assignments
 from .team_trash import detach_members, retention_dates, change_retention
@@ -276,6 +278,7 @@ def revoke(
         db.delete(grant)
         db.flush()
         club_teams = select(Team.id).where(Team.organization_id == org_id)
+        forget_last(db, PersonalDesk.owner == user_id, PersonalDesk.team_id.in_(club_teams))
         db.execute(
             delete(TeamJoinCode).where(
                 TeamJoinCode.issuer_user_id == user_id, TeamJoinCode.team_id.in_(club_teams)

@@ -1059,3 +1059,68 @@ def test_workspace_edits_from_two_managers_serialize_at_revision_zero(app_client
     assert {**winner, "revision": 0} in edits
     with sessions() as db:
         assert db.get(Team, INITIAL_TEAM).workspace_defaults == winner
+
+
+def test_private_desk_first_write_and_concurrent_watch_invalidation(app_clients):
+    from app.models import Film
+
+    engine, sessions, first, coach, _, second = app_clients
+    assert (
+        second.post(
+            "/auth/login",
+            json={"email": "owner@example.test", "password": TEST_PASSWORD},
+            headers=ORIGIN,
+        ).status_code
+        == 200
+    )
+    path = "/api/me/desk"
+    headers = {**ORIGIN, "X-Filmhub-Team": INITIAL_TEAM}
+    empty = first.get(path).json()
+    assert second.get(path).json() == empty and empty["revision"] == 0
+    with sessions.begin() as db:
+        db.add(
+            Film(
+                id="p1",
+                title="Clip",
+                filename="p1.mp4",
+                content_type="video/mp4",
+                size_bytes=1,
+                status="original",
+            )
+        )
+    updating = threading.Event()
+    deleted = threading.Event()
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        writes = []
+        for client, name in [(first, "Meeting"), (second, "Scouting")]:
+            layout = {"id": "current", "name": name, "wide": False, "columns": ["Tags"]}
+            writes.append(
+                pool.submit(
+                    client.put,
+                    path,
+                    headers=headers,
+                    json={**empty, "layouts": [layout], "last": "p1"},
+                )
+            )
+        results = [job.result(timeout=10) for job in writes]
+        assert sorted(result.status_code for result in results) == [200, 409]
+        saved = next(result.json() for result in results if result.status_code == 200)
+        assert first.get(path).json() == saved and saved["revision"] == 1
+
+        @event.listens_for(engine, "before_cursor_execute")
+        def pause_layout_save(conn, cursor, statement, params, context, many):
+            sql = " ".join(statement.lower().split())
+            if sql.startswith("update personal_desks set") and "preferences" in sql:
+                updating.set()
+                assert deleted.wait(5)
+
+        pending = pool.submit(
+            second.put, path, headers=headers, json={**saved, "active": "current", "last": None}
+        )
+        try:
+            assert updating.wait(5)
+            assert coach.delete("/api/films/p1", headers=ORIGIN).status_code == 202
+        finally:
+            deleted.set()
+        assert pending.result(timeout=10).status_code == 409
+    assert first.get(path).json() == {**saved, "last": None, "revision": 2}

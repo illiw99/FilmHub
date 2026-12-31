@@ -96,7 +96,7 @@ def configuration_db(
     return scoped_db(request, user, db, session_trash=False, exclusive=True)
 
 
-def scoped_db(request, user, db, *, session_trash, exclusive=False):
+def scoped_db(request, user, db, *, session_trash, exclusive=False, private=False):
     if not user.team_id:
         raise HTTPException(403, "Team membership required.")
     writing = request.method not in {"GET", "HEAD", "OPTIONS"}
@@ -106,7 +106,7 @@ def scoped_db(request, user, db, *, session_trash, exclusive=False):
     exclusive = exclusive or session_trash
     # A player may be narrowed from full access to an empty scope between
     # authentication and this request. Recheck under the same lock as grants.
-    recheck = user.mode == "accounts" and (writing or user.role == "player")
+    recheck = user.mode == "accounts" and (private or writing or user.role == "player")
     if recheck and not exclusive:
         team = lock_team_for_reference(db, user.team_id)
     else:
@@ -119,10 +119,10 @@ def scoped_db(request, user, db, *, session_trash, exclusive=False):
     if recheck:
         if not team:
             raise HTTPException(409, "Active team changed. Reload Film Hub.")
+        if private or (writing and user.staff_access is not None):
+            lock_selection(db, request, user)
         if user.role == "manager":
             lock_club_grant(db, user, team)
-        if writing and user.staff_access is not None:
-            lock_selection(db, request, user)
         current = db.execute(effective_teams(user.user_id).where(Team.id == user.team_id)).first()
         if (
             not current

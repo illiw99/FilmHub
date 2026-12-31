@@ -6,6 +6,56 @@ from pathlib import Path
 from sqlalchemy import BigInteger, create_engine, inspect, text
 
 
+def test_desk_upgrade_preserves_team_settings_and_deletion_clears_private_data(tmp_path):
+    import pytest
+
+    url = f"sqlite:///{tmp_path / 'desks.db'}"
+    env = {**os.environ, "DATABASE_URL": url}
+    backend = Path(__file__).resolve().parents[1]
+
+    def migrate(*args):
+        subprocess.run([sys.executable, "-m", "alembic", *args], cwd=backend, env=env, check=True)
+
+    migrate("upgrade", "0035")
+    engine = create_engine(url)
+    with engine.begin() as db:
+        db.execute(text("UPDATE teams SET workspace_defaults='{}'"))
+        db.execute(
+            text(
+                "INSERT INTO users (id,email,name,password_hash,disabled,is_maintainer) "
+                "VALUES ('u','u@example.com','U','hash',0,0)"
+            )
+        )
+        db.execute(
+            text(
+                "INSERT INTO films (id,title,opponent,notes,filename,content_type,size_bytes,created_at) "
+                "VALUES ('old','Old','','','old.mp4','video/mp4',10,'2026-01-01')"
+            )
+        )
+    migrate("upgrade", "0036")
+    with engine.begin() as db:
+        db.execute(text("PRAGMA foreign_keys=ON"))
+        assert db.scalar(text("SELECT workspace_defaults FROM teams")) == "{}"
+        assert not db.scalar(text("SELECT count(*) FROM personal_desks"))
+        db.execute(
+            text(
+                "INSERT INTO personal_desks (owner,team_id,revision,preferences,last) "
+                "SELECT 'u',id,1,'{}','old' FROM teams"
+            )
+        )
+        db.execute(text("DELETE FROM films WHERE id='old'"))
+        assert db.execute(text("SELECT last,revision FROM personal_desks")).one() == (None, 1)
+    with pytest.raises(subprocess.CalledProcessError):
+        migrate("downgrade", "0035")
+    with engine.begin() as db:
+        db.execute(text("PRAGMA foreign_keys=ON"))
+        db.execute(text("DELETE FROM users WHERE id='u'"))
+        assert not db.scalar(text("SELECT count(*) FROM personal_desks"))
+    migrate("downgrade", "0035")
+    assert "personal_desks" not in inspect(engine).get_table_names()
+    engine.dispose()
+
+
 def test_workspace_upgrade_preserves_staff_and_guards_saved_settings(tmp_path):
     import pytest
 

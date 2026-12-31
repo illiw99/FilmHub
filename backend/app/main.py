@@ -61,6 +61,9 @@ from .avatars import router as avatar_router
 from .team_access import configuration_db, get_db, upload_db
 from .staff import router as staff_router
 from .workspaces import router as workspaces_router
+from .desk import router as desk_router
+from .account_models import PersonalDesk
+from .desk_history import forget_last
 from .template_names import check_call_name, check_call_removal
 from .templates import router as templates_router
 from .play_fields import FieldPatch, FieldValue, router as play_fields_router, validate_values
@@ -510,11 +513,15 @@ def assign_session(payload: AssignSessionInput, db: Session = Depends(get_db)):
     if any(film.status == "deleting" for film in films):
         raise HTTPException(409, "A selected film is being deleted.")
     position = append_position(db, payload.game_id)
+    moved = []
     for film in films:
         if film.game_id != payload.game_id:
+            moved.append(film.id)
             film.game_id = payload.game_id
             film.position = position
             position += 1
+    if moved:
+        forget_last(db, PersonalDesk.team_id == db.info["team_id"], PersonalDesk.last.in_(moved))
     db.commit()
     return films
 
@@ -536,6 +543,7 @@ def assign_film_game(film_id: str, payload: FilmGameInput, db: Session = Depends
     if film.game_id != payload.game_id:
         film.position = append_position(db, payload.game_id)
         film.game_id = payload.game_id
+        forget_last(db, PersonalDesk.team_id == film.team_id, PersonalDesk.last == film.id)
     db.commit()
     db.refresh(film)
     return film
@@ -1201,6 +1209,7 @@ def delete_film(film_id: str, db: Session = Depends(get_db), user: Identity = De
         )
     film.status = "deleting"
     film.processing_error = ""
+    forget_last(db, PersonalDesk.team_id == film.team_id, PersonalDesk.last == film.id)
     response = FilmOut.model_validate(film)
     db.commit()
     return response
@@ -1212,6 +1221,7 @@ app.include_router(play_fields_router)
 app.include_router(templates_router)
 app.include_router(staff_router)
 app.include_router(workspaces_router)
+app.include_router(desk_router)
 app.include_router(filter_preset_router)
 from .session_trash import router as session_trash_router
 

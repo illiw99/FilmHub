@@ -8,9 +8,10 @@ from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from .account_models import Membership, OrganizationAdmin, StaffGame, Team, User
+from .account_models import Membership, OrganizationAdmin, PersonalDesk, StaffGame, Team, User
 from .accounts import Identity, audit
 from .db import get_db as raw_db
+from .desk_history import forget_last
 from .models import Film, Game
 from .staff_access import active_assignments
 from .team_access import get_db
@@ -110,6 +111,7 @@ def set_grant(
     current = set(db.scalars(select(StaffGame.game_id).filter_by(membership_id=member.id)))
     wanted = set(payload.game_ids)
     if current != wanted or payload.mode != member.staff_mode:
+        forget_last(db, PersonalDesk.team_id == actor.team_id, PersonalDesk.owner == member.user_id)
         if current - wanted:
             db.execute(
                 delete(StaffGame).where(

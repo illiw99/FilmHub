@@ -9959,6 +9959,46 @@ test('long comment authors do not overlap delete action or waste space for read-
   }
 });
 
+test('private layouts skip unavailable columns and keep old browser presets intact during a stale save', async t => {
+  const {page,identity,films}=await fixture(t);
+  identity.user_id='layout-owner';
+  const browserKey='filmhub:filter-presets:v2:'+JSON.stringify(['accounts',identity.user_id,identity.team_id]);
+  await page.addInitScript(key=>localStorage.setItem(key,'[{"name":"Local fixture"}]'),browserKey);
+  const row={owner:identity.user_id,team_id:identity.team_id,revision:1,active:'meeting',filters:null,last:null,
+    layouts:[{id:'meeting',name:'Meeting',columns:['custom:lost','custom:rate','Formation'],wide:false}]};
+  await page.route('**/mock-api/api/fields',route=>route.fulfill({json:[
+    {id:'rate',label:'Rating',kind:'number',options:[],version:1},
+  ]}));
+  const values=[-1.5,0,0.5];
+  films.slice(0,3).forEach((film,i)=>{film.custom_fields={rate:values[i]}});
+  const writes=[];
+  await page.route('**/mock-api/api/me/desk',route=>{
+    if(route.request().method()==='GET') return route.fulfill({json:row});
+    writes.push(route.request().postDataJSON());
+    return route.fulfill({status:409,json:{detail:'Workspace changed.'}});
+  });
+  await page.goto(base+'/sessions/fixture-session?play=fixture-play-1');
+  await page.getByRole('columnheader',{name:'Rating'}).waitFor();
+  const table=page.locator('.clipMetadataTable');
+  assert.equal(await table.getByRole('columnheader').count(),4);
+  assert.deepEqual(await table.locator('tbody tr td:first-of-type').allInnerTexts(),['-1.5','0','0.5']);
+  await table.getByRole('button',{name:'Sort by Rating'}).click();
+  await table.getByRole('button',{name:'Sort by Rating'}).click();
+  assert.deepEqual(await table.locator('tbody tr td:first-of-type').allInnerTexts(),['0.5','0','-1.5']);
+  const picker=page.locator('.columnPicker');
+  await picker.locator('summary').click();
+  row.revision=2;
+  row.layouts[0].name='Meeting revised';
+  await picker.getByRole('button',{name:'Update layout'}).click();
+  await picker.getByRole('alert').filter({hasText:'A newer workspace'}).waitFor();
+  assert.equal(writes.length,1);
+  assert.equal(writes[0].revision,1);
+  await picker.getByRole('button',{name:'Refresh'}).click();
+  await picker.locator('option:checked').filter({hasText:'Meeting revised'}).waitFor({state:'attached'});
+  assert.equal(writes.length,1);
+  assert.equal(await page.evaluate(key=>localStorage.getItem(key),browserKey),'[{"name":"Local fixture"}]');
+});
+
 test('column picker searches translated choices and shows all columns', async t => {
   const {page} = await fixture(t);
   await page.setViewportSize({width:320,height:800});

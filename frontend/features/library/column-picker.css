@@ -1,0 +1,69 @@
+.columnPicker .columnChoice {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 40px;
+}
+.columnPicker .columnChoice label {
+  flex: 1;
+  min-width: 0;
+}
+.columnPicker .columnChoice button {
+  flex: none;
+  width: 36px;
+  min-height: 36px;
+  margin: 0;
+  padding: 2px;
+  font-size: 17px;
+}
+.columnPicker .layoutControl {
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--theme-border);
+  padding-bottom: 8px;
+}
+.layoutControl fieldset {
+  display: grid;
+  border: 0;
+  min-width: 0;
+  padding: 0;
+  margin: 6px 0 0;
+  gap: 6px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.columnPicker .layoutControl :is(input[type="text"], select) {
+  width: 100%;
+  min-width: 0;
+}
+.layoutControl .layoutActions,
+.privateFilters .layoutActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.privateFilters,
+.resumeFilm,
+.privateStatus {
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.resumeFilm {
+  margin: 8px 0;
+  text-align: start;
+}
+.privateFilters summary {
+  cursor: pointer;
+  padding: 8px 10px;
+  font-weight: 600;
+  color: var(--theme-accent);
+}
+.privateFilters[open] {
+  flex: 1 0 100%;
+  padding: 8px;
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-border);
+  border-radius: var(--ui-radius-control);
+}
+.privateFilters p,
+.privateStatus {
+  margin: 6px 0;
+}

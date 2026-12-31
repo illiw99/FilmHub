@@ -1,4 +1,6 @@
 "use client";
+import { usePrivateDesk } from "../features/studio/private-desk";
+import { fieldKey } from "../lib/play-fields";
 import { allowedLocation, resolveWorkspace, WorkspaceContext } from "../features/studio/workspaces";
 
 import { accessKey, useAccessChanges } from "../features/studio/access";
@@ -311,6 +313,11 @@ function FilmRoom({
       ])
     : null;
   const uploadOnly = identity?.staff_access?.mode === "upload";
+  const personal = usePrivateDesk(api, identity);
+  const desk =
+    identity?.mode === "accounts" && identity.user_id && identity.team_id && !uploadOnly
+      ? personal
+      : undefined;
   const coach = identity?.role === "coach" || identity?.role === "manager";
   const workspace = useMemo(() => resolveWorkspace(identity), [identity]);
   const canUpload = coach && workspace.tools.includes("upload");
@@ -505,24 +512,29 @@ function FilmRoom({
     films,
     drawingSessions,
   );
-  const defaultHiddenColumns: TranslationKey[] = [
-    "O# Call",
-    "D# Call",
-    "Tags",
-    "Comment",
-    ...extraColumns.map(([label]) => label),
-  ];
-  const [hiddenColumns, setHiddenColumns] = useState<TranslationKey[]>(defaultHiddenColumns);
-  const optionalColumns: TranslationKey[] = profile.football
+  const [pickedColumns, setPickedColumns] = useState<string[] | null>(null);
+  const baseOrder = profile.football
     ? [...baseColumns, ...extraColumns.map(([label]) => label)]
     : ["Tags", "Comment"];
-  const [sortColumn, setSortColumn] = useState<{
-    label: TranslationKey;
-    direction: "asc" | "desc";
-  } | null>(null);
-  const columnVisible = (label: TranslationKey) =>
-    (profile.football || ["Actions", "Play", "Tags", "Comment"].includes(label)) &&
-    !hiddenColumns.includes(label);
+  const optionalColumns = [...baseOrder, ...profile.fields.map((field) => fieldKey(field.id))];
+  const visibleColumns = (
+    pickedColumns ??
+    (profile.football
+      ? ["Down & Distance", "Formation", "Result"]
+      : profile.fields.map((field) => fieldKey(field.id)))
+  ).filter((key) => optionalColumns.includes(key));
+  const [sortColumn, setSortColumn] = useState<{ label: string; direction: "asc" | "desc" } | null>(
+    null,
+  );
+  function columnName(key: string) {
+    if (customKey(key)) return profile.byId.get(fieldId(key))?.label ?? t("Unavailable field");
+    return key === "Play" ? terms.singular : t(key as TranslationKey);
+  }
+  function displayValue(film: Film, key: string) {
+    if (!customKey(key)) return columnText(film, key);
+    const value = film.custom_fields?.[fieldId(key)];
+    return value == null ? "" : choiceLabel(profile.byId.get(fieldId(key)), value, locale);
+  }
   function updateDraft(id: string, draft?: PlayDraft) {
     setDrafts((items) => {
       const next = { ...items };
@@ -545,6 +557,7 @@ function FilmRoom({
         !Object.keys(drafts).length &&
         !Object.keys(drawingDrafts).length &&
         !pendingUploads &&
+        !personal.dirty &&
         !settingsDrafts.saved.size &&
         !settingsDrafts.current &&
         !commentDrafts.size
@@ -555,13 +568,30 @@ function FilmRoom({
     };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [drafts, drawingDrafts, pendingUploads, commentDrafts, settingsDrafts]);
+  }, [drafts, drawingDrafts, pendingUploads, commentDrafts, settingsDrafts, personal.dirty]);
   const [showUpload, setShowUpload] = useState(false);
   const [loading, setLoading] = useState(true);
   const [startupIssue, setStartupIssue] = useState<"unavailable" | "proxy" | null>(null);
   const [busy, setBusy] = useState(false);
   const [playIntent, setPlayIntent] = useState(false);
-  const [wideView, setWideView] = useState(false);
+  const [manualWide, setManualWide] = useState<boolean | null>(null);
+  const savedLayout = desk?.active;
+  // A saved layout applies to Clips. Only an explicit video expansion can
+  // temporarily cover another panel and return to it when the player shrinks.
+  const wideView = manualWide ?? (!focusedEntry && gameView === "clips" && !!savedLayout?.wide);
+  const layoutKey = JSON.stringify([ownerKey, savedLayout]);
+  const previousLayout = useRef("");
+  useEffect(() => {
+    // A playback or filter save leaves live column edits alone.
+    if (previousLayout.current === layoutKey) return;
+    previousLayout.current = layoutKey;
+    setPickedColumns(savedLayout?.columns ?? null);
+    setManualWide(null);
+    setSortColumn(null);
+  }, [layoutKey, savedLayout]);
+  const lastWatched = desk?.row?.last
+    ? films.find((film) => film.id === desk.row?.last && film.status !== "deleting")
+    : undefined;
   const [muted, setMuted] = useState(true);
   const [playRequest, setPlayRequest] = useState(0);
   const [error, setError] = useState("");
@@ -618,8 +648,18 @@ function FilmRoom({
           }
           return a.index - b.index;
         }
-        const left = columnText(a.film, sortColumn.label);
-        const right = columnText(b.film, sortColumn.label);
+        const sortKey = sortColumn.label;
+        if (customKey(sortKey)) {
+          const left = a.film.custom_fields?.[fieldId(sortKey)];
+          const right = b.film.custom_fields?.[fieldId(sortKey)];
+          if (typeof left === "number" && typeof right === "number") {
+            return (
+              (sortColumn.direction === "asc" ? left - right : right - left) || a.index - b.index
+            );
+          }
+        }
+        const left = displayValue(a.film, sortColumn.label);
+        const right = displayValue(b.film, sortColumn.label);
         if (!left || !right) return left ? -1 : right ? 1 : a.index - b.index;
         const comparison = left.localeCompare(right, locale, {
           numeric: true,
@@ -683,7 +723,7 @@ function FilmRoom({
     }
     setWorkbookGroup(location.group ?? "Overview");
     setGameView(location.screen === "watch" ? (location.view ?? "clips") : "clips");
-    setWideView(false);
+    setManualWide(null);
     setActionFilmId(null);
     setScreen(location.screen);
     setGameId(location.gameId);
@@ -1093,12 +1133,11 @@ function FilmRoom({
     window.scrollTo({ top: 0 });
   }
   function chooseSessionView(view: SessionView, group: WorkbookGroup = "Overview") {
+    setManualWide(null);
     if (view === gameView && (view !== "breakdown" || group === workbookGroup)) {
-      setWideView(false);
       return;
     }
     writeFilmLocation({ screen: "watch", gameId, selectedId, view, group }, "push");
-    if (compact && view !== "clips") setWideView(false);
     if (!compact && view !== "clips") setPlayIntent(false);
     setGameView(view);
     setWorkbookGroup(group);
@@ -1512,6 +1551,7 @@ function FilmRoom({
       hasTagDrafts ||
       settingsDrafts.saved.size ||
       hasMemberDraft() ||
+      personal.dirty ||
       pendingUploads ||
       commentDrafts.size ||
       Object.keys(drafts).length ||
@@ -1530,6 +1570,7 @@ function FilmRoom({
   async function signOut() {
     if (playbookBusy) return;
     const otherPending = !!(
+      personal.dirty ||
       settingsDrafts.saved.size ||
       document.querySelector(".adminConsole [data-color-dirty=true]") ||
       commentDrafts.size ||
@@ -1980,6 +2021,10 @@ function FilmRoom({
   const room = (
     <main
       hidden={switching}
+      onPlayingCapture={(event) => {
+        if (!accountPage && event.target instanceof HTMLVideoElement && event.target.dataset.filmId)
+          desk?.save({ last: event.target.dataset.filmId });
+      }}
       className={`filmApp ${!accountPage && screen === "watch" ? "watchScreen" : "libraryScreen"}${focusedEntry && !accountPage ? " focusedPlayEntry" : ""}`}
       onPointerUpCapture={(event) =>
         (event.target as Element).closest<HTMLButtonElement>("button")?.blur()
@@ -2268,6 +2313,7 @@ function FilmRoom({
             >
               {showLibraryClips && libraryTab === "plays" && (
                 <AllPlays
+                  desk={desk}
                   scoped={!!identity.staff_access}
                   breakdown={libraryBreakdown && workspace.tools.includes("breakdown")}
                   setBreakdown={(active) => openLibraryView(active ? "breakdown" : "clips")}
@@ -2315,6 +2361,28 @@ function FilmRoom({
             >
               {libraryTab === "games" && (
                 <>
+                  {lastWatched && (
+                    <button
+                      type="button"
+                      className="secondary resumeFilm"
+                      onClick={() => {
+                        const next: FilmLocation = {
+                          screen: "watch",
+                          gameId: lastWatched.game_id ?? "",
+                          selectedId: lastWatched.id,
+                        };
+                        writeFilmLocation(next, "push", true);
+                        applyLocation(next);
+                        window.scrollTo({ top: 0 });
+                      }}
+                    >
+                      {t("Resume last clip")} ·{" "}
+                      {lastWatched.game_id
+                        ? sessionNames.get(lastWatched.game_id)
+                        : t("Ungrouped uploads")}{" "}
+                      · {lastWatched.title}
+                    </button>
+                  )}
                   {error && (
                     <div className="notice error" role="alert">
                       {error}{" "}
@@ -2856,7 +2924,7 @@ function FilmRoom({
                           onRetryDrawing={drawingAutosave.retry}
                           onDrawingDraft={updateDrawingDraft}
                           wideView={wideView}
-                          onToggleWideView={() => setWideView((value) => !value)}
+                          onToggleWideView={() => setManualWide(!wideView)}
                           canNext={canNext}
                           canPrevious={canPrevious}
                           canEdit={coach}
@@ -3085,12 +3153,15 @@ function FilmRoom({
                   >
                     <ColumnPicker
                       columns={optionalColumns}
-                      hidden={hiddenColumns}
+                      visible={visibleColumns}
+                      label={columnName}
+                      desk={desk}
+                      wide={wideView}
+                      onWide={setManualWide}
                       onChange={(next) => {
-                        if (sortColumn && next.includes(sortColumn.label)) setSortColumn(null);
-                        setHiddenColumns(next);
+                        setPickedColumns(next);
+                        setSortColumn(null);
                       }}
-                      defaults={defaultHiddenColumns}
                     />
                   </SessionClipFilters>
                   <div
@@ -3104,21 +3175,12 @@ function FilmRoom({
                     <table className="clipMetadataTable">
                       <thead>
                         <tr>
-                          {(
-                            [
-                              "Play",
-                              ...optionalColumns,
-                              ...(coach ? ["Actions" as const] : []),
-                            ] as TranslationKey[]
-                          )
-                            .filter((label) => columnVisible(label))
-                            .map((label) => (
+                          {["Play", ...visibleColumns, ...(coach ? ["Actions"] : [])].map(
+                            (label) => (
                               <th
                                 scope="col"
                                 key={label}
-                                aria-label={
-                                  label === "Play" ? terms.singular : t(label as TranslationKey)
-                                }
+                                aria-label={columnName(label)}
                                 aria-sort={
                                   sortColumn?.label === label
                                     ? sortColumn.direction === "asc"
@@ -3133,7 +3195,7 @@ function FilmRoom({
                                   <button
                                     type="button"
                                     className="columnSort"
-                                    aria-label={`${t("Sort by")} ${label === "Play" ? terms.singular : t(label as TranslationKey)}`}
+                                    aria-label={`${t("Sort by")} ${columnName(label)}`}
                                     onClick={() =>
                                       setSortColumn((current) => ({
                                         label,
@@ -3144,7 +3206,7 @@ function FilmRoom({
                                       }))
                                     }
                                   >
-                                    {label === "Play" ? terms.singular : t(label as TranslationKey)}
+                                    {columnName(label)}
                                     <span className="columnSortIndicator" aria-hidden="true">
                                       {sortColumn?.label === label &&
                                         (sortColumn.direction === "asc" ? "↑" : "↓")}
@@ -3152,7 +3214,8 @@ function FilmRoom({
                                   </button>
                                 )}
                               </th>
-                            ))}
+                            ),
+                          )}
                         </tr>
                       </thead>
                       <tbody>
@@ -3232,40 +3295,29 @@ function FilmRoom({
                               )}
                               <ConversionProgress film={film} />
                             </th>
-                            {columnVisible("Down & Distance") && (
-                              <td>
-                                {film.down === 0 ? "PAT" : (film.down ?? "—")} &amp;{" "}
-                                {film.distance ?? "—"}
-                              </td>
-                            )}
-                            {columnVisible("Formation") && <td>{film.formation || "—"}</td>}
-                            {columnVisible("O# Call") && <td>{film.offense_call || "—"}</td>}
-                            {columnVisible("D# Call") && <td>{film.defense_call || "—"}</td>}
-                            {columnVisible("Result") && <td>{film.result || "—"}</td>}
-                            {columnVisible("Tags") && (
-                              <td>
-                                <div className="playListTags">
-                                  {film.tags.length
-                                    ? film.tags.map((tag) => <span key={tag}>{tag}</span>)
-                                    : "—"}
-                                </div>
-                              </td>
-                            )}
-                            {columnVisible("Comment") && (
-                              <td className="playListComment">{film.comment || "—"}</td>
-                            )}
-                            {extraColumns
-                              .filter(([label]) => columnVisible(label))
-                              .map(([label, value]) => {
-                                const text = value(film);
+                            {visibleColumns.map((key) => {
+                              const text = displayValue(film, key);
+                              if (key === "Tags")
                                 return (
-                                  <td key={label}>
-                                    {label === "Pass outcome" && text
-                                      ? t(text as TranslationKey)
-                                      : text || "—"}
+                                  <td key={key}>
+                                    <div className="playListTags">
+                                      {film.tags.length
+                                        ? film.tags.map((tag) => <span key={tag}>{tag}</span>)
+                                        : "—"}
+                                    </div>
                                   </td>
                                 );
-                              })}
+                              return (
+                                <td
+                                  key={key}
+                                  className={key === "Comment" ? "playListComment" : undefined}
+                                >
+                                  {key === "Pass outcome" && text
+                                    ? t(text as TranslationKey)
+                                    : text || "—"}
+                                </td>
+                              );
+                            })}
                             {coach && (
                               <td>
                                 <button

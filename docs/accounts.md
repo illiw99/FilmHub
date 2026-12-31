@@ -106,6 +106,18 @@ Tool choices change navigation. Use **Session access**, team roles and the
 member editing setting to control actual access. For example, hiding Add
 clips leaves a coach's existing upload permission intact.
 
+### Personal layouts and playback
+
+Migration `0036` adds a private workspace for each signed-in reviewer on
+each team. Only that account can read or update it. Upload-only access,
+development mode and proxy mode do not use it. Changing teams loads that
+team's preferences. Returning to a clip still requires access to the
+source session. An unavailable clip disappears from **Resume last clip**.
+
+If two devices save at once, **Refresh** loads the newer settings and
+discards the pending change. After a connection failure, keep the tab
+open and choose **Retry**. Changes waiting to sync exist only in that tab.
+
 ### Setup and upgrade
 
 1. Back up the database and media before upgrading. Migration `0023` creates

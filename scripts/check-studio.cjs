@@ -752,6 +752,22 @@ async function staffScenarios(browser) {
     [target],
   );
   assert.equal((await analyst.request.get(api + "/api/staff")).status(), 403);
+  await button(analyst, "Breakdown").click();
+  const selection = analyst.locator(`[data-pick="${p1.id}"]`);
+  await selection.click();
+  assert.equal(await selection.getAttribute("aria-pressed"), "true");
+  assert.equal(
+    await analyst.getByRole("button", { name: /Add to playlist/i }).count(),
+    0,
+  );
+  await button(analyst, "Breakdown tools").click();
+  const queue = analyst.locator(".logTools");
+  await button(queue, "Use selected rows · 1").click();
+  assert.equal(
+    await button(queue, "Use selected rows · 1").getAttribute("aria-pressed"),
+    "true",
+  );
+  await button(queue, "Close").click();
   await analyst.goto(base + "/?view=clips");
   const download = analyst.waitForEvent("download");
   await button(analyst, "Export clips as CSV").click();
@@ -1357,6 +1373,16 @@ async function run(browser) {
     fits,
   });
   await require("./check-roster.cjs")(browser, {
+    api,
+    base,
+    login,
+    get,
+    button,
+    combo,
+    save,
+    fits,
+  });
+  await require("./check-logging.cjs")(browser, {
     api,
     base,
     login,

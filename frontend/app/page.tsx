@@ -1,7 +1,7 @@
 "use client";
 import { RosterProvider, RosterButton } from "../features/studio/roster";
 import { AddToPlaylist, TeachingRoom, TeachingButton } from "../features/studio/teaching";
-import { usePrivateDesk } from "../features/studio/private-desk";
+import { DeskContext, usePrivateDesk } from "../features/studio/private-desk";
 import { fieldKey } from "../lib/play-fields";
 import { allowedLocation, resolveWorkspace, WorkspaceContext } from "../features/studio/workspaces";
 
@@ -225,6 +225,7 @@ function FilmRoom({
   const [resettingFilmId, setResettingFilmId] = useState<string | null>(null);
   const [remoteSavingFilmId, setRemoteSavingFilmId] = useState<string | null>(null);
   const [remoteSaveFailedFilmId, setRemoteSaveFailedFilmId] = useState<string | null>(null);
+  const [playWrites, setPlayWrites] = useState<ReadonlyMap<string, number>>(() => new Map());
   const locallyEditedFilms = useRef(new Set<string>());
   const reelRef = useRef<HTMLDivElement>(null);
   const activeReelRef = useRef<HTMLTableRowElement>(null);
@@ -544,6 +545,25 @@ function FilmRoom({
       else delete next[id];
       return next;
     });
+  }
+  // An editor can unmount with a save in flight and reopen before it completes.
+  function trackPlayWrite(id: string, active: boolean) {
+    setPlayWrites((current) => {
+      const next = new Map(current);
+      const count = (current.get(id) ?? 0) + (active ? 1 : -1);
+      if (count > 0) next.set(id, count);
+      else next.delete(id);
+      return next;
+    });
+  }
+  function pendingPlayEdit({ id }: Film) {
+    return (
+      drafts[id] ||
+      playWrites.has(id) ||
+      id === resettingFilmId ||
+      id === remoteSavingFilmId ||
+      id === remoteSaveFailedFilmId
+    );
   }
   function updateDrawingDraft(id: string, draft?: DrawingDraft) {
     setDrawingDrafts((items) => {
@@ -1145,14 +1165,14 @@ function FilmRoom({
     setWorkbookGroup(group);
     if (view === "stats") setReportSettings(defaultReport);
   }
-  function selectPlay(id: string, start = true, fromSheet = false) {
+  function selectPlay(id: string, start = true, fromSheet?: "clips" | "data") {
     if (accountPath()) return;
     writeFilmLocation(
       {
         screen: "watch",
         gameId,
         selectedId: id,
-        view: fromSheet ? "clips" : gameView,
+        view: fromSheet ?? gameView,
         group: workbookGroup,
       },
       fromSheet ? "push" : "replace",
@@ -1840,11 +1860,14 @@ function FilmRoom({
         canEdit={canEditStats}
         canUpload={canUpload}
         draftStore={scoutDraftStore}
+        pendingPlayIds={new Set(plays.filter(pendingPlayEdit).map((film) => film.id))}
         onUpdated={assignedPlays}
-        onSelect={(id) => {
+        onSelect={(id, resolveDraft) => {
           clearClipFilters();
-          setGameView("clips");
-          selectPlay(id, true, true);
+          const target = resolveDraft && compact ? "data" : "clips";
+          if (resolveDraft) setManualWide(false);
+          setGameView(target);
+          selectPlay(id, !resolveDraft, target);
           revealReportPlayer();
         }}
       />
@@ -3026,6 +3049,7 @@ function FilmRoom({
                           resetBlocked={remoteSavingFilmId === currentFilm.id}
                           remoteSaveFailed={remoteSaveFailedFilmId === currentFilm.id}
                           onSavingChange={(active, failed) => {
+                            trackPlayWrite(currentFilm.id, active);
                             entryChannel.current?.postMessage({
                               type: "saving",
                               filmId: currentFilm.id,
@@ -3034,6 +3058,7 @@ function FilmRoom({
                             });
                           }}
                           onResetPendingChange={(active) => {
+                            trackPlayWrite(currentFilm.id, active);
                             entryChannel.current?.postMessage({
                               type: "resetting",
                               filmId: currentFilm.id,
@@ -3419,35 +3444,37 @@ function FilmRoom({
   return (
     <WorkspaceContext.Provider value={workspace}>
       <FieldContext.Provider value={fieldCatalog}>
-        <RosterProvider
-          api={api}
-          coach={coach}
-          owner={identity?.role && !uploadOnly && !accountPage && !switching ? ownerKey : null}
-          films={films}
-          games={games}
-          update={assignedPlays}
-          reload={() => load()}
-        >
-          <TeachingRoom
-            owner={ownerKey}
+        <DeskContext.Provider value={desk}>
+          <RosterProvider
             api={api}
+            coach={coach}
+            owner={identity?.role && !uploadOnly && !accountPage && !switching ? ownerKey : null}
             films={films}
             games={games}
-            enabled={
-              !!identity?.role &&
-              !identity.staff_access &&
-              !accountPage &&
-              !focusedEntry &&
-              !switching
-            }
-            edit={coach}
-            accounts={identity?.mode === "accounts"}
-            openSession={selectGame}
-            refreshSources={load}
+            update={assignedPlays}
+            reload={() => load()}
           >
-            {room}
-          </TeachingRoom>
-        </RosterProvider>
+            <TeachingRoom
+              owner={ownerKey}
+              api={api}
+              films={films}
+              games={games}
+              enabled={
+                !!identity?.role &&
+                !identity.staff_access &&
+                !accountPage &&
+                !focusedEntry &&
+                !switching
+              }
+              edit={coach}
+              accounts={identity?.mode === "accounts"}
+              openSession={selectGame}
+              refreshSources={load}
+            >
+              {room}
+            </TeachingRoom>
+          </RosterProvider>
+        </DeskContext.Provider>
       </FieldContext.Provider>
     </WorkspaceContext.Provider>
   );

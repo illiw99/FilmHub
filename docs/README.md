@@ -172,6 +172,31 @@ the linked IDs. Moving a play to another session, changing its season,
 or moving or copying a session to another team leaves its text available
 for matching again. A whole-team merge moves the roster with its clips.
 
+### Log a session
+
+Open **Breakdown tools** in the session's Breakdown tab. Finish pending
+edits first.
+
+- **Missing data** checks the whole session or the rows you selected.
+  Choose the fields to review and open an incomplete clip to correct it.
+  Zero and an unchecked, logged checkbox count as filled. Return to the
+  tool in this tab to see what remains.
+- **Copy fields** starts from a clip you choose. Pick the fields you
+  want and check the next clip. Copy fills only empty values and stops
+  at the end of the session. A player label can be copied as text.
+  Confirm the actual player on the destination clip separately.
+- **Import breakdown** accepts pasted data or a UTF-8 CSV or TSV file.
+  Use the exported `id` column, one row per clip, up to 250 rows and
+  1 MB. Map each desired field once. Blank cells leave values unchanged.
+  Review the changes, resolve invalid rows and confirm replacements
+  before importing. If a response is lost, retry the same confirmation.
+
+Open **Shortcut pad** in the play logger to assign a value to a number
+key from 1 to 9. Use the key outside text entry and controls, or tap
+the shortcut. Signed-in accounts keep their own pad per team. In proxy
+and development modes the browser stores it locally. Remove a shortcut
+or reset the pad to free its keys.
+
 ## 1. Make the game library easy to scan
 
 Show the active team, a compact list of recent sessions and one primary action, **＋** (New session). Each row shows the session title, date, optional week and an aligned session type. Leave clip totals out of this list; show processing and failure notices when needed. Put search at the top, filters behind a filter button, and team and user administration under **My profile** (the photo or initials in the upper right).

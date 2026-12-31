@@ -14,6 +14,7 @@ from .db import get_db
 from .filter_presets import ClipFilters
 from .models import Film, Game, PlayField
 from .play_fields import FieldFilters, validate_values
+from .shortcuts import Shortcut, checked_shortcuts
 from .team_access import scoped_db
 from .template_names import Label, label_key
 
@@ -84,6 +85,23 @@ class Desk(BaseModel, extra="forbid"):
     active: LayoutId | None = None
     filters: PersonalFilters | None = None
     last: Identifier | None = None
+    shortcuts: list[Shortcut] = Field(
+        default_factory=list, max_length=9, exclude_if=lambda items: not items
+    )
+
+    @field_validator("shortcuts")
+    @classmethod
+    def unique_keys(cls, items):
+        if len({item.key for item in items}) != len(items):
+            raise ValueError("A shortcut key can only be used once.")
+        return items
+
+    def visible_to(self, actor):
+        # A temporary role change hides the pad without erasing preferences
+        # when this member updates a layout or resumes playback.
+        if not (actor.can_coach or actor.can_edit_stats):
+            return self.model_copy(update={"shortcuts": []})
+        return self
 
     @field_validator("layouts")
     @classmethod
@@ -120,6 +138,7 @@ def read_desk(db: Session, actor: Identity):
 
 def resolve_references(db: Session, desk: Desk, supplied: set[str]):
     """Reject new invalid links. Hide stored links that are no longer available."""
+    desk.shortcuts = checked_shortcuts(db, desk.shortcuts, supplied="shortcuts" in supplied)
     if desk.active is not None and not any(item.id == desk.active for item in desk.layouts):
         raise HTTPException(422, "Unknown active layout.")
     extra = {col for layout in desk.layouts for col in layout.columns if col not in FIXED}
@@ -169,7 +188,7 @@ def get_desk(
     response.headers["Cache-Control"] = "private, no-store"
     _, state = read_desk(db, actor)
     resolve_references(db, state, set())
-    return state
+    return state.visible_to(actor)
 
 
 @router.put("/desk", response_model=Desk)
@@ -186,7 +205,7 @@ def save_desk(
     if payload.revision != state.revision:
         raise HTTPException(409, "Your workspace changed. Refresh and try again.")
     before = state.model_dump()
-    for key in payload.model_fields_set & {"layouts", "active", "filters", "last"}:
+    for key in payload.model_fields_set & {"layouts", "active", "filters", "last", "shortcuts"}:
         setattr(state, key, getattr(payload, key))
     resolve_references(db, state, payload.model_fields_set)
     if state.model_dump() != before:
@@ -195,11 +214,11 @@ def save_desk(
             db.add(row)
         state.revision += 1
         row.revision = state.revision
-        row.preferences = state.model_dump(include={"layouts", "active", "filters"})
+        row.preferences = state.model_dump(include={"layouts", "active", "filters", "shortcuts"})
         row.last = state.last
         try:
             db.commit()
         except StaleDataError:
             db.rollback()
             raise HTTPException(409, "Your workspace changed. Refresh and try again.") from None
-    return state
+    return state.visible_to(actor)

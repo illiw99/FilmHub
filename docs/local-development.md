@@ -351,6 +351,9 @@ to separate teams. It exercises authenticated browser playback, editing,
 saved presets, CSV, staff access, playlist context and presentation controls.
 The roster checks cover duplicate jerseys, selective linking and undo,
 guest creation, phone layouts and explicit attribution in both teams.
+The breakdown checks include a quoted file, a stale or duplicated row,
+empty fields, missing-data review, a dropped import response and private
+shortcuts in separate browser contexts.
 Separate presenter and audience contexts check the projection responses
 for private information. Set `STUDIO_SCREENSHOTS` to an output directory
 to inspect the rendered desktop and emulated phone views.

@@ -1,12 +1,14 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { createContext, useEffect, useRef, useState } from "react";
 import { apiJson, ApiResponseError } from "../../lib/api-client";
 import type { Identity } from "../../lib/types";
 import type { LibraryPlayFilters } from "../library/library-filters";
 import { validPreset } from "../library/saved-views";
 
 export type Layout = { id: string; name: string; columns: string[]; wide: boolean };
+export type Shortcut = { key: string; field: string; value: string };
 type Desk = {
+  shortcuts?: Shortcut[];
   owner: string;
   team_id: string;
   revision: number;
@@ -15,7 +17,7 @@ type Desk = {
   filters: LibraryPlayFilters | null;
   last: string | null;
 };
-type Patch = Partial<Pick<Desk, "layouts" | "active" | "filters" | "last">>;
+type Patch = Partial<Pick<Desk, "layouts" | "active" | "filters" | "last" | "shortcuts">>;
 type Problem = "stale" | "offline" | "read" | "invalid";
 type Status = { row?: Desk; busy: boolean; problem?: Problem; dirty?: boolean; saved?: boolean };
 function valid(row: Desk, owner: string, team: string) {
@@ -24,6 +26,17 @@ function valid(row: Desk, owner: string, team: string) {
     row.owner === owner &&
     row.team_id === team &&
     Number.isInteger(row.revision) &&
+    (row.shortcuts === undefined ||
+      (Array.isArray(row.shortcuts) &&
+        row.shortcuts.length <= 9 &&
+        row.shortcuts.every(
+          (a) =>
+            typeof a?.field === "string" &&
+            typeof a.value === "string" &&
+            typeof a.key === "string" &&
+            /^[1-9]$/.test(a.key),
+        ) &&
+        new Set(row.shortcuts.map((a) => a.key)).size === row.shortcuts.length)) &&
     Array.isArray(row.layouts) &&
     row.layouts.every(
       (item) =>
@@ -134,3 +147,4 @@ export function usePrivateDesk(api: string, identity: Identity | null) {
   };
 }
 export type PersonalDesk = ReturnType<typeof usePrivateDesk>;
+export const DeskContext = createContext<PersonalDesk | undefined>(undefined);

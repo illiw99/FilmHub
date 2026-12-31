@@ -1400,3 +1400,72 @@ def test_roster_concurrent_edits_match_retries_and_season_changes_are_serialized
         assert db.get(Game, "session").season == "2027"
         assert not db.scalars(select(FilmPlayerLink)).all()
         assert db.get(Film, "first").scout == {"receiver": "#12"}
+
+
+def test_breakdown_competing_confirmations_retry_and_copy_order(app_clients):
+    from app.models import Film, Game
+    from app.account_models import Audit
+    from test_breakdown import row, submit
+    from test_teaching import HEADERS
+
+    _, sessions, first, second, _, _ = app_clients
+    with sessions.begin() as db:
+        db.add(Game(id="match", title="Practice"))
+        db.flush()
+        for i, key in enumerate(("first", "second")):
+            db.add(
+                Film(
+                    id=key,
+                    game_id="match",
+                    title="Same",
+                    filename=key + ".webm",
+                    size_bytes=5,
+                    status="original",
+                    content_type="video/webm",
+                    position=i + 1,
+                )
+            )
+    choices = [
+        row("first", {"formation": label}, {"formation": ""}) for label in ("Trips", "Doubles")
+    ]
+    common = row("second", {"scout": {"motion": "Jet"}}, {"scout": {"motion": ""}})
+    clients = (first, second)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        for client, change in zip(clients, choices):
+            assert submit(client, change, common).json()["errors"] == []
+        jobs = [
+            pool.submit(submit, c, change, common, commit=True)
+            for c, change in zip(clients, choices)
+        ]
+        results = [job.result(timeout=10).json() for job in jobs]
+        assert sorted(len(result["films"]) for result in results) == [0, 2]
+        winner = next(result for result in results if result["films"])
+        loser = next(result for result in results if result["errors"])
+        assert loser["errors"] == [{"film_id": "first", "detail": "Play changed. Preview again."}]
+        change = choices[results.index(winner)]
+        jobs = [pool.submit(submit, c, change, common, commit=True) for c in clients]
+        assert all(job.result(timeout=10).json() == winner for job in jobs)
+        with sessions() as db:
+            assert (
+                len(db.scalars(select(Audit).filter_by(action="film.metadata.update")).all()) == 2
+            )
+        clone = row("second", change["changes"], {"formation": ""})
+        assert not submit(first, clone, copy_from="first").json()["errors"]
+        copy = pool.submit(submit, first, clone, copy_from="first", commit=True)
+        reorder = pool.submit(
+            second.post,
+            "/api/plays/order",
+            headers=HEADERS,
+            json={"game_id": "match", "film_ids": ["second", "first"]},
+        )
+        assert reorder.result(timeout=10).status_code == 200
+        result = copy.result(timeout=10).json()
+        with sessions() as db:
+            target = db.get(Film, "second")
+            assert target.position == 1
+            if result["films"]:
+                assert target.formation == change["changes"]["formation"]
+            else:
+                assert result["errors"][0]["detail"] == "These plays are no longer adjacent."
+                assert not target.formation
+        assert submit(first, clone, commit=True, copy_from="first").json()["films"] == []

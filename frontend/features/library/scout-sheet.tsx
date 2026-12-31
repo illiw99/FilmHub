@@ -9,6 +9,8 @@ import {
   useFields,
   type CustomKey,
 } from "../studio/fields";
+import BreakdownTools from "../studio/breakdown-tools";
+import "../studio/breakdown-tools.css";
 import { LinkedName } from "../studio/roster";
 import { AddToPlaylist, useTeaching } from "../studio/teaching";
 import ActionIcon from "../../components/action-icon";
@@ -99,13 +101,13 @@ type Props = {
   films: Film[];
   api: string;
   onUpdated: (films: Film[]) => void;
-  onSelect: (id: string) => void;
+  onSelect: (id: string, resolveDraft?: boolean) => void;
   canEdit: boolean;
   canUpload: boolean;
   draftStore: ScoutDraftStore;
 } & (
-  | { gameId: string; games?: never; allFilms?: never }
-  | { gameId?: never; games: Game[]; allFilms: Film[] }
+  | { gameId: string; pendingPlayIds: ReadonlySet<string>; games?: never; allFilms?: never }
+  | { gameId?: never; pendingPlayIds?: never; games: Game[]; allFilms: Film[] }
 );
 const footballColumns: { label: WorkbookGroup; fields: EditableField[] }[] = [
   { label: "Overview", fields: ["unit", "down", "formation", "offense_call", "result"] },
@@ -193,6 +195,7 @@ export default function ScoutSheet({
   onUpdated,
   onSelect,
   gameId,
+  pendingPlayIds,
   draftStore,
   canEdit,
   canUpload,
@@ -200,7 +203,9 @@ export default function ScoutSheet({
   allFilms,
 }: Props) {
   const { t, locale } = useLocale();
-  const canPick = useTeaching()?.edit;
+  const canTeach = useTeaching()?.edit;
+  const canPick = canTeach || (canEdit && !!gameId);
+  const pickLabel = t(canTeach ? "Select for playlist" : "Select for review");
   const [picked, setPicked] = useState<string[]>([]);
   const marked = films.filter((f) => picked.includes(f.id));
   // Cross-session rows share the session workbook's draft and save lock. A
@@ -603,9 +608,21 @@ export default function ScoutSheet({
           </div>
         )}
       </header>
+      {canEdit && gameId && (
+        <BreakdownTools
+          game={gameId}
+          films={films}
+          api={api}
+          selected={marked}
+          dirty={dirtyCount > 0 || saveFailed || films.some((film) => saving.has(film.id))}
+          pendingPlayIds={pendingPlayIds}
+          update={onUpdated}
+          open={onSelect}
+        />
+      )}
       {canPick && marked.length > 0 && (
         <div className="teachingKinds">
-          <AddToPlaylist selection films={marked} />
+          {canTeach && <AddToPlaylist selection films={marked} />}
           <button type="button" className="secondary" onClick={() => setPicked([])}>
             {t("Clear selection")} · {marked.length}
           </button>
@@ -693,13 +710,9 @@ export default function ScoutSheet({
                             type="button"
                             className="pickSource"
                             aria-pressed={picked.includes(film.id)}
-                            title={t("Select for playlist")}
+                            title={pickLabel}
                             data-pick={film.id}
-                            aria-label={
-                              t("Select for playlist") +
-                              " · " +
-                              terms.position(index + 1, films.length)
-                            }
+                            aria-label={pickLabel + " · " + terms.position(index + 1, films.length)}
                             aria-description={clipName}
                             onClick={() =>
                               setPicked(

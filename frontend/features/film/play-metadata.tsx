@@ -1,4 +1,5 @@
 "use client";
+import ShortcutPad from "../studio/shortcut-pad";
 import { Participant, useRoster } from "../studio/roster";
 import {
   type Person,
@@ -656,6 +657,13 @@ export default function PlayMetadata({
               <ActionIcon name="eye" />
               {t("View only")}
             </small>
+          )}
+          {canEdit && tab !== "Discussion" && (
+            <ShortcutPad
+              film={film}
+              disabled={disabled || !ready || !autosaveEnabled}
+              apply={changeField}
+            />
           )}
           <div className={`playLogSections${focusedEntry ? " detachedLogSections" : ""}`}>
             <section

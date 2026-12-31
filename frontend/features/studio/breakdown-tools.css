@@ -1,0 +1,152 @@
+.logTools .logToolsRow,
+.logTools label.logToolsRow,
+.playMetadata .padChips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0;
+}
+.logTools .logToolsRow select {
+  width: auto;
+}
+.logTools .logToolsRow label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.logTools .logToolsRow button[aria-pressed="true"] {
+  outline: 2px solid var(--theme-accent);
+  outline-offset: -2px;
+}
+.logTools .logFieldGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(185px, 100%), 1fr));
+  gap: 6px 12px;
+  margin-block: 14px;
+}
+.logTools .logFieldGrid label:has(input[type="checkbox"]) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--theme-border);
+  border-radius: 8px;
+  padding: 8px;
+  cursor: pointer;
+  min-height: 44px;
+}
+.logTools .logFieldGrid input[type="checkbox"] {
+  flex-shrink: 0;
+}
+.logTools .logFieldGrid label:has(input:checked) {
+  background: var(--theme-raised);
+  border-color: var(--theme-accent);
+  color: var(--theme-text);
+}
+.logTools .logFieldGrid small {
+  display: block;
+}
+.logTools .logFieldGrid select {
+  width: 100%;
+}
+.logTools ol {
+  padding: 0;
+  max-height: 32dvh;
+  overflow-y: auto;
+}
+.logTools ol li {
+  display: block;
+  background: var(--theme-raised);
+  border-radius: 8px;
+  margin-bottom: 6px;
+}
+.logTools ol p {
+  margin: 4px 0;
+}
+.logTools textarea {
+  min-width: 0;
+  min-height: 100px;
+  width: 100%;
+  padding: 10px;
+  background: var(--theme-input);
+  color: var(--theme-text);
+  border: 1px solid var(--theme-border);
+  border-radius: 8px;
+  resize: vertical;
+  font: 14px/1.5 monospace;
+}
+.playMetadata .shortcutPad {
+  min-width: 0;
+  max-width: 100%;
+  margin-bottom: 8px;
+  color: var(--theme-text);
+}
+.playMetadata .padChips {
+  margin: 0;
+  gap: 5px;
+}
+.playMetadata .padChips button,
+.playMetadata .padForm button {
+  width: auto;
+  margin: 0;
+  padding: 5px 8px;
+  background: var(--theme-raised);
+  color: var(--theme-text);
+  border-radius: 6px;
+  border: 1px solid var(--theme-border);
+  min-height: 30px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.playMetadata .padChips button kbd {
+  font-size: 11px;
+  padding: 1px 3px;
+  border-radius: 4px;
+  background: var(--theme-surface);
+  color: var(--theme-accent);
+}
+.playMetadata .padForm {
+  display: flex;
+  flex-flow: row wrap;
+  gap: 6px;
+  margin-block: 8px;
+}
+.playMetadata .padForm label {
+  display: grid;
+  min-width: 0;
+  flex: 1 1 124px;
+  font-size: 13px;
+}
+.playMetadata .padForm input:not([type="checkbox"]),
+.playMetadata .padForm select {
+  width: 100%;
+  min-width: 0;
+}
+.playMetadata .padForm small {
+  flex-basis: 100%;
+}
+@media (max-width: 640px) {
+  .playMetadata .padChips button,
+  .playMetadata .padForm button {
+    min-height: 40px;
+  }
+}
+.rosterDialog label span,
+.playMetadata .shortcutPad label span {
+  color: inherit;
+  font-size: inherit;
+}
+.logTools .logFieldGrid label {
+  margin: 0;
+}
+.logTools .logFieldGrid:has(input[type="checkbox"]) {
+  max-height: min(390px, 42dvh);
+  overflow: auto;
+  padding: 3px;
+  scroll-padding: 5px;
+}
+.logTools .logToolsRow [role="status"] {
+  flex: 1 1 190px;
+  margin: 0;
+  font-weight: 600;
+}

@@ -250,10 +250,28 @@ Independent correctness and quality review passed.
 
 ### 3.2 Reduce repeated entry
 
-- [ ] **G02 Copy selected fields** — Carry chosen values such as formation and motion to the next play with one action. Leave unselected fields alone, guard existing values and stop at session or incompatible template boundaries.
-- [ ] **G03 Missing-data queue** — Let a coach select a scope and fields to review, then jump between incomplete plays. A saved correction removes the play from the queue. Zero and false count as filled.
-- [ ] **G06 Personal shortcut pad** — Map personal keys and touch buttons to allowed field actions. Prevent keyboard collisions, respect input focus and permissions, support reset and make shortcuts discoverable.
-- [ ] **J01 Import existing breakdowns** — Map tabular breakdown columns to team fields and rows to stable play IDs. Preview changes, invalid values, conflicts, duplicates and unmatched rows. Confirm explicitly, report results and make retry safe. A title alone cannot identify a play.
+- [x] **G02 Copy selected fields** — Carry chosen values such as formation and motion to the next play with one action. Leave unselected fields alone, guard existing values and stop at session or incompatible template boundaries.
+- [x] **G03 Missing-data queue** — Let a coach select a scope and fields to review, then jump between incomplete plays. A saved correction removes the play from the queue. Zero and false count as filled.
+- [x] **G06 Personal shortcut pad** — Map personal keys and touch buttons to allowed field actions. Prevent keyboard collisions, respect input focus and permissions, support reset and make shortcuts discoverable.
+- [x] **J01 Import existing breakdowns** — Map tabular breakdown columns to team fields and rows to stable play IDs. Preview changes, invalid values, conflicts, duplicates and unmatched rows. Confirm explicitly, report results and make retry safe. A title alone cannot identify a play.
+
+**G02, G03, G06 and J01 — verified.** `scripts/check-logging.cjs`
+used separate synthetic plays in the production browser with a disposable
+API. Copy skipped an occupied formation, filled a blank on the next play
+without changing other fields and stopped at the end. Correcting Motion
+reduced the queue from three to two. The rally queue treated zero and
+false as filled. Keyboard, input focus, touch, reset, private settings and
+320 px German checks passed. CSV and TSV tests covered repeated titles,
+stable IDs, invalid and foreign rows, conflicts, cancel and retry.
+
+Independent review reproduced a failed logger draft overwriting a later
+copy. Copy and import now wait for pending edits and link to each affected
+play. Retrying saved the draft. An assigned analyst could select rows for
+review without playlist controls. Revocation blocked confirmation without
+writing. `backend/tests/test_breakdown.py`, `test_shortcuts.py` and
+PostgreSQL checks exercised stale edits, access, concurrent changes and
+rollback on a second-row audit failure. Independent correctness and
+quality review passed.
 
 ## Phase 4 — Advanced scouting reports
 

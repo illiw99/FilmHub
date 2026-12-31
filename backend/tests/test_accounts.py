@@ -712,6 +712,7 @@ def test_film_audit_rejected_actions_and_access(accounts):
 @pytest.mark.parametrize("operation", ["upload", "metadata", "delete"])
 def test_film_operation_rolls_back_if_audit_fails(accounts, monkeypatch, operation):
     import app.main as main
+    from app import film_metadata
 
     c, sessions = accounts
     login(c)
@@ -722,13 +723,14 @@ def test_film_operation_rolls_back_if_audit_fails(accounts, monkeypatch, operati
         headers=ORIGIN,
     ).json()
     url = "/api/films/" + film["id"]
-    original_audit = main.audit
+    audit_module = film_metadata if operation == "metadata" else main
+    original_audit = audit_module.audit
 
     def failed_audit(*args, **kwargs):
         original_audit(*args, **kwargs)
         raise RuntimeError("Audit storage failed")
 
-    monkeypatch.setattr(main, "audit", failed_audit)
+    monkeypatch.setattr(audit_module, "audit", failed_audit)
     with pytest.raises(RuntimeError, match="Audit storage failed"):
         if operation == "upload":
             c.post(

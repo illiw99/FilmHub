@@ -66,12 +66,7 @@ class FieldOut(BaseModel):
     options: list[FieldOption]
 
 
-def available_fields(db: Session, film: Film) -> dict:
-    season = ""
-    if film.game_id:
-        season = db.scalar(
-            select(Game.season).where(Game.id == film.game_id).with_for_update(read=True)
-        )
+def season_setup(db: Session, season: str) -> dict:
     default = TeamTemplate.season_key.is_(None)
     setup = db.scalar(
         select(TeamTemplate.setup)
@@ -79,18 +74,33 @@ def available_fields(db: Session, film: Film) -> dict:
         .order_by(default, TeamTemplate.revision.desc())
         .limit(1)
     )
-    return setup["fields"] if setup else {}
+    return setup or {"football": True, "fields": {}}
+
+
+def available_fields(db: Session, film: Film) -> dict:
+    season = ""
+    if film.game_id:
+        season = db.scalar(
+            select(Game.season).where(Game.id == film.game_id).with_for_update(read=True)
+        )
+    return season_setup(db, season)["fields"]
 
 
 def validate_values(
-    db: Session, values: dict[str, FieldValue | None], *, film: Film | None = None
+    db: Session,
+    values: dict[str, FieldValue | None],
+    *,
+    film: Film | None = None,
+    definitions: dict[str, PlayField] | None = None,
+    settings: dict | None = None,
 ) -> None:
     if not values:
         return
-    definitions = {
-        field.id: field for field in db.scalars(select(PlayField).where(PlayField.id.in_(values)))
-    }
-    settings = None
+    if definitions is None:
+        definitions = {
+            field.id: field
+            for field in db.scalars(select(PlayField).where(PlayField.id.in_(values)))
+        }
     for key, value in values.items():
         field = definitions.get(key)
         if not field:

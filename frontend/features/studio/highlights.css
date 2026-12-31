@@ -1,0 +1,75 @@
+.learningDialog.reelRoom {
+  width: min(920px, calc(100vw - 24px));
+  padding-top: 0;
+}
+.reelRoom .reelGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: 18px;
+}
+.reelRoom .reelGrid > div {
+  min-width: 0;
+}
+.reelRoom :is(h3, p) {
+  margin-block: 10px;
+  font-size: 15px;
+}
+.reelRoom .reelGrid ol {
+  max-height: 54dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.reelRoom li {
+  padding: 8px;
+  gap: 4px;
+  background: var(--theme-raised);
+  border-radius: 8px;
+  min-width: 0;
+}
+.learningDialog.reelRoom ol li button.secondary {
+  margin: 0;
+}
+.reelRoom button[aria-pressed="true"] {
+  background: var(--theme-primary);
+  color: var(--theme-primary-text);
+}
+.reelRoom input[type="checkbox"] {
+  width: 20px;
+  min-height: 20px;
+  min-width: 20px;
+  height: 20px;
+  display: inline;
+  margin: 0 10px 0 0;
+  vertical-align: middle;
+}
+.reelRoom label:has(input[type="checkbox"]) {
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+}
+.reelRoom a[download] {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  text-decoration: underline;
+  font-weight: 600;
+  color: var(--theme-accent);
+}
+.reelRoom [role="alert"] {
+  color: var(--theme-danger);
+}
+@media (max-width: 680px) {
+  .reelRoom .reelGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .reelRoom .reelGrid ol {
+    max-height: 42dvh;
+  }
+}
+.learningDialog.reelRoom header {
+  top: 0;
+  padding-top: clamp(12px, 2.4vw, 24px);
+}
+.reelRoom :focus {
+  scroll-margin-block-start: 6rem;
+}

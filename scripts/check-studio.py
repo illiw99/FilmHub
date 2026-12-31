@@ -50,6 +50,35 @@ def serve(command, path, health, verify=True):
             process.wait()
 
 
+@contextmanager
+def worker(directory):
+    from app.config import MEDIA_ROOT
+    from app.db import engine
+
+    if MEDIA_ROOT != directory / "films" or engine.url.database != str(directory / "test.db"):
+        raise RuntimeError("The browser check requires an isolated worker and test database")
+    process = subprocess.Popen([sys.executable, "-m", "app.worker"], cwd=BACKEND)
+    try:
+        for _ in range(150):
+            if process.poll() is not None:
+                raise RuntimeError("The disposable worker exited during startup")
+            if (MEDIA_ROOT / ".worker.lock").exists():
+                break
+            time.sleep(0.1)
+        else:
+            raise TimeoutError("The disposable worker did not acquire its media lock")
+        yield
+        if process.poll() is not None:
+            raise RuntimeError("The disposable worker exited during the browser run")
+    finally:
+        process.terminate()
+        try:
+            process.wait(5)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+
+
 def seed():
     from app.account_models import (
         INITIAL_TEAM,
@@ -159,7 +188,7 @@ def fixtures(directory, verify=True):
                     .raise_for_status()
                     .json()
                 )
-                # Exercise the supported original-WebM streaming path without a running worker.
+                # Exercise the supported original-WebM streaming path before the disposable worker starts.
                 with SessionLocal.begin() as db:
                     db.get(Film, play["id"]).status = "original"
                 if user == "flag" and number <= 3:
@@ -268,6 +297,7 @@ def main():
                         )
                     )
                 fixtures(directory, verify)
+                proxy.enter_context(worker(directory))
                 with serve(
                     [
                         "node",

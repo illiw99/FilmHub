@@ -45,6 +45,7 @@ from .db import get_db
 from .desk_history import forget_last
 from .organization_memberships import ensure_affiliation
 from .presentation_models import retire_logins
+from .highlight_models import retire_exports, revoke_highlights
 from .staff_access import revoke_assignments
 from .team_trash import detach_members, retention_dates, change_retention
 from .models import TEAM_CONTENT
@@ -283,6 +284,8 @@ def revoke(
         db.delete(grant)
         db.flush()
         club_teams = select(Team.id).where(Team.organization_id == org_id)
+        coached = select(Membership.team_id).filter_by(user_id=user_id, role="coach")
+        retire_exports(db, user_id, club_teams.where(Team.id.not_in(coached)))
         retire_logins(
             db, LoginSession.user_id == user_id, LoginSession.active_team_id.in_(club_teams)
         )
@@ -387,6 +390,7 @@ def change_team(
             )
         )
         db.execute(delete(TeamJoinCode).where(TeamJoinCode.team_id == team_id))
+        revoke_highlights(db, team_id)
         revoke_assignments(db, team_id)
         audit(
             db,

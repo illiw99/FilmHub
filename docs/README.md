@@ -275,6 +275,31 @@ coaches in Film Hub. See open questions or new replies under
 moment. Links work only while the person viewing them can still open
 the question and its clip.
 
+### Approved highlights
+
+Select **Nominate this clip** while watching **My snaps** or choose
+**Highlights** in the session library. Find a play by its session or
+clip name, preview it and select **Nominate clip**. A nomination brings
+the clip to the team's attention. Only a coach can approve it for export.
+
+Coaches review the source, tick **Coach approval** and record that
+they checked consent for this clip. Select **Save review**. Both checks
+are required for **Add to reel**. Arrange up to 12 distinct clips with
+**Move earlier** and choose **Export clean reel**. A reel may run up
+to ten minutes. The worker combines the original video and sound in
+order, leaving coaching notes, drawings and questions out of the MP4.
+The source clips stay separate.
+
+Return to **Highlights** to check progress or download your own export.
+Only one of your jobs can run or wait in the queue at a time. If a job
+fails, check its message, correct the cause and review the selection
+before trying again. Exports expire after 24 hours.
+
+Use **Withdraw consent** if a clip can no longer be shared. A change
+to either review check invalidates existing exports containing the clip.
+Renewing approval requires a fresh export. Copies already downloaded
+remain outside Film Hub's control.
+
 ### Log a session
 
 Open **Breakdown tools** in the session's Breakdown tab. Finish pending

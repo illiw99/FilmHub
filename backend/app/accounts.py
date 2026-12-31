@@ -19,6 +19,7 @@ from . import config, health, health_alerts
 from .db import get_db
 from .organization_memberships import ensure_affiliation, registration_scope
 from .models import TEAM_CONTENT, outside_session_trash, Film, PlayField, PlaybookOption, TeamMetric
+from .highlight_models import retire_exports
 from .template_names import check_template_merge
 from .opponent_links import check_opponent_merge, refresh_unit_mapping
 from .staff_access import StaffAccess, invalidate_member, staff_access
@@ -1519,6 +1520,7 @@ def change_user(
         )
     if disabled != user.disabled:
         if disabled:
+            retire_exports(db, user.id)
             db.execute(delete(TeamJoinCode).where(TeamJoinCode.issuer_user_id == user_id))
         audit(db, actor.user_id, "user.disable" if disabled else "user.enable", user.id)
     if maintaining != user.is_maintainer:

@@ -16,6 +16,7 @@ import { useRoster } from "./roster";
 import MySnaps, { type Personal } from "./my-snaps";
 import Questions, { useInbox } from "./questions";
 import "./learning.css";
+import Highlights from "./highlights";
 
 type View =
   | { kind: "tags" | "ask"; source: string; seconds?: number }
@@ -23,6 +24,7 @@ type View =
   | { kind: "questions"; id?: string };
 type Controls = {
   show: (view: View) => void;
+  account?: Personal;
   clips: boolean;
   discussion: boolean;
   unread: number;
@@ -56,6 +58,7 @@ export function LearningButtons() {
           {t("My snaps")}
         </button>
       )}
+      {learning.clips && learning.account && <Highlights account={learning.account} />}
       {learning.discussion && (
         <button
           type="button"
@@ -174,7 +177,9 @@ export function LearningRoom({ children, account, enabled, edit, library }: Prop
   const mine = active?.kind === "snaps" || active?.kind === "tags";
   const available = mine ? (active.kind === "snaps" ? clips : edit) : discussion;
   return (
-    <Context.Provider value={enabled && owner ? { show, clips, discussion, unread, player } : null}>
+    <Context.Provider
+      value={enabled && owner ? { show, clips, discussion, unread, player, account } : null}
+    >
       {children}
       {active && owner && available && (
         <ReviewDialog

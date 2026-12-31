@@ -1619,3 +1619,57 @@ def test_player_review_upgrade_preserves_participants_cues_and_scoped_children(t
     migrate("downgrade", "0043")
     assert set(inspect(engine).get_table_names()).isdisjoint(tables)
     engine.dispose()
+
+
+def test_highlight_upgrade_never_infers_permission_or_drops_export_history(tmp_path):
+    import pytest
+    from sqlalchemy.exc import IntegrityError
+
+    url = f"sqlite:///{tmp_path / 'highlights.db'}"
+    env = {**os.environ, "DATABASE_URL": url}
+    backend = Path(__file__).resolve().parents[1]
+
+    def migrate(*args):
+        subprocess.run([sys.executable, "-m", "alembic", *args], cwd=backend, env=env, check=True)
+
+    migrate("upgrade", "0044")
+    engine = create_engine(url)
+    with engine.begin() as db:
+        db.execute(
+            text(
+                "INSERT INTO users (id,email,name,password_hash,disabled,is_maintainer) VALUES ('u','u@example.test','A','hash',0,0)"
+            )
+        )
+        db.execute(
+            text(
+                "INSERT INTO films (id,title,opponent,notes,filename,content_type,size_bytes,created_at) VALUES ('f','Practice','','private','f.webm','video/webm',1,'2026-01-01')"
+            )
+        )
+    migrate("upgrade", "0045")
+    with engine.begin() as db:
+        db.execute(text("PRAGMA foreign_keys=ON"))
+        assert db.scalar(text("SELECT notes FROM films")) == "private"
+        assert not db.scalar(text("SELECT count(*) FROM highlight_nominations"))
+        assert not db.scalar(text("SELECT count(*) FROM highlight_jobs"))
+        db.execute(
+            text(
+                "INSERT INTO highlight_nominations (film_id,team_id,revision,nominated,approved,consent,source_stamp) SELECT 'f',id,1,1,0,0,'stamp' FROM teams"
+            )
+        )
+        insert = text(
+            "INSERT INTO highlight_jobs (id,owner,team_id,items,created_at,state,attempts,artifact) SELECT :id,'u',id,'[]','2026-01-01','queued',0,:id FROM teams"
+        )
+        db.execute(insert, {"id": "a"})
+        with pytest.raises(IntegrityError):
+            db.execute(insert, {"id": "b"})
+    with pytest.raises(subprocess.CalledProcessError):
+        migrate("downgrade", "0044")
+    with engine.begin() as db:
+        db.execute(text("PRAGMA foreign_keys=ON"))
+        assert db.scalar(text("SELECT id FROM highlight_jobs")) == "a"
+        db.execute(text("DELETE FROM users"))
+        db.execute(text("DELETE FROM films"))
+        assert not db.scalar(text("SELECT count(*) FROM highlight_jobs"))
+        assert not db.scalar(text("SELECT count(*) FROM highlight_nominations"))
+    migrate("downgrade", "0044")
+    assert "highlight_jobs" not in inspect(engine).get_table_names()

@@ -2,6 +2,57 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
 const german = {
+  "The review changed. Your unsaved choices are shown below. Discard them to see the new review.":
+    "Die Prüfung wurde geändert. Unten siehst du deine ungespeicherte Auswahl. Verwirf sie, um die neue Prüfung zu sehen.",
+  "Another highlight export is active.": "Ein anderer Highlight-Export läuft noch.",
+  "A source clip is unavailable.": "Ein Ausgangsclip ist nicht verfügbar.",
+  "Access to this reel changed.": "Der Zugriff auf diesen Zusammenschnitt hat sich geändert.",
+  "Reels can be up to 10 minutes long.": "Zusammenschnitte dürfen höchstens 10 Minuten lang sein.",
+  "One of the clips could not be decoded.": "Einer der Clips konnte nicht dekodiert werden.",
+  "Insufficient space for this export.": "Nicht genug Speicherplatz für diesen Export.",
+  "Rendering took too long. Try a shorter reel.":
+    "Die Erstellung dauerte zu lange. Versuche einen kürzeren Zusammenschnitt.",
+  "Processing was interrupted.": "Die Verarbeitung wurde unterbrochen.",
+  "Could not combine these clips.": "Diese Clips konnten nicht zusammengefügt werden.",
+  "This download expired.": "Dieser Download ist abgelaufen.",
+  "The export file is missing.": "Die Exportdatei fehlt.",
+  "Exports expire after 24 hours.": "Exporte verfallen nach 24 Stunden.",
+  "Export limit reached. Try again later.": "Exportlimit erreicht. Versuche es später erneut.",
+  "Save or undo the review before exporting.":
+    "Speichere die Prüfung oder mache sie rückgängig, bevor du exportierst.",
+  Highlights: "Highlights",
+  "Nominate this clip": "Diesen Clip vorschlagen",
+  "Missing consent": "Einwilligung fehlt",
+  "Awaiting approval": "Freigabe ausstehend",
+  "Approved with consent": "Freigegeben mit Einwilligung",
+  "Preparing reel": "Zusammenschnitt wird erstellt",
+  Ready: "Bereit",
+  "Reel failed": "Zusammenschnitt fehlgeschlagen",
+  "Export unavailable": "Export nicht verfügbar",
+  "Could not load highlights.": "Highlights konnten nicht geladen werden.",
+  "Reel queued.": "Zusammenschnitt in die Warteschlange gestellt.",
+  "Clip nominated.": "Clip vorgeschlagen.",
+  "Review saved.": "Prüfung gespeichert.",
+  "Approval or consent changed. Review the selection.":
+    "Freigabe oder Einwilligung geändert. Überprüfe die Auswahl.",
+  "Each clip needs coach approval and a recorded consent check before export.":
+    "Jeder Clip braucht eine Trainerfreigabe und eine dokumentierte Prüfung der Einwilligung vor dem Export.",
+  "Find a clip": "Clip suchen",
+  "Nominate clip": "Clip vorschlagen",
+  Nominations: "Vorschläge",
+  "No nominations yet.": "Noch keine Vorschläge.",
+  "Add to reel": "Zum Zusammenschnitt hinzufügen",
+  "Reel order": "Reihenfolge",
+  "Export clean reel": "Zusammenschnitt ohne Einblendungen exportieren",
+  "Exports contain the video without drawings, notes or questions.":
+    "Der Export enthält das Video ohne Zeichnungen, Notizen oder Fragen.",
+  "Download reel": "Zusammenschnitt herunterladen",
+  "Review and retry": "Überprüfen und erneut versuchen",
+  "Coach approval": "Trainerfreigabe",
+  "I checked consent for this clip.": "Ich habe die Einwilligung für diesen Clip geprüft.",
+  "Save review": "Prüfung speichern",
+  "Withdraw consent": "Einwilligung widerrufen",
+  "Highlight source": "Ausgangsclip",
   "The question changed. Copy your draft and cancel to see the current question.":
     "Die Frage hat sich geändert. Kopiere deinen Entwurf und wähle Abbrechen, um die aktuelle Frage zu sehen.",
   "No matching clips.": "Keine passenden Clips.",

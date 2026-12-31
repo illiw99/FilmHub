@@ -9,6 +9,7 @@ from .account_models import AccountToken, LoginSession, Membership, Team, TeamJo
 from .accounts import audit
 from .team_memberships import repair_team_selections
 from .models import TEAM_CONTENT, Film
+from .highlight_models import revoke_highlights
 from .staff_access import revoke_assignments
 
 RETENTION = timedelta(days=30)
@@ -41,6 +42,7 @@ def change_retention(db, actor, org_id, team_id, *, restore):
         if team.deleted_at is not None:
             raise HTTPException(409, "This team is already in Trash.")
         team.deleted_at = timestamp
+        revoke_highlights(db, team.id)
         revoke_assignments(db, team.id)
         dates = retention_dates(team)
         # Revoke invitations rather than handing out film rights on a later

@@ -337,7 +337,8 @@ provide credentials from an existing installation.
 
 After building the frontend, install Playwright and Chromium as above.
 Include the PNG reader and independent QR decoder in that test directory.
-Keep FFmpeg with libvpx on the path or set `FFMPEG_PATH` to its executable.
+Use FFmpeg with libvpx, libx264 and AAC, and provide FFprobe. Put them
+on the path or set `FFMPEG_PATH` and `FFPROBE_PATH` to their executables.
 Stop other frontend builds and run this from the repository root.
 
 ```bash
@@ -365,6 +366,10 @@ The personal review checks tag two people and two roles on one clip,
 pause one of two repeated occurrences, answer before the explanation
 and return to a reply at the same local time. Revoking the test account's
 membership must hide both the notification and linked film.
+The harness starts a worker on the temporary database and media directory.
+The highlights check uses two annotated, solid-colour clips. It reverses
+their order and inspects decoded pixels in the MP4, verifies the original
+files and checks download access after consent is withdrawn and renewed.
 Separate presenter and audience contexts check the projection responses
 for private information. Set `STUDIO_SCREENSHOTS` to an output directory
 to inspect the rendered desktop and emulated phone views.

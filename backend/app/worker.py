@@ -10,7 +10,7 @@ import subprocess
 import time
 
 from sqlalchemy import case, delete, func, select
-from . import config
+from . import config, highlight_worker
 from .db import SessionLocal
 from .health import safe_worker_lock
 from .models import Clip, Comment, DrawingScene, Film, Game, outside_session_trash
@@ -176,6 +176,7 @@ def recover_interrupted(sessions=SessionLocal):
     # Called only while holding the shared-volume singleton lock.
     with sessions() as db:
         worker_session(db)
+        highlight_worker.recover(db)
         for film in db.scalars(select(Film).where(Film.status == "processing")):
             film.status = "queued"
             film.processing_progress = None
@@ -346,6 +347,7 @@ def process_next(sessions=SessionLocal, deletion_cooldowns=None, heartbeat=None)
     for film_id in list(cooldowns):
         if cooldowns[film_id] <= now:
             del cooldowns[film_id]
+    highlight_worker.maintenance(sessions, cooldowns, heartbeat)
     with sessions() as db:
         worker_session(db)
         purged = purge_next(db, cooldowns)
@@ -369,7 +371,8 @@ def process_next(sessions=SessionLocal, deletion_cooldowns=None, heartbeat=None)
             .with_for_update(skip_locked=True)
         )
         if film is None:
-            return False
+            db.rollback()
+            return highlight_worker.process_next(sessions, heartbeat)
         if film.status == "deleting":
             deleting_id = film.id
             try:

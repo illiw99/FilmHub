@@ -1424,6 +1424,16 @@ async function run(browser) {
     watch,
     fits,
   });
+  await require("./check-highlights.cjs")(browser, {
+    api,
+    base,
+    login,
+    get,
+    button,
+    combo,
+    watch,
+    fits,
+  });
   await staffScenarios(browser);
   await require("./check-learning.cjs")(browser, {
     api,

@@ -1,4 +1,5 @@
 "use client";
+import { NominateClip } from "./highlights";
 import { useReviewRequest } from "./review-request";
 import { useEffect, useRef, useState } from "react";
 import { ApiResponseError } from "../../lib/api-client";
@@ -325,6 +326,9 @@ export default function MySnaps({ account, film, protect, lock, current }: SnapP
                   ) : (
                     <p>{t("This clip is not ready.")}</p>
                   ))}
+                {active && account && ["ready", "original"].includes(active.status) && (
+                  <NominateClip key={"nominate:" + active.id} id={active.id} />
+                )}
                 <ol>
                   {sample.map((f) => (
                     <li key={f.id}>

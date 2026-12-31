@@ -11,6 +11,7 @@ from .account_models import now
 from .accounts import Identity, audit, identity
 from .db import get_db
 from .models import Film, Game
+from .highlight_models import revoke_highlights
 from . import possession_links
 from .team_access import scoped_db
 from .staff_access import revoke_assignments
@@ -102,6 +103,7 @@ def trash_session(game_id: str, payload: TrashSession, db: Session = Depends(tra
         raise HTTPException(409, "Session changed. Refresh and try again.")
     if any(film.status == "deleting" for film in films):
         raise HTTPException(409, "Wait until clip deletion is complete.")
+    revoke_highlights(db, game.team_id, [film.id for film in films])
     game.deleted_at = now()
     revoke_assignments(db, game.team_id, game.id)
     return record_change(db, game, "trash", {**retention_dates(game), "film_count": len(films)})

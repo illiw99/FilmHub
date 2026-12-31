@@ -79,6 +79,8 @@ module.exports = async function learning(
   await pop.getByText(/Setter, Decoy/).waitFor();
   assert.equal(await combo(pop, "Roster entry").inputValue(), ids[0]);
   await watch(phone, p1.id);
+  await button(pop, "Nominate this clip").tap();
+  await pop.getByText("Clip nominated.", { exact: true }).waitFor();
   assert.equal((await participants(host, actorHeaders)).selection, null);
   assert.equal(
     (await participants(outsider, teamHeaders)).plays.some(

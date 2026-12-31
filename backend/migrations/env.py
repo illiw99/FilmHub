@@ -1,6 +1,11 @@
 from alembic import context
 from app.db import Base, engine
-from app import models, presentation_models, player_review_models  # register metadata
+from app import (
+    models,
+    presentation_models,
+    player_review_models,
+    highlight_models,
+)  # register metadata
 
 with engine.connect() as connection:
     context.configure(connection=connection, target_metadata=Base.metadata)

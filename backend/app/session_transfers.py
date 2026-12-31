@@ -30,6 +30,7 @@ from .models import (
 from .organizations import organization
 from .presentation_models import TeachingCue
 from .player_review_models import TeachingQuiz, FilmQuestion
+from .highlight_models import revoke_highlights
 from .team_memberships import lock_selection
 from .staff_access import revoke_assignments
 
@@ -228,6 +229,7 @@ def transfer_session(
                 # coach must confirm participants and unit meaning independently.
                 db.execute(delete(GameMatchup).where(GameMatchup.id == game_id))
                 transferred = select(Film.id).where(*scope)
+                revoke_highlights(db, actor.team_id, transferred, destination=destination)
                 possession_links.detach(db, transferred, [game_id], reset=True)
                 participants.detach_tags(db, transferred)
                 db.execute(

@@ -390,7 +390,23 @@ legacy migration and PostgreSQL write races.
 
 ### 5.2 Approved highlights
 
-- [ ] **J07 Approved highlight reels** — Allow nominations. Require coach approval and a recorded consent check for each item before export. Recheck access and approval at processing and download. Render clean footage without private overlays using a bounded job. Report failures and clean temporary files safely.
+- [x] **J07 Approved highlight reels** — Allow nominations. Require coach approval and a recorded consent check for each item before export. Recheck access and approval at processing and download. Render clean footage without private overlays using a bounded job. Report failures and clean temporary files safely.
+
+**J07 — verified.** In `scripts/check-highlights.cjs` a member nominated
+two same-title clips on a phone. Submitting before approval or without
+consent returned 409. The coach reordered by ID. Losing the response
+left one job, and its owner downloaded a clean MP4. Decoded pixels
+at both drawing times confirmed the requested order without overlays.
+The originals' hashes were unchanged. Byte ranges returned 206.
+Another team and a teammate could not download it. Withdrawal blocked
+the original URL even after renewed consent.
+
+The HTTPS browser also preserved a paused 3.5-second preview after
+revalidation and held a disputed consent draft for explicit review.
+`tests/test_highlights.py` covered removal and restoration, claim and
+publication checks, interrupted work, limits, retries and cleanup.
+FFmpeg tests included two silent clips and delayed audio and picture
+in MP4 and WebM. PostgreSQL tests covered competing submissions.
 
 ## Phase 6 — Playback and storage
 

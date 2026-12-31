@@ -1783,3 +1783,53 @@ def test_review_duration_probe_releases_lock_then_rechecks_login_and_source(
         finish.set()
         assert job.result(timeout=10).status_code == 409
         assert admin.get(QUESTIONS).json() == []
+
+
+def test_highlight_approval_single_export_and_mid_render_revocation(app_clients, monkeypatch):
+    from app import highlight_worker, worker
+    from test_highlights import PATH, approve, job, nominate, submit, video
+    from test_player_review import bind_review
+
+    _, sessions, first, second, _, _ = app_clients
+    review_fixture(sessions)
+    bind_review(first, "owner")
+    bind_review(second, "coach1")
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        posted = [pool.submit(nominate, c) for c in (first, second)]
+        for future in posted:
+            response = future.result(timeout=10)
+            assert response.status_code == 200 and response.json()["revision"] == 1, response.text
+        changes = [
+            pool.submit(approve, c, approved=a, consent=not a)
+            for c, a in ((first, True), (second, False))
+        ]
+        assert sorted(f.result(timeout=10).status_code for f in changes) == [200, 409]
+        assert approve(first, revision=2).json()["revision"] == 3
+        proposals = [{**job(revision=3), "owner": "owner"} for _ in range(2)]
+        queued = [pool.submit(submit, first, proposal) for proposal in proposals]
+        answers = [f.result(timeout=10) for f in queued]
+        assert sorted(r.status_code for r in answers) == [200, 409], [r.text for r in answers]
+        data = proposals[next(i for i, r in enumerate(answers) if r.status_code == 200)]
+        assert submit(first, data).json()["state"] == "queued"
+        assert second.get(PATH).json()["jobs"] == []
+        started = threading.Event()
+        done = threading.Event()
+
+        def render(paths, pending, heartbeat):
+            pending.write_bytes(b"partial")
+            started.set()
+            assert done.wait(timeout=10)
+
+        monkeypatch.setattr(highlight_worker, "render", render)
+        claim = pool.submit(worker.process_next, sessions)
+        try:
+            assert started.wait(timeout=10)
+            assert first.get(PATH).json()["jobs"][0]["state"] == "processing"
+            assert approve(second, revision=3, consent=False).is_success
+            assert approve(second, revision=4).is_success
+        finally:
+            done.set()
+        assert claim.result(timeout=10)
+    assert first.get(video(data)).status_code == 404
+    assert submit(first, data).json()["reason"] == "approval"
+    assert not list((config.MEDIA_ROOT / ".highlights").iterdir())

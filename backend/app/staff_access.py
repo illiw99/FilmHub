@@ -6,7 +6,15 @@ from pydantic import BaseModel
 from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
-from .account_models import LoginSession, Membership, PersonalDesk, StaffGame
+from .account_models import (
+    LoginSession,
+    Membership,
+    OrganizationAdmin,
+    PersonalDesk,
+    StaffGame,
+    Team,
+)
+from .highlight_models import retire_exports
 from .desk_history import forget_last
 from .models import Film, Game, TeachingItem
 from .presentation_models import retire_items, retire_logins
@@ -50,6 +58,15 @@ def invalidate_member(db: Session, member: Membership):
     # Keep restricted mode with zero assignments on demotion or team transfer.
     # Clearing the mode would silently restore full access.
     forget_last(db, PersonalDesk.team_id == member.team_id, PersonalDesk.owner == member.user_id)
+    if member.role == "coach":
+        managed = select(OrganizationAdmin.organization_id).where(
+            OrganizationAdmin.user_id == member.user_id
+        )
+        retire_exports(
+            db,
+            member.user_id,
+            select(Team.id).where(Team.id == member.team_id, Team.organization_id.not_in(managed)),
+        )
     retire_logins(
         db, LoginSession.user_id == member.user_id, LoginSession.active_team_id == member.team_id
     )

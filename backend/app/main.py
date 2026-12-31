@@ -68,7 +68,7 @@ from .remote import router as remote_router
 from .breakdown import router as breakdown_router
 from .metrics import router as metrics_router
 from . import scouting
-from . import possessions, possession_links, participants, quizzes, questions
+from . import possessions, possession_links, participants, quizzes, questions, highlights
 from . import roster
 from .playback import playback_path
 from .account_models import PersonalDesk
@@ -1132,6 +1132,7 @@ app.include_router(possessions.router)
 app.include_router(participants.router)
 app.include_router(quizzes.router)
 app.include_router(questions.router)
+app.include_router(highlights.router)
 app.include_router(roster.router)
 app.include_router(filter_preset_router)
 from .session_trash import router as session_trash_router

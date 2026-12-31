@@ -6,6 +6,60 @@ from pathlib import Path
 from sqlalchemy import BigInteger, create_engine, inspect, text
 
 
+def test_possession_upgrade_preserves_legacy_film_and_never_infers_targets(tmp_path):
+    import pytest
+
+    url = f"sqlite:///{tmp_path / 'possession.db'}"
+    env = {**os.environ, "DATABASE_URL": url}
+    backend = Path(__file__).resolve().parents[1]
+
+    def migrate(*args):
+        subprocess.run([sys.executable, "-m", "alembic", *args], cwd=backend, env=env, check=True)
+
+    migrate("upgrade", "0042")
+    engine = create_engine(url)
+    original = json.dumps({"unit": "O", "receiver": "#12"})
+    with engine.begin() as db:
+        db.execute(
+            text(
+                "INSERT INTO games (id,title,opponent,created_at) VALUES ('g','Practice','','2026-01-01')"
+            )
+        )
+        db.execute(
+            text(
+                "INSERT INTO films (id,game_id,title,opponent,notes,filename,content_type,size_bytes,"
+                "created_at,scout,result) VALUES ('one','g','Play','','','one.webm','video/webm',10,'2026-01-01',:original,'Catch')"
+            ),
+            {"original": original},
+        )
+    migrate("upgrade", "0043")
+    with engine.begin() as db:
+        db.execute(text("PRAGMA foreign_keys=ON"))
+        assert db.execute(text("SELECT scout,result FROM films")).one() == (original, "Catch")
+        assert not db.scalar(text("SELECT count(*) FROM possession_sheets"))
+        assert not db.scalar(text("SELECT count(*) FROM possession_plays"))
+        db.execute(
+            text("INSERT INTO possession_sheets (game_id,revision,red_zone) VALUES ('g',1,10)")
+        )
+        db.execute(
+            text(
+                "INSERT INTO possession_plays (film_id,drive,points,outcome) VALUES ('one','A',0,'Turnover')"
+            )
+        )
+    with pytest.raises(subprocess.CalledProcessError):
+        migrate("downgrade", "0042")
+    with engine.begin() as db:
+        db.execute(text("PRAGMA foreign_keys=ON"))
+        assert db.scalar(text("SELECT points FROM possession_plays")) == 0
+        db.execute(text("DELETE FROM films"))
+        db.execute(text("DELETE FROM games"))
+        assert not db.scalar(text("SELECT count(*) FROM possession_plays"))
+        assert not db.scalar(text("SELECT count(*) FROM possession_sheets"))
+    migrate("downgrade", "0042")
+    assert "possession_sheets" not in inspect(engine).get_table_names()
+    engine.dispose()
+
+
 def test_scouting_upgrade_does_not_infer_matchups_from_legacy_labels(tmp_path):
     import pytest
 

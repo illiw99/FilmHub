@@ -25,6 +25,8 @@ from .models import (
     GameMatchup,
     Opponent,
     PlayField,
+    PossessionPlay,
+    PossessionSheet,
     TeamMetric,
     TeamTemplate,
     TeachingBoard,
@@ -54,6 +56,16 @@ def scope_reads(state):
             with_loader_criteria(
                 GameMatchup,
                 GameMatchup.id.in_(select(Game.id).correlate(None)),
+                include_aliases=True,
+            ),
+            with_loader_criteria(
+                PossessionSheet,
+                PossessionSheet.game_id.in_(select(Game.id).correlate(None)),
+                include_aliases=True,
+            ),
+            with_loader_criteria(
+                PossessionPlay,
+                PossessionPlay.film_id.in_(select(Film.id).correlate(None)),
                 include_aliases=True,
             ),
             with_loader_criteria(RosterEntry, RosterEntry.id.in_(players), include_aliases=True),

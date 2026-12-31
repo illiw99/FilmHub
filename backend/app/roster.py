@@ -13,6 +13,7 @@ from .accounts import Identity, audit, identity
 from .db import get_db
 from .models import Film, FilmPlayerLink, Game, PlayField, RosterEntry, RosterPlayer
 from .playback import playback_path
+from .possession_links import invalidate_edits
 from .team_access import scoped_db
 from .teaching import Key
 
@@ -284,6 +285,7 @@ def match_plays(db, payload: Match):
     for item in pending:
         film, season = plays[item.film_id]
         set_link(film, item.field, item.player_id, season, edits.setdefault(film.id, {}))
+    invalidate_edits(db, ((plays[key][0], changes) for key, changes in edits.items()))
     for film_id, links in edits.items():
         film, _ = plays[film_id]
         audit(

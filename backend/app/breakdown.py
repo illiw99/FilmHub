@@ -14,6 +14,7 @@ from .db import get_db
 from .film_metadata import FilmMetadataInput, FilmOut, apply_metadata, metadata_values
 from .models import Film, Game, PlayField
 from .play_fields import season_setup, validate_values
+from .possession_links import invalidate_edits
 from .roster import participant, require_team
 from .team_access import scoped_db
 
@@ -224,11 +225,16 @@ def breakdown(
     if errors:
         return Outcome(films=[], errors=errors)
     projected = []
+    edits = []
     with db.no_autoflush:
         for film, edit, values in prepared:
-            apply_metadata(db, db.info["audit_identity"], film, edit, values, record=payload.commit)
+            changes = apply_metadata(
+                db, db.info["audit_identity"], film, edit, values, record=payload.commit
+            )
+            edits.append((film, changes))
             projected.append(FilmOut.model_validate(film))
     if payload.commit:
+        invalidate_edits(db, edits)
         db.commit()
     else:
         db.rollback()

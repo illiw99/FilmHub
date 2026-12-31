@@ -11,6 +11,7 @@ from .account_models import now
 from .accounts import Identity, audit, identity
 from .db import get_db
 from .models import Film, Game
+from . import possession_links
 from .team_access import scoped_db
 from .staff_access import revoke_assignments
 from .team_memberships import lock_selection
@@ -68,6 +69,7 @@ def list_trash(response: Response, db: Session = Depends(trash_db)):
 
 
 def record_change(db, game, action, dates):
+    possession_links.touch(db, [game.id])
     actor = db.info["audit_identity"]
     audit(
         db,

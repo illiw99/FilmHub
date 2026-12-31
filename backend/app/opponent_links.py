@@ -5,6 +5,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from .models import Game, GameMatchup, Opponent, TeamTemplate
+from .possession_links import invalidate_sessions
 from .template_names import label_key
 
 
@@ -41,9 +42,9 @@ def check_alias_removal(db: Session, opponent: Opponent, removed: set[str]):
             raise HTTPException(409, "A session still uses this alias.")
 
 
-def clear_unmapped_units(db: Session, team_id: str):
+def refresh_unit_mapping(db: Session, team_id: str, changed_season: str | None = None):
     # A newly frozen season, a default change or a merge can disable football
-    # for old matchups, even ones in Trash. A later opt-in must not revive O/D.
+    # even in Trash. A later opt-in must not revive O/D or a confirmed target.
     enabled = {}
     versions = (
         select(TeamTemplate.season_key, TeamTemplate.setup["football"].as_boolean())
@@ -52,22 +53,26 @@ def clear_unmapped_units(db: Session, team_id: str):
     )
     for key, football in db.execute(versions):
         enabled.setdefault(key, football)
-    if all(enabled.values()):
+    merging = changed_season is None
+    if merging and all(enabled.values()):
         return
+    changed = label_key(changed_season) if changed_season else None
     games, links = Game.__table__, GameMatchup.__table__
-    mapped = (
-        select(games.c.id, games.c.season)
-        .join_from(games, links, games.c.id == links.c.game_id)
-        .where(games.c.team_id == team_id, links.c.offense_id.is_not(None))
-    )
-    invalid = [
-        game_id
-        for game_id, season in db.execute(mapped)
-        if not enabled.get(label_key(season), enabled.get(None, True))
-    ]
-    if invalid:
+    affected, disabled = [], []
+    for game_id, season in db.execute(
+        select(games.c.id, games.c.season).where(games.c.team_id == team_id)
+    ):
+        key = label_key(season)
+        effective = key if key in enabled else None
+        football = enabled.get(effective, True)
+        if (merging and not football) or (not merging and effective == changed):
+            affected.append(game_id)
+            if not football:
+                disabled.append(game_id)
+    invalidate_sessions(db, affected)
+    if disabled:
         db.execute(
             update(links)
-            .where(links.c.game_id.in_(invalid))
+            .where(links.c.game_id.in_(disabled), links.c.offense_id.is_not(None))
             .values(offense_id=None, revision=links.c.revision + 1)
         )

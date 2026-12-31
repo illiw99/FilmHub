@@ -357,7 +357,10 @@ shortcuts in separate browser contexts.
 The reporting checks compare filtered source IDs across CSV and replay,
 change a field from a second browser, and calculate wins among serves
 on the non-football team. Scouting checks use two reversed matchups and
-exercise a session edit with the directory open.
+exercise a session edit with the directory open. The possession checks
+compare a blank score with zero, replay the original drive, remove a
+middle play from view and confirm receiver attribution before calculating
+a rate. They also follow a Drill value on the rally team.
 Separate presenter and audience contexts check the projection responses
 for private information. Set `STUDIO_SCREENSHOTS` to an output directory
 to inspect the rendered desktop and emulated phone views.

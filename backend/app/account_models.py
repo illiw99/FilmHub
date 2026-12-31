@@ -199,6 +199,7 @@ ORGANIZATION_AUDIT_PREFIXES = (
     "metrics.",
     "opponents.",
     "game_matchups.",
+    "possessions.",
     "play_fields.",
     "team_templates.",
     "teaching.",

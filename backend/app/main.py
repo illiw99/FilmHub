@@ -68,6 +68,7 @@ from .remote import router as remote_router
 from .breakdown import router as breakdown_router
 from .metrics import router as metrics_router
 from . import scouting
+from . import possessions, possession_links
 from . import roster
 from .playback import playback_path
 from .account_models import PersonalDesk
@@ -458,6 +459,7 @@ def update_game(game_id: str, payload: GameInput, db: Session = Depends(configur
         data["season"] = ensure_choice(db, "season", data["season"]).value
     scouting.reconcile_session(db, game, data)
     if data["season"] != game.season:
+        possession_links.invalidate_sessions(db, [game.id])
         db.execute(
             delete(FilmPlayerLink).where(
                 FilmPlayerLink.film_id.in_(select(Film.id).where(Film.game_id == game.id))
@@ -501,14 +503,17 @@ def assign_session(payload: AssignSessionInput, db: Session = Depends(configurat
         raise HTTPException(409, "A selected film is being deleted.")
     position = append_position(db, payload.game_id)
     moved = []
+    sessions = {payload.game_id}
     for film in films:
         if film.game_id != payload.game_id:
             moved.append(film.id)
+            sessions.add(film.game_id)
             film.participants.clear()
             film.game_id = payload.game_id
             film.position = position
             position += 1
     if moved:
+        possession_links.detach(db, moved, sessions)
         forget_last(db, PersonalDesk.team_id == db.info["team_id"], PersonalDesk.last.in_(moved))
     result = [FilmOut.model_validate(film) for film in films]
     db.commit()
@@ -530,6 +535,7 @@ def assign_film_game(film_id: str, payload: FilmGameInput, db: Session = Depends
     if payload.game_id is not None and db.get(Game, payload.game_id) is None:
         raise HTTPException(404, "Game not found.")
     if film.game_id != payload.game_id:
+        possession_links.detach(db, [film.id], [film.game_id, payload.game_id])
         film.position = append_position(db, payload.game_id)
         film.participants.clear()
         film.game_id = payload.game_id
@@ -570,7 +576,8 @@ def update_film_metadata(
     film = editable_film(db, film_id)
     season = roster.check_participants(db, film, payload)
     values = metadata_values(db, film, payload)
-    apply_metadata(db, user, film, payload, values, season=season)
+    changes = apply_metadata(db, user, film, payload, values, season=season)
+    possession_links.invalidate_edits(db, [(film, changes)])
     result = FilmOut.model_validate(film)
     db.commit()
     return result
@@ -967,8 +974,11 @@ def order_plays(payload: PlayOrderInput, db: Session = Depends(get_db)):
     if any(film.status == "deleting" for film in films):
         raise HTTPException(409, "A selected film is being deleted.")
     ordered = [by_id[film_id] for film_id in payload.film_ids]
-    for position, film in enumerate(ordered, 1):
-        film.position = position
+    if any(film.position != position for position, film in enumerate(ordered, 1)):
+        for position, film in enumerate(ordered, 1):
+            film.position = position
+        db.flush()
+        possession_links.touch(db, [payload.game_id])
     result = [FilmOut.model_validate(film) for film in ordered]
     db.commit()
     return result
@@ -1078,6 +1088,7 @@ def delete_film(film_id: str, db: Session = Depends(get_db), user: Identity = De
     if film.status == "processing":
         raise HTTPException(409, "Wait for video processing to finish before deleting this play.")
     if film.status != "deleting":
+        possession_links.detach(db, [film.id], [film.game_id])
         audit(
             db,
             user.user_id or user.username,
@@ -1114,6 +1125,7 @@ app.include_router(remote_router)
 app.include_router(breakdown_router)
 app.include_router(metrics_router)
 app.include_router(scouting.router)
+app.include_router(possessions.router)
 app.include_router(roster.router)
 app.include_router(filter_preset_router)
 from .session_trash import router as session_trash_router

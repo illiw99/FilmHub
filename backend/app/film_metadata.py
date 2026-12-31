@@ -204,3 +204,4 @@ def apply_metadata(db, user, film, payload, values, *, season=None, record=True)
             actor_name=user.username,
             details={"title": film.title, "game_id": film.game_id, "changes": changes},
         )
+    return changes

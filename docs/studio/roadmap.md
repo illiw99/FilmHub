@@ -333,9 +333,29 @@ quality review passed.
 
 ### 4.3 Drives, sequences and players
 
-- [ ] **C07 Drive chart** — For a team using possessions, capture start, field position, gain, score and outcome. Open each drive's plays in original order and find empty red-zone drives using team-defined rules. Distinguish incomplete records from failed drives.
-- [ ] **C11 Play sequence reports** — Find what immediately followed a selected event in source order. Break at session and possession boundaries. Filtering out an intervening play must never invent adjacency.
-- [ ] **C09 Targets and catches by player** — Report catches, documented targets, drops, unknown attribution and rates linked to film. Use confirmed receiver meaning on eligible attempts. Exclude runs, sacks, spikes and throwaways from target counts. Never treat a missing target as a miss or fabricate a rate from catch-only data.
+- [x] **C07 Drive chart** — For a team using possessions, capture start, field position, gain, score and outcome. Open each drive's plays in original order and find empty red-zone drives using team-defined rules. Distinguish incomplete records from failed drives.
+- [x] **C11 Play sequence reports** — Find what immediately followed a selected event in source order. Break at session and possession boundaries. Filtering out an intervening play must never invent adjacency.
+- [x] **C09 Targets and catches by player** — Report catches, documented targets, drops, unknown attribution and rates linked to film. Use confirmed receiver meaning on eligible attempts. Exclude runs, sacks, spikes and throwaways from target counts. Never treat a missing target as a miss or fabricate a rate from catch-only data.
+
+**C07, C11 and C09 — verified.** `scripts/check-drives.cjs` recorded
+a three-play drive reaching the team's threshold of ten. A missing
+score kept it incomplete. An explicit zero produced one empty drive
+with a net gain of 11. Replay went P1, P2, P3 in order. With P2 hidden,
+P1 had no visible successor. Starting a new possession at P3 broke
+the other pair. A mobile team followed its own Drill event using
+possession labels alone.
+
+A linked catch alone showed no rate. Explicit confirmation yielded one
+catch and one drop on two targets (50%), with the three source IDs in
+CSV. A sack, run, spike, throwaway, defensive play and unassigned catch
+never added a target. A lost save response retried once without changing
+the revision twice. Returning from sample replay restored the draft.
+A second login changed Catch to Drop before opening the editor. Refresh
+showed Drop and confirming it produced 0/1. The independent reviewer
+checked a stale write (409), read-only draft recovery after a conflict,
+and two identical roster labels with matching ID prefixes at 320 px. The API, populated
+migration and PostgreSQL race tests covered stale edits, scoped access,
+order changes, season, transfer and Trash.
 
 ## Phase 5 — Personal player review
 

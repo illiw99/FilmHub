@@ -1874,6 +1874,7 @@ function FilmRoom({
       />
     ) : reviewView === "stats" && game ? (
       <GameStats
+        edit={canEditStats}
         api={api}
         selected={visiblePlays.map(({ film }) => film.id)}
         settings={reportSettings}

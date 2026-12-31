@@ -1589,3 +1589,76 @@ def test_scouting_names_legacy_edits_and_unit_removal_serialize_with_confirmatio
         updated = first.get(ROOT).json()["matchups"][0]
         assert updated["home_team"] == "Other"
         assert updated["offense_id"] is updated["home_id"] is updated["away_id"] is None
+
+
+def test_possessions_serialize_retries_competing_edits_reorder_and_target_changes(app_clients):
+    from app.models import Film, Game
+    from test_possessions import get, linked, put, row
+    from test_roster import patch
+    from test_teaching import HEADERS
+
+    _, sessions, first, second, _, _ = app_clients
+    with sessions.begin() as db:
+        db.add(Game(id="match", title="Team film", season="2026"))
+        db.flush()
+        for index, key in enumerate(("first", "second"), 1):
+            db.add(
+                Film(
+                    id=key,
+                    game_id="match",
+                    title=key,
+                    position=index,
+                    filename=key + ".webm",
+                    size_bytes=5,
+                    status="original",
+                    content_type="video/webm",
+                    scout={"unit": "O"},
+                )
+            )
+    empty = get(first)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        # Either metadata request could be first to create the invalidation record.
+        jobs = [
+            pool.submit(patch, client, film, result="Inc")
+            for client, film in ((first, "first"), (second, "second"))
+        ]
+        assert [job.result(timeout=10).status_code for job in jobs] == [200, 200]
+        current = get(first)
+        assert current["revision"] == empty["revision"] + 2
+        assert put(first, {**empty, "plays": [row(drive="Old")]}).status_code == 409
+        draft = {**current, "plays": [row(drive="A")]}
+        jobs = [pool.submit(put, c, draft) for c in (first, second)]
+        for job in jobs:
+            response = job.result(timeout=10)
+            assert response.status_code == 200 and response.json() == {
+                **draft,
+                "revision": current["revision"] + 1,
+            }
+        saved = response.json()
+        jobs = [
+            pool.submit(put, c, {**saved, "red_zone": zone})
+            for c, zone in ((first, 10), (second, 20))
+        ]
+        assert sorted(job.result(timeout=10).status_code for job in jobs) == [200, 409]
+        player = linked(first)
+        confirm = {**get(first), "plays": [row(drive="A", target_id=player)]}
+        save = pool.submit(put, first, confirm)
+        change = pool.submit(patch, second, "first", result="Sack")
+        assert change.result(timeout=10).is_success
+        assert save.result(timeout=10).status_code in (200, 409)
+        updated = get(first)
+        assert updated["plays"] == [row(drive="A")]
+        assert put(first, confirm).status_code == 409
+        save = pool.submit(put, first, {**updated, "plays": [row(drive="B")]})
+        reorder = pool.submit(
+            second.post,
+            "/api/plays/order",
+            headers=HEADERS,
+            json={"game_id": "match", "film_ids": ["second", "first"]},
+        )
+        assert reorder.result(timeout=10).is_success
+        status = save.result(timeout=10).status_code
+        assert status in (200, 409)
+        final = get(first)
+        assert final["film_ids"] == ["second", "first"]
+        assert final["plays"] == [row(drive="B" if status == 200 else "A")]

@@ -1,3 +1,4 @@
+import DriveReports, { type DriveView } from "../studio/drive-reports";
 import Tendency from "../studio/tendency";
 import ScoutingPanel from "../studio/scouting-panel";
 import ReportScope from "../studio/report-scope";
@@ -309,6 +310,7 @@ function UnitSummary({ unit, plays, replay, breakdown }: SummaryProps) {
 }
 
 export type ReportSettings = {
+  drives?: DriveView;
   study?: string;
   situation?: string;
   scope?: "selection" | "all";
@@ -329,6 +331,7 @@ export default function GameStats({
   api,
   settings,
   selected,
+  edit,
   onSettings,
   films,
   game,
@@ -337,6 +340,7 @@ export default function GameStats({
 }: {
   api: string;
   selected: string[];
+  edit: boolean;
   settings: ReportSettings;
   onSettings: Dispatch<SetStateAction<ReportSettings>>;
   films: Film[];
@@ -451,6 +455,16 @@ export default function GameStats({
         study={settings.study}
         select={(study) => onSettings((previous) => ({ ...previous, study }))}
         replay={replaySubset}
+      />
+      <DriveReports
+        api={api}
+        edit={edit}
+        game={game.id}
+        films={current}
+        whole={whole}
+        replay={replayCurrent}
+        view={settings.drives}
+        change={(drives) => onSettings((previous) => ({ ...previous, drives }))}
       />
     </ReportScope>
   );

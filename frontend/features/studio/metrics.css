@@ -180,3 +180,24 @@
 .scoutingPanel .reportScopeLine + .metricLine {
   margin-top: 10px;
 }
+
+.driveReports .metricBreakdown {
+  margin-block: 10px;
+  overflow-wrap: anywhere;
+}
+.driveReports .confirmTarget {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-size: 14px;
+}
+.driveReports .confirmTarget input {
+  width: 20px;
+  min-width: 20px;
+  height: 20px;
+  margin: 0;
+}
+.driveReports .reportScopeLine {
+  margin-block: 8px;
+}

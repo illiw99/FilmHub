@@ -109,6 +109,35 @@ The report flags samples below ten, separates unknown results and
 withholds the difference when there is no rate. Open a count to review
 the plays or download **Pass rate CSV** to check each inclusion.
 
+### Possessions, sequences and receivers
+
+In **Stats**, expand **Drives, sequences and receivers**. If your team
+uses a generic setup, open **Possessions and sequences** instead. You
+can use labels alone or enable **Record field position and scoring**
+for a drive chart.
+
+Use **Log a possession** to give
+each drive its own label. Enter each play's starting distance to the goal
+and its gain in the same units. The last play records the result and
+total points for the drive. Enter zero for a scoreless drive. A blank
+score means the record is incomplete. A coach can set the session's red
+zone distance. A play reaches that zone if it starts inside the threshold
+or its logged gain takes it there. The empty-drive filter requires a
+complete drive with zero points. Narrowing a report to part of a drive
+keeps it out of that total.
+
+Choose an **Event field** and **Event value** in the next play report.
+Only immediate neighbors in the same recorded possession form a pair.
+Removing an intervening play from view cannot turn its neighbors into
+a pair.
+
+For flag football, link **Receiver** to a roster entry first. Confirm
+the intended receiver on individual eligible attempts. A catch alone
+does not confirm a target. **Targets and catches** shows the completion
+rate only for documented targets. A run, sack, spike, throwaway or
+defensive play never counts as a target. Open any count to replay its
+source clips.
+
 ### Names and seasons
 
 Open **Clips → Team fields → Names and seasons**. Enter the singular and

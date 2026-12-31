@@ -20,7 +20,7 @@ from .db import get_db
 from .organization_memberships import ensure_affiliation, registration_scope
 from .models import TEAM_CONTENT, outside_session_trash, Film, PlayField, PlaybookOption, TeamMetric
 from .template_names import check_template_merge
-from .opponent_links import check_opponent_merge, clear_unmapped_units
+from .opponent_links import check_opponent_merge, refresh_unit_mapping
 from .staff_access import StaffAccess, invalidate_member, staff_access
 from .presentation_models import retire_logins
 from .workspace_settings import ActiveWorkspace, active_workspace
@@ -1009,7 +1009,7 @@ def delete_team(
             for record in db.scalars(select(model).where(model.team_id == team_id)):
                 record.team_id = payload.destination_team_id
         db.flush()
-        clear_unmapped_units(db, payload.destination_team_id)
+        refresh_unit_mapping(db, payload.destination_team_id)
         source = next(team for team in teams if team.id == team_id)
         audit(
             db,

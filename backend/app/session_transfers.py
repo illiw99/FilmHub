@@ -12,7 +12,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from . import config
+from . import config, possession_links
 from .account_models import Membership, OrganizationAdmin, Team
 from .accounts import Identity, account_mode, audit, identity
 from .db import get_db
@@ -225,6 +225,7 @@ def transfer_session(
                 # The raw matchup text travels with the session. A destination
                 # coach must confirm participants and unit meaning independently.
                 db.execute(delete(GameMatchup).where(GameMatchup.id == game_id))
+                possession_links.detach(db, select(Film.id).where(*scope), [game_id], reset=True)
                 # The roster stays behind. The original text still travels with the play.
                 db.execute(
                     delete(FilmPlayerLink).where(

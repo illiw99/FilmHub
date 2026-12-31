@@ -86,6 +86,40 @@ class GameMatchup(Base):
     __mapper_args__ = {"version_id_col": revision, "version_id_generator": False}
 
 
+class PossessionSheet(Base):
+    __tablename__ = "possession_sheets"
+    __table_args__ = (
+        CheckConstraint("revision >= 1", name="ck_possession_revision"),
+        CheckConstraint("red_zone BETWEEN 0 AND 1000", name="ck_possession_red_zone"),
+    )
+    game_id: Mapped[str] = mapped_column(
+        ForeignKey("games.id", ondelete="CASCADE"), primary_key=True
+    )
+    revision: Mapped[int] = mapped_column()
+    red_zone: Mapped[int | None]
+    __mapper_args__ = {"version_id_col": revision, "version_id_generator": False}
+
+
+class PossessionPlay(Base):
+    __tablename__ = "possession_plays"
+    __table_args__ = (
+        CheckConstraint("to_goal BETWEEN 0 AND 1000", name="ck_possession_to_goal"),
+        CheckConstraint("gain BETWEEN -1000 AND 1000", name="ck_possession_gain"),
+        CheckConstraint("points BETWEEN 0 AND 1000", name="ck_possession_points"),
+    )
+    film_id: Mapped[str] = mapped_column(
+        ForeignKey("films.id", ondelete="CASCADE"), primary_key=True
+    )
+    drive: Mapped[str] = mapped_column(String(60))
+    to_goal: Mapped[int | None]
+    gain: Mapped[int | None]
+    points: Mapped[int | None]
+    outcome: Mapped[str] = mapped_column(String(120))
+    target_id: Mapped[str | None] = mapped_column(
+        ForeignKey("roster_players.id", ondelete="SET NULL")
+    )
+
+
 class RosterPlayer(Base):
     # A guest can have a history across seasons without ever holding an account.
     __tablename__ = "roster_players"

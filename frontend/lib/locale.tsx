@@ -2,6 +2,61 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
 const german = {
+  "Possession label": "Name des Ballbesitzes",
+  "Same possession": "Gleicher Ballbesitz",
+  "Record field position and scoring": "Feldposition und Punkte erfassen",
+  "Unassigned catches": "Gefangene Pässe ohne Zuordnung",
+  "Drives, sequences and receivers": "Drives, Abfolgen und Receiver",
+  "Possessions and sequences": "Ballbesitz und Abfolgen",
+  "Drive label": "Name des Drives",
+  "Final points": "Punkte am Ende",
+  "Drive outcome": "Abschluss des Drives",
+  "Distance to goal": "Distanz zum Ziel",
+  Gain: "Raumgewinn",
+  "Red zone distance": "Distanz zur Red Zone",
+  "Same drive": "Gleicher Drive",
+  "Log a possession": "Ballbesitz erfassen",
+  "Confirmed intended receiver": "Angespielter Receiver bestätigt",
+  "Use a new label for each drive. Enter the distance to the goal before each play and the gain. On the final play add the outcome and points, including zero.":
+    "Nutze für jeden Drive einen neuen Namen. Erfasse die Distanz zum Ziel vor jedem Spielzug und den Raumgewinn. Ergänze beim letzten Spielzug Abschluss und Punkte, auch bei null Punkten.",
+  "Link the receiver to the roster in Play data before confirming a target.":
+    "Ordne den Receiver in den Spieldaten dem Kader zu, bevor du ein Ziel bestätigst.",
+  "Use whole numbers from 0 to 1,000. Gain may be negative.":
+    "Verwende ganze Zahlen von 0 bis 1.000. Raumgewinn darf negativ sein.",
+  "Save play": "Spielzug speichern",
+  "Save and next": "Speichern und weiter",
+  "Could not load possessions.": "Ballbesitz konnte nicht geladen werden.",
+  "The session changed. Refresh and check your entries.":
+    "Die Einheit wurde geändert. Aktualisiere und prüfe deine Eingaben.",
+  "Copy any edits you need, then select Cancel to enable Refresh.":
+    "Kopiere deine Eingaben und wähle dann „Abbrechen“, um „Aktualisieren“ zu aktivieren.",
+  "Drive chart": "Drive-Übersicht",
+  "Next play report": "Folgeaktionen",
+  "Targets and catches": "Ziele und gefangene Pässe",
+  "A complete drive needs a label, field position and gain on every play, plus final points and an outcome.":
+    "Ein vollständiger Drive braucht bei jedem Spielzug einen Namen, Feldposition und Raumgewinn sowie am Ende Punkte und Abschluss.",
+  "Empty red zone drives": "Red-Zone-Drives ohne Punkte",
+  "No matching drives.": "Keine passenden Drives.",
+  "Partial selection": "Teilauswahl",
+  "Reached the red zone without scoring.": "Red Zone erreicht, ohne zu punkten.",
+  "Only immediate neighbors in the same recorded possession count. Hidden clips and missing drive labels never create a pair.":
+    "Nur unmittelbar folgende Aktionen desselben Ballbesitzes zählen. Ausgeblendete Clips und fehlende Zuordnungen bilden keine Paare.",
+  "Event field": "Ereignisfeld",
+  "Event value": "Ereigniswert",
+  "Immediate successors": "Direkte Folgeaktionen",
+  "Next clip hidden": "Nächster Clip ausgeblendet",
+  "Boundary or missing possession": "Grenze oder kein Ballbesitz erfasst",
+  "Review pair": "Paar ansehen",
+  "Catches include every completion with a linked receiver. Rates use only confirmed targets. Unlinked and unconfirmed attempts are separate.":
+    "Jeder gefangene Pass mit verknüpftem Receiver zählt. Die Quote berücksichtigt nur bestätigte Ziele. Fehlende Zuordnungen und unbestätigte Ziele sind separat aufgeführt.",
+  "Unknown receiver": "Unbekannter Receiver",
+  "Target not confirmed": "Ziel nicht bestätigt",
+  "Ineligible plays": "Nicht berücksichtigte Spielzüge",
+  "No linked receivers in this sample.": "Keine verknüpften Receiver in dieser Auswahl.",
+  Catches: "Gefangene Pässe",
+  "Documented targets": "Bestätigte Ziele",
+  Drops: "Fallen gelassene Pässe",
+  "Report CSV": "Bericht als CSV",
   "Confirm the new side to update the report.":
     "Bestätige die neue Seite, um den Bericht zu aktualisieren.",
   "Team to study": "Untersuchtes Team",

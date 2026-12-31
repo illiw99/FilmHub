@@ -159,9 +159,16 @@ simultaneous name collisions and idempotent retries. Independent review
 verified phone focus, scroll, filter selection and playback after quick
 add. An open lesson now rechecks sources on focus or media failure.
 Trashing a source removed its title and video, and restoring it brought
-back the same item. Seventeen Enter presses reached item 18 of 32 with the active row in
-view and Next still focused. Repeated clips started at zero.
+back the same item. Seventeen Enter presses reached item 18 of 32 with
+the active row in view and Next still focused. Repeated clips started at zero.
 Correctness and quality review passed after these corrections.
+
+The first [Actions run for quick add](https://github.com/illiw99/FilmHub/actions/runs/53027514389)
+caught an ambiguous button lookup in `scripts/check-navigation.cjs`.
+At 320 px the second button in a row opened quick add. The corrected
+check distinguishes the two buttons in the first cell and clicks the
+metric in the comparison cell. Independent testing verified the expected
+comparison clip URL, visible player and noninteractive zero cell.
 
 ### 2.2 Present on two screens
 

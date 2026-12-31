@@ -10183,7 +10183,12 @@ test('stat bars share one column scale, keep long comparisons readable and drill
   assert.equal(await stats.locator('tbody tr:first-child td').nth(2).innerText(),'0');
   assert.equal(await stats.locator('tbody tr:first-child td').nth(2).locator('button,.statBar').count(),0);
   await page.setViewportSize({width:320,height:660});
-  await stats.locator('tbody tr').first().locator('td button').nth(1).click();
+  const cells=stats.locator('tbody tr:first-child td');
+  const primary=cells.first();
+  assert.ok(await primary.getByRole('button',{name:/^Add to playlist · Trips/}).isEnabled());
+  const metric={name:/^Formations \/ motions: Trips,/};
+  assert.ok(await primary.getByRole('button',metric).isEnabled());
+  await cells.nth(1).getByRole('button',metric).click();
   await page.waitForURL(base+'/sessions/comparison?play=compare-1');
   await page.waitForFunction(()=>document.querySelector('video').getBoundingClientRect().top>=
     document.querySelector('.appTopbar').getBoundingClientRect().bottom);

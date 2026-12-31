@@ -1,4 +1,13 @@
 "use client";
+import {
+  TeamFieldControl,
+  customKey,
+  customDraft,
+  fieldKey,
+  patchCustom,
+  useFields,
+  type CustomKey,
+} from "../studio/fields";
 import ActionIcon from "../../components/action-icon";
 import { useConfirm } from "../../components/confirmation";
 import PlayComments, { type CommentDraft } from "./play-comments";
@@ -32,11 +41,13 @@ type LoggedFields = Record<
   | "comment",
   string
 > &
-  ScoutData;
+  ScoutData &
+  Partial<Record<CustomKey, string>>;
 export type PlayDraft = Partial<LoggedFields>;
 function playDraft(film: Film): LoggedFields {
   return {
     ...film.scout,
+    ...customDraft(film),
     down: String(film.down ?? ""),
     distance: String(film.distance ?? ""),
     formation: film.formation,
@@ -110,6 +121,7 @@ export default function PlayMetadata({
       active = false;
     };
   }, [api]);
+  const { fields: teamFields } = useFields();
   const saved = playDraft(film);
   const values = canEdit ? { ...saved, ...draft } : saved;
   const pass = offensivePass({
@@ -175,8 +187,10 @@ export default function PlayMetadata({
     const fields: Record<string, unknown> = {};
     const scout: ScoutData = {};
     for (const [key, raw] of Object.entries(snapshot)) {
+      if (raw === undefined) continue;
       const value = raw.trim();
-      if (key in scoutLabels) scout[key as keyof ScoutData] = value;
+      if (customKey(key)) patchCustom(fields, key, value);
+      else if (key in scoutLabels) scout[key as keyof ScoutData] = value;
       else if (key === "down" || key === "distance") fields[key] = value ? Number(value) : null;
       else if (key === "result") Object.assign(fields, resultPatch(film, value));
       else if (key === "tags")
@@ -301,6 +315,13 @@ export default function PlayMetadata({
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          ...(Object.keys(film.custom_fields ?? {}).length
+            ? {
+                custom_fields: Object.fromEntries(
+                  Object.keys(film.custom_fields ?? {}).map((id) => [id, null]),
+                ),
+              }
+            : {}),
           down: null,
           distance: null,
           pass_outcome: null,
@@ -486,6 +507,14 @@ export default function PlayMetadata({
             >
               <h3>{t("General")}</h3>
               <div className="playMetadataFields">
+                {teamFields.map((field) => (
+                  <TeamFieldControl
+                    key={field.id}
+                    field={field}
+                    value={values[fieldKey(field.id)] ?? ""}
+                    onChange={(next) => changeField(fieldKey(field.id), next)}
+                  />
+                ))}
                 {fixed("unit", "O/D", "unitToggle")}
                 {fixed("down", "Down", "downToggle")}
                 <label>

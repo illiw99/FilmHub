@@ -70,6 +70,7 @@ class Film(Base):
     defense_call: Mapped[str] = mapped_column(String(120), default="", server_default="")
     result: Mapped[str] = mapped_column(String(120), default="", server_default="")
     pass_outcome: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    custom_fields: Mapped[dict[str, str]] = mapped_column(JSON, default=dict, server_default="{}")
     scout: Mapped[dict[str, str]] = mapped_column(JSON, default=dict, server_default="{}")
     tags: Mapped[list[str]] = mapped_column(JSON, default=list, server_default="[]")
     comment: Mapped[str] = mapped_column(Text, default="", server_default="")
@@ -128,6 +129,22 @@ class PlaybookOption(Base):
     team_id: Mapped[str] = mapped_column(ForeignKey("teams.id"), index=True)
     field: Mapped[str] = mapped_column(String(40))
     value: Mapped[str] = mapped_column(String(120))
+
+
+class PlayField(Base):
+    __tablename__ = "play_fields"
+    __table_args__ = (UniqueConstraint("team_id", "label_key", name="uq_team_field_label"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    team_id: Mapped[str] = mapped_column(ForeignKey("teams.id"))
+    version: Mapped[int] = mapped_column(Integer)
+    kind: Mapped[str] = mapped_column(String(20))
+    label: Mapped[str] = mapped_column(String(120))
+    label_key: Mapped[str] = mapped_column(String(360))
+    options: Mapped[list[dict[str, str]]] = mapped_column(JSON)
+
+
+# Scope the entire library consistently for requests, team merges and removal.
+TEAM_CONTENT = (Game, Film, PlayPreset, PlaybookOption, FilterPreset, PlayField)
 
 
 class Clip(Base):

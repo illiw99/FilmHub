@@ -1,5 +1,14 @@
 "use client";
 
+import {
+  TeamFieldControl,
+  customKey,
+  fieldKey,
+  fieldId,
+  patchCustom,
+  useFields,
+  type CustomKey,
+} from "../studio/fields";
 import ActionIcon from "../../components/action-icon";
 import { EmptyState } from "../../components/content-state";
 import { ReportHelp, revealReportControl } from "./report-tools";
@@ -30,7 +39,8 @@ type RowError =
   | ApiResponseFallbackError
   | { kind: "number"; field: EditableField }
   | { kind: "length"; field: EditableField; limit: number };
-export type ScoutRowDrafts = Record<string, Partial<Record<EditableField, string>>>;
+type DraftField = EditableField | CustomKey;
+export type ScoutRowDrafts = Record<string, Partial<Record<DraftField, string>>>;
 export type ScoutDraftStore = {
   drafts: Record<string, ScoutRowDrafts>;
   pending: ReadonlySet<string>;
@@ -143,7 +153,8 @@ const labels: Record<EditableField, string> = {
   alignment: "Alignment",
   defense_note: "Comment",
 };
-function read(film: Film, field: EditableField): string {
+function read(film: Film, field: DraftField): string {
+  if (customKey(field)) return String(film.custom_fields?.[fieldId(field)] ?? "");
   if (field in scoutLabels) return film.scout?.[field as keyof ScoutData] ?? "";
   if (field === "down" || field === "distance")
     return film[field] === null ? "" : String(film[field]);
@@ -188,6 +199,8 @@ export default function ScoutSheet({
   const { t, locale } = useLocale();
   // Cross-session rows share the session workbook's draft and save lock. A
   // filter can hide a row while its debounce is still pending.
+  const { fields } = useFields();
+  const teamFields = workbookGroup === "Overview" ? fields : [];
   const source = allFilms ?? films;
   const clipTitle = useClipNames(source);
   const byId = useMemo(() => new Map(source.map((film) => [film.id, film])), [source]);
@@ -270,10 +283,10 @@ export default function ScoutSheet({
       return t(message);
     return message;
   }
-  function value(film: Film, field: EditableField) {
+  function value(film: Film, field: DraftField) {
     return drafts[film.id]?.[field] ?? read(film, field);
   }
-  function change(film: Film, field: EditableField, raw: string) {
+  function change(film: Film, field: DraftField, raw: string) {
     if (!canEdit) return;
     blockedRows.current.delete(film.id);
     clearFailure(film.id);
@@ -298,7 +311,11 @@ export default function ScoutSheet({
     )
       return;
     const patch: Record<string, unknown> = {};
-    for (const [field, raw] of Object.entries(draft) as [EditableField, string][]) {
+    for (const [field, raw] of Object.entries(draft) as [DraftField, string][]) {
+      if (customKey(field)) {
+        patchCustom(patch, field, raw);
+        continue;
+      }
       if (
         (field === "down" || field === "distance") &&
         raw.trim() &&
@@ -357,7 +374,7 @@ export default function ScoutSheet({
       onUpdated([updated]);
       draftStore.update(film.game_id ?? "", (rows) => {
         const row = { ...rows[film.id] };
-        for (const [field, saved] of Object.entries(draft) as [EditableField, string][]) {
+        for (const [field, saved] of Object.entries(draft) as [DraftField, string][]) {
           if (row[field] === saved) delete row[field];
         }
         const next = { ...rows, [film.id]: row };
@@ -484,6 +501,7 @@ export default function ScoutSheet({
         if (
           !(
             control instanceof HTMLInputElement ||
+            control instanceof HTMLSelectElement ||
             (control instanceof HTMLButtonElement && control.closest(".segments"))
           )
         )
@@ -493,9 +511,9 @@ export default function ScoutSheet({
           event.key === "ArrowDown" ? row?.nextElementSibling : row?.previousElementSibling;
         const index = control.closest("td")?.cellIndex;
         if (next instanceof HTMLTableRowElement && index !== undefined) {
-          const input = next.cells[index]?.querySelector<HTMLInputElement | HTMLButtonElement>(
-            "input, .segments button[aria-pressed=true], .segments button",
-          );
+          const input = next.cells[index]?.querySelector<
+            HTMLInputElement | HTMLButtonElement | HTMLSelectElement
+          >("input, select, .segments button[aria-pressed=true], .segments button");
           if (input && !input.disabled) {
             event.preventDefault();
             input.focus();
@@ -617,6 +635,11 @@ export default function ScoutSheet({
             <thead>
               <tr>
                 <th scope="col">{t("Clip")}</th>
+                {teamFields.map((field) => (
+                  <th key={field.id} scope="col">
+                    {field.label}
+                  </th>
+                ))}
                 {group.fields.map((field) => (
                   <th key={field} scope="col">
                     {t(labels[field] as TranslationKey)}
@@ -687,6 +710,19 @@ export default function ScoutSheet({
                         </div>
                       )}
                     </th>
+                    {teamFields.map((field) => (
+                      <td key={field.id}>
+                        <TeamFieldControl
+                          label={
+                            field.label + " " + (locale === "de" ? "für" : "for") + " " + clipName
+                          }
+                          field={field}
+                          disabled={!canEdit || saving.has(film.id)}
+                          value={value(film, fieldKey(field.id))}
+                          onChange={(next) => change(film, fieldKey(field.id), next)}
+                        />
+                      </td>
+                    ))}
                     {group.fields.map((field) => (
                       <td key={field}>{cell(film, field, clipName)}</td>
                     ))}

@@ -1,4 +1,5 @@
 "use client";
+import { useCustomChips } from "../studio/fields";
 import { useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import ActionIcon from "../../components/action-icon";
 import { useLocale } from "../../lib/locale";
@@ -41,6 +42,7 @@ export default function SessionClipFilters({
     play.setFields((current) => ({ ...current, [field]: "" }));
     play.setExact((current) => current.filter((key) => key !== field));
   });
+  chips.push(...useCustomChips(play.custom, play.setCustom));
   for (const term of terms) {
     chips.push({
       key: "search:" + term,

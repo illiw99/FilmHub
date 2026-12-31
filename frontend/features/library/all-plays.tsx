@@ -1,4 +1,6 @@
 "use client";
+import { FieldManager, useFields, matchesCustom } from "../studio/fields";
+import { exportPlays } from "../studio/csv";
 import { EmptyState, LoadingState } from "../../components/content-state";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { WorkbookGroup } from "./film-navigation";
@@ -61,6 +63,7 @@ export default function AllPlays({
   canEdit: boolean;
 }) {
   const { t, locale } = useLocale();
+  const { fields, failed, loading: fieldsLoading } = useFields();
   const [mediaErrorId, setMediaErrorId] = useState<string | null>(null);
   const [playIntent, setPlayIntent] = useState(false);
   const [playRequest, setPlayRequest] = useState(0);
@@ -75,7 +78,8 @@ export default function AllPlays({
     const game = gamesById.get(film.game_id || "");
     return (
       film.status !== "deleting" &&
-      matchesPlay(film, f.query, f.fields, f.exact) &&
+      matchesPlay(film, f.query, f.fields, f.exact, fields) &&
+      matchesCustom(film, f.custom_fields) &&
       (!f.sessions.length || f.sessions.includes(film.game_id || "")) &&
       (!f.type || game?.session_type === f.type) &&
       (!f.season || game?.season === f.season) &&
@@ -164,6 +168,17 @@ export default function AllPlays({
           setBreakdown(!breakdown);
         }}
       />
+      <div className="studioTools">
+        {canEdit && <FieldManager />}
+        <button
+          type="button"
+          className="secondary"
+          disabled={!visible.length || failed || fieldsLoading || loading}
+          onClick={() => exportPlays(visible, fields)}
+        >
+          {t("Export clips as CSV")}
+        </button>
+      </div>
       {error && (
         <div role="alert" className="notice error">
           {error}{" "}

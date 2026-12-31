@@ -333,6 +333,22 @@ a password change keeps the current session, ends the other one, and replaces
 the old password. The smoke script supplies the temporary account; do not
 provide credentials from an existing installation.
 
+### Studio browser checks
+
+After building the frontend, install Playwright and Chromium as above.
+Keep FFmpeg with libvpx on the path or set `FFMPEG_PATH` to its executable.
+Stop other frontend builds and run this from the repository root.
+
+```bash
+NODE_PATH=/tmp/filmhub-browser-check/node_modules python scripts/check-studio.py
+```
+
+The check starts disposable Next.js and FastAPI servers on loopback,
+migrates a temporary SQLite database, and uploads synthetic WebM originals
+to separate teams. It exercises authenticated browser playback, editing,
+saved presets and CSV. Set `STUDIO_SCREENSHOTS` to an output directory
+to inspect the rendered desktop and emulated phone views.
+
 ### Database migrations
 
 The backend runs `alembic upgrade head` before starting. Initial schema is

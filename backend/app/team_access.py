@@ -12,14 +12,23 @@ from .accounts import (
     lock_team_for_reference,
 )
 from .db import get_db as raw_db
-from .models import Film, Game, PlayPreset, PlaybookOption, FilterPreset, outside_session_trash
+from .models import (
+    TEAM_CONTENT,
+    Film,
+    Game,
+    PlayField,
+    PlayPreset,
+    PlaybookOption,
+    FilterPreset,
+    outside_session_trash,
+)
 
 
 @event.listens_for(Session, "do_orm_execute")
 def scope_reads(state):
     team = state.session.info.get("team_id")
     if team:
-        for model in (Film, Game, PlayPreset, PlaybookOption, FilterPreset):
+        for model in TEAM_CONTENT:
             state.statement = state.statement.options(
                 with_loader_criteria(model, model.team_id == team, include_aliases=True)
             )
@@ -36,13 +45,10 @@ def scope_writes(db, context, instances):
     team = db.info.get("team_id")
     if team:
         for obj in db.new:
-            if isinstance(obj, (Film, Game, PlayPreset, PlaybookOption, FilterPreset)):
+            if isinstance(obj, TEAM_CONTENT):
                 obj.team_id = team
         for obj in db.dirty:
-            if (
-                isinstance(obj, (Film, Game, PlayPreset, PlaybookOption, FilterPreset))
-                and obj.team_id != team
-            ):
+            if isinstance(obj, TEAM_CONTENT) and obj.team_id != team:
                 raise HTTPException(404, "Record not found.")
 
 
@@ -107,6 +113,7 @@ _FIELDS = {
         "result",
         "pass_outcome",
         "scout",
+        "custom_fields",
         "tags",
         "comment",
         "content_type",
@@ -131,6 +138,7 @@ _FIELDS = {
     },
     # Never copy free-form searches or filter values into audit history.
     FilterPreset: {"name", "revision"},
+    PlayField: {"label", "kind", "version", "options"},
     PlayPreset: {"unit", "name", "fields", "position"},
     PlaybookOption: {"field", "value"},
     Clip: {"film_id", "title", "start_seconds", "end_seconds", "tag", "notes"},
@@ -149,7 +157,7 @@ _FIELDS = {
     },
     Membership: {"user_id", "role", "tags", "tags_version"},
 }
-for model in (Film, Game, PlayPreset, PlaybookOption, FilterPreset, Membership):
+for model in (*TEAM_CONTENT, Membership):
     _FIELDS[model].add("team_id")
 configure_mappers()
 for model, fields in _FIELDS.items():

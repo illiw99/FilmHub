@@ -1,3 +1,12 @@
+import { downloadCsv } from "../studio/csv";
+import {
+  useFields,
+  choiceLabel,
+  customKey,
+  fieldKey,
+  fieldId,
+  type CustomKey,
+} from "../studio/fields";
 import ActionIcon from "../../components/action-icon";
 import { EmptyState } from "../../components/content-state";
 import { ReportHelp, revealReportControl } from "./report-tools";
@@ -53,7 +62,7 @@ const reportFields = {
   coverage: "Coverages",
   blitz: "Blitzes",
 };
-type Field = keyof typeof reportFields;
+type Field = keyof typeof reportFields | CustomKey;
 type Unit = "" | "O" | "D";
 export type StatSelection =
   | { field: Field; value: string; unit: Unit }
@@ -63,6 +72,7 @@ function offenseOnly(field: Field) {
   return field === "pass_outcome" || field === "catches";
 }
 function fieldValue(film: Film, field: Field) {
+  if (customKey(field)) return String(film.custom_fields?.[fieldId(field)] ?? "");
   switch (field) {
     case "pass_outcome":
       return offensivePass(film) || "";
@@ -315,10 +325,20 @@ export default function GameStats({
   onSelect: (gameId: string, selection: StatSelection) => void;
 }) {
   const { field, unit, compareId, percent } = settings;
+  const { fields } = useFields();
+  const definition = customKey(field)
+    ? fields.find((item) => fieldKey(item.id) === field)
+    : undefined;
   const allGames = compareId === "*";
   const reportField = useRef<HTMLSelectElement>(null);
   const { t, locale } = useLocale();
+  const reportName = customKey(field)
+    ? (definition?.label ?? t("Unavailable field"))
+    : reportFields[field];
+  const localizedReport = customKey(field) ? reportName : t(reportName as TranslationKey);
   const displayStat = (selection: Pick<StatSelection, "field" | "value">) => {
+    if (customKey(selection.field) && selection.value)
+      return choiceLabel(definition, selection.value);
     const label = statLabel(selection);
     if (!selection.value || selection.field === "pass_outcome" || selection.field === "unit")
       return t(label as TranslationKey);
@@ -393,7 +413,7 @@ export default function GameStats({
   const shareLabel = (support: number, total: number) =>
     `${support} ${locale === "de" ? "von" : "of"} ${ofClips(total)}`;
   const cellAria = (label: string, count: number, total: number, title: string) =>
-    `${t(reportFields[field] as TranslationKey)}: ${label}, ` +
+    `${localizedReport}: ${label}, ` +
     (percent && total
       ? locale === "de"
         ? `${count} von ${ofClips(total)} in ${title}`
@@ -402,31 +422,25 @@ export default function GameStats({
         ? `${count} ${count === 1 ? "Clip in" : "Clips in"} ${title}`
         : `${count} ${count === 1 ? "clip in" : "clips in"} ${title}`);
   function exportReport() {
-    const escape = (value: string) => {
-      const safe = /^[\s]*[=+@-]|^[\t\r\n]/.test(value) ? "'" + value : value;
-      return '"' + safe.replaceAll('"', '""') + '"';
-    };
     const cells = (values: number[]) => [
       ...values.map((n, i) => display(n, totals[i])),
       display(sum(values), sum(totals)),
     ];
     const csv = [
       [
-        reportFields[field],
+        reportName,
         ...columns.map((item) => [columnName(item), item.played_on].filter(Boolean).join(" · ")),
         "Total",
       ],
-      ...rows.map(({ label, values }) => [statLabel({ field, value: label }), ...cells(values)]),
+      ...rows.map(({ label, values }) => [
+        customKey(field) && label
+          ? choiceLabel(definition, label)
+          : statLabel({ field, value: label }),
+        ...cells(values),
+      ]),
       ["Total", ...cells(totals)],
-    ]
-      .map((row) => row.map(escape).join(","))
-      .join("\r\n");
-    const url = URL.createObjectURL(new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" }));
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `scout-${game.id}-${field}.csv`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    ];
+    downloadCsv(`scout-${game.id}-${field}.csv`, csv);
   }
   const metric = (count: number, total: number) => (
     <span className="statBar" aria-hidden="true">
@@ -458,6 +472,11 @@ export default function GameStats({
             value={field}
             onChange={(e) => selectReport(e.target.value as Field)}
           >
+            {fields.map((item) => (
+              <option key={item.id} value={fieldKey(item.id)}>
+                {item.label}
+              </option>
+            ))}
             {Object.entries(reportFields).map(([key, name]) => (
               <option key={key} value={key}>
                 {t(name as TranslationKey)}
@@ -575,12 +594,11 @@ export default function GameStats({
             }
           >
             <caption className="srOnly">
-              {t(reportFields[field] as TranslationKey)}{" "}
-              {locale === "de" ? "nach Spiel" : "by game"}
+              {localizedReport} {locale === "de" ? "nach Spiel" : "by game"}
             </caption>
             <thead>
               <tr>
-                <th scope="col">{t(reportFields[field] as TranslationKey)}</th>
+                <th scope="col">{localizedReport}</th>
                 {columns.map((item, index) => (
                   <th key={item.id} scope="col">
                     <span className="reportName" title={columnName(item)}>

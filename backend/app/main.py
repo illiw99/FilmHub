@@ -59,6 +59,7 @@ from .accounts import (
 )
 from .avatars import router as avatar_router
 from .team_access import get_db
+from .play_fields import FieldPatch, router as play_fields_router, validate_values
 
 
 def coach(user: Identity = Depends(identity)):
@@ -112,6 +113,7 @@ class FilmOut(BaseModel):
     result: str
     pass_outcome: Literal["complete", "incomplete", "intercepted", "non_attempt"] | None
     scout: dict[str, str]
+    custom_fields: dict[str, str]
     tags: list[str]
     comment: str
     size_bytes: int
@@ -528,6 +530,7 @@ class FilmMetadataInput(BaseModel):
     defense_call: str = Field(default="", max_length=120)
     result: str = Field(default="", max_length=120)
     scout: dict[str, str] = Field(default_factory=dict)
+    custom_fields: FieldPatch = Field(default_factory=dict)
     tags: list[str] = Field(default_factory=list)
     comment: str = Field(default="", max_length=4000)
 
@@ -617,6 +620,7 @@ def update_film_metadata(
         raise HTTPException(403, "Play editing access required.")
     film = editable_film(db, film_id)
     values = payload.model_dump(exclude_unset=True)
+    validate_values(db, payload.custom_fields)
     # Compare against the locked row using the same normalization as play-result.ts.
     # A legacy classification only applies to the result it was recorded for.
     if (
@@ -628,18 +632,20 @@ def update_film_metadata(
         values["pass_outcome"] = None
     changes = {}
     for key, value in values.items():
-        if key == "scout":
-            updated = dict(film.scout)
+        if key in {"scout", "custom_fields"}:
+            updated = dict(getattr(film, key))
+            # Legacy scout values clear with ""; typed values only clear with null.
+            unset = "" if key == "scout" else None
             for field, new_value in value.items():
-                old_value = updated.get(field, "")
+                old_value = updated.get(field, unset)
                 if new_value == old_value:
                     continue
-                changes[f"scout.{field}"] = {"before": old_value, "after": new_value}
-                if new_value:
-                    updated[field] = new_value
-                else:
+                changes[f"{key}.{field}"] = {"before": old_value, "after": new_value}
+                if new_value == unset:
                     updated.pop(field, None)
-            film.scout = updated
+                else:
+                    updated[field] = new_value
+            setattr(film, key, updated)
             continue
         before = getattr(film, key)
         if before != value:
@@ -1143,6 +1149,7 @@ def delete_film(film_id: str, db: Session = Depends(get_db), user: Identity = De
 
 from .filter_presets import router as filter_preset_router
 
+app.include_router(play_fields_router)
 app.include_router(filter_preset_router)
 from .session_trash import router as session_trash_router
 

@@ -2,6 +2,23 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
 const german = {
+  "Team fields cannot transfer between teams. Export your clips as CSV before clearing those values.":
+    "Teamfelder können nicht zwischen Teams übertragen werden. Exportiere deine Clips als CSV, bevor du diese Werte löschst.",
+  "Any value": "Alle Werte",
+  Unset: "Nicht erfasst",
+  "Team fields": "Teamfelder",
+  "Field name": "Feldname",
+  "Choices, one per line": "Optionen, eine pro Zeile",
+  "Add field": "Feld hinzufügen",
+  "Unavailable field": "Nicht verfügbares Feld",
+  "Loading fields…": "Teamfelder werden geladen…",
+  "Could not load team fields.": "Teamfelder konnten nicht geladen werden.",
+  "A field with this name already exists.": "Ein Feld mit diesem Namen ist bereits vorhanden.",
+  "Enter a field name and up to 100 distinct choices of 120 characters or fewer.":
+    "Gib einen Feldnamen und bis zu 100 verschiedene Optionen mit maximal 120 Zeichen ein.",
+  "Could not save field. Check the name and choices and try again.":
+    "Feld konnte nicht gespeichert werden. Prüfe den Namen und die Optionen und versuche es erneut.",
+  "Export clips as CSV": "Clips als CSV exportieren",
   "The 30-day restore period has expired.":
     "Die Wiederherstellungsfrist von 30 Tagen ist abgelaufen.",
   "This team is already in Trash.": "Dieses Team ist bereits im Papierkorb.",

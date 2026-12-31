@@ -10,6 +10,15 @@ import SessionNavigation, {
   useCompactReview,
   type SessionView,
 } from "../features/library/session-navigation";
+import {
+  FieldContext,
+  useFieldCatalog,
+  matchesCustom,
+  type CustomValues,
+  customKey,
+  fieldId,
+  choiceLabel,
+} from "../features/studio/fields";
 import SessionClipFilters from "../features/library/session-clip-filters";
 import { usePlaylistPosition } from "../features/library/use-playlist-position";
 import ColumnPicker from "../features/library/column-picker";
@@ -296,6 +305,7 @@ function FilmRoom({
   const scoutDraftStore = useScoutDraftStore(canEditStats ? (ownerKey ?? "") : "");
   const [games, setGames] = useState<Game[]>([]);
   const [films, setFilms] = useState<Film[]>([]);
+  const fieldCatalog = useFieldCatalog(api, identity?.role ? ownerKey : null, films);
   useEffect(() => {
     if (!deletingFilms.size && !commentDrafts.size) {
       setUnavailableCommentDrafts((previous) => (previous.length ? [] : previous));
@@ -390,6 +400,7 @@ function FilmRoom({
   const [clipSearchKey, setClipSearchKey] = useState(0);
   const [clipTerms, setClipTerms] = useState<string[]>([]);
   const [clipFields, setClipFields] = useState<Partial<Record<FilterField, string>>>({});
+  const [customFilters, setCustomFilters] = useState<CustomValues>({});
   const [exactClipFields, setExactClipFields] = useState<FilterField[]>([]);
   const [filterGroup, setFilterGroup] = useState<keyof typeof filterGroups>("General");
   const [clipTag, setClipTag] = useState("");
@@ -399,6 +410,7 @@ function FilmRoom({
     gameId: string;
     clipTerms: string[];
     clipFields: typeof clipFields;
+    customFilters: CustomValues;
     exactClipFields: FilterField[];
     filterGroup: typeof filterGroup;
     clipTag: string;
@@ -417,6 +429,7 @@ function FilmRoom({
       gameId,
       clipTerms,
       clipFields,
+      customFilters,
       exactClipFields,
       filterGroup,
       clipTag,
@@ -438,6 +451,7 @@ function FilmRoom({
     workbookGroup,
     clipTerms,
     clipFields,
+    customFilters,
     exactClipFields,
     filterGroup,
     clipTag,
@@ -540,7 +554,11 @@ function FilmRoom({
   const clipName = useClipNames(plays);
   const visiblePlays = plays
     .map((film, index) => ({ film, index }))
-    .filter(({ film }) => matchesPlay(film, clipTerms, clipFields, exactClipFields))
+    .filter(
+      ({ film }) =>
+        matchesPlay(film, clipTerms, clipFields, exactClipFields, fieldCatalog.fields) &&
+        matchesCustom(film, customFilters),
+    )
     .filter(
       ({ film }) =>
         film.status !== "deleting" &&
@@ -635,6 +653,7 @@ function FilmRoom({
       setClipSearchKey((key) => key + 1);
       setClipTerms(saved.clipTerms);
       setClipFields(saved.clipFields);
+      setCustomFilters(saved.customFilters);
       setExactClipFields(saved.exactClipFields);
       setFilterGroup(saved.filterGroup);
       setClipTag(saved.clipTag);
@@ -651,12 +670,22 @@ function FilmRoom({
     setClipSearchKey((key) => key + 1);
     setClipTerms([]);
     setClipFields({});
+    setCustomFilters({});
     setExactClipFields([]);
     setFilterGroup("General");
     setClipTag("");
   }
 
   function statDisplay(selection: StatSelection) {
+    const key = selection.field;
+    if (customKey(key)) {
+      const field = fieldCatalog.fields.find((item) => item.id === fieldId(key));
+      return (
+        (field?.label ?? t("Unavailable field")) +
+        ": " +
+        (selection.value ? choiceLabel(field, selection.value) : t("Unlogged"))
+      );
+    }
     const label = statLabel(selection);
     const localized =
       !selection.value ||
@@ -1842,7 +1871,7 @@ function FilmRoom({
     );
   }
 
-  return (
+  const room = (
     <main
       hidden={switching}
       className={`filmApp ${!accountPage && screen === "watch" ? "watchScreen" : "libraryScreen"}${focusedEntry && !accountPage ? " focusedPlayEntry" : ""}`}
@@ -1858,6 +1887,14 @@ function FilmRoom({
         </p>
       )}
       {topbar}
+      {fieldCatalog.failed && !accountPage && (
+        <div role="alert" className="notice error">
+          {t("Could not load team fields.")}{" "}
+          <button type="button" className="secondary" onClick={fieldCatalog.retry}>
+            {t("Retry")}
+          </button>
+        </div>
+      )}
       {teamChanged && (
         <div role="alert" className="notice error">
           {t("Your active team changed. Reload to continue.")}
@@ -2906,6 +2943,8 @@ function FilmRoom({
                   <SessionClipFilters
                     films={plays}
                     fields={clipFields}
+                    custom={customFilters}
+                    setCustom={setCustomFilters}
                     setFields={setClipFields}
                     exact={exactClipFields}
                     setExact={setExactClipFields}
@@ -3182,4 +3221,5 @@ function FilmRoom({
       )}
     </main>
   );
+  return <FieldContext.Provider value={fieldCatalog}>{room}</FieldContext.Provider>;
 }

@@ -1,4 +1,5 @@
 "use client";
+import { validValues } from "../../lib/play-fields";
 import { useEffect, useRef, useState } from "react";
 import ActionIcon from "../../components/action-icon";
 import { useConfirm } from "../../components/confirmation";
@@ -21,6 +22,7 @@ function validPreset(item: Preset) {
     !!f &&
     typeof f.query === "string" &&
     typeof f.type === "string" &&
+    validValues(f.custom_fields) &&
     !!f.fields &&
     typeof f.fields === "object" &&
     !Array.isArray(f.fields) &&

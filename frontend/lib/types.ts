@@ -37,6 +37,7 @@ export type ScoutData = Partial<
   >
 >;
 export type Film = {
+  custom_fields?: Record<string, string>;
   scout: ScoutData;
   id: string;
   game_id: string | null;

@@ -28,6 +28,21 @@ as a text filter. Use the arrow keys and Enter, or tap a suggestion, to choose
 a particular field instead. Escape closes the suggestions without applying one.
 The count beside **Columns** shows matching clips / total clips.
 
+## Team fields
+
+In the library’s **Clips** tab, a coach can expand **Team fields** and add a
+choice field such as *Drill*. Enter one option per line. Log a value on the
+**General** tab beside the video or in **Breakdown → Overview**. Choosing
+**Unset** clears only that field. Members can edit when the team allows
+statistics editing.
+
+Use **Filters → General** to select *Serve*. Save the selection under
+**Filter presets**. **Export clips as CSV** downloads each matching play
+once with its ID, session, order and field values. In session **Stats**,
+choose *Drill* under **Breakdown** and select a count to replay its clips.
+A single session with team-specific values cannot be copied or moved to
+another team. Export the data before deciding whether to clear those values.
+
 ## 1. Make the game library easy to scan
 
 Show the active team, a compact list of recent sessions and one primary action, **＋** (New session). Each row shows the session title, date, optional week and an aligned session type. Leave clip totals out of this list; show processing and failure notices when needed. Put search at the top, filters behind a filter button, and team and user administration under **My profile** (the photo or initials in the upper right).

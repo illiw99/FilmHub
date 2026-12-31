@@ -174,6 +174,9 @@ def transfer_session(
         select(Film.id).where(*scope, Film.status.not_in(["ready", "original", "failed"])).limit(1)
     ):
         raise HTTPException(409, "Wait until video processing and deletion are complete.")
+    # Team-specific IDs cannot follow a single session to an unrelated template.
+    if any(db.scalars(select(Film.custom_fields).where(*scope).execution_options(yield_per=100))):
+        raise HTTPException(409, "Resolve team field values before transferring this session.")
     with ExitStack() as undo:
         try:
             if payload.action == "copy":

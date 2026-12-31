@@ -1,6 +1,14 @@
 "use client";
 
 import { useId, type ReactNode } from "react";
+import {
+  TeamFieldControl,
+  setCustomValue,
+  useFields,
+  choiceLabel,
+  type TeamField,
+  type CustomValues,
+} from "../studio/fields";
 import ActionIcon from "../../components/action-icon";
 import SegmentedChoice, { playChoices, isPlayChoice } from "../../components/segmented-choice";
 
@@ -70,35 +78,37 @@ export function matchesPlay(
   query: string | readonly string[],
   fields: Partial<Record<FilterField, string>>,
   exact: FilterField[],
+  definitions: TeamField[],
 ) {
   const terms = typeof query === "string" ? [query] : query;
-  const search = [
-    film.title,
-    film.down === 0 ? "PAT" : film.down,
-    film.distance,
-    film.formation,
-    film.offense_call,
-    film.defense_call,
-    film.result,
-    ...Object.values(film.scout || {}),
-    ...film.tags,
-    film.comment,
-  ]
-    .join(" ")
-    .toLowerCase();
-  return (
-    terms.every((term) => search.includes(term.toLowerCase())) &&
-    Object.entries(fields).every(([key, value]) => {
-      if (!value) return true;
-      const field = key as FilterField;
-      const actual = filterValue(film, field);
-      return field === "comment" || field === "defense_note"
-        ? actual.toLowerCase().includes(value.toLowerCase())
-        : exact.includes(field) || ["down", "unit", "line_to_gain", "side"].includes(field)
-          ? actual === value
-          : actual.toLowerCase().includes(value.toLowerCase());
-    })
-  );
+  if (terms.some((term) => term.length > 0)) {
+    const search = [
+      film.title,
+      ...definitions.map((field) => choiceLabel(field, film.custom_fields?.[field.id] ?? "")),
+      film.down === 0 ? "PAT" : film.down,
+      film.distance,
+      film.formation,
+      film.offense_call,
+      film.defense_call,
+      film.result,
+      ...Object.values(film.scout || {}),
+      ...film.tags,
+      film.comment,
+    ]
+      .join(" ")
+      .toLowerCase();
+    if (!terms.every((term) => search.includes(term.toLowerCase()))) return false;
+  }
+  return Object.entries(fields).every(([key, value]) => {
+    if (!value) return true;
+    const field = key as FilterField;
+    const actual = filterValue(film, field);
+    return field === "comment" || field === "defense_note"
+      ? actual.toLowerCase().includes(value.toLowerCase())
+      : exact.includes(field) || ["down", "unit", "line_to_gain", "side"].includes(field)
+        ? actual === value
+        : actual.toLowerCase().includes(value.toLowerCase());
+  });
 }
 
 // Buttons expose the full count in their accessible name or description.
@@ -119,6 +129,8 @@ export function PlayFilters({
   films,
   fields,
   setFields,
+  custom,
+  setCustom,
   setExact,
   group,
   setGroup,
@@ -127,6 +139,8 @@ export function PlayFilters({
 }: {
   films: Film[];
   fields: Partial<Record<FilterField, string>>;
+  custom: CustomValues;
+  setCustom: (values: CustomValues) => void;
   setFields: React.Dispatch<React.SetStateAction<Partial<Record<FilterField, string>>>>;
   exact: FilterField[];
   setExact: React.Dispatch<React.SetStateAction<FilterField[]>>;
@@ -141,6 +155,7 @@ export function PlayFilters({
   children?: ReactNode;
 }) {
   const { t } = useLocale();
+  const { fields: teamFields } = useFields();
   const id = useId();
   const active = library?.group ?? group;
   const tabs: (PlayGroup | LibraryGroup)[] = ["General", "Offense", "Defense"];
@@ -162,7 +177,8 @@ export function PlayFilters({
             const count =
               name === "Sessions" || name === "Tags"
                 ? (library?.counts[name] ?? 0)
-                : filterGroups[name].filter(([field]) => fields[field]).length;
+                : filterGroups[name].filter(([field]) => fields[field]).length +
+                  (name === "General" ? Object.keys(custom).length : 0);
             return (
               <button
                 type="button"
@@ -216,6 +232,16 @@ export function PlayFilters({
           library.content
         ) : (
           <>
+            {group === "General" &&
+              teamFields.map((field) => (
+                <TeamFieldControl
+                  key={field.id}
+                  filter
+                  field={field}
+                  value={custom[field.id] ?? ""}
+                  onChange={(value) => setCustom(setCustomValue(custom, field.id, value))}
+                />
+              ))}
             {filterGroups[group].map(([field, label]) => {
               const change = (next: string) => {
                 setExact((current) => current.filter((item) => item !== field));

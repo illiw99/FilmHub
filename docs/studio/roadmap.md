@@ -24,6 +24,22 @@ Start with one choice field called “Drill”. Create it for a team, enter it b
 - [ ] **A02 Team-defined columns · Must** — Support choice, number (including decimals), checkbox, text and participant fields. Use stable IDs, team-scoped definitions, validation and distinct unset, false and zero values. Support current participant text first, then connect roster IDs in 3.1.
 - [ ] **G01 Consistent fields** — Use the same values and permissions across the logger, Breakdown, filters, saved views, Stats and CSV. Specifically exercise editing defensive call and coverage beside video and grouping by quarterback. Preserve unknown historical values on unrelated edits.
 
+**A02, G01 — partial.** The choice checkpoint passed independent review.
+`scripts/check-studio.py` with the production build, Chromium and original
+WebM verified Q1 logged beside film, Q3 edited in Breakdown, reload, a
+shared Serve preset, two matching IDs in order in replay and CSV, and
+the flag team’s two Trips clips. A phone-sized member browser could filter
+but could not edit. A second coach’s new field appeared without reload.
+A stale catalog blocked incomplete export until retry. The CSV test kept
+play IDs distinct from a team column named id.
+
+`backend/tests/test_play_fields.py` verified isolated options, legacy
+patches and presets, 422 with no partial changes, denied member edits,
+transfer conflicts and trash restoration. The 0031 upgrade in
+`backend/tests/test_migrations.py` preserved comments, drawings, a saved
+filter and unknown scout values. Remaining checks include typed fields,
+defensive edits, quarterback grouping and the roster links in 3.1.
+
 ### 1.2 Names and history
 
 - [ ] **A03 Terminology and aliases** — Give teams control of terms, display names and call abbreviations. Search by an alias and group by canonical ID. Reject ambiguous mappings without changing counts.

@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from .accounts import Identity, identity
 from .models import FilterPreset
+from .play_fields import FieldFilters, validate_values
 from .team_access import get_db
 
 router = APIRouter(prefix="/api/filter-presets")
@@ -44,6 +45,7 @@ SessionId = Annotated[str, Field(max_length=36)]  # Empty denotes ungrouped clip
 class ClipFilters(BaseModel, extra="forbid"):
     query: str = Field(max_length=4000)
     fields: dict[FieldName, Annotated[str, Field(max_length=4000)]]
+    custom_fields: FieldFilters = Field(default_factory=dict, exclude_if=lambda fields: not fields)
     exact: list[FieldName] = Field(max_length=22)
     group: Literal["General", "Offense", "Defense"]
     sessions: list[SessionId] = Field(max_length=2000)
@@ -88,6 +90,7 @@ def list_presets(db: Session = Depends(get_db)):
 
 @router.post("", response_model=PresetOut, status_code=201, dependencies=[Depends(editor)])
 def create_preset(payload: CreatePreset, db: Session = Depends(get_db)):
+    validate_values(db, payload.filters.custom_fields)
     preset = FilterPreset(id=str(uuid4()), revision=1, **payload.model_dump())
     db.add(preset)
     result = PresetOut.model_validate(preset)
@@ -98,8 +101,16 @@ def create_preset(payload: CreatePreset, db: Session = Depends(get_db)):
 @router.put("/{preset_id}", response_model=PresetOut, dependencies=[Depends(editor)])
 def update_preset(preset_id: str, payload: UpdatePreset, db: Session = Depends(get_db)):
     preset = lock_preset(db, preset_id, payload.revision)
+    validate_values(db, payload.filters.custom_fields)
+    filters = payload.filters.model_dump()
+    # An older client can rename a preset without erasing unrecognized conditions.
+    if (
+        "custom_fields" not in payload.filters.model_fields_set
+        and "custom_fields" in preset.filters
+    ):
+        filters["custom_fields"] = preset.filters["custom_fields"]
     preset.name = payload.name
-    preset.filters = payload.filters.model_dump()
+    preset.filters = filters
     preset.revision += 1
     result = PresetOut.model_validate(preset)
     db.commit()

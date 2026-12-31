@@ -72,6 +72,7 @@ async function fixture(t, signedIn = true, role = 'coach', hasTouch = false) {
     if (path === '/auth/accept-invite') { signedIn = true; return route.fulfill({ json: identity }); }
     if (path === '/auth/reset-password') return route.fulfill({ json: { ok: true } });
     if (path === '/auth/logout') { signedIn = false; return route.fulfill({ json: { ok: true } }); }
+    if (path === '/api/fields') return route.fulfill({ json: [] });
     if (path === '/api/films') { counts.films++; return route.fulfill({ json: films }); }
     if (path === '/api/playbook-options' && route.request().method()==='GET') return route.fulfill({json:[]});
     if (path === '/api/playbook' && route.request().method()==='GET') return route.fulfill({json:[]});

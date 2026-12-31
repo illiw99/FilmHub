@@ -1,0 +1,53 @@
+.teamFieldManager {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.teamFieldManager summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 8px 0;
+  color: var(--theme-accent);
+}
+.teamFieldManager form {
+  display: grid;
+  align-items: end;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  gap: 12px;
+  max-width: 820px;
+}
+.teamFieldManager label,
+.teamField {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.teamField select,
+.teamFieldManager :is(input, textarea) {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+.teamFieldManager ul {
+  margin: 0 0 12px;
+  padding-inline-start: 20px;
+}
+.studioTools {
+  display: flex;
+  align-items: start;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 14px;
+}
+.studioTools:has(details[open]) {
+  display: grid;
+  justify-items: start;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 12px;
+  background: var(--theme-raised);
+  border-radius: var(--ui-radius-control);
+}
+.studioTools details[open] {
+  width: 100%;
+}

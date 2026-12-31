@@ -8,7 +8,7 @@ from sqlalchemy import delete, select, update
 from .account_models import AccountToken, LoginSession, Membership, Team, TeamJoinCode, User, now
 from .accounts import audit
 from .team_memberships import repair_team_selections
-from .models import Film, Game, PlayPreset, PlaybookOption, FilterPreset
+from .models import TEAM_CONTENT, Film
 
 RETENTION = timedelta(days=30)
 
@@ -109,7 +109,9 @@ def expired_team(db, blocked):
 
 def finish_purge(db, team):
     """Only invoked after the worker has durably removed every owned film."""
-    for model in (Game, PlayPreset, PlaybookOption, FilterPreset):
+    for model in TEAM_CONTENT:
+        if model is Film:
+            continue
         db.execute(delete(model).where(model.team_id == team.id))
     detach_members(db, team.id)
     audit(

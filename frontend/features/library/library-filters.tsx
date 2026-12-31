@@ -1,4 +1,5 @@
 "use client";
+import { useCustomChips, type CustomValues } from "../studio/fields";
 import { useId, useRef, useState } from "react";
 import ActionIcon from "../../components/action-icon";
 import SegmentedChoice from "../../components/segmented-choice";
@@ -20,6 +21,7 @@ import { useFieldChips, ActiveFilters } from "./active-filters";
 
 export type LibraryPlayFilters = {
   query: string;
+  custom_fields: CustomValues;
   fields: Partial<Record<FilterField, string>>;
   exact: FilterField[];
   group: keyof typeof filterGroups;
@@ -31,6 +33,7 @@ export type LibraryPlayFilters = {
 };
 export const emptyLibraryPlayFilters = (): LibraryPlayFilters => ({
   query: "",
+  custom_fields: {},
   fields: {},
   exact: [],
   group: "General",
@@ -112,6 +115,7 @@ export default function LibraryFilters({
       exact: current.exact.filter((item) => item !== field),
     })),
   );
+  active.push(...useCustomChips(f.custom_fields, (values) => set("custom_fields", values)));
   for (const session of f.sessions) {
     const name = session
       ? (sessionNames.get(session) ?? `${t("Missing session")}: ${session}`)
@@ -248,6 +252,7 @@ export default function LibraryFilters({
             // Saved v1 views predate the optional season filter.
             setFilters({
               ...filters,
+              custom_fields: filters.custom_fields ?? {},
               season: typeof filters.season === "string" ? filters.season : "",
             });
             setSessionSearch("");
@@ -260,6 +265,8 @@ export default function LibraryFilters({
           <PlayFilters
             films={films}
             fields={f.fields}
+            custom={f.custom_fields}
+            setCustom={(values) => set("custom_fields", values)}
             setFields={(value) => set("fields", value)}
             exact={f.exact}
             setExact={(value) => set("exact", value)}

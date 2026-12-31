@@ -226,7 +226,7 @@
   margin: 0;
   border-radius: 6px;
 }
-.scoutSheet input {
+.scoutSheet :is(input, select) {
   box-sizing: border-box;
   width: 100%;
   min-width: 140px;
@@ -255,7 +255,7 @@
 .scoutSheet tbody tr:is(:focus-within, :hover) > * {
   background: var(--theme-selected);
 }
-.scoutSheet input:focus,
+.scoutSheet :is(input, select):focus,
 .scoutSheet button:focus-visible {
   outline: 2px solid var(--theme-focus);
   outline-offset: 1px;
@@ -356,7 +356,8 @@
   height: 15px;
 }
 .playMetadata[data-read-only="true"] fieldset:disabled,
-:is(.playMetadata, .scoutSheet)[data-read-only="true"] :is(button, input, textarea):disabled {
+:is(.playMetadata, .scoutSheet)[data-read-only="true"]
+  :is(button, input, select, textarea):disabled {
   opacity: 1;
   cursor: default;
   -webkit-text-fill-color: currentColor;

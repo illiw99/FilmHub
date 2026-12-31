@@ -1,3 +1,4 @@
+import { validValues } from "./play-fields";
 import { teamRoles, type Film, type Game, type Identity } from "./types";
 
 // A misrouted request may return a successful HTTP response with an unrelated
@@ -80,6 +81,7 @@ export function validLibrary(films: Film[], games: Game[]) {
         (film.pass_outcome === null || typeof film.pass_outcome === "string") &&
         typeof film.processing_error === "string" &&
         (film.game_id === null || typeof film.game_id === "string") &&
+        validValues(film.custom_fields) &&
         !!film.scout &&
         typeof film.scout === "object" &&
         !Array.isArray(film.scout) &&

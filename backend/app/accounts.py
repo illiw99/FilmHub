@@ -18,7 +18,7 @@ from sqlalchemy.exc import IntegrityError
 from . import config, health, health_alerts
 from .db import get_db
 from .organization_memberships import ensure_affiliation, registration_scope
-from .models import outside_session_trash, Film, Game, PlayPreset, PlaybookOption, FilterPreset
+from .models import TEAM_CONTENT, outside_session_trash, Film, PlayField, PlaybookOption
 from .account_models import (
     INITIAL_TEAM,
     ORGANIZATION_AUDIT_PREFIXES,
@@ -912,6 +912,14 @@ def delete_team(
             .with_for_update()
         )
     )
+    # Matching labels do not imply matching semantics or option IDs.
+    destination_labels = select(PlayField.label_key).filter_by(team_id=payload.destination_team_id)
+    if db.scalar(
+        select(PlayField.id)
+        .where(PlayField.team_id == team_id, PlayField.label_key.in_(destination_labels))
+        .limit(1)
+    ):
+        raise HTTPException(409, "Resolve duplicate team field names before merging.")
     source_options = db.scalars(
         select(PlaybookOption).where(PlaybookOption.team_id == team_id)
     ).all()
@@ -955,7 +963,7 @@ def delete_team(
             .where(LoginSession.active_team_id == team_id)
             .values(active_team_id=payload.destination_team_id)
         )
-        for model in (Game, Film, PlayPreset, PlaybookOption, FilterPreset):
+        for model in TEAM_CONTENT:
             for record in db.scalars(select(model).where(model.team_id == team_id)):
                 record.team_id = payload.destination_team_id
         source = next(team for team in teams if team.id == team_id)

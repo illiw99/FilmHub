@@ -119,11 +119,13 @@ export default function SessionTransfer({
         setError("Session or team unavailable. Refresh the team list.");
       } else if (reason instanceof ApiResponseError && [409, 503].includes(reason.status)) {
         setError(
-          reason.message === "Wait until video processing and deletion are complete."
-            ? "Wait until video processing and deletion are complete."
-            : action === "copy"
-              ? "Unable to copy the video files. Check the media storage."
-              : "Session changed. Refresh and try again.",
+          reason.message === "Resolve team field values before transferring this session."
+            ? "Team fields cannot transfer between teams. Export your clips as CSV before clearing those values."
+            : reason.message === "Wait until video processing and deletion are complete."
+              ? "Wait until video processing and deletion are complete."
+              : action === "copy"
+                ? "Unable to copy the video files. Check the media storage."
+                : "Session changed. Refresh and try again.",
         );
       } else {
         setError("Could not confirm the transfer. Check the destination before trying again.");

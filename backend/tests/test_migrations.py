@@ -938,3 +938,81 @@ def test_session_trash_migration_never_exposes_retained_sessions(tmp_path):
         assert db.execute(text("SELECT title,week FROM games")).one() == ("Legacy", 6)
         assert "deleted_at" not in {col["name"] for col in inspect(db).get_columns("games")}
     engine.dispose()
+
+
+def test_play_field_upgrade_preserves_legacy_data_and_guards_downgrade(tmp_path):
+    import pytest
+    from app.account_models import INITIAL_TEAM
+    from test_filter_presets import FILTERS
+
+    url = f"sqlite:///{tmp_path / 'fields.db'}"
+    backend = Path(__file__).resolve().parents[1]
+
+    def migrate(*args):
+        subprocess.run(
+            [sys.executable, "-m", "alembic", *args],
+            cwd=backend,
+            env={**os.environ, "DATABASE_URL": url},
+            check=True,
+        )
+
+    migrate("upgrade", "0031")
+    engine = create_engine(url)
+    original = {"unit": "O", "receiver": "#12", "retired": "rare"}
+    with engine.begin() as db:
+        db.execute(
+            text(
+                "INSERT INTO films (id,title,opponent,notes,filename,content_type,size_bytes,created_at,scout) "
+                "VALUES ('film','Trips','','','legacy.mp4','video/mp4',20,'2026-01-01',:scout)"
+            ),
+            {"scout": json.dumps(original)},
+        )
+        db.execute(
+            text(
+                "INSERT INTO filter_presets (id,team_id,name,filters) VALUES ('filter',:team,'Saved',:filters)"
+            ),
+            {"team": INITIAL_TEAM, "filters": json.dumps(FILTERS)},
+        )
+        db.execute(
+            text(
+                "INSERT INTO comments (id,film_id,author,body,created_at) VALUES ('c','film','Coach','Look','2026-01-01')"
+            )
+        )
+        db.execute(
+            text(
+                "INSERT INTO video_drawings (id,film_id,time_us,schema_version,shapes,revision,author,created_at,updated_at) "
+                "VALUES ('d','film',100,1,'[]',2,'Coach','2026-01-01','2026-01-02')"
+            )
+        )
+    # Reconnect after external DDL so SQLite refreshes its cached schema.
+    engine.dispose()
+    migrate("upgrade", "0032")
+    with engine.begin() as db:
+        assert inspect(db).get_foreign_keys("play_fields")[0]["referred_table"] == "teams"
+        row = db.execute(text("SELECT scout,custom_fields FROM films WHERE id='film'")).one()
+        assert json.loads(row.scout) == original and json.loads(row.custom_fields) == {}
+        assert json.loads(db.scalar(text("SELECT filters FROM filter_presets"))) == FILTERS
+        assert db.execute(text("SELECT film_id,body FROM comments")).one() == ("film", "Look")
+        assert db.execute(text("SELECT film_id,time_us,revision FROM video_drawings")).one() == (
+            "film",
+            100,
+            2,
+        )
+        db.execute(
+            text(
+                "INSERT INTO play_fields (id,team_id,label,label_key,kind,options,version) "
+                "VALUES ('drill',:team,'Drill','drill','choice',:options,1)"
+            ),
+            {"team": INITIAL_TEAM, "options": json.dumps([{"id": "serve", "label": "Serve"}])},
+        )
+    with pytest.raises(subprocess.CalledProcessError):
+        migrate("downgrade", "0031")
+    with engine.begin() as db:
+        assert db.scalar(text("SELECT label FROM play_fields")) == "Drill"
+        db.execute(text("DELETE FROM play_fields"))
+    engine.dispose()
+    migrate("downgrade", "0031")
+    with engine.connect() as db:
+        assert "custom_fields" not in {col["name"] for col in inspect(db).get_columns("films")}
+        assert json.loads(db.scalar(text("SELECT scout FROM films"))) == original
+    engine.dispose()

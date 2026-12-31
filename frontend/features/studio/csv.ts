@@ -1,0 +1,61 @@
+import type { Film } from "../../lib/types";
+import { choiceLabel, type TeamField } from "../../lib/play-fields";
+
+function safeCell(value: string) {
+  return /^\s*[=+@-]|^[\t\r\n]/.test(value) ? "'" + value : value;
+}
+
+export function downloadCsv(name: string, rows: string[][]) {
+  const escape = (value: string) => '"' + safeCell(value).replaceAll('"', '""') + '"';
+  const csv = rows.map((row) => row.map(escape).join(",")).join("\r\n");
+  const url = URL.createObjectURL(new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+export function exportPlays(films: Film[], fields: TeamField[]) {
+  const scoutKeys = Array.from(
+    new Set(films.flatMap((film) => Object.keys(film.scout) as (keyof Film["scout"])[])),
+  ).sort();
+  const base = [
+    "id",
+    "game_id",
+    "position",
+    "title",
+    "down",
+    "distance",
+    "formation",
+    "offense_call",
+    "defense_call",
+    "result",
+    "pass_outcome",
+    "comment",
+    "tags",
+  ] as const;
+  // Keep the canonical play identifiers intact even when a team calls a column
+  // "id" or uses the qualified name of another column. Compare as exported.
+  const used = new Set<string>(base);
+  function header(label: string, source: "scout" | "custom") {
+    const key = (name: string) => safeCell(name).normalize().toLowerCase();
+    let name = label;
+    if (used.has(key(name))) name = source + "." + label;
+    for (let n = 2; used.has(key(name)); n++) name = source + "." + label + " (" + n + ")";
+    used.add(key(name));
+    return name;
+  }
+  const columns = [...fields].sort((a, b) => a.label.localeCompare(b.label, "en"));
+  downloadCsv("clips.csv", [
+    [
+      ...base,
+      ...scoutKeys.map((key) => header(key, "scout")),
+      ...columns.map((field) => header(field.label, "custom")),
+    ],
+    ...films.map((film) => [
+      ...base.map((key) => String(film[key] ?? "")),
+      ...scoutKeys.map((key) => film.scout[key] ?? ""),
+      ...columns.map((field) => choiceLabel(field, film.custom_fields?.[field.id] ?? "")),
+    ]),
+  ]);
+}

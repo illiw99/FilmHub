@@ -30,6 +30,7 @@ from app.models import (
     PlaybookOption,
     PlayPreset,
     FilterPreset,
+    PlayField,
 )
 
 pytest_plugins = ("test_accounts",)
@@ -103,6 +104,7 @@ def test_archive_hides_every_team_surface_without_erasing_film_roles_or_club(acc
         assert login(coach, "other").json()["role"] is None
         for path in [
             "/api/games",
+            "/api/fields",
             "/api/team/members",
             "/api/films",
             "/api/films/other-film/video",
@@ -317,6 +319,17 @@ def test_worker_purges_only_owned_data_at_deadline_and_retains_history(accounts,
             )
         )
         db.add(FilterPreset(id="filters", team_id="other", name="A", filters={}))
+        db.add(
+            PlayField(
+                id="field",
+                team_id="other",
+                label="Drill",
+                label_key="drill",
+                version=1,
+                kind="choice",
+                options=[{"id": "serve", "label": "Serve"}],
+            )
+        )
         db.add(PlayPreset(id="preset", team_id="other", unit="O", name="A", fields={}))
         db.add(PlaybookOption(id="option", team_id="other", field="motion", value="Test"))
     delete_names = [
@@ -345,6 +358,7 @@ def test_worker_purges_only_owned_data_at_deadline_and_retains_history(accounts,
             (Comment, "comment"),
             (PlayPreset, "preset"),
             (FilterPreset, "filters"),
+            (PlayField, "field"),
             (PlaybookOption, "option"),
             (Team, "other"),
             (Membership, "other"),

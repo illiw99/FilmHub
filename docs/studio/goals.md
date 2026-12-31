@@ -1,13 +1,15 @@
 # Copyable Codex goals
 
-Use **one** prompt at a time in this repository on `feat/film-hub-studio`. For continuous development use the first prompt. For a smaller review point use the starter or a single phase. All prompts refer to tracked files so a new chat can pick up the work.
+**For continuous development, copy only the first code block.** It covers all six phases in one goal. Choose the starter or a phase prompt only if you want an earlier stopping point. Use one chat to coordinate changes on `feat/film-hub-studio`.
 
 See OpenAI's [long-running work guide](https://learn.chatgpt.com/docs/long-running-work) for `/goal` usage. The [Studio brief](README.md) defines how to work, the [roadmap](roadmap.md) defines completion and the [verification guide](verification.md) defines the evidence.
 
 ## Full roadmap
 
+The [execution rules](README.md#how-to-run-a-goal) tell the agent how to move between tasks. The [completion checks](roadmap.md#finish-the-chosen-scope) cover all 38 features and the six demonstrations. Each progress update should identify the verified count, remaining gaps and the next action the agent is taking.
+
 ```text
-/goal Implement all 38 selected Film Hub Studio features on feat/film-hub-studio only. Follow AGENTS.md and docs/studio/README.md. Start at the first unverified item in docs/studio/roadmap.md and continue through all six phases. Keep one uploaded file per play, preserve flag football and prove the same workflow with a non-football team. Apply docs/studio/decisions.md and docs/studio/verification.md. Implement, independently verify, record evidence, commit, push and check CI for each completed change. Continue past planning and phase boundaries. Never change main or deploy. Finish when every selected outcome is verified and CI passes, or report a concrete blocker after exhausting independent work.
+/goal Build and verify all 38 selected Film Hub Studio features on feat/film-hub-studio only. Follow AGENTS.md and docs/studio/README.md. Use docs/studio/roadmap.md as the work queue and docs/studio/verification.md for acceptance. All 5 Must and 33 Want items are required. Start coding the first unfinished, unblocked item now. For a fresh start, implement Drill end to end so a saved Serve filter returns exactly Q1 and Q3 in Stats, replay and CSV after reload. Then finish the remaining field types and continue through all 16 groups across customization, presentation, rosters, scouting, player review and playback. Keep one uploaded file per play and support both flag football and a team with no football fields. After each change, test real behavior, get independent review, fix findings, record evidence by ID, commit, push and check CI for that SHA. Immediately begin the next ready item without asking me to continue. Plans, demos, green builds and phase endings are checkpoints. If blocked, try another approach, continue independent work and revisit the gap. Before finishing, audit all 38 IDs, run all six demonstrations and the integrated checks, fix regressions and confirm passing CI on the final pushed SHA. If no authorized work can advance, report the exact blocker and next action with the goal incomplete. Preserve unrelated edits. Never modify main or deploy.
 ```
 
 ## Small first delivery
@@ -60,8 +62,8 @@ Run these in order for the complete plan. When starting later, verify prerequisi
 
 ## Resume the full roadmap
 
-For a paused single-phase effort, reuse that phase's prompt to keep its scope.
+Use this in a fresh chat after an interrupted full run. For a paused single-phase effort, reuse that phase's prompt to keep its scope.
 
 ```text
-/goal Resume the full Film Hub Studio roadmap on feat/film-hub-studio only. Follow AGENTS.md and docs/studio/README.md. Reconcile local changes, Git history, CI and test evidence against docs/studio/roadmap.md. Preserve unrelated edits, address verified regressions and continue from the earliest unfinished selected outcome through Phase 6. Implement and independently test each change, update evidence, commit, push and verify CI. Keep one file per play and both team configurations working. Leave main untouched and do not deploy. Report any genuine blockers without marking unfinished work complete.
+/goal Resume the full 38-feature Film Hub Studio goal on feat/film-hub-studio only. Follow AGENTS.md and the full-run instructions in docs/studio/README.md. Reconcile local changes, upstream commits, CI and evidence in docs/studio/roadmap.md. Preserve partial work and unrelated edits. Reopen regressions and unproven items. Immediately implement the first ready gap and continue through every remaining group without a phase handoff. Test each change against docs/studio/verification.md, get independent review, correct findings, record evidence, commit, push and check CI. Work around blocked items and return to them. Complete only with 38 verified IDs, six passing demonstrations, integrated checks and green CI for the final pushed SHA. If all remaining work is blocked, report the missing prerequisites and exact next steps as incomplete. Leave main untouched and do not deploy.
 ```

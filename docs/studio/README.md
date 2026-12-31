@@ -33,23 +33,38 @@ Use additive, tested changes. Introduce compatibility mappings before changing c
 
 ## How to run a goal
 
+The full goal covers **all 38 selected outcomes in 16 groups**. The first example, every group and each phase are checkpoints. A starter or single-phase prompt narrows the scope only when the user explicitly chooses it. Keep the [feature decisions](decisions.md) intact.
+
 1. Confirm `git branch --show-current` is `feat/film-hub-studio` and the configured upstream is `origin/feat/film-hub-studio`. Protect unrelated edits. If the branch is wrong, switch safely to the existing feature branch before editing. Resolve an unsafe checkout without discarding changes.
 2. Read [AGENTS.md](../../AGENTS.md) and any instructions for the paths involved. Reconcile the requested scope with the roadmap, recent commits, tests and Actions for the pushed commits. Treat a checked item with a regression or missing evidence as unfinished. Reuse working behavior wherever it already meets the criteria.
-3. Pick the earliest incomplete group in scope. Identify the smallest useful change a coach or player can exercise. Write down its expected result and failure cases, then implement through persistence, API and UI as needed. Keep related schema, permissions, translations and tests together.
+3. Pick the earliest unfinished item whose prerequisites are ready. Reproduce the gap or add a failing regression test, then implement the smallest change a coach or player can exercise. Include persistence, API, permissions, UI, translations and tests as applicable. Move from planning into implementation in the same run.
 4. Follow the repository's generator and independent evaluator workflow. Review correctness first, then quality. Fix and retest material findings. Use [verification](verification.md) to choose tests and realistic browser checks.
-5. Check an item only when its whole outcome works. In the same commit, add a short evidence line beneath its group with the relevant IDs, test paths or test names and observed result. Record partial work without checking the item. Update current product docs and the code map when behavior changes.
-6. Commit only verified changes, push only this feature branch and inspect Actions for that SHA. Fix regressions in scope. Use Git history for commit IDs and the run ledger for CI links, remaining risks and the next step. Avoid follow-up commits just to record a commit's own hash.
-7. Continue into the next authorized group without waiting for routine confirmation. If blocked, record the exact missing prerequisite, attempts and next action, then advance independent work in scope. Never mark blocked work complete. Stop at the requested boundary and report evidence, commits, CI and any remaining blockers.
+5. Add evidence beneath the roadmap group in the implementation commit. Update the product guide and code map when behavior changes. Check the ID only after its complete behavior passes review and applicable local checks. Leave partial items open. A passing build, a mock alone or a new control without working behavior cannot establish completion.
+6. Commit verified changes, push only this feature branch and inspect Actions for each pushed SHA. Track pending runs in the run ledger. Continue safe independent work while CI runs. Investigate failed jobs, repair regressions and recheck the corrected commit. A failed or pending required check keeps the affected work open for final acceptance.
+7. After every change, look for the next unfinished item in scope, including gaps in earlier groups. Start it immediately. At each phase boundary in a full run, exercise that phase's demonstration, fix regressions, report verified IDs out of 38 and begin the next ready group. Keep progress updates separate from the final handoff.
+
+### When progress stalls
+
+| Situation | Next action |
+| --- | --- |
+| The first Drill example passes | Keep group 1.1 open. Implement the remaining field types and consistent editing. Continue to season history, access and saved layouts. |
+| A later feature supplies a dependency | Complete participant text support now and integrate roster IDs in 3.1. Test Serve counts now and calculate “Won among serves” in 4.1. Record the later check and revisit it as soon as its dependency lands. |
+| A check fails or an approach stalls | Reproduce it, distinguish baseline issues from regressions, diagnose the cause and try a materially different fix. Re-run the failing case and neighboring behavior. Keep the acceptance criteria intact. |
+| A prerequisite is unavailable | Record the affected IDs, exact gap and attempted recovery. Run available checks and advance other ready items, even in a later phase. For example, phone pairing trouble need not stop roster work. Distinguish emulation from physical-device evidence. |
+| Only CI remains | Wait for active runs and inspect their results. If CI cannot be observed, record the affected SHA and the missing access. Leave that check unresolved. |
+
+Before any full-run handoff, scan all six phases for unchecked items, unresolved evidence or regressions. If any authorized implementation, test, repair or verification can advance the goal, do it now. If every remaining path requires an external change or user decision, report the affected IDs, attempts, exact prerequisite and first action on resume. Keep the goal incomplete. Honor an explicit user pause or change of scope.
 
 ## Resume after an interruption
 
-A fresh chat should be able to resume from this branch and the roadmap alone. Use `git status -sb`, `git log --oneline main..HEAD` and `git diff` to distinguish committed work from local changes. Check for verified local commits awaiting a push and inspect the last pushed run. Reproduce unfinished behavior before replacing any partial implementation.
+A fresh chat should be able to resume from this branch and the roadmap alone. Use `git status -sb`, `git log --oneline main..HEAD`, `git diff` and `git diff --cached` to distinguish committed work from local changes. Compare the upstream with local HEAD. Check for verified local commits awaiting a push and inspect outstanding runs. Reproduce unfinished behavior before replacing any partial implementation. Continue from the first actionable gap without repeating completed phases.
 
 Use this format for a short progress note beneath the relevant roadmap group. Replace the placeholders with actual observations.
 
 ```text
-<IDs> — <partial or verified>. <Test name or path> demonstrated <observable result>.
-Remaining work or blocker, if any — <next reproducible step>.
+<IDs> — <partial or verified>. <Test path and case> expected <result> and observed <result>.
+<Relevant failure or denial case and result>. Review — <verdict or gap>.
+Remaining work, if any — <dependency, attempted recovery and next reproducible step>.
 ```
 
 Keep private data, credentials, footage and machine-specific state out of tracked progress notes.

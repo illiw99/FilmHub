@@ -127,4 +127,17 @@ Start with one choice field called “Drill”. Create it for a team, enter it b
 
 ## Finish the chosen scope
 
-Rerun the affected [verification scenarios](verification.md), reconcile checked items with evidence and report the last pushed SHA, workflow link and any gaps. A full Studio run finishes when all 38 outcomes are verified and the branch checks are accounted for. A phase run finishes at the end of that phase. Leave the feature branch checked out.
+For a full run, compare the verified IDs with the [decision table](decisions.md). Check each ID once, including all 33 Wants. These totals locate gaps even if the group order changes. A phase is only a stopping point when the user requested that phase alone.
+
+| Phase | Required IDs | Running total | Evidence to collect at each checkpoint |
+| --- | ---: | ---: | --- |
+| 1. Customization | 9 | 9 | Reload a saved Serve filter and find Q1 and Q3 only. Keep the flag team's original data intact. Deny an upload-only operator access to another session. |
+| 2. Presentation | 7 | 16 | Present six plays from three sessions. Return to the second occurrence of a repeated play, reconnect the phone and reject revoked control. |
+| 3. Rosters | 7 | 23 | Log a guest without an account. Resolve one of two players wearing 12, undo the match and recover the original text. Retry an import without duplicate updates. |
+| 4. Scouting | 8 | 31 | Verify Trips has two plays out of three, the pass-rate difference is +33.3 percentage points and Won among serves is 1/2. Confirm replay and CSV contain the correct IDs. |
+| 5. Player review | 4 | 35 | Return to a question at four seconds, confirm a tag grants no access and prevent export when consent is withdrawn. |
+| 6. Playback | 3 | 38 | Recover from a failed preview, step through known variable-rate frames and count a hard-linked copy once in physical usage. |
+
+Before declaring a full run complete, have the evaluator check the integrated result against the [verification scenarios](verification.md). Trace every selected ID to working behavior and reproducible evidence. Repeat the six demonstrations on the final candidate, including the two-team workflow, permission failures and media recovery. Reopen any gaps, fix them and rerun affected checks.
+
+Run `bash scripts/format.sh --check` and `bash scripts/check.sh` plus the applicable browser, migration and media checks. Confirm the final implementation is pushed to `origin/feat/film-hub-studio` and the required GitHub Actions checks passed on that exact SHA. Report all six totals, test results, commit hashes, CI links and limitations. Leave the feature branch checked out. Follow the [recovery steps](README.md#when-progress-stalls) for outstanding work.

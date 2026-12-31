@@ -138,10 +138,30 @@ a committed change returned 200 and 409 respectively on retry.
 
 ### 2.1 Organize and teach
 
-- [ ] **B01 Teaching playlists** — Create, name, reorder, persist and remove ordered references to permitted plays. Give each occurrence its own item ID so a repeated play can teach two points. Handle unavailable sources without exposing private metadata or inflating Stats.
-- [ ] **J09 Folders and collections** — Group sessions by week, opponent or tournament. Allow a session in multiple collections. Removing a reference or collection leaves the session and footage intact.
-- [ ] **B09 Quick add from anywhere** — Add a play, selected rows or an existing report result to a playlist without losing focus, filters, scroll or playback context. Show what was added and handle accidental retries.
-- [ ] **B08 Return to the drive** — Visit the original preceding and following plays, then return to the right playlist occurrence and position. Respect session boundaries and authorization. This works even without drive metadata.
+- [x] **B01 Teaching playlists** — Create, name, reorder, persist and remove ordered references to permitted plays. Give each occurrence its own item ID so a repeated play can teach two points. Handle unavailable sources without exposing private metadata or inflating Stats.
+- [x] **J09 Folders and collections** — Group sessions by week, opponent or tournament. Allow a session in multiple collections. Removing a reference or collection leaves the session and footage intact.
+- [x] **B09 Quick add from anywhere** — Add a play, selected rows or an existing report result to a playlist without losing focus, filters, scroll or playback context. Show what was added and handle accidental retries.
+- [x] **B08 Return to the drive** — Visit the original preceding and following plays, then return to the right playlist occurrence and position. Respect session boundaries and authorization. This works even without drive metadata.
+
+**B01, J09, B09, B08 — verified.** `scripts/check-teaching.cjs` added
+the two Trips results, repeated P1 and appended three selected rows.
+Six distinct items from three sessions retained their order after a
+reload. From the second P1 the viewer stepped to P2, then returned
+to that occurrence at three seconds. Retrying after a lost response
+added only one P1. Two collections shared S1. Removing one reference
+and deleting its list left all original positions and the two Trips
+results intact. The rally coach created a separate lesson and watched
+the flag playlist as a German-speaking member with no editing controls.
+
+`backend/tests/test_teaching.py` and `test_account_concurrency.py`
+covered stale edits, permissions, transfers, unavailable sources,
+simultaneous name collisions and idempotent retries. Independent review
+verified phone focus, scroll, filter selection and playback after quick
+add. An open lesson now rechecks sources on focus or media failure.
+Trashing a source removed its title and video, and restoring it brought
+back the same item. Seventeen Enter presses reached item 18 of 32 with the active row in
+view and Next still focused. Repeated clips started at zero.
+Correctness and quality review passed after these corrections.
 
 ### 2.2 Present on two screens
 

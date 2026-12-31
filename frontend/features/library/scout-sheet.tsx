@@ -9,6 +9,7 @@ import {
   useFields,
   type CustomKey,
 } from "../studio/fields";
+import { AddToPlaylist, useTeaching } from "../studio/teaching";
 import ActionIcon from "../../components/action-icon";
 import { EmptyState } from "../../components/content-state";
 import { ReportHelp, revealReportControl } from "./report-tools";
@@ -198,6 +199,9 @@ export default function ScoutSheet({
   allFilms,
 }: Props) {
   const { t, locale } = useLocale();
+  const canPick = useTeaching()?.edit;
+  const [picked, setPicked] = useState<string[]>([]);
+  const marked = films.filter((f) => picked.includes(f.id));
   // Cross-session rows share the session workbook's draft and save lock. A
   // filter can hide a row while its debounce is still pending.
   const { fields, profile, profileFor, terms } = useFields();
@@ -598,6 +602,14 @@ export default function ScoutSheet({
           </div>
         )}
       </header>
+      {canPick && marked.length > 0 && (
+        <div className="teachingKinds">
+          <AddToPlaylist selection films={marked} />
+          <button type="button" className="secondary" onClick={() => setPicked([])}>
+            {t("Clear selection")} · {marked.length}
+          </button>
+        </div>
+      )}
       <div className="scoutGroups" role="group" aria-label={t("Scouting fields")}>
         {columns.map((column) => {
           const label = t(column.label as TranslationKey);
@@ -675,6 +687,30 @@ export default function ScoutSheet({
                   <tr key={film.id} data-error={!!error}>
                     <th scope="row" className="scoutSaveCell">
                       <div className="scoutClip">
+                        {canPick && (
+                          <button
+                            type="button"
+                            className="pickSource"
+                            aria-pressed={picked.includes(film.id)}
+                            title={t("Select for playlist")}
+                            data-pick={film.id}
+                            aria-label={
+                              t("Select for playlist") +
+                              " · " +
+                              terms.position(index + 1, films.length)
+                            }
+                            aria-description={clipName}
+                            onClick={() =>
+                              setPicked(
+                                !picked.includes(film.id)
+                                  ? [...picked, film.id]
+                                  : picked.filter((id) => id !== film.id),
+                              )
+                            }
+                          >
+                            <ActionIcon name={picked.includes(film.id) ? "check" : "addToList"} />
+                          </button>
+                        )}
                         <button
                           className="scoutClipLink"
                           type="button"

@@ -564,7 +564,9 @@ async function templateScenarios(browser, page, flag, [q1, q2, q3]) {
   await button(phone, "Current version").tap();
   await compact.locator("summary").filter({ hasText: "Version 3" }).waitFor();
   await phone.close();
-  const [first, second] = await get(flag, "/api/films");
+  const [first, second] = (await get(flag, "/api/films")).filter(
+    (film) => film.formation === "Trips",
+  );
   await send(flag, "/api/playbook-options", {
     field: "offense_call",
     value: "Flood Right",
@@ -600,7 +602,11 @@ async function templateScenarios(browser, page, flag, [q1, q2, q3]) {
   await watch(flag, first.id);
   await button(flag, "Nächster Spielzug").click();
   await watch(flag, second.id);
-  assert.equal((await get(flag, "/api/films"))[1].offense_call, "FRX");
+  assert.equal(
+    (await get(flag, "/api/films")).find((film) => film.id === second.id)
+      .offense_call,
+    "FRX",
+  );
   console.log(
     "PASS bilingual templates, season labels, retired option, unchanged history, conflicting aliases, call groups, generic rallies and old saved filter",
   );
@@ -609,7 +615,9 @@ async function templateScenarios(browser, page, flag, [q1, q2, q3]) {
 async function staffScenarios(browser) {
   const headers = { Origin: base };
   const manager = await login(browser, "manager");
-  const [p1] = await get(manager, "/api/films");
+  const p1 = (await get(manager, "/api/films")).find(
+    (film) => film.formation === "Trips",
+  );
   const target = p1.game_id;
   const other = await (
     await manager.request.post(api + "/api/games", {
@@ -962,7 +970,9 @@ async function workspaceScenarios(browser) {
 async function personalScenarios(browser) {
   const page = await login(browser, "flag");
   const other = await login(browser, "manager");
-  const [first, second, third] = await get(page, "/api/films");
+  const [first, second, third] = (await get(page, "/api/films")).filter(
+    (f) => f.formation === "Trips" || f.formation === "Bunch",
+  );
   // A prior scenario may have finished on either clip. Start a new watch event.
   const resumeTarget =
     (await get(page, "/api/me/desk")).last === second.id ? first : second;
@@ -1193,6 +1203,19 @@ async function personalScenarios(browser) {
   );
 }
 
+async function teachingScenarios(browser) {
+  await require("./check-teaching.cjs")(browser, {
+    api,
+    base,
+    login,
+    get,
+    button,
+    combo,
+    watch,
+    fits,
+  });
+}
+
 async function run(browser) {
   const page = await login(browser, "coach");
   const [q1, q2, q3] = await get(page, "/api/films");
@@ -1298,7 +1321,9 @@ async function run(browser) {
     (await flag.request.get(api + "/api/films/" + q1.id + "/video")).status(),
     404,
   );
-  const [p1] = await get(flag, "/api/films");
+  const p1 = (await get(flag, "/api/films")).find(
+    (film) => film.formation === "Trips",
+  );
   await flag.goto(base + "/sessions/" + p1.game_id + "?view=stats");
   await flag
     .getByRole("button", { name: /Formations \/ motions: Trips, 2 clips/ })
@@ -1309,6 +1334,7 @@ async function run(browser) {
   await templateScenarios(browser, page, flag, [q1, q2, q3]);
   await Promise.all([page.close(), flag.close(), mobile.close()]);
   await personalScenarios(browser);
+  await teachingScenarios(browser);
   await staffScenarios(browser);
   await workspaceScenarios(browser);
   assert.deepEqual(errors, []);

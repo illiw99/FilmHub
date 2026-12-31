@@ -1,4 +1,5 @@
 "use client";
+import { AddToPlaylist, TeachingRoom, TeachingButton } from "../features/studio/teaching";
 import { usePrivateDesk } from "../features/studio/private-desk";
 import { fieldKey } from "../lib/play-fields";
 import { allowedLocation, resolveWorkspace, WorkspaceContext } from "../features/studio/workspaces";
@@ -2361,6 +2362,7 @@ function FilmRoom({
             >
               {libraryTab === "games" && (
                 <>
+                  <TeachingButton />
                   {lastWatched && (
                     <button
                       type="button"
@@ -3151,6 +3153,7 @@ function FilmRoom({
                     onClear={clearClipFilters}
                     resultCount={visiblePlays.length}
                   >
+                    {currentFilm && <AddToPlaylist compact films={[currentFilm]} />}
                     <ColumnPicker
                       columns={optionalColumns}
                       visible={visibleColumns}
@@ -3400,7 +3403,26 @@ function FilmRoom({
   );
   return (
     <WorkspaceContext.Provider value={workspace}>
-      <FieldContext.Provider value={fieldCatalog}>{room}</FieldContext.Provider>
+      <FieldContext.Provider value={fieldCatalog}>
+        <TeachingRoom
+          owner={ownerKey}
+          api={api}
+          films={films}
+          games={games}
+          enabled={
+            !!identity?.role &&
+            !identity.staff_access &&
+            !accountPage &&
+            !focusedEntry &&
+            !switching
+          }
+          edit={coach}
+          openSession={selectGame}
+          refreshSources={load}
+        >
+          {room}
+        </TeachingRoom>
+      </FieldContext.Provider>
     </WorkspaceContext.Provider>
   );
 }

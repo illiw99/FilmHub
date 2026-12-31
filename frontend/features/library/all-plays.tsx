@@ -1,4 +1,5 @@
 "use client";
+import { AddToPlaylist } from "../studio/teaching";
 import type { PersonalDesk } from "../studio/private-desk";
 import { PrivateFilters } from "../studio/private-controls";
 import { useWorkspace } from "../studio/workspaces";
@@ -139,6 +140,7 @@ export default function AllPlays({
         {clipName(selected)}
       </h3>
       <div className="playTitleMeta">
+        <AddToPlaylist compact films={[selected]} />
         <small className="playPosition" aria-label={positionLabel} title={positionLabel}>
           {selectedIndex + 1} / {visible.length}
         </small>

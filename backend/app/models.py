@@ -164,6 +164,41 @@ class TeamTemplate(Base):
 TEAM_CONTENT = (Game, Film, PlayPreset, PlaybookOption, FilterPreset, PlayField, TeamTemplate)
 
 
+class TeachingBoard(Base):
+    # Unlike transferable TEAM_CONTENT, a teaching catalog stays with its original team.
+    __tablename__ = "teaching_boards"
+    __table_args__ = (
+        CheckConstraint("kind IN ('playlist','collection')", name="ck_teaching_board_kind"),
+        CheckConstraint("revision >= 1", name="ck_teaching_board_revision"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    team_id: Mapped[str] = mapped_column(ForeignKey("teams.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(10))
+    # Deletion clears the name and all links but reserves the client-issued ID against retries.
+    name: Mapped[str | None] = mapped_column(String(120))
+    revision: Mapped[int] = mapped_column(Integer)
+
+
+class TeachingItem(Base):
+    __tablename__ = "teaching_items"
+    __table_args__ = (
+        CheckConstraint("position BETWEEN 0 AND 499", name="ck_teaching_position"),
+        CheckConstraint("film_id IS NULL OR game_id IS NULL", name="ck_teaching_source"),
+        UniqueConstraint("board_id", "position", name="uq_teaching_position"),
+        UniqueConstraint("board_id", "game_id", name="uq_teaching_session"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    board_id: Mapped[str] = mapped_column(ForeignKey("teaching_boards.id", ondelete="CASCADE"))
+    # A missing position means removed. A missing source keeps its place as unavailable.
+    position: Mapped[int | None] = mapped_column(Integer)
+    film_id: Mapped[str | None] = mapped_column(
+        ForeignKey("films.id", ondelete="SET NULL"), index=True
+    )
+    game_id: Mapped[str | None] = mapped_column(
+        ForeignKey("games.id", ondelete="SET NULL"), index=True
+    )
+
+
 class Clip(Base):
     __tablename__ = "clips"
     __table_args__ = (

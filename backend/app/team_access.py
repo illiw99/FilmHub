@@ -23,21 +23,31 @@ from .models import (
     Game,
     PlayField,
     TeamTemplate,
+    TeachingBoard,
+    TeachingItem,
     PlayPreset,
     PlaybookOption,
     FilterPreset,
     outside_session_trash,
 )
 
+SCOPED_RECORDS = (*TEAM_CONTENT, TeachingBoard)
+
 
 @event.listens_for(Session, "do_orm_execute")
 def scope_reads(state):
     team = state.session.info.get("team_id")
     if team:
-        for model in TEAM_CONTENT:
+        for model in SCOPED_RECORDS:
             state.statement = state.statement.options(
                 with_loader_criteria(model, model.team_id == team, include_aliases=True)
             )
+        boards = select(TeachingBoard.id).where(TeachingBoard.team_id == team).correlate(None)
+        state.statement = state.statement.options(
+            with_loader_criteria(
+                TeachingItem, TeachingItem.board_id.in_(boards), include_aliases=True
+            )
+        )
 
         if not state.session.info.get("session_trash"):
             state.statement = state.statement.options(
@@ -64,10 +74,10 @@ def scope_writes(db, context, instances):
     team = db.info.get("team_id")
     if team:
         for obj in db.new:
-            if isinstance(obj, TEAM_CONTENT):
+            if isinstance(obj, SCOPED_RECORDS):
                 obj.team_id = team
         for obj in db.dirty:
-            if isinstance(obj, TEAM_CONTENT) and obj.team_id != team:
+            if isinstance(obj, SCOPED_RECORDS) and obj.team_id != team:
                 raise HTTPException(404, "Record not found.")
         scope = db.info.get("staff_access")
         if scope is not None:
@@ -96,7 +106,7 @@ def configuration_db(
     return scoped_db(request, user, db, session_trash=False, exclusive=True)
 
 
-def scoped_db(request, user, db, *, session_trash, exclusive=False, private=False):
+def scoped_db(request, user, db, *, session_trash, exclusive=False, verify_session=False):
     if not user.team_id:
         raise HTTPException(403, "Team membership required.")
     writing = request.method not in {"GET", "HEAD", "OPTIONS"}
@@ -106,7 +116,7 @@ def scoped_db(request, user, db, *, session_trash, exclusive=False, private=Fals
     exclusive = exclusive or session_trash
     # A player may be narrowed from full access to an empty scope between
     # authentication and this request. Recheck under the same lock as grants.
-    recheck = user.mode == "accounts" and (private or writing or user.role == "player")
+    recheck = user.mode == "accounts" and (verify_session or writing or user.role == "player")
     if recheck and not exclusive:
         team = lock_team_for_reference(db, user.team_id)
     else:
@@ -119,7 +129,7 @@ def scoped_db(request, user, db, *, session_trash, exclusive=False, private=Fals
     if recheck:
         if not team:
             raise HTTPException(409, "Active team changed. Reload Film Hub.")
-        if private or (writing and user.staff_access is not None):
+        if verify_session or (writing and user.staff_access is not None):
             lock_selection(db, request, user)
         if user.role == "manager":
             lock_club_grant(db, user, team)

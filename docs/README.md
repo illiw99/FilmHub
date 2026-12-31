@@ -84,6 +84,31 @@ and save under the new season. A saved season copy is read-only. Retired
 choices remain readable and filterable. **Previous version** shows earlier
 settings without changing the current setup or the recorded values.
 
+## Teaching with existing clips
+
+Open **Sessions → Playlists and collections**. Coaches and club managers
+can create and edit lists. Team members can play them. Session-limited
+staff stay in the assigned library.
+
+- Use **Collections** to group sessions by week, opponent or tournament.
+  Add the same session to several collections. Select its name to open it.
+- Use **Playlists** to arrange up to 500 clips in teaching order. Choose
+  **New playlist**, give it a name and add source clips. Each addition
+  has its own place, even when the same play comes up twice. Use the
+  arrows to move an item or the × to remove just that occurrence.
+- Choose **Add to playlist** beside the clip controls or a report count.
+  In **Breakdown**, use the list icon on each row, then **Add selected to
+  playlist**. Check the titles and destination before adding. If the
+  response is interrupted, **Retry** checks the same addition.
+- Choose **Original sequence** to review neighboring clips in the same
+  session. **Return to playlist** restores the lesson item and video time.
+  Ungrouped clips have no source session to browse.
+
+Lists point to the existing clips and sessions. Removing an item or
+deleting a list leaves footage, session order and Stats intact. A hidden
+source shows as **Source unavailable**. Restoring a trashed session on
+the same team brings back its references.
+
 ## 1. Make the game library easy to scan
 
 Show the active team, a compact list of recent sessions and one primary action, **＋** (New session). Each row shows the session title, date, optional week and an aligned session type. Leave clip totals out of this list; show processing and failure notices when needed. Put search at the top, filters behind a filter button, and team and user administration under **My profile** (the photo or initials in the upper right).

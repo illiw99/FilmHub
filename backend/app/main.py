@@ -62,6 +62,7 @@ from .team_access import configuration_db, get_db, upload_db
 from .staff import router as staff_router
 from .workspaces import router as workspaces_router
 from .desk import router as desk_router
+from .teaching import router as teaching_router
 from .account_models import PersonalDesk
 from .desk_history import forget_last
 from .template_names import check_call_name, check_call_removal
@@ -1222,6 +1223,7 @@ app.include_router(templates_router)
 app.include_router(staff_router)
 app.include_router(workspaces_router)
 app.include_router(desk_router)
+app.include_router(teaching_router)
 app.include_router(filter_preset_router)
 from .session_trash import router as session_trash_router
 

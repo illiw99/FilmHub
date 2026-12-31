@@ -6,6 +6,57 @@ from pathlib import Path
 from sqlalchemy import BigInteger, create_engine, inspect, text
 
 
+def test_teaching_upgrade_repeats_existing_play_without_copying_and_retains_placeholders(tmp_path):
+    import pytest
+
+    url = f"sqlite:///{tmp_path / 'teaching.db'}"
+    env = {**os.environ, "DATABASE_URL": url}
+    backend = Path(__file__).resolve().parents[1]
+
+    def migrate(*args):
+        subprocess.run([sys.executable, "-m", "alembic", *args], cwd=backend, env=env, check=True)
+
+    migrate("upgrade", "0036")
+    engine = create_engine(url)
+    with engine.begin() as db:
+        db.execute(
+            text(
+                "INSERT INTO films (id,title,opponent,notes,filename,content_type,size_bytes,created_at,position) "
+                "VALUES ('old','Old','','','old.mp4','video/mp4',10,'2026-01-01',6)"
+            )
+        )
+    migrate("upgrade", "0037")
+    with engine.begin() as db:
+        db.execute(text("PRAGMA foreign_keys=ON"))
+        assert not db.scalar(text("SELECT count(*) FROM teaching_boards"))
+        db.execute(
+            text(
+                "INSERT INTO teaching_boards (id,team_id,kind,name,revision) "
+                "SELECT 'board',id,'playlist','Practice',1 FROM teams"
+            )
+        )
+        db.execute(
+            text(
+                "INSERT INTO teaching_items (id,board_id,position,film_id) "
+                "VALUES ('a','board',0,'old'),('b','board',1,'old')"
+            )
+        )
+        assert db.execute(text("SELECT id,position FROM films")).one() == ("old", 6)
+        db.execute(text("DELETE FROM films WHERE id='old'"))
+        assert db.execute(
+            text("SELECT id,film_id FROM teaching_items ORDER BY position")
+        ).all() == [("a", None), ("b", None)]
+    with pytest.raises(subprocess.CalledProcessError):
+        migrate("downgrade", "0036")
+    with engine.begin() as db:
+        db.execute(text("PRAGMA foreign_keys=ON"))
+        db.execute(text("DELETE FROM teaching_boards"))
+        assert not db.scalar(text("SELECT count(*) FROM teaching_items"))
+    migrate("downgrade", "0036")
+    assert "teaching_items" not in inspect(engine).get_table_names()
+    engine.dispose()
+
+
 def test_desk_upgrade_preserves_team_settings_and_deletion_clears_private_data(tmp_path):
     import pytest
 

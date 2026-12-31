@@ -1,3 +1,5 @@
+import { AddToPlaylist } from "../studio/teaching";
+import { gameOrder } from "./session-labels";
 import { useWorkspace } from "../studio/workspaces";
 import { useExportCheck } from "../studio/access";
 import type { Profile } from "../studio/templates";
@@ -760,22 +762,44 @@ export default function GameStats({
                     {values.map((count, index) => (
                       <td key={columns[index].id}>
                         {count ? (
-                          <button
-                            aria-label={cellAria(
-                              rowLabel,
-                              count,
-                              totals[index],
-                              sessionNames.get(columns[index].id) ?? columns[index].title,
-                            )}
-                            onClick={() =>
-                              onSelect(columns[index].id, { field, value: label, unit })
-                            }
-                          >
-                            {metric(count, totals[index])}
-                            <span>
-                              {cellText(count, totals[index])} <span aria-hidden="true">›</span>
-                            </span>
-                          </button>
+                          <>
+                            <button
+                              aria-label={cellAria(
+                                rowLabel,
+                                count,
+                                totals[index],
+                                sessionNames.get(columns[index].id) ?? columns[index].title,
+                              )}
+                              onClick={() =>
+                                onSelect(columns[index].id, { field, value: label, unit })
+                              }
+                            >
+                              {metric(count, totals[index])}
+                              <span>
+                                {cellText(count, totals[index])} <span aria-hidden="true">›</span>
+                              </span>
+                            </button>
+                            <AddToPlaylist
+                              title={
+                                columns.length > 1
+                                  ? rowLabel + " · " + columnName(columns[index])
+                                  : rowLabel
+                              }
+                              films={() =>
+                                films
+                                  .filter(
+                                    (f) =>
+                                      f.game_id === columns[index].id &&
+                                      matchesStat(
+                                        f,
+                                        { field, value: label, unit },
+                                        profileFor(f.game_id),
+                                      ),
+                                  )
+                                  .sort(gameOrder)
+                              }
+                            />
+                          </>
                         ) : (
                           "0"
                         )}

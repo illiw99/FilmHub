@@ -94,7 +94,7 @@ def fixtures(directory):
     from app.db import SessionLocal
     from app.models import Film
 
-    for number, color in enumerate(("red", "green", "blue", "yellow"), 1):
+    for number, color in enumerate(("red", "green", "blue", "yellow", "violet", "orange"), 1):
         subprocess.run(
             [
                 FFMPEG_PATH,
@@ -129,7 +129,21 @@ def fixtures(directory):
                 .raise_for_status()
                 .json()
             )
-            for number in range(1, 4):
+            numbers = (1, 2, 3, 5, 6) if user == "flag" else (1, 2, 3)
+            for number in numbers:
+                if number in (5, 6):
+                    game = (
+                        client.post(
+                            "/api/games",
+                            json={
+                                "title": "District week" if number == 5 else "Tournament",
+                                "session_type": "training",
+                                "season": "2026",
+                            },
+                        )
+                        .raise_for_status()
+                        .json()
+                    )
                 video = directory / f"{number}.webm"
                 play = (
                     client.post(
@@ -146,7 +160,7 @@ def fixtures(directory):
                 # Exercise the supported original-WebM streaming path without a running worker.
                 with SessionLocal.begin() as db:
                     db.get(Film, play["id"]).status = "original"
-                if user == "flag":
+                if user == "flag" and number <= 3:
                     client.patch(
                         "/api/films/" + play["id"],
                         json={

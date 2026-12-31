@@ -16,7 +16,7 @@ from . import config
 from .account_models import Membership, OrganizationAdmin, Team
 from .accounts import Identity, account_mode, audit, identity
 from .db import get_db
-from .models import Clip, Comment, DrawingScene, Film, Game
+from .models import Clip, Comment, DrawingScene, Film, Game, TeachingBoard, TeachingItem
 from .organizations import organization
 from .team_memberships import lock_selection
 from .staff_access import revoke_assignments
@@ -138,6 +138,30 @@ def copy_session(db, game, scope, destination, undo):
     return new_id, len(films)
 
 
+def detach_teaching(db: Session, team_id: str, game_id: str):
+    # Moving a session permanently severs teaching references, even if a later
+    # transfer returns the same source IDs. Nothing from a lesson follows film.
+    boards = select(TeachingBoard.id).where(TeachingBoard.team_id == team_id)
+    films = select(Film.id).where(Film.team_id == team_id, Film.game_id == game_id)
+    affected = set(
+        db.scalars(
+            update(TeachingItem)
+            .where(
+                TeachingItem.board_id.in_(boards),
+                (TeachingItem.game_id == game_id) | TeachingItem.film_id.in_(films),
+            )
+            .values(film_id=None, game_id=None)
+            .returning(TeachingItem.board_id)
+        )
+    )
+    if affected:
+        db.execute(
+            update(TeachingBoard)
+            .where(TeachingBoard.team_id == team_id, TeachingBoard.id.in_(affected))
+            .values(revision=TeachingBoard.revision + 1)
+        )
+
+
 @router.post("/transfer")
 def transfer_session(
     game_id: str,
@@ -185,6 +209,7 @@ def transfer_session(
             else:
                 result = game_id
                 revoke_assignments(db, actor.team_id, game_id)
+                detach_teaching(db, actor.team_id, game_id)
                 db.execute(
                     update(Game)
                     .where(Game.id == game_id, Game.team_id == actor.team_id)

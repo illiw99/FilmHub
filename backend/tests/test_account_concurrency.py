@@ -1124,3 +1124,58 @@ def test_private_desk_first_write_and_concurrent_watch_invalidation(app_clients)
             deleted.set()
         assert pending.result(timeout=10).status_code == 409
     assert first.get(path).json() == {**saved, "last": None, "revision": 2}
+
+
+def test_concurrent_playlist_retries_and_competing_edits(app_clients):
+    from app.models import Film, TeachingItem
+    from test_teaching import PATH, board, item, put
+
+    _, sessions, first, second, _, _ = app_clients
+    with sessions.begin() as db:
+        db.add(
+            Film(
+                id="play",
+                title="Clip",
+                filename="clip.webm",
+                content_type="video/webm",
+                size_bytes=1,
+                status="original",
+                position=9,
+            )
+        )
+    initial = board("play")
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        # Two deliveries of the same create request result in a single occurrence.
+        attempts = [pool.submit(put, client, initial) for client in (first, second)]
+        for job in attempts:
+            response = job.result(timeout=10)
+            assert response.status_code == 200 and response.json() == {**initial, "revision": 1}
+        saved = first.get(PATH).json()[0]
+        edits = [{**saved, "items": [*saved["items"], item("play")]} for _ in range(2)]
+        writes = [
+            pool.submit(put, client, change) for client, change in zip((first, second), edits)
+        ]
+        results = [job.result(timeout=10) for job in writes]
+    assert sorted(result.status_code for result in results) == [200, 409]
+    winner = next(result.json() for result in results if result.status_code == 200)
+    assert first.get(PATH).json() == second.get(PATH).json() == [winner]
+    assert winner["revision"] == 2 and {**winner, "revision": 1} in edits
+    assert put(second, {**winner, "revision": 1}).json() == winner
+    with sessions() as db:
+        assert db.get(Film, "play").position == 9
+        assert len(db.scalars(select(TeachingItem)).all()) == 2
+
+
+def test_competing_playlist_names_have_one_winner(app_clients):
+    from test_teaching import PATH, board, put
+
+    _, _, first, second, _, _ = app_clients
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        requests = [
+            pool.submit(put, first, board(name="Straße Café")),
+            pool.submit(put, second, board(name="STRASSE  CAFE\u0301")),
+        ]
+        results = [job.result(timeout=10) for job in requests]
+    assert sorted(result.status_code for result in results) == [200, 409]
+    winner = next(result.json() for result in results if result.status_code == 200)
+    assert first.get(PATH).json() == second.get(PATH).json() == [winner]

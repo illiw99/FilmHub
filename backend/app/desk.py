@@ -103,7 +103,7 @@ def private_db(
     if request.method == "PUT" and request.headers.get("X-Filmhub-Team") != actor.team_id:
         raise HTTPException(409, "Active team changed. Reload Film Hub.")
     # The account lock serializes two devices even before the first desk row exists.
-    return scoped_db(request, actor, db, session_trash=False, private=True)
+    return scoped_db(request, actor, db, session_trash=False, verify_session=True)
 
 
 def read_desk(db: Session, actor: Identity):

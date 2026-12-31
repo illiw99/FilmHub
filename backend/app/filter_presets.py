@@ -1,6 +1,6 @@
 """Team filter presets. Personal filters are never synchronized to this API."""
 
-from typing import Annotated, Literal
+from typing import Annotated, Literal, get_args
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -26,6 +26,7 @@ FieldName = Literal[
     "motion",
     "side",
     "offense_call",
+    "defense_call",
     "modifier",
     "result",
     "quarterback",
@@ -46,7 +47,7 @@ class ClipFilters(BaseModel, extra="forbid"):
     query: str = Field(max_length=4000)
     fields: dict[FieldName, Annotated[str, Field(max_length=4000)]]
     custom_fields: FieldFilters = Field(default_factory=dict, exclude_if=lambda fields: not fields)
-    exact: list[FieldName] = Field(max_length=22)
+    exact: list[FieldName] = Field(max_length=len(get_args(FieldName)))
     group: Literal["General", "Offense", "Defense"]
     sessions: list[SessionId] = Field(max_length=2000)
     type: Literal["", "match", "training", "camp", "scout", "other"]
@@ -109,9 +110,10 @@ def update_preset(preset_id: str, payload: UpdatePreset, db: Session = Depends(g
         and "custom_fields" in preset.filters
     ):
         filters["custom_fields"] = preset.filters["custom_fields"]
-    preset.name = payload.name
-    preset.filters = filters
-    preset.revision += 1
+    if preset.name != payload.name or preset.filters != filters:
+        preset.name = payload.name
+        preset.filters = filters
+        preset.revision += 1
     result = PresetOut.model_validate(preset)
     db.commit()
     return result

@@ -59,7 +59,7 @@ from .accounts import (
 )
 from .avatars import router as avatar_router
 from .team_access import get_db
-from .play_fields import FieldPatch, router as play_fields_router, validate_values
+from .play_fields import FieldPatch, FieldValue, router as play_fields_router, validate_values
 
 
 def coach(user: Identity = Depends(identity)):
@@ -113,7 +113,7 @@ class FilmOut(BaseModel):
     result: str
     pass_outcome: Literal["complete", "incomplete", "intercepted", "non_attempt"] | None
     scout: dict[str, str]
-    custom_fields: dict[str, str]
+    custom_fields: dict[str, FieldValue]
     tags: list[str]
     comment: str
     size_bytes: int
@@ -346,6 +346,8 @@ class PlaybookOptionInput(BaseModel):
         "formation",
         "motion",
         "offense_call",
+        "defense_call",
+        "coverage",
         "modifier",
         "result",
         "quarterback",
@@ -633,7 +635,8 @@ def update_film_metadata(
     changes = {}
     for key, value in values.items():
         if key in {"scout", "custom_fields"}:
-            updated = dict(getattr(film, key))
+            original = getattr(film, key)
+            updated = dict(original)
             # Legacy scout values clear with ""; typed values only clear with null.
             unset = "" if key == "scout" else None
             for field, new_value in value.items():
@@ -645,12 +648,13 @@ def update_film_metadata(
                     updated.pop(field, None)
                 else:
                     updated[field] = new_value
-            setattr(film, key, updated)
+            if updated != original:
+                setattr(film, key, updated)
             continue
         before = getattr(film, key)
         if before != value:
             changes[key] = {"before": before, "after": value}
-        setattr(film, key, value)
+            setattr(film, key, value)
     if changes:
         audit(
             db,

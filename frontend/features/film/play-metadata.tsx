@@ -170,6 +170,10 @@ export default function PlayMetadata({
     else next[key] = value;
     latestDraft.current = Object.keys(next).length ? next : undefined;
     onDraftChange(latestDraft.current);
+    // Reverting the last edit drops the draft, so there is no later autosave
+    // to clear its error. A new edit also supersedes any failed reset action.
+    setError("");
+    setResetFailed(false);
     setSaveState(latestDraft.current || saving.current ? "saving" : "saved");
   }
   function fixed(field: PlayChoiceField, label: TranslationKey, className?: string) {
@@ -189,8 +193,10 @@ export default function PlayMetadata({
     for (const [key, raw] of Object.entries(snapshot)) {
       if (raw === undefined) continue;
       const value = raw.trim();
-      if (customKey(key)) patchCustom(fields, key, value);
-      else if (key in scoutLabels) scout[key as keyof ScoutData] = value;
+      if (customKey(key)) {
+        if (!patchCustom(fields, key, value, teamFields))
+          throw new Error(t("Enter a valid number or clear the field."));
+      } else if (key in scoutLabels) scout[key as keyof ScoutData] = value;
       else if (key === "down" || key === "distance") fields[key] = value ? Number(value) : null;
       else if (key === "result") Object.assign(fields, resultPatch(film, value));
       else if (key === "tags")
@@ -577,21 +583,13 @@ export default function PlayMetadata({
               <h3>{t("Defense")}</h3>
               <div className="playMetadataFields">
                 {choice("alignment")}
+                {choice("defense_call")}
+                {choice("coverage")}
                 {choice("blitz")}
                 {choice("assignment")}
                 {resultSection === "Defense" && choice("result")}
                 {comment("defense_note")}
               </div>
-              {film.defense_call && (
-                <p className="scoutFact">
-                  {t("D# Call")}: {film.defense_call}
-                </p>
-              )}
-              {film.scout.coverage && (
-                <p className="scoutFact">
-                  {t("Coverage")}: {film.scout.coverage}
-                </p>
-              )}
               {canManageOptions && (
                 <p className="choiceHint">
                   {t("Type a new choice and press Enter to add it to the playbook.")}

@@ -25,6 +25,7 @@ export type FilterField =
   | "distance"
   | "formation"
   | "offense_call"
+  | "defense_call"
   | "result"
   | "comment"
   | keyof ScoutData;
@@ -51,6 +52,8 @@ export const filterGroups: Record<PlayGroup, [FilterField, TranslationKey][]> = 
   ],
   Defense: [
     ["alignment", "Alignment"],
+    ["defense_call", "D# Call"],
+    ["coverage", "Coverage"],
     ["blitz", "Blitz"],
     ["assignment", "Assignment"],
     ["defense_note", "Defense comment"],
@@ -67,6 +70,7 @@ export function filterValue(film: Film, field: FilterField): string {
   if (
     field === "formation" ||
     field === "offense_call" ||
+    field === "defense_call" ||
     field === "result" ||
     field === "comment"
   )
@@ -236,10 +240,10 @@ export function PlayFilters({
               teamFields.map((field) => (
                 <TeamFieldControl
                   key={field.id}
-                  filter
+                  filterFilms={films}
                   field={field}
-                  value={custom[field.id] ?? ""}
-                  onChange={(value) => setCustom(setCustomValue(custom, field.id, value))}
+                  value={String(custom[field.id] ?? "")}
+                  onChange={(value) => setCustom(setCustomValue(custom, field.id, value, field))}
                 />
               ))}
             {filterGroups[group].map(([field, label]) => {

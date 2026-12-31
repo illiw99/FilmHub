@@ -313,7 +313,14 @@ export default function ScoutSheet({
     const patch: Record<string, unknown> = {};
     for (const [field, raw] of Object.entries(draft) as [DraftField, string][]) {
       if (customKey(field)) {
-        patchCustom(patch, field, raw);
+        if (!patchCustom(patch, field, raw, fields)) {
+          setErrors((all) => ({
+            ...all,
+            [film.id]: t("Enter a valid number or clear the field."),
+          }));
+          blockedRows.current.add(film.id);
+          return;
+        }
         continue;
       }
       if (
@@ -501,6 +508,7 @@ export default function ScoutSheet({
         if (
           !(
             control instanceof HTMLInputElement ||
+            control instanceof HTMLTextAreaElement ||
             control instanceof HTMLSelectElement ||
             (control instanceof HTMLButtonElement && control.closest(".segments"))
           )
@@ -513,7 +521,7 @@ export default function ScoutSheet({
         if (next instanceof HTMLTableRowElement && index !== undefined) {
           const input = next.cells[index]?.querySelector<
             HTMLInputElement | HTMLButtonElement | HTMLSelectElement
-          >("input, select, .segments button[aria-pressed=true], .segments button");
+          >("input, select, textarea, .segments button[aria-pressed=true], .segments button");
           if (input && !input.disabled) {
             event.preventDefault();
             input.focus();

@@ -249,3 +249,156 @@ def test_team_merge_preserves_distinct_definitions_and_values(accounts):
     assert client.get(FIELDS).json() == [drill]
     assert client.get("/api/films").json()[0]["custom_fields"] == values
     assert client.get(PRESETS).json()[0]["filters"]["custom_fields"] == values
+
+
+def typed_columns(client):
+    fields = {}
+    for kind, label in [
+        ("number", "Höhe"),
+        ("checkbox", "Reviewed"),
+        ("participant", "Setter"),
+        ("text", "Notes"),
+    ]:
+        response = client.post(FIELDS, json={"kind": kind, "label": label}, headers=ORIGIN)
+        assert response.status_code == 201, response.text
+        field = response.json()
+        assert field["kind"] == kind and field["options"] == []
+        fields[kind] = field["id"]
+    return fields
+
+
+def test_typed_values_preserve_false_zero_empty_and_legacy_edits(accounts):
+    client, sessions = accounts
+    login(client, "other")
+    fields = typed_columns(client)
+    number, check, participant, text = (
+        fields[k] for k in ("number", "checkbox", "participant", "text")
+    )
+    path = "/api/films/other-film"
+    source = {
+        number: 0,
+        check: False,
+        participant: "  #12  ",
+        text: '  Übung, "links"\nzweite Zeile ',
+    }
+    expected = {**source, participant: "#12", text: 'Übung, "links"\nzweite Zeile'}
+    assert client.get("/api/films").json()[0]["custom_fields"] == {}
+    saved = client.patch(path, json={"custom_fields": source}, headers=ORIGIN)
+    assert saved.status_code == 200 and saved.json()["custom_fields"] == expected
+    assert type(saved.json()["custom_fields"][number]) is int
+    assert saved.json()["custom_fields"][check] is False
+    # Compare persisted data as well as the response. Boolean false equals numeric
+    # zero in Python, so the equality check on the whole dict would be insufficient.
+    again = client.patch(path, json={"custom_fields": expected}, headers=ORIGIN)
+    assert again.json() == saved.json()
+    with sessions.begin() as db:
+        events = db.scalars(
+            select(Audit).filter_by(target="other-film", action="film.metadata.update")
+        ).all()
+        assert len(events) == 1
+        changes = events[0].details["changes"]
+        assert changes[f"custom_fields.{check}"]["after"] is False
+        film = db.get(Film, "other-film")
+        assert film.custom_fields[check] is False and type(film.custom_fields[number]) is int
+        film.scout = {"retired": "legacy", "receiver": "#12"}
+    patch = {"defense_call": "Box", "scout": {"coverage": "Cover 2", "quarterback": "Sam"}}
+    legacy = client.patch(path, json=patch, headers=ORIGIN).json()
+    assert legacy["custom_fields"] == expected
+    assert legacy["defense_call"] == "Box"
+    assert legacy["scout"] == {**patch["scout"], "retired": "legacy", "receiver": "#12"}
+    for value in (0.5, -12.75, 9007199254740991):
+        changed = client.patch(path, json={"custom_fields": {number: value}}, headers=ORIGIN)
+        assert changed.json()["custom_fields"] == {**expected, number: value}
+        assert client.get("/api/films").json()[0]["custom_fields"][number] == value
+    cleared = client.patch(
+        path, json={"custom_fields": {number: None, participant: None}}, headers=ORIGIN
+    )
+    assert cleared.json()["custom_fields"] == {check: False, text: expected[text]}
+    assert cleared.json()["custom_fields"][check] is False
+    assert cleared.json()["scout"] == legacy["scout"]
+
+
+def test_typed_presets_and_defensive_playbook_choices(accounts):
+    client, _ = accounts
+    login(client, "other")
+    fields = typed_columns(client)
+    values = {
+        fields["checkbox"]: False,
+        fields["number"]: 0,
+        fields["participant"]: "12",
+        fields["text"]: "Übung",
+    }
+    choices = {"coverage": "Cover 2", "defense_call": "Box"}
+    options = "/api/playbook-options"
+    for field, value in choices.items():
+        response = client.post(options, json={"field": field, "value": value}, headers=ORIGIN)
+        assert response.status_code == 200 and response.json()["value"] == value
+    saved = client.get(options).json()
+    assert {o["field"]: o["value"] for o in saved} == choices
+    fixed = {**choices, "distance_band": "Short", "quarterback": "Robin"}
+    preset = {
+        "name": "Defensive calls",
+        "filters": {**FILTERS, "fields": fixed, "exact": list(fixed), "custom_fields": values},
+    }
+    response = client.post(PRESETS, json=preset, headers=ORIGIN)
+    assert response.status_code == 201
+    restored = client.get(PRESETS).json()[0]
+    assert restored["filters"] == preset["filters"]
+    typed = restored["filters"]["custom_fields"]
+    assert typed[fields["checkbox"]] is False and type(typed[fields["number"]]) is int
+    path = PRESETS + "/" + restored["id"]
+    payload = {**preset, "revision": 1}
+    repeated = client.put(path, json=payload, headers=ORIGIN)
+    assert repeated.json() == restored
+    changed = {**values, fields["checkbox"]: True, fields["number"]: -0.5}
+    response = client.put(
+        path,
+        json={**payload, "filters": {**payload["filters"], "custom_fields": changed}},
+        headers=ORIGIN,
+    )
+    assert response.json()["revision"] == 2
+    assert response.json()["filters"]["custom_fields"] == changed
+    login(client)
+    assert client.get(options).json() == []
+    assert client.get(PRESETS).json() == []
+    assert client.delete(options + "/" + saved[0]["id"], headers=ORIGIN).status_code == 404
+
+
+def test_typed_values_reject_wrong_types_out_of_range_and_malformed_filters(accounts):
+    client, sessions = accounts
+    login(client)
+    foreign = create_field(client, kind="number", label="Höhe", options=[])
+    login(client, "other")
+    fields = typed_columns(client)
+    path = "/api/films/other-film"
+    for kind in fields:
+        assert client.post(FIELDS, json={**DRILL, "kind": kind}, headers=ORIGIN).status_code == 422
+    invalid = {
+        "number": [False, True, "0.5", "NaN", 2**53, -(2**53), 1e100],
+        "checkbox": [1, 0, "true", "false", 0.5],
+        "text": [1, True, "", "   ", "a\x00b", "x" * 4001],
+        "participant": [12, False, {"id": "12"}, "x" * 121, "   "],
+    }
+    bad = [{fields[kind]: value} for kind, values in invalid.items() for value in values]
+    bad.append({foreign["id"]: 0})
+    bad.append({f"{index:036d}": False for index in range(501)})
+    for values in bad:
+        mixed = {fields["number"]: 0, fields["checkbox"]: True, **values}
+        response = client.patch(
+            path, json={"custom_fields": mixed, "defense_call": "Changed"}, headers=ORIGIN
+        )
+        assert response.status_code == 422, values
+        preset = {"name": "Bad", "filters": {**FILTERS, "custom_fields": mixed}}
+        assert client.post(PRESETS, json=preset, headers=ORIGIN).status_code == 422, values
+    for literal in ("1e999", "-1e999", "NaN"):
+        response = client.patch(
+            path,
+            content='{"custom_fields":{"' + fields["number"] + '":' + literal + "}}",
+            headers={**ORIGIN, "Content-Type": "application/json"},
+        )
+        assert response.status_code == 422, literal
+    assert client.get(PRESETS).json() == []
+    with sessions() as db:
+        film = db.get(Film, "other-film")
+        assert film.custom_fields == {} and film.defense_call == ""
+        assert not db.scalar(select(Audit).filter_by(target=film.id))

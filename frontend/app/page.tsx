@@ -606,12 +606,10 @@ function FilmRoom({
   );
   const canPrevious = currentIndex > 0;
   const canNext = currentIndex + 1 < visiblePlays.length;
-  const activeClipFilters = [
-    ...Object.values(clipFields),
-    ...clipTerms,
-    clipTag,
-    statFilter,
-  ].filter(Boolean).length;
+  // Zero and false are active conditions. A missing custom key means no filter.
+  const activeClipFilters =
+    Object.keys(customFilters).length > 0 ||
+    [...Object.values(clipFields), ...clipTerms, clipTag, statFilter].some(Boolean);
   const actionFilm = plays.find((film) => film.id === actionFilmId && film.status !== "deleting");
   const uploadKey = uploadStorageKey(draftOwner, gameId);
   function discardUploads() {
@@ -683,7 +681,7 @@ function FilmRoom({
       return (
         (field?.label ?? t("Unavailable field")) +
         ": " +
-        (selection.value ? choiceLabel(field, selection.value) : t("Unlogged"))
+        (selection.value ? choiceLabel(field, selection.value, locale) : t("Unlogged"))
       );
     }
     const label = statLabel(selection);
@@ -990,6 +988,7 @@ function FilmRoom({
     selectedId,
     currentFilm?.id,
     missingSession,
+    activeClipFilters,
   ]);
 
   const reviewView =

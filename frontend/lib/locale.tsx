@@ -2,6 +2,16 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
 const german = {
+  "Field type": "Feldtyp",
+  Choice: "Auswahl",
+  Number: "Zahl",
+  Checkbox: "Kontrollkästchen",
+  Text: "Text",
+  Participant: "Teilnehmer",
+  Yes: "Ja",
+  No: "Nein",
+  "Enter a valid number or clear the field.": "Gib eine gültige Zahl ein oder leere das Feld.",
+  Quarterbacks: "Quarterbacks",
   "Team fields cannot transfer between teams. Export your clips as CSV before clearing those values.":
     "Teamfelder können nicht zwischen Teams übertragen werden. Exportiere deine Clips als CSV, bevor du diese Werte löschst.",
   "Any value": "Alle Werte",

@@ -5,7 +5,16 @@ from unicodedata import normalize
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictInt,
+    StrictFloat,
+    StrictBool,
+    StringConstraints,
+    model_validator,
+)
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -22,8 +31,18 @@ Label = Annotated[
     ),
 ]
 FieldId = Annotated[str, Field(min_length=36, max_length=36, pattern=r"^[0-9a-f-]+$")]
-FieldFilters = Annotated[dict[FieldId, FieldId], Field(max_length=500)]
-FieldPatch = Annotated[dict[FieldId, FieldId | None], Field(max_length=500)]
+FieldKind = Literal["choice", "number", "checkbox", "text", "participant"]
+FieldText = Annotated[
+    str,
+    StringConstraints(
+        strict=True, strip_whitespace=True, min_length=1, max_length=4000, pattern=r"^[^\x00]+$"
+    ),
+]
+# Keep JSON values typed across request validation, storage, presets and responses.
+FieldValue = FieldText | StrictInt | StrictFloat | StrictBool
+FieldFilters = Annotated[dict[FieldId, FieldValue], Field(max_length=500)]
+FieldPatch = Annotated[dict[FieldId, FieldValue | None], Field(max_length=500)]
+MAX_SAFE_NUMBER = 2**53 - 1  # Bound integers to the exact range of browser numbers.
 
 
 def label_key(value: str) -> str:
@@ -32,15 +51,16 @@ def label_key(value: str) -> str:
 
 class CreateField(BaseModel, extra="forbid"):
     label: Label
-    kind: Literal["choice"]
-    options: list[Label] = Field(min_length=1, max_length=100)
+    kind: FieldKind
+    options: list[Label] = Field(default_factory=list, max_length=100)
 
-    @field_validator("options")
-    @classmethod
-    def unique_options(cls, options):
-        if len({label_key(option) for option in options}) != len(options):
+    @model_validator(mode="after")
+    def validate_options(self):
+        if (self.kind == "choice") != bool(self.options):
+            raise ValueError("Only choice fields accept and require options.")
+        if len({label_key(option) for option in self.options}) != len(self.options):
             raise ValueError("Use distinct option names.")
-        return options
+        return self
 
 
 class FieldOption(BaseModel):
@@ -53,11 +73,11 @@ class FieldOut(BaseModel):
     id: str
     version: int
     label: str
-    kind: Literal["choice"]
+    kind: FieldKind
     options: list[FieldOption]
 
 
-def validate_values(db: Session, values: dict[str, str | None]) -> None:
+def validate_values(db: Session, values: dict[str, FieldValue | None]) -> None:
     if not values:
         return
     definitions = {
@@ -67,8 +87,23 @@ def validate_values(db: Session, values: dict[str, str | None]) -> None:
         field = definitions.get(key)
         if not field:
             raise HTTPException(422, "Unknown team field.")
-        if value is not None and not any(option["id"] == value for option in field.options):
-            raise HTTPException(422, "Unknown field option.")
+        if value is None:
+            continue
+        if field.kind == "choice":
+            if not any(option["id"] == value for option in field.options):
+                raise HTTPException(422, "Unknown field option.")
+            continue
+        # bool subclasses int in Python. Never substitute 0/1 for false/true.
+        if field.kind == "number":
+            valid = type(value) in (float, int) and -MAX_SAFE_NUMBER <= value <= MAX_SAFE_NUMBER
+        elif field.kind == "checkbox":
+            valid = type(value) is bool
+        elif field.kind == "participant":
+            valid = isinstance(value, str) and len(value) <= 120
+        else:
+            valid = field.kind == "text" and isinstance(value, str)
+        if not valid:
+            raise HTTPException(422, "Invalid value for this team field.")
 
 
 @router.get("", response_model=list[FieldOut])

@@ -51,3 +51,55 @@
 .studioTools details[open] {
   width: 100%;
 }
+.teamFieldManager select,
+.teamField :is(input, textarea) {
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+}
+.scoutSheet td textarea {
+  min-width: 180px;
+  min-height: 36px;
+  width: 100%;
+  resize: vertical;
+}
+.teamCheckbox {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  align-content: start;
+}
+.teamCheckbox > div,
+.teamCheckbox > div > label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.teamCheckbox > div > label {
+  flex-direction: row;
+  flex-wrap: nowrap;
+  margin: 0;
+  min-height: 36px;
+  cursor: pointer;
+}
+.teamCheckbox > div > label > span {
+  color: var(--theme-text);
+}
+.teamCheckbox > div > label input[type="checkbox"] {
+  min-width: 18px;
+  min-height: 18px;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  padding: 0;
+}
+.teamCheckbox button.secondary {
+  min-height: 32px;
+  font-size: 12px;
+  padding: 4px 6px;
+}
+.scoutSheet td .teamCheckbox {
+  min-width: 148px;
+}

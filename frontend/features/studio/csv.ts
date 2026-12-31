@@ -5,8 +5,9 @@ function safeCell(value: string) {
   return /^\s*[=+@-]|^[\t\r\n]/.test(value) ? "'" + value : value;
 }
 
-export function downloadCsv(name: string, rows: string[][]) {
-  const escape = (value: string) => '"' + safeCell(value).replaceAll('"', '""') + '"';
+export function downloadCsv(name: string, rows: (string | number)[][]) {
+  const escape = (value: string | number) =>
+    '"' + (typeof value === "number" ? String(value) : safeCell(value).replaceAll('"', '""')) + '"';
   const csv = rows.map((row) => row.map(escape).join(",")).join("\r\n");
   const url = URL.createObjectURL(new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" }));
   const link = document.createElement("a");
@@ -55,7 +56,10 @@ export function exportPlays(films: Film[], fields: TeamField[]) {
     ...films.map((film) => [
       ...base.map((key) => String(film[key] ?? "")),
       ...scoutKeys.map((key) => film.scout[key] ?? ""),
-      ...columns.map((field) => choiceLabel(field, film.custom_fields?.[field.id] ?? "")),
+      ...columns.map((field) => {
+        const value = film.custom_fields?.[field.id] ?? "";
+        return typeof value === "number" ? value : choiceLabel(field, value);
+      }),
     ]),
   ]);
 }

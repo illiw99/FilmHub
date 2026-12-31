@@ -31,15 +31,23 @@ The count beside **Columns** shows matching clips / total clips.
 ## Team fields
 
 In the library’s **Clips** tab, a coach can expand **Team fields** and add a
-choice field such as *Drill*. Enter one option per line. Log a value on the
-**General** tab beside the video or in **Breakdown → Overview**. Choosing
-**Unset** clears only that field. Members can edit when the team allows
-statistics editing.
+choice, number, checkbox, text or participant field. For a choice such as
+*Drill*, enter one option per line. Log a value on the **General** tab beside
+the video or in **Breakdown → Overview**. Members can edit when the team
+allows statistics editing.
+
+Enter decimals with a point or comma. **Clear** returns a checkbox to
+**Unset**. Filters and reports count **No**, zero and missing values
+separately. A participant can be a name or number such as *#12*. Entering
+it creates no account or invitation.
 
 Use **Filters → General** to select *Serve*. Save the selection under
 **Filter presets**. **Export clips as CSV** downloads each matching play
 once with its ID, session, order and field values. In session **Stats**,
 choose *Drill* under **Breakdown** and select a count to replay its clips.
+For flag football, edit **D# Call** and **Coverage** on the **Defense** tab
+or in **Breakdown → Situation**. Choose **Quarterbacks** in **Stats** to
+compare the logged names.
 A single session with team-specific values cannot be copied or moved to
 another team. Export the data before deciding whether to clear those values.
 

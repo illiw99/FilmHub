@@ -50,6 +50,7 @@ const reportFields = {
   pass_outcome: "Offensive passing",
   catches: "Catches by receiver",
   receiver: "Receivers",
+  quarterback: "Quarterbacks",
   position: "Receiver positions",
   down: "Downs",
   distance: "Distance to gain",
@@ -91,6 +92,9 @@ function fieldValue(film: Film, field: Field) {
       return film.scout?.[field]?.trim() || "";
   }
 }
+function groupKey(field: Field, value: string) {
+  return customKey(field) ? value : value.toLowerCase();
+}
 function inReport(film: Film, field: Field, unit: Unit) {
   return (
     film.status !== "deleting" &&
@@ -109,7 +113,8 @@ export function matchesStat(film: Film, selection: StatSelection) {
   }
   return (
     inReport(film, selection.field, selection.unit) &&
-    fieldValue(film, selection.field).toLowerCase() === selection.value.toLowerCase()
+    groupKey(selection.field, fieldValue(film, selection.field)) ===
+      groupKey(selection.field, selection.value)
   );
 }
 export function statLabel({ field, value }: Pick<StatSelection, "field" | "value">) {
@@ -124,7 +129,7 @@ function counts(films: Film[], field: Field, unit: Unit) {
   for (const film of films) {
     if (!inReport(film, field, unit)) continue;
     const label = fieldValue(film, field);
-    const key = label.toLowerCase();
+    const key = groupKey(field, label);
     const prior = result.get(key);
     result.set(key, { label: prior?.label ?? label, count: (prior?.count ?? 0) + 1 });
   }
@@ -338,7 +343,7 @@ export default function GameStats({
   const localizedReport = customKey(field) ? reportName : t(reportName as TranslationKey);
   const displayStat = (selection: Pick<StatSelection, "field" | "value">) => {
     if (customKey(selection.field) && selection.value)
-      return choiceLabel(definition, selection.value);
+      return choiceLabel(definition, selection.value, locale);
     const label = statLabel(selection);
     if (!selection.value || selection.field === "pass_outcome" || selection.field === "unit")
       return t(label as TranslationKey);
@@ -375,7 +380,7 @@ export default function GameStats({
   const rankOf = new Map(ranked.map((film, index) => [film.id, index + 1]));
   const trendFor = (key: string) =>
     rowTrend(
-      ranked.filter((film) => fieldValue(film, field).toLowerCase() === key),
+      ranked.filter((film) => groupKey(field, fieldValue(film, field)) === key),
       rankOf,
       ranked.length,
     );
@@ -434,7 +439,9 @@ export default function GameStats({
       ],
       ...rows.map(({ label, values }) => [
         customKey(field) && label
-          ? choiceLabel(definition, label)
+          ? definition?.kind === "number"
+            ? Number(label)
+            : choiceLabel(definition, label)
           : statLabel({ field, value: label }),
         ...cells(values),
       ]),

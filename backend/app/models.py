@@ -70,7 +70,9 @@ class Film(Base):
     defense_call: Mapped[str] = mapped_column(String(120), default="", server_default="")
     result: Mapped[str] = mapped_column(String(120), default="", server_default="")
     pass_outcome: Mapped[str | None] = mapped_column(String(20), nullable=True)
-    custom_fields: Mapped[dict[str, str]] = mapped_column(JSON, default=dict, server_default="{}")
+    custom_fields: Mapped[dict[str, str | int | float | bool]] = mapped_column(
+        JSON, default=dict, server_default="{}"
+    )
     scout: Mapped[dict[str, str]] = mapped_column(JSON, default=dict, server_default="{}")
     tags: Mapped[list[str]] = mapped_column(JSON, default=list, server_default="[]")
     comment: Mapped[str] = mapped_column(Text, default="", server_default="")

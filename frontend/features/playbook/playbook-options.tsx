@@ -14,6 +14,8 @@ export const optionFields = [
   ["receiver", "Receiver"],
   ["position", "Position"],
   ["alignment", "Alignment"],
+  ["defense_call", "D# Call"],
+  ["coverage", "Coverage"],
   ["blitz", "Blitz"],
   ["assignment", "Assignment"],
 ] as const;

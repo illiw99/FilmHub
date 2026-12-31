@@ -22,7 +22,7 @@ Work in order within the chosen [goal](goals.md). Each numbered group may take s
 Start with one choice field called “Drill”. Create it for a team, enter it beside a video, edit it in Breakdown, reload, filter, save the filter, count the matches, replay them and export the values. Prove team isolation and old-client compatibility before expanding the field types.
 
 - [ ] **A02 Team-defined columns · Must** — Support choice, number (including decimals), checkbox, text and participant fields. Use stable IDs, team-scoped definitions, validation and distinct unset, false and zero values. Support current participant text first, then connect roster IDs in 3.1.
-- [ ] **G01 Consistent fields** — Use the same values and permissions across the logger, Breakdown, filters, saved views, Stats and CSV. Specifically exercise editing defensive call and coverage beside video and grouping by quarterback. Preserve unknown historical values on unrelated edits.
+- [x] **G01 Consistent fields** — Use the same values and permissions across the logger, Breakdown, filters, saved views, Stats and CSV. Specifically exercise editing defensive call and coverage beside video and grouping by quarterback. Preserve unknown historical values on unrelated edits.
 
 **A02, G01 — partial.** The choice checkpoint passed independent review.
 `scripts/check-studio.py` with the production build, Chromium and original
@@ -37,8 +37,18 @@ play IDs distinct from a team column named id.
 patches and presets, 422 with no partial changes, denied member edits,
 transfer conflicts and trash restoration. The 0031 upgrade in
 `backend/tests/test_migrations.py` preserved comments, drawings, a saved
-filter and unknown scout values. Remaining checks include typed fields,
-defensive edits, quarterback grouping and the roster links in 3.1.
+filter and unknown scout values.
+
+**G01 — verified. A02 — participant text verified, roster IDs due in 3.1.**
+`scripts/check-studio.cjs` logged D# Call and Coverage beside flag film,
+preserved the old receiver and replayed P1 by quarterback. On the other
+team, the saved zero and false conditions returned only Q1, the 0.5 group
+replayed only Q2 and Q3 stayed selected through an empty result. Missing
+checkbox values had their own count. CSV kept the participant, quotes,
+accented text and negative numbers. The 375 px check reverted invalid
+input to blank and zero without a write or lingering error.
+`backend/tests/test_play_fields.py` rejected invalid types and foreign
+options atomically. Independent correctness and quality review passed.
 
 ### 1.2 Names and history
 
